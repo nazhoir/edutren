@@ -55,6 +55,56 @@ impl AuthContext {
         ))
     }
 
+    /// The caller's own employee record in the active workspace. A form may leave the employee
+    /// out; when `asked` names one it must be the caller's (`NOT_YOUR_RECORD`).
+    pub async fn own_employee(&self, pool: &PgPool, asked: Option<Uuid>) -> Result<Uuid, AppError> {
+        if let Some(employee_id) = asked {
+            return if self.owns_employee(pool, employee_id).await? {
+                Ok(employee_id)
+            } else {
+                Err(AppError::forbidden(
+                    "NOT_YOUR_RECORD",
+                    None,
+                    "Pengajuan hanya untuk pegawai milik akun ini.",
+                ))
+            };
+        }
+        let (scope_type, scope_id) = self.active_module_scope()?;
+        sqlx::query_scalar(
+            "SELECT id FROM m_employees.mod_employees
+             WHERE person_id = $1 AND scope_type = $2 AND scope_id = $3
+             ORDER BY id LIMIT 1",
+        )
+        .bind(self.current_person(pool).await?)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
+        .fetch_optional(pool)
+        .await?
+        .ok_or_else(|| {
+            AppError::forbidden(
+                "EMPLOYEE_NOT_LINKED",
+                None,
+                "Akun ini belum terhubung ke data pegawai di lembaga ini. Hubungi admin lembaga.",
+            )
+        })
+    }
+
+    /// The caller's employee record in the active workspace, when the account has one.
+    pub async fn linked_employee(&self, pool: &PgPool) -> Result<Option<Uuid>, AppError> {
+        let (scope_type, scope_id) = self.active_module_scope()?;
+        Ok(sqlx::query_scalar(
+            "SELECT e.id FROM m_employees.mod_employees e
+             JOIN core_users u ON u.person_id = e.person_id
+             WHERE u.id = $1 AND e.scope_type = $2 AND e.scope_id = $3
+             ORDER BY e.id LIMIT 1",
+        )
+        .bind(self.user_id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
+        .fetch_optional(pool)
+        .await?)
+    }
+
     /// Whether student `student_id` is a child of the calling guardian.
     pub async fn guardian_of(&self, pool: &PgPool, student_id: Uuid) -> Result<bool, AppError> {
         let (scope_type, scope_id) = self.active_module_scope()?;

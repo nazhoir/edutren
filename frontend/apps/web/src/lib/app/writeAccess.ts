@@ -1,0 +1,106 @@
+// Who may save rows from a screen. Master data belongs to managers; the tables below have their
+// own endpoints, which let the staff member who does the work save it.
+import type { Permission } from "../shared/core/index";
+import { facetOfTable } from "../shared/modules/facets";
+
+/** Same permission as the write routes of the table in the backend module. */
+const STAFF_TABLES: Record<string, Permission> = {
+	rpt_cocurricular: "TEACHING_WRITE",
+	rpt_extracurricular_grades: "TEACHING_WRITE",
+	pst_kitab_progress: "TEACHING_WRITE",
+	pst_room_inspections: "ACADEMIC_WRITE",
+	pst_tahfidz_exams: "ACADEMIC_WRITE",
+	pst_halaqah_members: "ACADEMIC_WRITE",
+	pt_academic_leaves: "ACADEMIC_WRITE",
+	pt_tracer_studies: "ACADEMIC_WRITE",
+	crs_sessions: "ACADEMIC_WRITE",
+	crs_session_attendance: "ACADEMIC_WRITE",
+	bk_programs: "COUNSELING_WRITE",
+	bk_classical_services: "COUNSELING_WRITE",
+	bk_cases: "COUNSELING_WRITE",
+	bk_sessions: "COUNSELING_WRITE",
+	bk_referrals: "COUNSELING_WRITE",
+	bk_behavior_contracts: "COUNSELING_WRITE",
+	bk_anecdotal_notes: "COUNSELING_WRITE",
+	bk_home_visits: "COUNSELING_WRITE",
+	bk_interest_assessments: "COUNSELING_WRITE",
+	bk_parent_summons: "COUNSELING_WRITE",
+	pos_outlets: "STORE_MANAGE",
+	pos_categories: "STORE_MANAGE",
+	pos_products: "STORE_MANAGE",
+	pos_shifts: "STORE_SELL",
+	pos_suppliers: "STORE_MANAGE",
+	pos_purchases: "STORE_MANAGE",
+	pos_purchase_items: "STORE_MANAGE",
+	pos_consignment_payouts: "STORE_MANAGE",
+};
+
+/** The generic `/rows` path is for managers, whatever the table. */
+export function writePermission(
+	table: string,
+	endpoint: string | null,
+): Permission {
+	if (!endpoint || endpoint.startsWith("/api/v1/rows/")) return "MANAGE";
+	return STAFF_TABLES[table] ?? "MANAGE";
+}
+
+export interface Rights {
+	/** Who is signed in, for rows only their owner may act on. */
+	userId?: string | null;
+	isSuperadmin: boolean;
+	permissions: readonly string[];
+	/** Installed modules; empty while the session is still loading. */
+	enabledModules: readonly string[];
+}
+
+/** Marks, learning results, and exam answers (K-82); other tables follow their own screen. */
+const TEACHING_TABLES: ReadonlySet<string> = new Set([
+	"grd_learning_objectives",
+	"grd_components",
+	"grd_scores",
+	"grd_remedial_logs",
+	"rpt_cocurricular",
+	"rpt_extracurricular_grades",
+	"pst_kitab_progress",
+	"pt_grades",
+	"pt_bap_logs",
+	"lms_submissions",
+	"cbt_questions",
+	"cbt_student_attempts",
+]);
+
+/** May the active role see rows of `table` in a tab of another screen? */
+export const mayRead = (rights: Rights, table: string): boolean =>
+	!TEACHING_TABLES.has(table) || holds(rights, "TEACHING_READ");
+
+/** False when `table` belongs to an optional module this workspace has not installed. */
+export function installed(rights: Rights, table: string): boolean {
+	const facet = facetOfTable(table);
+	return (
+		!facet ||
+		rights.enabledModules.length === 0 ||
+		rights.enabledModules.includes(facet)
+	);
+}
+
+/**
+ * Not loaded yet counts as allowed, so buttons do not flicker away; the server stays the judge.
+ */
+export function holds(
+	rights: Rights,
+	needed: Permission | readonly Permission[] | undefined,
+): boolean {
+	return (
+		!needed ||
+		rights.isSuperadmin ||
+		rights.permissions.length === 0 ||
+		[needed].flat().some((one) => rights.permissions.includes(one))
+	);
+}
+
+/** May the active role save rows of `table` at `endpoint`? */
+export const maySave = (
+	rights: Rights,
+	table: string,
+	endpoint: string | null,
+): boolean => holds(rights, writePermission(table, endpoint));

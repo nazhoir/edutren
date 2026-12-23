@@ -7,7 +7,7 @@ import PageHeader from "../../../lib/shared/ui/PageHeader.svelte";
 
 // The last step of the setup wizard (Phase 5): sends the user to their
 // work area's home. Modules and domains can still be changed at any time.
-const target = $derived(homeFor(session.activeContext));
+const target = $derived(homeFor(session.workContext));
 const workspaceName = $derived(
 	session.activeContext?.workspace_name ?? "ruang kerja Anda",
 );

@@ -217,7 +217,6 @@ export const IMPORT_SPECS: Record<string, ImportSpec> = {
 	edu_rooms: { unique: ["code"] },
 	edu_grade_levels: { unique: ["name"] },
 	edu_specializations: { unique: ["code"] },
-	edu_time_slots: {},
 	edu_study_groups: {
 		notes: ["Siapkan semester dan tingkat kelas lebih dulu."],
 	},

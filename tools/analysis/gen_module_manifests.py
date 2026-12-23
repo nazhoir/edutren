@@ -291,6 +291,8 @@ ACTION = {
     "HrWrite": ("write", "Menulis data SDM modul."),
     "AcademicRead": ("read", "Membaca data akademik modul."),
     "AcademicWrite": ("write", "Menulis data akademik modul."),
+    "TeachingRead": ("teaching_read", "Membaca nilai, hasil belajar, dan jawaban ujian."),
+    "TeachingWrite": ("teaching_write", "Mengisi nilai, hasil belajar, dan soal ujian."),
     "CounselingRead": ("read", "Membaca data bimbingan konseling modul."),
     "CounselingWrite": ("write", "Menulis data bimbingan konseling modul."),
     "ContentPublish": ("publish", "Menerbitkan konten publik modul."),

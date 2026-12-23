@@ -1,24 +1,33 @@
 <script lang="ts">
-import { onDestroy } from "svelte";
+import { onDestroy, tick } from "svelte";
 import { searchClass } from "../shared/ui/form/control";
 // Entity picker for the real UI: searches through the API (not the demo memory index).
 // The stored value is the row id; the label is read from the target table's endpoint.
 
 import { session } from "#lib";
 import type { Row } from "../shared/core/index";
-import { enumLabel, maskNik } from "../shared/core/index";
+import { enumLabel, maskNik, rupiah } from "../shared/core/index";
 import { moduleByCode } from "../shared/modules/index";
+import { titleOf } from "../shared/schema/titles";
 import { Icon } from "../shared/ui/index";
-import { readEndpointForTable, referenceEndpointForTable } from "./adapter";
+import {
+	referenceEndpointForTable,
+	staffReadEndpointForTable,
+} from "./adapter";
 import { tableModule } from "./capabilities";
-import { rowTitle } from "./import/references";
+import { DEEP_ROWS, everyPage } from "./pages";
+import { relationLabel } from "./relationLabels.svelte";
 
 interface Props {
 	id: string;
 	/** Target table (e.g. mod_students). */
 	table: string;
+	/** List to pick from when it is narrower than the whole table. */
+	endpoint?: string;
 	value: unknown;
 	onChange: (value: string | null) => void;
+	/** The whole row that was picked, for screens that use more than its id. */
+	onPick?: (row: Row | null) => void;
 	label?: string;
 	placeholder?: string;
 	disabled?: boolean;
@@ -29,10 +38,12 @@ interface Props {
 const {
 	id,
 	table,
+	endpoint,
 	value,
 	onChange,
+	onPick,
 	label,
-	placeholder = "Ketik untuk mencari…",
+	placeholder,
 	disabled = false,
 	invalid = false,
 	describedBy,
@@ -40,9 +51,14 @@ const {
 
 const PAGE = 25;
 const isPerson = $derived(
-	["mod_students", "mod_employees", "core_persons", "mod_applicants"].includes(
-		table,
-	),
+	[
+		"mod_students",
+		"mod_employees",
+		"student_persons",
+		"employee_persons",
+		"core_persons",
+		"mod_applicants",
+	].includes(table),
 );
 // The target table belongs to a module that is not installed: do not search (it would be a 403), give
 // a note so the user knows which module must be installed first.
@@ -73,6 +89,14 @@ onDestroy(() => {
 	clearTimeout(blurTimer);
 });
 
+/** `/refs` rows carry their own label; other rows are named the way the lists name them. */
+function name(row: Row): string {
+	if (typeof row.label === "string" && row.label) return row.label;
+	if (typeof row.person_name === "string" && row.person_name)
+		return row.person_name;
+	return titleOf(table, row, relationLabel);
+}
+
 function sub(row: Row): string {
 	const parts: string[] = [];
 	if (row.nis) parts.push(`NIS ${String(row.nis)}`);
@@ -81,10 +105,49 @@ function sub(row: Row): string {
 	if (row.code && !row.nik) parts.push(String(row.code));
 	// `/refs` rows carry one short hint (number, code, or semester) instead of columns.
 	if (row.hint) parts.push(String(row.hint));
+	if (typeof row.balance_minor === "number")
+		parts.push(`Saldo ${rupiah(row.balance_minor)}`);
 	// The status is stored as an enum code (`PLANNED`); show its Indonesian label.
 	if (row.status) parts.push(enumLabel(row.status));
 	return parts.join(" · ");
 }
+
+async function readPage(base: string, params: Record<string, string>) {
+	const body = await session.client.apiList<{
+		data?: Row[] | { items?: Row[] };
+		meta?: { next_cursor?: string | null };
+	}>(base, new URLSearchParams(params).toString());
+	return {
+		items: Array.isArray(body.data) ? body.data : (body.data?.items ?? []),
+		next: body.meta?.next_cursor,
+	};
+}
+
+const searchesOnServer = $derived(
+	!endpoint && Boolean(referenceEndpointForTable(table)),
+);
+let everything: { base: string; rows: Promise<Row[]> } | null = null;
+/** Lists outside `/refs` mostly do not search on the server, so they are read once and searched here. */
+function readAll(base: string): Promise<Row[]> {
+	if (everything?.base !== base) {
+		const rows = everyPage<Row>(
+			(cursor) =>
+				readPage(base, { limit: "100", ...(cursor ? { cursor } : {}) }),
+			DEEP_ROWS,
+		).then((result) => result.items);
+		everything = { base, rows };
+		rows.catch(() => (everything = null));
+	}
+	return everything.rows;
+}
+
+const shown = $derived.by(() => {
+	const term = query.trim().toLowerCase();
+	if (searchesOnServer || !term) return rows.slice(0, PAGE);
+	return rows
+		.filter((row) => `${name(row)} ${sub(row)}`.toLowerCase().includes(term))
+		.slice(0, PAGE);
+});
 
 async function load(term: string) {
 	const seq = ++searchSeq;
@@ -100,22 +163,22 @@ async function load(term: string) {
 		// A table (`mod_students`) is not an API path; map it to the lightweight reference list
 		// (id + label, all roles) or the full list when that table is not referenced.
 		const base =
-			referenceEndpointForTable(table) ?? readEndpointForTable(table);
+			endpoint ??
+			referenceEndpointForTable(table) ??
+			staffReadEndpointForTable(table);
 		if (!base) {
 			if (seq !== searchSeq) return;
 			rows = [];
 			error = `Pilihan untuk tabel ${table} belum punya endpoint.`;
 			return;
 		}
-		const qs = new URLSearchParams({ limit: String(PAGE) });
-		if (term.trim()) qs.set("q", term.trim());
-		const body = await session.client.apiList<{
-			data?: Row[] | { items?: Row[] };
-		}>(base, qs.toString());
+		const list = searchesOnServer
+			? await readPage(base, {
+					limit: String(PAGE),
+					...(term.trim() ? { q: term.trim() } : {}),
+				}).then((page) => page.items)
+			: await readAll(base);
 		if (seq !== searchSeq) return;
-		const list = Array.isArray(body.data)
-			? body.data
-			: (body.data?.items ?? []);
 		rows = list.filter((row) => row.archived_at == null);
 		highlighted = 0;
 	} catch (e) {
@@ -139,7 +202,11 @@ async function load(term: string) {
 // Load when the box opens; typing is debounced by 250 ms.
 $effect(() => {
 	void table;
-	if (!open) return;
+	if (!open) {
+		// Read again next time; a balance or a status may have changed.
+		everything = null;
+		return;
+	}
 	clearTimeout(timer);
 	timer = setTimeout(() => void load(query), 250);
 	return () => clearTimeout(timer);
@@ -157,22 +224,39 @@ $effect(() => {
 	const seq = ++selectedSeq;
 	void (async () => {
 		const base =
-			referenceEndpointForTable(table) ?? readEndpointForTable(table);
+			referenceEndpointForTable(table) ?? staffReadEndpointForTable(table);
 		if (!base) return;
-		try {
-			const body = await session.client.apiGet<{ data?: Row }>(base, current);
-			if (seq !== selectedSeq) return;
-			selected = body.data ?? null;
-		} catch {
-			// label optional; the value is still stored
+		let row = await session.client
+			.apiGet<{ data?: Row }>(base, current)
+			.then((body) => body.data)
+			.catch(() => undefined);
+		if (!row) {
+			// Not every list has a page per row; the row is then found in the list itself.
+			row = await readAll(base)
+				.then((all) => all.find((item) => String(item.id) === current))
+				.catch(() => undefined);
 		}
+		if (seq !== selectedSeq) return;
+		// Without a name the value is still there, so never show it as an empty search box.
+		selected = row ?? {
+			id: current,
+			label: "Sudah dipilih (nama tidak dapat dimuat)",
+		};
 	})();
 });
+
+/** Swaps the chosen value for the search box and moves the cursor there. */
+async function change() {
+	open = true;
+	await tick();
+	document.getElementById(id)?.focus();
+}
 
 function choose(row: Row | null) {
 	clearTimeout(blurTimer);
 	selected = row;
 	onChange(row ? String(row.id) : null);
+	onPick?.(row);
 	query = "";
 	open = false;
 }
@@ -181,15 +265,17 @@ function onKey(event: KeyboardEvent) {
 	if (event.key === "ArrowDown") {
 		event.preventDefault();
 		open = true;
-		highlighted = Math.min(rows.length - 1, highlighted + 1);
+		highlighted = Math.min(shown.length - 1, highlighted + 1);
 	} else if (event.key === "ArrowUp") {
 		event.preventDefault();
 		highlighted = Math.max(0, highlighted - 1);
 	} else if (event.key === "Enter" && open) {
 		event.preventDefault();
-		const row = rows[highlighted];
+		const row = shown[highlighted];
 		if (row) choose(row);
-	} else if (event.key === "Escape") {
+	} else if (event.key === "Escape" && open) {
+		// Only close the list; a dialog around the picker must stay open.
+		event.stopPropagation();
 		open = false;
 	}
 }
@@ -198,13 +284,13 @@ function onKey(event: KeyboardEvent) {
 <div class="relative">
 	{#if selected && !open}
 		<div
-			class="flex min-h-11 items-center gap-2 rounded-md border bg-white px-3 py-1.5 {invalid
+			class="flex min-h-11 items-center gap-2 rounded-md border px-3 py-1.5 {invalid
 				? 'border-rose-400'
-				: 'border-slate-300'} {disabled ? 'bg-slate-50' : ''}"
+				: 'border-slate-300'} {disabled ? 'bg-slate-100' : 'bg-white'}"
 		>
 			<Icon name={isPerson ? "user" : "link"} size={16} class="text-slate-500" />
 			<div class="min-w-0 flex-1">
-				<p class="truncate text-sm font-medium text-slate-900">{rowTitle(selected)}</p>
+				<p class="truncate text-sm font-medium text-slate-900">{name(selected)}</p>
 				{#if sub(selected)}
 					<p class="truncate text-xs text-slate-500">{sub(selected)}</p>
 				{/if}
@@ -213,7 +299,7 @@ function onKey(event: KeyboardEvent) {
 				<button
 					type="button"
 					class="cursor-pointer rounded px-2 py-1 text-xs font-medium text-teal-800 hover:bg-teal-50"
-					onclick={() => (open = true)}
+					onclick={() => void change()}
 				>
 					Ganti
 				</button>
@@ -247,12 +333,10 @@ function onKey(event: KeyboardEvent) {
 				autocomplete="off"
 				{disabled}
 			 class={searchClass}
-				placeholder={isPerson ? "Cari nama, NIK, atau NIS…" : placeholder}
+				placeholder={placeholder ?? (isPerson ? "Cari nama atau nomor induk…" : "Ketik untuk mencari…")}
 				bind:value={query}
-				onfocus={() => {
-					clearTimeout(blurTimer);
-					open = true;
-				}}
+				onfocus={() => clearTimeout(blurTimer)}
+				onclick={() => (open = true)}
 				oninput={() => {
 					open = true;
 					highlighted = 0;
@@ -272,7 +356,7 @@ function onKey(event: KeyboardEvent) {
 			role="listbox"
 			class="absolute z-30 mt-1 max-h-72 w-full overflow-auto rounded-md border border-slate-200 bg-white py-1 shadow-lg"
 		>
-			{#each rows as row, index (row.id)}
+			{#each shown as row, index (row.id)}
 				<li role="option" aria-selected={index === highlighted} tabindex="-1">
 					<button
 						type="button"
@@ -283,7 +367,7 @@ function onKey(event: KeyboardEvent) {
 						onmousedown={(e) => e.preventDefault()}
 						onclick={() => choose(row)}
 					>
-						<span class="font-medium text-slate-900">{rowTitle(row)}</span>
+						<span class="font-medium text-slate-900">{name(row)}</span>
 						{#if sub(row)}<span class="text-xs text-slate-500">{sub(row)}</span>{/if}
 					</button>
 				</li>
@@ -294,7 +378,9 @@ function onKey(event: KeyboardEvent) {
 					{:else if error}
 						{error}
 					{:else}
-						Tidak ada yang cocok dengan "{query}".
+						{query.trim()
+							? `Tidak ada yang cocok dengan "${query.trim()}".`
+							: "Belum ada data untuk dipilih."}
 					{/if}
 				</li>
 			{/each}

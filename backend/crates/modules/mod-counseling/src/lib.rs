@@ -1,4 +1,5 @@
 pub mod extended;
+pub mod records;
 
 use axum::{
     Json, Router,
@@ -9,6 +10,7 @@ use chrono::{DateTime, NaiveDate, Utc};
 use edutren_core::permissions::{
     Permission, require_any_permission, require_permission, role_grants,
 };
+use edutren_core::refs::ensure_reference;
 use edutren_core::{
     db::begin_tenant_tx, middleware::AuthContext, registry::ScopeType, state::AppState,
 };
@@ -24,6 +26,7 @@ use uuid::Uuid;
 pub fn router() -> Router<AppState> {
     Router::new()
         .merge(extended::router())
+        .merge(records::router())
         .route("/sessions", get(list_sessions).post(create_session))
         .route("/sessions/{id}/status", post(set_session_status))
         .route("/cases", get(list_cases).post(create_case))
@@ -47,6 +50,16 @@ pub fn portal_router() -> Router<AppState> {
         .route("/requests", get(portal_requests).post(create_my_request))
 }
 
+/// Topics the table accepts.
+const REQUEST_TOPICS: [&str; 6] = [
+    "BELAJAR",
+    "PRIBADI",
+    "SOSIAL",
+    "KARIR",
+    "PERUNDUNGAN",
+    "LAINNYA",
+];
+
 /// A student requests a BK session for themselves; the student number comes from the token, not input.
 pub async fn create_my_request(
     State(state): State<AppState>,
@@ -56,21 +69,21 @@ pub async fn create_my_request(
     require_permission(&auth, Permission::PortalSelf)?;
     let actor = edutren_core::portal_self::actor(&state, &auth).await?;
     let student_id = auth.current_student(&state.pool).await?;
-    let topic = req.topic.trim();
-    if topic.is_empty() {
+    let topic = req.topic.trim().to_ascii_uppercase();
+    if !REQUEST_TOPICS.contains(&topic.as_str()) {
         return Err(AppError::validation(
             "TOPIC_REQUIRED",
             Some("FR-EDU-09"),
-            "Topik permintaan wajib diisi.",
+            "Pilih topik permintaan.",
             vec![FieldError {
                 field: "topic".to_string(),
-                issue: "Topik wajib diisi.".to_string(),
+                issue: "Pilih topik dari daftar.".to_string(),
             }],
         ));
     }
     let row = sqlx::query(
         "INSERT INTO m_counseling.bk_requests (id, scope_type, scope_id, student_id, requested_by, topic, description, preferred_on)
-         VALUES ($1, $2, $3, $4, 'STUDENT', $5, $6, $7)
+         VALUES ($1, $2, $3, $4, 'SISWA', $5, $6, $7)
          RETURNING to_jsonb(bk_requests) AS row",
     )
     .bind(Uuid::now_v7())
@@ -161,6 +174,11 @@ pub struct CreateSessionRequest {
     pub notes: Option<String>,
     #[serde(default)]
     pub share_with_guardian: bool,
+    pub kind: Option<String>,
+    pub field: Option<String>,
+    pub topic: Option<String>,
+    pub case_id: Option<Uuid>,
+    pub follow_up: Option<String>,
 }
 
 #[derive(Debug, Serialize, FromRow)]
@@ -176,11 +194,16 @@ pub struct SessionRow {
     /// Origin of a referral session, e.g. the id of a discipline point record for `DISCIPLINE_ALERT`.
     pub source_ref: Option<Uuid>,
     pub created_at: DateTime<Utc>,
+    pub kind: Option<String>,
+    pub field: Option<String>,
+    pub topic: Option<String>,
+    pub case_id: Option<Uuid>,
+    pub follow_up: Option<String>,
 }
 
 const SESSION_COLUMNS: &str = r#"
     id, student_id, counselor_employee_id, trigger_source, scheduled_at, status,
-    notes, share_with_guardian, source_ref, created_at
+    notes, share_with_guardian, source_ref, created_at, kind, field, topic, case_id, follow_up
 "#;
 
 pub async fn list_sessions(
@@ -265,12 +288,20 @@ pub async fn create_session(
     }
 
     let id = Uuid::now_v7();
+    ensure_reference(
+        &state.pool,
+        "m_counseling.bk_cases",
+        "case_id",
+        &auth,
+        req.case_id,
+    )
+    .await?;
     sqlx::query(
         r#"
         INSERT INTO m_counseling.bk_sessions
             (id, scope_type, scope_id, student_id, counselor_employee_id,
-             trigger_source, scheduled_at, notes, share_with_guardian)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+             trigger_source, scheduled_at, notes, share_with_guardian, kind, field, topic, case_id, follow_up)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
         "#,
     )
     .bind(id)
@@ -282,6 +313,11 @@ pub async fn create_session(
     .bind(scheduled_at)
     .bind(&notes)
     .bind(req.share_with_guardian)
+    .bind(edutren_core::input::optional_text(req.kind.as_deref(), "kind", 24)?.map(|v| v.to_ascii_uppercase()))
+    .bind(edutren_core::input::optional_text(req.field.as_deref(), "field", 16)?.map(|v| v.to_ascii_uppercase()))
+    .bind(edutren_core::input::optional_text(req.topic.as_deref(), "topic", 200)?)
+    .bind(req.case_id)
+    .bind(edutren_core::input::optional_text(req.follow_up.as_deref(), "follow_up", 4000)?)
     .execute(&state.pool)
     .await?;
 
@@ -936,6 +972,8 @@ pub struct CreateInterestRequest {
     pub instrument: String,
     #[serde(default)]
     pub result: Option<Value>,
+    pub assessed_on: Option<NaiveDate>,
+    pub summary: Option<String>,
 }
 
 #[derive(Debug, Serialize, FromRow)]
@@ -945,6 +983,9 @@ pub struct InterestRow {
     pub instrument: String,
     pub result: Value,
     pub created_at: DateTime<Utc>,
+    pub assessed_on: Option<NaiveDate>,
+    pub summary: Option<String>,
+    pub status: Option<String>,
 }
 
 pub async fn list_interests(
@@ -957,7 +998,7 @@ pub async fn list_interests(
     let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, InterestRow>(
         r#"
-        SELECT id, student_id, instrument, result, created_at
+        SELECT id, student_id, instrument, result, created_at, assessed_on, summary, status
         FROM m_counseling.bk_interest_assessments
         WHERE scope_type = $1 AND scope_id = $2
         AND ($3::uuid IS NULL OR (created_at, id) < (SELECT created_at, id FROM m_counseling.bk_interest_assessments WHERE id = $3))
@@ -1006,8 +1047,8 @@ pub async fn create_interest(
     sqlx::query(
         r#"
         INSERT INTO m_counseling.bk_interest_assessments
-            (id, scope_type, scope_id, student_id, instrument, result)
-        VALUES ($1, $2, $3, $4, $5, $6)
+            (id, scope_type, scope_id, student_id, instrument, result, assessed_on, summary)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
         "#,
     )
     .bind(id)
@@ -1016,10 +1057,16 @@ pub async fn create_interest(
     .bind(req.student_id)
     .bind(&instrument)
     .bind(&result)
+    .bind(req.assessed_on)
+    .bind(edutren_core::input::optional_text(
+        req.summary.as_deref(),
+        "summary",
+        4000,
+    )?)
     .execute(&state.pool)
     .await?;
     let row = sqlx::query_as::<_, InterestRow>(
-        "SELECT id, student_id, instrument, result, created_at FROM m_counseling.bk_interest_assessments WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+        "SELECT id, student_id, instrument, result, created_at, assessed_on, summary, status FROM m_counseling.bk_interest_assessments WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
     )
     .bind(id)
     .bind(scope_type.as_str())

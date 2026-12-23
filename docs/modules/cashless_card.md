@@ -144,7 +144,7 @@ Facet ini dibuat ulang di PR 63 modul: versi awal memakai tabel kartu sendiri (`
 
 ### A.4 DTO response
 
-- **`WalletRow`**: `id`, `person_id`, `person_type`, `balance_minor`, `card_uid`?, `status`, `created_at`
+- **`WalletRow`**: `id`, `person_id`, `person_name`?, `person_type`, `balance_minor`, `card_uid`?, `status`, `created_at`, `daily_limit_minor`, `spent_today_minor`
 
 ### A.5 Tabel dan kolom
 

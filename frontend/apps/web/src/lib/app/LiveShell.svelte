@@ -7,7 +7,7 @@ import ThemeToggle from "../shared/ui/ThemeToggle.svelte";
 // topbar ContextSwitcher, Ctrl+K LiveCommandPalette, notifications, profile link, and sign out).
 
 import { ContextSwitcher } from "@edutren/ui";
-import { onMount, type Snippet } from "svelte";
+import { onMount, type Snippet, tick } from "svelte";
 import { session } from "#lib";
 import { goto } from "$app/navigation";
 import { page } from "$app/state";
@@ -17,7 +17,8 @@ import { Avatar, Icon } from "../shared/ui/index";
 import LicenseNotices from "./LicenseNotices.svelte";
 import LiveCommandPalette from "./LiveCommandPalette.svelte";
 import { buildLiveNav, flattenLiveSearchLinks } from "./liveNav";
-import { homeFor, nextAllowedFor } from "./routes";
+import { nextAllowedFor, redirectFor } from "./routes";
+import { sessionNavInput } from "./sessionNav";
 
 interface Props {
 	areaLabel?: string;
@@ -53,22 +54,16 @@ let hasMobileBranding = $state(true);
 const path = $derived(page.url.pathname);
 const nav = $derived(
 	customNav ??
-		buildLiveNav({
-			enabledModules: session.enabledModules,
-			roleCode: session.activeContext?.role_code,
-			isSuperadmin: session.isSuperadmin,
-			institutionCategory: session.activeContext?.institution_category,
-			scopeType: session.activeContext?.scope_type,
-			unreadCount,
-			pendingApprovals,
-			hostModules,
-			hasNumbering,
-			hasSharing,
-			hasMobileBranding,
-			permissions: session.permissions,
-			featureGrants: session.featureGrants,
-			serverModules: session.moduleUi,
-		}),
+		buildLiveNav(
+			sessionNavInput({
+				unreadCount,
+				pendingApprovals,
+				hostModules,
+				hasNumbering,
+				hasSharing,
+				hasMobileBranding,
+			}),
+		),
 );
 const searchLinks = $derived(flattenLiveSearchLinks(nav));
 const userName = $derived(session.userName ?? "Pengguna");
@@ -103,6 +98,21 @@ const isActive = (link: NavLink) =>
 $effect(() => {
 	void path;
 	drawer = false;
+	// The menu is longer than the screen: bring the current page into view, without moving the page.
+	void tick().then(() => {
+		for (const menu of document.querySelectorAll<HTMLElement>("[data-menu]")) {
+			const current = [
+				...menu.querySelectorAll<HTMLElement>('[aria-current="page"]'),
+			].at(-1);
+			if (!current) continue;
+			const [box, view] = [
+				current.getBoundingClientRect(),
+				menu.getBoundingClientRect(),
+			];
+			if (box.top < view.top || box.bottom > view.bottom)
+				menu.scrollTop += box.top - view.top - view.height / 2;
+		}
+	});
 });
 
 async function loadCounts() {
@@ -134,8 +144,8 @@ async function handleSwitch(membershipId: string) {
 	await session.switchContext(membershipId);
 	// Switching to a portal context (student/guardian/teacher) or from another area: open
 	// the new context area's home; switching between admin workspaces stays on this page.
-	if (!nextAllowedFor(page.url.pathname, session.activeContext)) {
-		await goto(homeFor(session.activeContext));
+	if (!nextAllowedFor(page.url.pathname, session.workContext)) {
+		await goto(redirectFor(page.url.pathname, session.workContext));
 		return;
 	}
 	await loadCounts();
@@ -225,7 +235,7 @@ $effect(() => {
 			<a href={home} class="inline-flex shrink-0 items-center" aria-label="Edutren, beranda"><Logo class="h-7 w-auto" /></a>
 			<span class="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600">{areaLabel}</span>
 		</div>
-		<nav class="min-h-0 flex-1 overflow-y-auto px-2 py-3" aria-label="Navigasi {areaLabel}">
+		<nav data-menu class="min-h-0 flex-1 overflow-y-auto px-2 py-3" aria-label="Navigasi {areaLabel}">
 			{#each nav as section, si}
 				{#if section.title}
 					<p class="mt-3 mb-1 px-2 text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
@@ -241,7 +251,7 @@ $effect(() => {
 							<div class="flex items-center">
 								<a
 									href={link.href}
-									class="relative flex min-h-10 flex-1 items-center gap-2.5 rounded-lg px-2 text-sm {active
+									class="relative flex min-h-10 min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2 text-sm {active
 										? 'bg-teal-50 font-semibold text-teal-900 before:absolute before:inset-y-2 before:-left-2 before:w-1 before:rounded-r before:bg-amber-500'
 										: 'text-slate-700 hover:bg-slate-100'}"
 									aria-current={active && (link.exact ? true : path === link.href) ? "page" : undefined}
@@ -257,7 +267,7 @@ $effect(() => {
 								{#if link.children?.length}
 									<button
 										type="button"
-										class="grid size-9 place-items-center rounded-md text-slate-500 hover:bg-slate-100"
+										class="grid size-10 shrink-0 place-items-center rounded-md text-slate-500 hover:bg-slate-100"
 										aria-expanded={open}
 										aria-label="{open ? 'Tutup' : 'Buka'} submenu {link.label}"
 										onclick={() => (expanded = { ...expanded, [key]: !open })}
@@ -315,7 +325,7 @@ $effect(() => {
 	</div>
 {/snippet}
 
-<div class="min-h-svh bg-slate-50 text-slate-900 lg:grid lg:grid-cols-[17rem_1fr]">
+<div class="min-h-svh bg-slate-50 text-slate-900 lg:grid lg:grid-cols-[17rem_1fr] print:block print:bg-white">
 	<a
 		href="#konten"
 		class="sr-only z-50 rounded bg-white px-3 py-2 focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
@@ -329,7 +339,7 @@ $effect(() => {
 		<div class="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label="Menu navigasi">
 			<button
 				type="button"
-				class="absolute inset-0 bg-slate-900/40"
+				class="absolute inset-0 bg-[#0b1611]/50"
 				aria-label="Tutup menu"
 				onclick={() => (drawer = false)}
 			></button>
@@ -340,7 +350,7 @@ $effect(() => {
 	{/if}
 	<div class="min-w-0">
 		<header
-			class="sticky top-0 z-30 flex items-center gap-2 border-b border-slate-200 bg-white/95 px-3 py-2 backdrop-blur sm:px-5 print:hidden"
+			class="sticky top-0 z-30 flex items-center gap-2 border-b border-slate-200 bg-white/95 px-4 py-2 backdrop-blur sm:px-6 print:hidden"
 		>
 			<button
 				type="button"
@@ -397,7 +407,7 @@ $effect(() => {
 				<span class="sr-only">Profil {userName}</span>
 			</a>
 		</header>
-		<main id="konten" class="mx-auto w-full max-w-7xl px-4 py-5 pb-20 sm:px-6">
+		<main id="konten" class="mx-auto w-full max-w-7xl px-4 py-5 pb-20 sm:px-6 print:max-w-none print:p-0">
 			<!-- License status for admins (revoked, locked, development mode, updates). -->
 			<LicenseNotices />
 			{#key session.activeContext?.id ?? "none"}

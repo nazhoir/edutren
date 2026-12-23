@@ -15,6 +15,8 @@ export interface DetailPanelProps {
 	code: string;
 	viewKey: string;
 	row: Row;
+	/** Call after the panel changed the record, so its details are read again. */
+	onChange?: () => void;
 }
 
 type Loader<P extends Record<string, unknown>> = () => Promise<{
@@ -53,8 +55,11 @@ export const CUSTOM_SCREENS: Record<
 	"approvals/inbox": () => import("./screens/ApprovalInbox.svelte"),
 	"wallet/counter": () => import("./screens/WalletCounter.svelte"),
 	"pos/cashier": () => import("./screens/PosCashier.svelte"),
+	"pos/consignment": () => import("./screens/shop/ConsignmentDues.svelte"),
 	"library/circulation": () => import("./screens/LibraryCirculation.svelte"),
 	"invoicing/billing-items": () => import("./screens/BillingItems.svelte"),
+	"accounting/mappings": () =>
+		import("./screens/finance/JournalAccounts.svelte"),
 
 	// Board / pipeline views
 	"courses/board": smartScreen,
@@ -77,7 +82,8 @@ export const CUSTOM_SCREENS: Record<
 
 	// Calendar / agenda views
 	"academic/calendar": smartScreen,
-	"academic/timetable": smartScreen,
+	"academic/timetable": () =>
+		import("./screens/timetable/TimetableScreen.svelte"),
 	"time_off/calendar": smartScreen,
 
 	// Operational / workspace views
@@ -113,22 +119,31 @@ export const DETAIL_PANELS: Record<
 	"payroll/payslip": () => import("./panels/PayslipPanel.svelte"),
 
 	// Spec-driven detail panels
-	"courses/batch": smartPanel,
-	"courses/session-attendance": smartPanel,
-	"courses/certificate": smartPanel,
-	"students/summary": smartPanel,
-	"academic/group-summary": smartPanel,
 	"teaching_modules/preview": smartPanel,
-	"accounting/journal-lines": smartPanel,
 	"approvals/steps": smartPanel,
 	"letters/template-preview": smartPanel,
 	"pddikti/job-errors": smartPanel,
 	"qa/lkps": smartPanel,
-	"employees/assignments": smartPanel,
 	"payroll/run-summary": smartPanel,
 	"assets/depreciation": smartPanel,
 	"cbt/question-preview": smartPanel,
-	"cbt/proctor": smartPanel,
+	"cbt/attempt-grading": () => import("./panels/AttemptGradingPanel.svelte"),
+};
+
+export interface SheetProps {
+	onClose: () => void;
+	onDone: (message: string) => void;
+}
+
+/** Dialogs that fill a whole class at once (`sheet` on a view). */
+export const SHEETS: Record<
+	string,
+	Loader<SheetProps & Record<string, unknown>>
+> = {
+	"academic/cocurricular": () =>
+		import("./screens/marks/CocurricularSheet.svelte"),
+	"academic/extracurricular": () =>
+		import("./screens/marks/ExtracurricularSheet.svelte"),
 };
 
 export function customScreen(key: string | undefined) {

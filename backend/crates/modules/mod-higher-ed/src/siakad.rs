@@ -7,6 +7,7 @@ use axum::{
     routing::get,
 };
 use chrono::NaiveDate;
+use edutren_core::refs::ensure_reference;
 use edutren_core::{
     db::begin_tenant_tx,
     middleware::AuthContext,
@@ -27,6 +28,8 @@ pub struct CourseRow {
     pub credits: i16,
     pub semester_no: Option<i16>,
     pub is_active: bool,
+    pub study_program_id: Option<Uuid>,
+    pub prerequisite_course_id: Option<Uuid>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -36,6 +39,8 @@ pub struct CreateCourseRequest {
     pub name: String,
     pub credits: i16,
     pub semester_no: Option<i16>,
+    pub prerequisite_course_id: Option<Uuid>,
+    pub is_active: Option<bool>,
 }
 
 #[derive(Debug, Serialize, FromRow)]
@@ -46,6 +51,8 @@ pub struct OfferingRow {
     pub class_code: String,
     pub room: Option<String>,
     pub capacity: i32,
+    pub lecturer_employee_id: Option<Uuid>,
+    pub schedule_label: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -55,6 +62,8 @@ pub struct CreateOfferingRequest {
     pub class_code: String,
     pub room: Option<String>,
     pub capacity: Option<i32>,
+    pub lecturer_employee_id: Option<Uuid>,
+    pub schedule_label: Option<String>,
 }
 
 #[derive(Debug, Serialize, FromRow)]
@@ -64,6 +73,7 @@ pub struct CeremonyRow {
     pub held_on: NaiveDate,
     pub location: Option<String>,
     pub status: String,
+    pub quota: Option<i32>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -92,7 +102,7 @@ async fn list_courses(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let rows = sqlx::query_as::<_, CourseRow>(
-        "SELECT id, code, name, credits, semester_no, is_active FROM m_academic.pt_courses
+        "SELECT id, code, name, credits, semester_no, is_active, study_program_id, prerequisite_course_id FROM m_academic.pt_courses
          WHERE scope_type = $1 AND scope_id = $2 ORDER BY code",
     )
     .bind(scope_type.as_str())
@@ -117,10 +127,18 @@ async fn create_course(
     }
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    ensure_reference(
+        &mut *tx,
+        "m_academic.pt_courses",
+        "prerequisite_course_id",
+        &auth,
+        req.prerequisite_course_id,
+    )
+    .await?;
     let row = sqlx::query_as::<_, CourseRow>(
-        "INSERT INTO m_academic.pt_courses (id, scope_type, scope_id, study_program_id, code, name, credits, semester_no)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-         RETURNING id, code, name, credits, semester_no, is_active",
+        "INSERT INTO m_academic.pt_courses (id, scope_type, scope_id, study_program_id, code, name, credits, semester_no, prerequisite_course_id, is_active)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+         RETURNING id, code, name, credits, semester_no, is_active, study_program_id, prerequisite_course_id",
     )
     .bind(Uuid::now_v7())
     .bind(scope_type.as_str())
@@ -130,6 +148,8 @@ async fn create_course(
     .bind(req.name.trim())
     .bind(req.credits)
     .bind(req.semester_no)
+    .bind(req.prerequisite_course_id)
+    .bind(req.is_active.unwrap_or(true))
     .fetch_one(&mut *tx)
     .await?;
     tx.commit().await?;
@@ -146,7 +166,7 @@ async fn list_offerings(
     let limit = page.clamped_limit();
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let rows = sqlx::query_as::<_, OfferingRow>(
-        "SELECT id, period_id, course_id, class_code, room, capacity FROM m_academic.pt_class_offerings
+        "SELECT id, period_id, course_id, class_code, room, capacity, lecturer_employee_id, schedule_label FROM m_academic.pt_class_offerings
          WHERE scope_type = $1 AND scope_id = $2 AND ($3::uuid IS NULL OR (class_code, id) > (SELECT class_code, id FROM m_academic.pt_class_offerings WHERE id = $3))
         ORDER BY class_code, id LIMIT $4",
     )
@@ -170,10 +190,18 @@ async fn create_offering(
     require_permission(&auth, Permission::AcademicWrite)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    ensure_reference(
+        &mut *tx,
+        "employees",
+        "lecturer_employee_id",
+        &auth,
+        req.lecturer_employee_id,
+    )
+    .await?;
     let row = sqlx::query_as::<_, OfferingRow>(
-        "INSERT INTO m_academic.pt_class_offerings (id, scope_type, scope_id, period_id, course_id, class_code, room, capacity)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-         RETURNING id, period_id, course_id, class_code, room, capacity",
+        "INSERT INTO m_academic.pt_class_offerings (id, scope_type, scope_id, period_id, course_id, class_code, room, capacity, lecturer_employee_id, schedule_label)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+         RETURNING id, period_id, course_id, class_code, room, capacity, lecturer_employee_id, schedule_label",
     )
     .bind(Uuid::now_v7())
     .bind(scope_type.as_str())
@@ -183,6 +211,8 @@ async fn create_offering(
     .bind(req.class_code.trim())
     .bind(req.room.as_deref())
     .bind(req.capacity.unwrap_or(40))
+    .bind(req.lecturer_employee_id)
+    .bind(edutren_core::input::optional_text(req.schedule_label.as_deref(), "schedule_label", 120)?)
     .fetch_one(&mut *tx)
     .await?;
     tx.commit().await?;
@@ -197,7 +227,7 @@ async fn list_ceremonies(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let rows = sqlx::query_as::<_, CeremonyRow>(
-        "SELECT id, name, held_on, location, status FROM m_academic.pt_ceremonies
+        "SELECT id, name, held_on, location, status, quota FROM m_academic.pt_ceremonies
          WHERE scope_type = $1 AND scope_id = $2 ORDER BY held_on DESC",
     )
     .bind(scope_type.as_str())
@@ -219,7 +249,7 @@ async fn create_ceremony(
     let row = sqlx::query_as::<_, CeremonyRow>(
         "INSERT INTO m_academic.pt_ceremonies (id, scope_type, scope_id, name, held_on, location, quota)
          VALUES ($1, $2, $3, $4, $5, $6, $7)
-         RETURNING id, name, held_on, location, status",
+         RETURNING id, name, held_on, location, status, quota",
     )
     .bind(Uuid::now_v7())
     .bind(scope_type.as_str())

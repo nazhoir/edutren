@@ -5,11 +5,23 @@
 import { EdutrenApiError } from "@edutren/api-client";
 import { ErrorState, LoadingState } from "@edutren/ui";
 import { session } from "#lib";
-import { rupiah } from "../shared/core/format";
-import { EmptyState, Icon, PageHeader } from "../shared/ui/index";
+import type { Row } from "../shared/core/index";
+import { searchClass } from "../shared/ui/form/control";
+import {
+	Banner,
+	Button,
+	EmptyState,
+	Icon,
+	PageHeader,
+} from "../shared/ui/index";
+import AddRowDialog from "./AddRowDialog.svelte";
 import { signalApiError } from "./moduleSignals";
+import { portalFields, portalRequest } from "./portalTables";
+import { STAFF_HOME } from "./routes";
+import { homeCrumb } from "./sessionNav";
+import TypedCell from "./TypedCell.svelte";
 
-let {
+const {
 	endpoint,
 	title,
 	description,
@@ -17,48 +29,50 @@ let {
 }: { endpoint: string; title: string; description?: string; home: string } =
 	$props();
 
-type Row = Record<string, unknown>;
+type Page = { data?: Row[]; meta?: { next_cursor?: string | null } };
 
+const PAGE = 50;
 let rows = $state<Row[]>([]);
+let nextCursor = $state<string | null>(null);
 let loading = $state(true);
+let loadingMore = $state(false);
 let error = $state<string | null>(null);
 let search = $state("");
+let requesting = $state(false);
+let notice = $state<string | null>(null);
 let loadSeq = 0;
 
-const SKIP = new Set([
-	"id",
-	"scope_type",
-	"scope_id",
-	"created_at",
-	"updated_at",
-]);
-const cols = $derived(
-	rows[0]
-		? Object.keys(rows[0])
-				.filter((k) => !SKIP.has(k))
-				.slice(0, 6)
-		: [],
+/** `/staff` sits below the user's own home; the other portals are a home themselves. */
+const trail = $derived(
+	home === STAFF_HOME
+		? [homeCrumb(), { label: "Kepegawaian saya", href: home }]
+		: [{ label: "Beranda", href: home }],
 );
+const fields = $derived(portalFields(endpoint, home));
+const request = $derived(portalRequest(endpoint, home));
+/** The only possible value of `request.single`, e.g. a guardian's one child. */
+let only = $state<string | null>(null);
+let opening = $state(false);
+/** Why the form cannot be opened yet. */
+let blocked = $state<string | null>(null);
+const noun = $derived(title.toLowerCase().replace(/ saya$/, ""));
 const filtered = $derived.by(() => {
 	const q = search.trim().toLowerCase();
 	if (!q) return rows;
 	return rows.filter((row) =>
-		Object.values(row).some(
-			(val) => val != null && String(val).toLowerCase().includes(q),
+		fields.some((field) =>
+			String(row[field.name] ?? "")
+				.toLowerCase()
+				.includes(q),
 		),
 	);
 });
 
-function humanize(key: string): string {
-	return key.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
-}
-
-/** Money is stored in cents (`*_minor`); show whole rupiah. */
-function display(key: string, val: unknown): string {
-	if (typeof val === "number" && key.endsWith("_minor")) {
-		return rupiah(val);
-	}
-	return String(val);
+async function readPage(cursor: string | null): Promise<Page> {
+	return session.client.apiList<Page>(
+		endpoint,
+		`limit=${PAGE}${cursor ? `&cursor=${cursor}` : ""}`,
+	);
 }
 
 async function load() {
@@ -66,12 +80,14 @@ async function load() {
 	loading = true;
 	error = null;
 	try {
-		const body = await session.client.apiList<{ data?: Row[] }>(endpoint);
+		const body = await readPage(null);
 		if (seq !== loadSeq) return;
 		rows = Array.isArray(body.data) ? body.data : [];
+		nextCursor = body.meta?.next_cursor ?? null;
 	} catch (e) {
 		if (seq !== loadSeq) return;
 		rows = [];
+		nextCursor = null;
 		if (e instanceof EdutrenApiError) signalApiError(e.body.code);
 		error = e instanceof Error ? e.message : "Gagal memuat data.";
 	} finally {
@@ -79,8 +95,72 @@ async function load() {
 	}
 }
 
+async function loadMore() {
+	if (!nextCursor || loadingMore) return;
+	const seq = loadSeq;
+	loadingMore = true;
+	try {
+		const body = await readPage(nextCursor);
+		if (seq !== loadSeq) return;
+		rows = [...rows, ...(body.data ?? [])];
+		nextCursor = body.meta?.next_cursor ?? null;
+	} catch (e) {
+		if (seq === loadSeq)
+			error = e instanceof Error ? e.message : "Gagal memuat data.";
+	} finally {
+		loadingMore = false;
+	}
+}
+
+/** Open the form, unless the school has nothing to pick from yet. */
+async function openRequest() {
+	if (!request) return;
+	const { missing, single, form } = request;
+	notice = null;
+	blocked = null;
+	only = null;
+	opening = true;
+	try {
+		const lists = form.fields.filter(
+			({ name, endpoint }) => endpoint && (name === single || missing[name]),
+		);
+		const rows = await Promise.all(
+			lists.map(async ({ endpoint }) => {
+				const body = await session.client.apiList<Page>(endpoint as string, "");
+				return body.data ?? [];
+			}),
+		);
+		for (const [i, { name }] of lists.entries()) {
+			if (rows[i].length === 0 && missing[name]) {
+				blocked = missing[name];
+				return;
+			}
+			if (name === single && rows[i].length === 1) only = String(rows[i][0].id);
+		}
+	} catch {
+		// The form shows the same lists and says what went wrong.
+	} finally {
+		opening = false;
+	}
+	requesting = true;
+}
+
+/** Portal accounts send to the portal route; staff use the module's own route. */
+function sender(target: string | undefined) {
+	return target
+		? (body: Record<string, unknown>) =>
+				session.client.apiWrite(target, {
+					method: "POST",
+					body: JSON.stringify(body),
+				})
+		: undefined;
+}
+
 $effect(() => {
 	void endpoint;
+	search = "";
+	notice = null;
+	requesting = false;
 	void load();
 });
 </script>
@@ -90,57 +170,108 @@ $effect(() => {
 </svelte:head>
 
 <div class="space-y-5">
-	<PageHeader {title} description={description ?? "Data milik akun Anda pada ruang kerja aktif."} crumbs={[{ label: "Beranda", href: home }, { label: title }]} />
+	<PageHeader {title} description={description ?? "Data milik akun Anda pada ruang kerja aktif."} crumbs={[...trail, { label: title }]}>
+		{#snippet actions()}
+			{#if request}
+				<Button variant="primary" icon="plus" loading={opening} onclick={() => void openRequest()}>{request.button}</Button>
+			{/if}
+		{/snippet}
+	</PageHeader>
+
+	{#if blocked}
+		<Banner tone="info">{blocked}</Banner>
+	{/if}
+	{#if notice}
+		<Banner tone="success">{notice}</Banner>
+	{/if}
 
 	{#if error}
 		<ErrorState message={error} onRetry={load} />
 	{:else if loading}
 		<LoadingState label="Memuat data…" />
 	{:else if rows.length === 0}
-		<EmptyState title={`Belum ada ${title.toLowerCase()}`} description="Data akan tampil di sini setelah tersedia pada lembaga aktif." />
+		<EmptyState title={`Belum ada ${noun}`} description={request ? `Tekan "${request.button}" untuk mengirim yang pertama.` : "Data akan tampil di sini setelah tersedia pada lembaga aktif."} />
 	{:else}
-		<div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3">
+		<div class="flex flex-wrap items-center justify-between gap-3">
 			<div class="relative w-full sm:w-72">
-				<Icon name="search" size={16} class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-slate-400" />
+				<Icon name="search" size={16} class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-slate-500" />
 				<input
 					type="search"
-					aria-label={`Cari ${title.toLowerCase()}`}
+					aria-label={`Cari ${noun}`}
 					bind:value={search}
-					placeholder={`Cari ${title.toLowerCase()}…`}
-					class="min-h-9 w-full rounded-md border border-slate-300 bg-white pr-3 pl-9 text-sm text-slate-900 focus:border-teal-700 focus:outline-none"
+					placeholder={`Cari ${noun}…`}
+					class={searchClass}
 				/>
 			</div>
-			<span class="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">
-				{filtered.length} data
-			</span>
+			<p class="text-sm text-slate-600" aria-live="polite">
+				{search.trim() ? `${filtered.length} dari ${rows.length}` : rows.length} data{nextCursor ? " dimuat" : ""}
+			</p>
 		</div>
 
-		<div class="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-xs">
-			<table class="min-w-full divide-y divide-slate-200 text-sm">
-				<thead class="bg-slate-50 text-left text-xs font-semibold tracking-wide text-slate-600 uppercase">
-					<tr>
-						{#each cols as c (c)}
-							<th class="px-4 py-3">{humanize(c)}</th>
-						{/each}
-					</tr>
-				</thead>
-				<tbody class="divide-y divide-slate-100">
-					{#each filtered as row, idx (row.id ?? idx)}
-						<tr class="hover:bg-slate-50/70">
-							{#each cols as c (c)}
-								{@const val = row[c]}
-								<td class="px-4 py-2.5 text-slate-800">
-									{#if val == null || val === ""}
-										<span class="text-slate-400">—</span>
-									{:else}
-										{display(c, val)}
-									{/if}
-								</td>
+		{#if filtered.length === 0}
+			<EmptyState title="Tidak ada yang cocok" description={`Tidak ada data yang memuat "${search.trim()}"${nextCursor ? " pada data yang sudah dimuat" : ""}.`} />
+		{:else}
+			<!-- Phones read one record at a time; a seven-column table would scroll sideways. -->
+			<ul class="space-y-3 md:hidden">
+				{#each filtered as row, index (row.id ?? index)}
+					<li class="rounded-lg border border-slate-200 bg-white p-4">
+						<dl class="space-y-1.5 text-sm">
+							{#each fields as field (field.name)}
+								<div class="flex justify-between gap-4">
+									<dt class="shrink-0 text-slate-600">{field.label}</dt>
+									<dd class="min-w-0 text-right break-words text-slate-900"><TypedCell {field} {row} /></dd>
+								</div>
+							{/each}
+						</dl>
+					</li>
+				{/each}
+			</ul>
+			<div class="hidden overflow-x-auto rounded-lg border border-slate-200 bg-white md:block">
+				<table class="min-w-full divide-y divide-slate-200 text-sm">
+					<thead class="bg-slate-50 text-left text-xs font-semibold text-slate-600">
+						<tr>
+							{#each fields as field (field.name)}
+								<th class="px-4 py-3">{field.label}</th>
 							{/each}
 						</tr>
-					{/each}
-				</tbody>
-			</table>
-		</div>
+					</thead>
+					<tbody class="divide-y divide-slate-100">
+						{#each filtered as row, index (row.id ?? index)}
+							<tr class="hover:bg-slate-50/70">
+								{#each fields as field (field.name)}
+									<td class="px-4 py-2.5 text-slate-800"><TypedCell {field} {row} /></td>
+								{/each}
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			</div>
+		{/if}
+		{#if nextCursor}
+			<div class="flex justify-center">
+				<Button loading={loadingMore} onclick={() => void loadMore()}>Muat lagi</Button>
+			</div>
+		{/if}
 	{/if}
 </div>
+
+{#if requesting && request}
+	<AddRowDialog
+		form={{
+			...request.form,
+			fields: request.form.fields.filter((field) => !only || field.name !== request.single),
+			send: sender(request.endpoint),
+		}}
+		label={request.title}
+		title={request.title}
+		submitLabel="Kirim"
+		saved={request.saved}
+		fixed={only && request.single ? { ...request.fixed, [request.single]: only } : request.fixed}
+		onSaved={(message) => {
+			requesting = false;
+			notice = message;
+			void load();
+		}}
+		onClose={() => (requesting = false)}
+	/>
+{/if}

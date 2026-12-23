@@ -59,7 +59,8 @@ pub async fn mark_claims_reimbursed(
 
 #[derive(Debug, Deserialize)]
 pub struct CreateRequest {
-    pub employee_id: Uuid,
+    /// Left out by the form: the claim is always for the caller.
+    pub employee_id: Option<Uuid>,
     pub amount_minor: i64,
     pub receipt_key: String,
     pub note: Option<String>,
@@ -125,7 +126,7 @@ pub async fn portal_claims(
     auth: AuthContext,
     axum::extract::Query(page): axum::extract::Query<edutren_shared::KeysetQuery>,
 ) -> Result<Json<edutren_shared::PaginatedResponse<serde_json::Value>>, AppError> {
-    let actor = edutren_core::portal_self::actor(&state, &auth).await?;
+    let actor = edutren_core::portal_self::staff_actor(&state, &auth).await?;
     edutren_core::portal_self::rows_paged(
         &state,
         &actor,
@@ -180,25 +181,19 @@ pub async fn create_claim(
     if !valid_claim_amount(req.amount_minor) || req.receipt_key.trim().is_empty() {
         return Err(AppError::bad_request(
             "CLAIM_INCOMPLETE",
-            "Jumlah dan kunci nota wajib diisi.",
+            "Jumlah dan foto nota wajib diisi.",
         ));
     }
     let (scope_type, scope_id) = auth.active_module_scope()?;
-    if !edutren_core::people::employee_in_scope(&state.pool, scope_type, scope_id, req.employee_id)
-        .await?
+    if let Some(id) = req.employee_id
+        && !edutren_core::people::employee_in_scope(&state.pool, scope_type, scope_id, id).await?
     {
         return Err(AppError::not_found(
             "EMPLOYEE_NOT_FOUND",
             "Pegawai tidak ditemukan.",
         ));
     }
-    if !auth.owns_employee(&state.pool, req.employee_id).await? {
-        return Err(AppError::forbidden(
-            "NOT_YOUR_RECORD",
-            None,
-            "Klaim hanya dapat diajukan untuk pegawai milik akun ini.",
-        ));
-    }
+    let employee_id = auth.own_employee(&state.pool, req.employee_id).await?;
 
     let receipt_key = req.receipt_key.trim();
     // F1.06: receipts are stored as private files, not raw content in the database.
@@ -236,7 +231,15 @@ pub async fn create_claim(
         .filter(|s| !s.trim().is_empty())
     {
         Some(encoded) => Some(receipt_digest(encoded)?),
-        None => None,
+        None => {
+            edutren_core::files::stored_digest(
+                &state.pool,
+                scope_type.as_str(),
+                scope_id,
+                receipt_key,
+            )
+            .await?
+        }
     };
     let receipt_number = req
         .receipt_number
@@ -281,7 +284,7 @@ pub async fn create_claim(
     .bind(id)
     .bind(scope_type.as_str())
     .bind(scope_id)
-    .bind(req.employee_id)
+    .bind(employee_id)
     .bind(req.amount_minor)
     .bind(req.receipt_key.trim())
     .bind(req.note.as_deref().map(str::trim).filter(|s| !s.is_empty()))

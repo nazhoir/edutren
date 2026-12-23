@@ -1,3 +1,4 @@
+import type { Row } from "../core/types";
 import type { ModuleUi } from "./types";
 
 export const GENDER = [
@@ -14,7 +15,16 @@ const DAYS = [
 	"Sabtu",
 	"Minggu",
 ].map((label, i) => ({ value: String(i + 1), label }));
+/** Tahfidz grades with their customary names. */
+const TAHFIDZ_GRADES = [
+	{ value: "A", label: "A (mumtaz)" },
+	{ value: "B", label: "B (jayyid jiddan)" },
+	{ value: "C", label: "C (jayyid)" },
+	{ value: "D", label: "D (maqbul)" },
+];
 const ACADEMIC = { read: "ACADEMIC_READ", write: "ACADEMIC_WRITE" } as const;
+/** Marks, learning results, and teaching journals (K-82): teachers, heads, and admins only. */
+const TEACHING = { read: "TEACHING_READ", write: "TEACHING_WRITE" } as const;
 /**
  * K-61: basic academic data is set by the Foundation. Institutions linked to a Foundation
  * only read this screen; standalone institutions and foundations still write.
@@ -77,7 +87,15 @@ const ACADEMIC_INSTITUTION_VIEWS = new Set([
 	"kkn-log",
 	"bap",
 ]);
+const leaveDecided = (r: Row) =>
+	r.status === "PENDING"
+		? null
+		: "Cuti yang sudah diputuskan tidak dapat diubah atau dihapus. Minta pimpinan membatalkan keputusannya dulu.";
 const BK = { read: "COUNSELING_READ", write: "COUNSELING_WRITE" } as const;
+const BOARDING_STATUS = [
+	{ value: "MUKIM", label: "Mukim" },
+	{ value: "NON_MUKIM", label: "Tidak mukim" },
+];
 const SCHOOLS = ["FORMAL", "PESANTREN", "DINIYAH"] as const;
 const NOT_COURSE = ["FORMAL", "PESANTREN", "DINIYAH", "HIGHER_ED"] as const;
 const PT = ["HIGHER_ED"] as const;
@@ -169,11 +187,12 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 				fields: {
 					nik: {
 						pattern: "^\\d{16}$",
-						patternMessage: "NIK harus 16 digit angka (INVALID_NIK).",
+						patternMessage: "NIK harus 16 digit angka.",
 						hint: "16 digit sesuai KK.",
 					},
 					nisn: { pattern: "^\\d{10}$", patternMessage: "NISN 10 digit." },
 					gender: { kind: "radio", required: true, options: GENDER },
+					boarding_status: { kind: "radio", options: BOARDING_STATUS },
 					study_group_id: { kind: "entity" },
 					grade: { hidden: true },
 					person_id: { hidden: true },
@@ -195,7 +214,6 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 						fk: "student_id",
 						label: "Wali",
 						columns: ["guardian_person_id", "relation"],
-						create: true,
 					},
 					{
 						table: "stu_transfers",
@@ -210,7 +228,6 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 						],
 					},
 				],
-				detailPanel: "students/summary",
 				createLabel: "Tambah peserta didik",
 			},
 			{
@@ -601,7 +618,6 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 						fk: "assignment_id",
 						label: "Siswa kelompok",
 						columns: ["student_id"],
-						create: true,
 					},
 				],
 				createLabel: "Tugaskan guru",
@@ -642,6 +658,7 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 				icon: "clock",
 				group: "Pengaturan akademik",
 				units: [...SCHOOLS],
+				custom: "academic/timetable",
 				columns: [
 					"day_group",
 					"sequence",
@@ -749,7 +766,6 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 						fk: "study_group_id",
 						label: "Anggota",
 						columns: ["student_id", "joined_on"],
-						create: true,
 					},
 					{
 						table: "edu_schedules",
@@ -758,7 +774,6 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 						columns: ["day_of_week", "starts_minute", "subject", "employee_id"],
 					},
 				],
-				detailPanel: "academic/group-summary",
 			},
 			{
 				key: "anggota-rombel",
@@ -837,7 +852,7 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 				filters: ["subject", "phase"],
 				search: ["description", "code"],
 				sort: { field: "sequence", dir: "asc" },
-				...ACADEMIC,
+				...TEACHING,
 				fields: { description: { kind: "textarea", span: 2 } },
 			},
 			// ---------------------------------------------------------------- schedule
@@ -883,6 +898,34 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 					"schedule_mode",
 				],
 				search: ["subject", "room", "week_label"],
+				form: [
+					{
+						title: "Pelajaran",
+						fields: [
+							"period_id",
+							"study_group_id",
+							"subject",
+							"employee_id",
+							"day_of_week",
+							"starts_minute",
+							"ends_minute",
+							"room",
+							"room_shared",
+							"assignment_id",
+						],
+					},
+					{
+						title: "Pola pekan",
+						fields: [
+							"schedule_mode",
+							"cycle_length",
+							"active_weeks",
+							"cycle_anchor_date",
+							"week_label",
+							"specific_dates",
+						],
+					},
+				],
 				fields: {
 					day_of_week: { kind: "select", options: DAYS, label: "Hari" },
 					starts_minute: { kind: "time", label: "Jam mulai" },
@@ -891,42 +934,60 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 					assignment_id: {
 						kind: "entity",
 						ref: "edu_teaching_assignments",
-						label: "Kelompok penugasan (opsional)",
+						label: "Kelompok penugasan",
 						hint: "Pilih bila 1 mapel di kelas ini diampu lebih dari 1 guru dengan pembagian siswa.",
 					},
 					subject: { label: "Mata pelajaran" },
+					room: {
+						label: "Ruang",
+						placeholder: "Kosongkan bila di kelas sendiri",
+						hint: "Jadwal ditolak bila ruang ini sudah dipakai kelas lain pada jam yang sama.",
+					},
+					room_shared: {
+						kind: "switch",
+						label: "Ruang dipakai bersama",
+						hint: "Nyalakan bila beberapa kelas memang belajar di ruang itu bersamaan.",
+					},
+					// The board links the subject; this list only needs its name.
+					subject_id: { hidden: true },
 					schedule_mode: {
 						kind: "select",
 						options: [
 							{ value: "EVERY_WEEK", label: "Setiap pekan" },
-							{ value: "CYCLE", label: "Siklus N pekan bergantian" },
+							{ value: "CYCLE", label: "Bergantian beberapa pekan" },
 							{ value: "CUSTOM_DATES", label: "Tanggal tertentu" },
 						],
 						label: "Pola jadwal",
 					},
 					cycle_length: {
-						label: "Panjang siklus (pekan)",
-						min: 1,
+						label: "Berulang tiap berapa pekan",
+						min: 2,
 						max: 52,
-						hint: "Mis. 2 untuk bergantian 2 pekan, 3 atau 4 untuk rotasi lebih panjang.",
+						showWhen: { field: "schedule_mode", in: ["CYCLE"] },
+						hint: "Isi 2 untuk pekan ganjil dan genap.",
 					},
 					active_weeks: {
-						kind: "json",
-						label: "Pekan aktif dalam siklus",
-						hint: "Contoh [1] untuk pekan ke-1, [2] untuk pekan ke-2, atau [1, 3].",
+						kind: "weeks",
+						label: "Berlangsung pada",
+						countField: "cycle_length",
+						required: true,
+						showWhen: { field: "schedule_mode", in: ["CYCLE"] },
 					},
 					cycle_anchor_date: {
-						label: "Tanggal acuan siklus (opsional)",
+						label: "Pekan 1 dimulai tanggal",
+						showWhen: { field: "schedule_mode", in: ["CYCLE"] },
 						hint: "Kosongkan untuk mengikuti tanggal mulai semester.",
 					},
 					specific_dates: {
-						kind: "json",
-						label: "Tanggal khusus (JSON)",
-						hint: 'Contoh ["2026-12-11", "2026-12-25"] jika pola Tanggal tertentu.',
+						kind: "dates",
+						label: "Tanggal pelajaran",
+						required: true,
+						showWhen: { field: "schedule_mode", in: ["CUSTOM_DATES"] },
 					},
 					week_label: {
-						label: "Label pekan / rotasi",
-						placeholder: "Mis. Minggu Translation / Pekan Ganjil",
+						label: "Nama pekan",
+						placeholder: "Mis. Pekan ganjil",
+						showWhen: { field: "schedule_mode", in: ["CYCLE"] },
 					},
 				},
 				...ACADEMIC,
@@ -936,12 +997,12 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 						fk: "schedule_id",
 						label: "Guru pengganti",
 						columns: ["substitute_date", "substitute_employee_id", "reason"],
-						create: true,
 					},
 					{
 						table: "pt_bap_logs",
 						fk: "schedule_id",
 						label: "BAP",
+						units: [...PT],
 						columns: ["held_on", "topic", "attendance_summary"],
 						create: true,
 					},
@@ -980,7 +1041,7 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 				group: "Penilaian",
 				units: [...SCHOOLS],
 				custom: "academic/assessment",
-				...ACADEMIC,
+				...TEACHING,
 			},
 			{
 				key: "buku-nilai",
@@ -991,7 +1052,7 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 				group: "Penilaian",
 				units: [...SCHOOLS],
 				custom: "academic/gradebook",
-				...ACADEMIC,
+				...TEACHING,
 			},
 			{
 				key: "komponen",
@@ -1011,7 +1072,7 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 					"kktp",
 				],
 				filters: ["study_group_id", "subject", "kind"],
-				...ACADEMIC,
+				...TEACHING,
 				fields: {
 					weight_pct: {
 						label: "Bobot (%)",
@@ -1045,7 +1106,7 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 					"status",
 				],
 				filters: ["status", "mark"],
-				...ACADEMIC,
+				...TEACHING,
 				editBlocked: (r) =>
 					r.status === "FINAL"
 						? "Nilai final terkunci; minta kepala sekolah membuka kunci."
@@ -1055,7 +1116,13 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 						table: "grd_remedial_logs",
 						fk: "score_id",
 						label: "Riwayat remedial",
-						columns: ["created_at", "previous_score", "new_score", "note"],
+						columns: [
+							"created_at",
+							"previous_score",
+							"raw_score",
+							"new_score",
+							"note",
+						],
 					},
 				],
 			},
@@ -1068,14 +1135,32 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 				group: "Penilaian",
 				units: [...SCHOOLS],
 				readonly: true,
+				description:
+					"Nilai yang berubah setelah nilai pertama. Nilai akhirnya mengikuti kebijakan remedial di komponen nilai.",
 				columns: [
 					"created_at",
-					"score_id",
+					"student_id",
+					"component_id",
 					"previous_score",
+					"raw_score",
 					"new_score",
+					"source_type",
 					"note",
 				],
-				read: "ACADEMIC_READ",
+				filters: ["student_id"],
+				sort: { field: "created_at", dir: "desc" },
+				read: "TEACHING_READ",
+				fields: {
+					student_id: { kind: "person", ref: "mod_students" },
+					source_type: {
+						label: "Asal nilai",
+						options: [
+							{ value: "MANUAL", label: "Diisi guru" },
+							{ value: "CBT", label: "Ujian CBT" },
+							{ value: "LMS", label: "Tugas e-learning" },
+						],
+					},
+				},
 			},
 			{
 				key: "kokurikuler",
@@ -1087,11 +1172,20 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 				units: ["FORMAL"],
 				columns: ["student_id", "theme", "dimension", "level", "note"],
 				filters: ["dimension", "level"],
-				...ACADEMIC,
+				search: ["theme"],
+				...TEACHING,
+				description:
+					"Capaian projek siswa per dimensi. Hasilnya ikut tercetak di rapor.",
 				fields: {
 					student_id: { kind: "person", ref: "mod_students" },
-					level: { kind: "radio" },
+					period_id: { label: "Semester" },
+					theme: {
+						label: "Tema projek",
+						placeholder: "Contoh: Gaya hidup berkelanjutan",
+					},
+					level: { kind: "radio", label: "Capaian" },
 				},
+				sheet: { key: "academic/cocurricular", label: "Isi per kelas" },
 			},
 			{
 				key: "nilai-ekskul",
@@ -1103,11 +1197,14 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 				units: ["FORMAL"],
 				columns: ["student_id", "extracurricular_id", "predicate", "note"],
 				filters: ["extracurricular_id", "predicate"],
-				...ACADEMIC,
+				...TEACHING,
+				description: "Nilai kegiatan siswa. Hasilnya ikut tercetak di rapor.",
 				fields: {
 					student_id: { kind: "person", ref: "mod_students" },
+					period_id: { label: "Semester" },
 					predicate: { kind: "radio" },
 				},
+				sheet: { key: "academic/extracurricular", label: "Isi per kelas" },
 			},
 			// ---------------------------------------------------------------- report cards, promotion & graduation
 			// K-53 P2-3: the main door for "Periode rapor" is `/reports` (the institution page
@@ -1148,7 +1245,6 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 						fk: "card_id",
 						label: "Dispensasi",
 						columns: ["reason", "valid_until"],
-						create: true,
 					},
 				],
 				readonly: true,
@@ -1164,7 +1260,6 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 				columns: ["name", "format"],
 				filters: ["format"],
 				...ACADEMIC,
-				fields: { layout: { kind: "json" } },
 			},
 			{
 				key: "dispensasi",
@@ -1244,15 +1339,7 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 				icon: "book",
 				group: "Kitab & diniyah",
 				units: ["DINIYAH"],
-				columns: [
-					"title",
-					"author",
-					"field",
-					"level",
-					"method",
-					"total_chapters",
-				],
-				filters: ["field", "level", "method"],
+				columns: ["title", "author", "fan", "level_label", "total_pages"],
 				search: ["title", "author"],
 				...ACADEMIC,
 				children: [
@@ -1260,15 +1347,10 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 						table: "pst_kitab_progress",
 						fk: "kitab_id",
 						label: "Progres pengajian",
-						columns: [
-							"recorded_on",
-							"study_group_id",
-							"student_id",
-							"chapter",
-							"page_from",
-							"page_to",
-						],
+						singular: "Progres",
+						columns: ["recorded_on", "student_id", "current_page", "status"],
 						create: true,
+						edit: true,
 					},
 				],
 			},
@@ -1283,27 +1365,23 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 				columns: [
 					"recorded_on",
 					"kitab_id",
-					"study_group_id",
 					"student_id",
-					"chapter",
-					"page_from",
-					"page_to",
+					"current_page",
+					"status",
 				],
-				filters: ["kitab_id", "study_group_id"],
+				filters: ["kitab_id", "status"],
 				sort: { field: "recorded_on", dir: "desc" },
-				...ACADEMIC,
+				...TEACHING,
 				fields: {
 					student_id: {
 						kind: "person",
 						ref: "mod_students",
 						label: "Santri (sorogan)",
 					},
-					teacher_employee_id: {
-						kind: "person",
-						ref: "mod_employees",
-						label: "Ustadz",
-					},
+					current_page: { required: true, min: 1 },
+					recorded_on: { initial: "CURRENT_DATE" },
 				},
+				createLabel: "Catat progres",
 			},
 			// ---------------------------------------------------------------- higher education
 			{
@@ -1356,7 +1434,7 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 						table: "pt_courses",
 						fk: "study_program_id",
 						label: "Mata kuliah",
-						columns: ["semester", "code", "name", "sks", "kind"],
+						columns: ["semester_no", "code", "name", "credits"],
 						create: true,
 					},
 					{
@@ -1388,19 +1466,17 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 					"code",
 					"name",
 					"study_program_id",
-					"semester",
-					"sks",
-					"kind",
-					"prerequisite_code",
-					"status",
+					"semester_no",
+					"credits",
+					"is_active",
 				],
-				filters: ["study_program_id", "semester", "kind"],
+				filters: ["study_program_id", "semester_no"],
 				search: ["code", "name"],
-				sort: { field: "semester", dir: "asc" },
+				sort: { field: "semester_no", dir: "asc" },
 				...ACADEMIC,
 				fields: {
-					sks: { min: 1, max: 6 },
-					semester: { min: 1, max: 8 },
+					credits: { min: 1, max: 12, label: "SKS" },
+					semester_no: { min: 1, max: 14, label: "Semester" },
 					cpmk: { kind: "textarea", label: "CPMK (OBE)" },
 					prerequisite_code: { label: "Prasyarat (kode MK)" },
 				},
@@ -1415,15 +1491,13 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 				units: [...PT],
 				columns: [
 					"course_id",
-					"class_name",
+					"class_code",
 					"lecturer_employee_id",
-					"day_of_week",
-					"starts_minute",
+					"schedule_label",
 					"room",
 					"capacity",
-					"status",
 				],
-				filters: ["period_id", "lecturer_employee_id", "status"],
+				filters: ["period_id", "lecturer_employee_id"],
 				...ACADEMIC,
 				fields: {
 					lecturer_employee_id: {
@@ -1437,23 +1511,10 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 				},
 				children: [
 					{
-						table: "pt_grades",
-						fk: "offering_id",
-						label: "Nilai",
-						columns: [
-							"student_id",
-							"midterm_score",
-							"final_exam_score",
-							"final_score",
-							"letter",
-							"status",
-						],
-					},
-					{
 						table: "pt_krs_items",
 						fk: "offering_id",
 						label: "Peserta (KRS)",
-						columns: ["krs_id", "status"],
+						columns: ["student_id", "status"],
 					},
 				],
 			},
@@ -1483,15 +1544,7 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 				},
 				editBlocked: (r) =>
 					r.status === "APPROVED" ? "KRS yang disetujui PA terkunci." : null,
-				children: [
-					{
-						table: "pt_krs_items",
-						fk: "krs_id",
-						label: "Mata kuliah diambil",
-						columns: ["offering_id", "status"],
-						create: true,
-					},
-				],
+				children: [],
 			},
 			{
 				key: "krs-item",
@@ -1511,17 +1564,14 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 				units: [...PT],
 				columns: [
 					"student_id",
-					"offering_id",
-					"assignment_score",
-					"midterm_score",
-					"final_exam_score",
-					"final_score",
-					"letter",
+					"course_id",
+					"numeric_score",
+					"letter_grade",
 					"grade_point",
 					"status",
 				],
-				filters: ["status", "letter", "offering_id"],
-				...ACADEMIC,
+				filters: ["status", "course_id"],
+				...TEACHING,
 				fields: { student_id: { kind: "person", ref: "mod_students" } },
 				editBlocked: (r) =>
 					r.status === "FINAL"
@@ -1551,10 +1601,10 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 					"student_id",
 					"period_id",
 					"semester_no",
-					"sks_taken",
+					"credits_taken",
 					"ips",
 					"ipk",
-					"sks_total",
+					"credits_total",
 					"status",
 				],
 				filters: ["status", "period_id", "semester_no"],
@@ -1572,7 +1622,19 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 				columns: ["student_id", "period_id", "reason", "status"],
 				filters: ["status"],
 				...ACADEMIC,
-				fields: { student_id: { kind: "person", ref: "mod_students" } },
+				description:
+					"Pengajuan cuti per semester. Cuti yang disetujui mengubah status semester mahasiswa.",
+				fields: {
+					student_id: {
+						kind: "person",
+						ref: "mod_students",
+						label: "Mahasiswa",
+					},
+					period_id: { label: "Semester" },
+				},
+				editBlocked: leaveDecided,
+				deleteBlocked: leaveDecided,
+				createLabel: "Ajukan cuti",
 			},
 			{
 				key: "tugas-akhir",
@@ -1615,7 +1677,18 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 				],
 				...ACADEMIC,
 				fields: {
-					skpi: { kind: "json", label: "SKPI (JSON)" },
+					skpi: {
+						kind: "parts",
+						label: "Surat Keterangan Pendamping Ijazah (SKPI)",
+						parts: [
+							{ name: "capaian", label: "Capaian pembelajaran", rows: 4 },
+							{ name: "prestasi", label: "Prestasi dan penghargaan" },
+							{ name: "organisasi", label: "Pengalaman organisasi" },
+							{ name: "sertifikat", label: "Sertifikat keahlian" },
+							{ name: "magang", label: "Magang atau kerja praktik" },
+							{ name: "bahasa", label: "Kemampuan bahasa", rows: 1 },
+						],
+					},
 					student_id: { kind: "person", ref: "mod_students" },
 					gpa: { min: 0, max: 4, label: "IPK" },
 				},
@@ -1628,9 +1701,10 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 				icon: "graduation",
 				group: "Perguruan tinggi",
 				units: [...PT],
-				columns: ["name", "held_on", "venue", "quota", "status"],
+				columns: ["name", "held_on", "location", "quota", "status"],
 				filters: ["status"],
 				...ACADEMIC,
+				fields: { held_on: { label: "Tanggal wisuda" } },
 				children: [
 					{
 						table: "pt_yudisium_graduations",
@@ -1650,18 +1724,34 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 				units: [...PT],
 				columns: [
 					"student_id",
-					"graduated_year",
+					"graduation_year",
 					"employment_status",
-					"waiting_months",
-					"job_relevance",
-					"employer",
+					"company_name",
+					"months_to_job",
 				],
-				filters: ["employment_status", "graduated_year"],
+				filters: ["employment_status", "graduation_year"],
 				...ACADEMIC,
 				fields: {
 					student_id: { kind: "person", ref: "mod_students", label: "Alumni" },
-					waiting_months: { label: "Masa tunggu (bulan)" },
+					graduation_year: { min: 1950 },
+					employment_status: { label: "Kegiatan sekarang" },
+					company_name: {
+						label: "Tempat kerja, usaha, atau kampus",
+						showWhen: {
+							field: "employment_status",
+							in: ["EMPLOYED", "SELF_EMPLOYED", "STUDYING"],
+						},
+					},
+					months_to_job: {
+						label: "Masa tunggu (bulan)",
+						hint: "Jarak dari lulus sampai mulai bekerja, berusaha, atau kuliah lagi.",
+						showWhen: {
+							field: "employment_status",
+							in: ["EMPLOYED", "SELF_EMPLOYED", "STUDYING"],
+						},
+					},
 				},
+				createLabel: "Tambah respons",
 			},
 			{
 				key: "mbkm",
@@ -1704,9 +1794,15 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 				table: "pt_kkn_groups",
 				label: "Kelompok KKN",
 				singular: "Kelompok",
-				hidden: true,
+				icon: "users",
+				group: "Perguruan tinggi",
+				units: [...PT],
+				columns: ["village", "batch_id", "dpl_employee_id"],
 				...ACADEMIC,
-				fields: { dpl_employee_id: { kind: "person", ref: "mod_employees" } },
+				fields: {
+					batch_id: { label: "Angkatan KKN" },
+					dpl_employee_id: { kind: "person", ref: "mod_employees" },
+				},
 				children: [
 					{
 						table: "pt_kkn_daily_logs",
@@ -1735,7 +1831,7 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 				group: "Perguruan tinggi",
 				units: [...PT],
 				columns: ["held_on", "schedule_id", "topic", "attendance_summary"],
-				...ACADEMIC,
+				...TEACHING,
 				fields: { signed_document_key: { kind: "file" } },
 			},
 		],
@@ -1790,7 +1886,21 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 					},
 				],
 				fields: {
-					person_id: { kind: "person", label: "Orang" },
+					person_type: {
+						label: "Untuk",
+						options: [
+							{ value: "STUDENT", label: "Peserta didik" },
+							{ value: "GTK", label: "Guru & pegawai" },
+						],
+					},
+					person_id: {
+						kind: "person",
+						label: "Nama",
+						refBy: {
+							field: "person_type",
+							tables: { STUDENT: "mod_students", GTK: "mod_employees" },
+						},
+					},
 					latitude: { hint: "Wajib untuk metode GPS (geofence 100 m)." },
 				},
 				...ACADEMIC,
@@ -1829,11 +1939,10 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 					"student_id",
 					"requested_by",
 					"topic",
-					"urgency",
-					"preferred_at",
+					"preferred_on",
 					"status",
 				],
-				filters: ["status", "topic", "urgency", "requested_by"],
+				filters: ["status", "requested_by"],
 				sort: { field: "created_at", dir: "desc" },
 				...BK,
 				sensitive:
@@ -1877,25 +1986,10 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 						columns: ["scheduled_at", "kind", "topic", "status"],
 					},
 					{
-						table: "bk_referrals",
-						fk: "case_id",
-						label: "Rujukan",
-						columns: ["kind", "referred_to", "status"],
-						create: true,
-					},
-					{
-						table: "bk_behavior_contracts",
-						fk: "case_id",
-						label: "Kontrak perilaku",
-						columns: ["agreed_on", "review_on", "status"],
-						create: true,
-					},
-					{
 						table: "bk_case_access",
 						fk: "case_id",
 						label: "Akses sementara",
 						columns: ["user_id", "granted_at", "expires_at"],
-						create: true,
 					},
 				],
 			},
@@ -1946,7 +2040,46 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 				columns: ["referred_on", "student_id", "kind", "referred_to", "status"],
 				filters: ["status", "kind"],
 				...BK,
-				fields: { student_id: { kind: "person", ref: "mod_students" } },
+				description:
+					"Siswa yang ditangani pihak lain. Hasilnya dicatat saat rujukan selesai.",
+				fields: {
+					student_id: { kind: "person", ref: "mod_students" },
+					kind: { label: "Dirujuk kepada" },
+					referred_to: {
+						label: "Nama orang atau lembaga",
+						placeholder: "Contoh: Puskesmas Kauman",
+					},
+					referred_on: { initial: "CURRENT_DATE" },
+					status: {
+						options: [
+							{ value: "OPEN", label: "Baru dirujuk" },
+							{ value: "IN_PROGRESS", label: "Sedang ditangani" },
+							{ value: "CLOSED", label: "Selesai" },
+						],
+					},
+					outcome: { label: "Hasil rujukan" },
+				},
+				editBlocked: (r) =>
+					r.status === "CLOSED"
+						? "Rujukan yang sudah selesai tidak dapat diubah. Ubah statusnya dulu."
+						: null,
+				deleteBlocked: (r) =>
+					r.status === "OPEN"
+						? null
+						: "Rujukan yang sudah ditindaklanjuti tidak dapat dihapus.",
+				form: [
+					{
+						title: "Rujukan",
+						fields: [
+							"student_id",
+							"referred_on",
+							"kind",
+							"referred_to",
+							"reason",
+						],
+					},
+				],
+				createLabel: "Tambah rujukan",
 			},
 			{
 				key: "kontrak",
@@ -1959,13 +2092,29 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 					"student_id",
 					"agreed_on",
 					"review_on",
-					"signed_student",
-					"signed_guardian",
+					"commitments",
 					"status",
 				],
 				filters: ["status"],
 				...BK,
-				fields: { student_id: { kind: "person", ref: "mod_students" } },
+				fields: {
+					student_id: { kind: "person", ref: "mod_students" },
+					agreed_on: { initial: "CURRENT_DATE" },
+					commitments: {
+						kind: "textarea",
+						label: "Isi kesepakatan",
+						hint: "Tulis satu kesepakatan per baris.",
+					},
+				},
+				editBlocked: (r) =>
+					r.status === "ACTIVE"
+						? null
+						: "Kontrak yang sudah dinilai tidak dapat diubah. Aktifkan lagi dulu.",
+				deleteBlocked: (r) =>
+					r.status === "ACTIVE"
+						? null
+						: "Kontrak yang sudah dinilai tidak dapat dihapus.",
+				createLabel: "Buat kontrak",
 			},
 			{
 				key: "kunjungan-rumah",
@@ -2014,6 +2163,8 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 						label: "Layanan klasikal",
 						columns: ["held_on", "study_group_id", "topic", "status"],
 						create: true,
+						edit: true,
+						rowActions: true,
 					},
 				],
 			},
@@ -2036,12 +2187,21 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 				sort: { field: "held_on", dir: "desc" },
 				...BK,
 				fields: {
+					program_id: { label: "Program BK" },
 					counselor_employee_id: {
 						kind: "person",
 						ref: "mod_employees",
 						label: "Konselor",
+						hint: "Kosongkan bila Anda sendiri yang memberi layanan.",
 					},
+					evaluation_process: { kind: "textarea", label: "Evaluasi proses" },
+					evaluation_result: { kind: "textarea", label: "Evaluasi hasil" },
 				},
+				deleteBlocked: (r) =>
+					r.status === "PLANNED"
+						? null
+						: "Layanan yang sudah terlaksana tidak dapat dihapus.",
+				createLabel: "Rencanakan layanan",
 			},
 			{
 				key: "asesmen",
@@ -2060,7 +2220,11 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 				filters: ["instrument", "status"],
 				...BK,
 				fields: {
-					result: { kind: "json" },
+					result: {
+						kind: "pairs",
+						label: "Hasil asesmen",
+						hint: "Isi nama bidang di kiri dan nilainya di kanan.",
+					},
 					student_id: { kind: "person", ref: "mod_students" },
 				},
 			},
@@ -2080,12 +2244,23 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 				...BK,
 				fields: {
 					student_id: { kind: "person", ref: "mod_students" },
+					observed_on: { initial: "CURRENT_DATE" },
+					situation: {
+						kind: "textarea",
+						hint: "Di mana, kapan, dan sedang apa.",
+					},
+					behavior: {
+						kind: "textarea",
+						hint: "Tulis yang terlihat, tanpa penilaian.",
+					},
 					observer_employee_id: {
 						kind: "person",
 						ref: "mod_employees",
 						label: "Pengamat",
+						hint: "Kosongkan bila Anda sendiri yang mengamati.",
 					},
 				},
+				createLabel: "Tambah catatan",
 			},
 			{
 				key: "laporan",
@@ -2139,8 +2314,10 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 						table: "pst_room_inspections",
 						fk: "dormitory_id",
 						label: "Kebersihan kamar",
-						columns: ["inspected_on", "room", "score"],
+						singular: "Pemeriksaan",
+						columns: ["inspected_on", "score", "inspector_name", "note"],
 						create: true,
+						edit: true,
 					},
 				],
 			},
@@ -2167,26 +2344,24 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 				key: "kebersihan",
 				table: "pst_room_inspections",
 				label: "Kebersihan kamar",
-				singular: "Inspeksi",
+				singular: "Pemeriksaan",
 				icon: "sparkles",
 				group: "Asrama",
 				columns: [
 					"inspected_on",
 					"dormitory_id",
-					"room",
 					"score",
-					"inspector_employee_id",
+					"inspector_name",
+					"note",
 				],
 				sort: { field: "inspected_on", dir: "desc" },
 				...ACADEMIC,
 				fields: {
-					score: { min: 0, max: 100 },
-					inspector_employee_id: {
-						kind: "person",
-						ref: "mod_employees",
-						label: "Pemeriksa",
-					},
+					inspected_on: { initial: "CURRENT_DATE" },
+					score: { min: 0, max: 100, hint: "Dari 0 sampai 100." },
+					inspector_name: { label: "Pemeriksa" },
 				},
+				createLabel: "Catat pemeriksaan",
 			},
 			{
 				key: "tahfidz",
@@ -2205,23 +2380,15 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 				singular: "Halaqah",
 				icon: "users",
 				group: "Tahfidz",
-				columns: [
-					"name",
-					"kind",
-					"mentor_employee_id",
-					"schedule_note",
-					"target_juz",
-					"status",
-				],
-				filters: ["kind", "status"],
+				columns: ["name", "teacher_employee_id", "schedule_label", "status"],
+				filters: ["status"],
 				...ACADEMIC,
 				fields: {
-					mentor_employee_id: {
+					teacher_employee_id: {
 						kind: "person",
 						ref: "mod_employees",
 						label: "Muhaffizh",
 					},
-					target_juz: { label: "Target juz/tahun" },
 				},
 				children: [
 					{
@@ -2230,6 +2397,7 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 						label: "Anggota",
 						columns: ["student_id", "joined_on"],
 						create: true,
+						edit: true,
 					},
 					{
 						table: "edu_tahfidz_logs",
@@ -2254,7 +2422,10 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 				singular: "Anggota",
 				hidden: true,
 				...ACADEMIC,
-				fields: { student_id: { kind: "person", ref: "mod_students" } },
+				fields: {
+					student_id: { kind: "person", ref: "mod_students", label: "Santri" },
+					joined_on: { initial: "CURRENT_DATE" },
+				},
 			},
 			{
 				key: "setoran",
@@ -2281,6 +2452,7 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 					student_id: { kind: "person", ref: "mod_students" },
 					grade: {
 						kind: "radio",
+						options: TAHFIDZ_GRADES,
 						hint: "A: lancar tanpa salah · B: 1–2 salah · C: 3–5 salah · D: ulang.",
 					},
 				},
@@ -2294,28 +2466,52 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 				icon: "award",
 				group: "Tahfidz",
 				columns: [
-					"exam_on",
+					"examined_on",
 					"student_id",
 					"juz",
-					"final_score",
-					"predicate",
+					"total_score",
+					"result",
 					"certificate_number",
-					"status",
 				],
-				filters: ["status", "juz", "predicate"],
-				sort: { field: "exam_on", dir: "desc" },
+				filters: ["juz", "result"],
+				sort: { field: "examined_on", dir: "desc" },
 				...ACADEMIC,
 				fields: {
-					student_id: { kind: "person", ref: "mod_students" },
+					student_id: { kind: "person", ref: "mod_students", label: "Santri" },
 					examiner_employee_id: {
 						kind: "person",
 						ref: "mod_employees",
 						label: "Penguji",
 					},
+					juz: { min: 1, max: 30 },
 					fluency_score: { label: "Kelancaran (50%)", min: 0, max: 100 },
 					tajwid_score: { label: "Tajwid (30%)", min: 0, max: 100 },
 					fashahah_score: { label: "Fashahah (20%)", min: 0, max: 100 },
+					result: {
+						hint: "Isi setelah ketiga nilai lengkap.",
+					},
+					certificate_number: {
+						label: "Nomor syahadah",
+						hint: "Untuk santri yang lulus.",
+						showWhen: { field: "result", in: ["PASSED"] },
+					},
 				},
+				form: [
+					{
+						title: "Ujian",
+						fields: [
+							"student_id",
+							"juz",
+							"examined_on",
+							"examiner_employee_id",
+							"fluency_score",
+							"tajwid_score",
+							"fashahah_score",
+							"result",
+							"certificate_number",
+						],
+					},
+				],
 				createLabel: "Jadwalkan ujian",
 			},
 			{
@@ -2334,7 +2530,7 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 				label: "Catatan ibadah",
 				singular: "Catatan",
 				hidden: true,
-				columns: ["attendance_date", "student_id", "prayer", "status"],
+				columns: ["prayer_date", "student_id", "prayer", "status"],
 				filters: ["prayer", "status"],
 				...ACADEMIC,
 			},
@@ -2366,15 +2562,14 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 				icon: "users",
 				group: "Kedisiplinan",
 				columns: [
-					"visit_on",
-					"slot",
+					"visit_date",
+					"slot_label",
 					"student_id",
-					"guardian_name",
-					"purpose",
+					"visitor_name",
 					"status",
 				],
-				filters: ["status", "slot", "purpose"],
-				sort: { field: "visit_on", dir: "asc" },
+				filters: ["status"],
+				sort: { field: "visit_date", dir: "asc" },
 				...ACADEMIC,
 				fields: { student_id: { kind: "person", ref: "mod_students" } },
 			},
@@ -2458,6 +2653,8 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 				key: "jurnal-pkl",
 				table: "ind_pkl_daily_journals",
 				label: "Jurnal PKL",
+				description:
+					"Kegiatan harian peserta PKL. Untuk menambah, buka Penempatan PKL lalu pakai tombol Catat jurnal pada pesertanya.",
 				singular: "Jurnal",
 				icon: "notebook",
 				columns: [
@@ -2507,7 +2704,10 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 						table: "rpt_extracurricular_grades",
 						fk: "extracurricular_id",
 						label: "Nilai peserta",
-						columns: ["student_id", "predicate"],
+						singular: "Nilai",
+						columns: ["student_id", "period_id", "predicate", "note"],
+						create: true,
+						edit: true,
 					},
 				],
 			},
@@ -2593,12 +2793,33 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 				search: ["title", "subject"],
 				filters: ["status", "study_group_id"],
 				...ACADEMIC,
-				fields: { content: { kind: "json", label: "Isi modul (JSON)" } },
+				fields: {
+					content: {
+						kind: "parts",
+						label: "Isi modul",
+						parts: [
+							{ name: "tujuan", label: "Tujuan pembelajaran" },
+							{ name: "profil_pelajar", label: "Profil pelajar", rows: 2 },
+							{
+								name: "pertanyaan_pemantik",
+								label: "Pertanyaan pemantik",
+								rows: 2,
+							},
+							{ name: "pendahuluan", label: "Kegiatan pendahuluan" },
+							{ name: "inti", label: "Kegiatan inti", rows: 6 },
+							{ name: "penutup", label: "Kegiatan penutup" },
+							{ name: "asesmen", label: "Asesmen" },
+							{ name: "media", label: "Media dan sumber belajar", rows: 2 },
+						],
+					},
+				},
 				detailPanel: "teaching_modules/preview",
 				editBlocked: (r) =>
-					r.status === "APPROVED" || r.status === "PUBLISHED"
-						? "Modul yang sudah disetujui terkunci."
-						: null,
+					r.status === "PUBLISHED"
+						? "Modul ini sudah terbit. Ubah materinya di kelas e-learning."
+						: r.status && r.status !== "DRAFT"
+							? "Modul yang sudah diajukan terkunci. Pilih Kembalikan ke draf untuk mengubahnya."
+							: null,
 				createLabel: "Buat modul ajar",
 			},
 			{

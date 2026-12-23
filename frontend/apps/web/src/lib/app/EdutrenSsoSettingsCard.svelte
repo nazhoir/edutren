@@ -5,7 +5,13 @@
 import { onMount } from "svelte";
 import { session } from "#lib";
 import { controlMonoClass } from "../shared/ui/form/control";
-import { Banner, Button, Icon, StatusBadge } from "../shared/ui/index";
+import {
+	Banner,
+	Button,
+	confirmDialog,
+	Icon,
+	StatusBadge,
+} from "../shared/ui/index";
 
 interface EdutrenSsoCfg {
 	issuer: string;
@@ -92,9 +98,11 @@ async function save(event: SubmitEvent) {
 
 async function clearConfig() {
 	if (
-		!confirm(
-			"Hapus pengaturan SSO Edutren yang tersimpan di aplikasi? Server akan kembali memakai environment server jika tersedia.",
-		)
+		!(await confirmDialog({
+			title: "Hapus pengaturan SSO?",
+			message:
+				"Masuk lewat akun Edutren kembali mengikuti pengaturan bawaan server, bila ada.",
+		}))
 	) {
 		return;
 	}

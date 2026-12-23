@@ -296,7 +296,7 @@ async function handleResend(person: PersonRow) {
 		{#each filteredPeople as person (person.user_id)}
 			<li class="flex flex-wrap items-center gap-3 px-3 py-3 sm:px-4">
 				<Avatar name={person.full_name} size="sm" />
-				<a href="/users/{person.user_id}" class="min-w-0 flex-1">
+				<a href="/users/{person.user_id}" class="min-w-0 flex-1 basis-[calc(100%-3.5rem)] sm:basis-0">
 					<span class="block truncate text-sm font-medium text-slate-900 hover:text-teal-800">
 						{person.full_name}
 					</span>
@@ -305,7 +305,7 @@ async function handleResend(person: PersonRow) {
 						{person.nik ? ` · NIK ${maskNik(person.nik)}` : ""}
 					</span>
 				</a>
-				<span class="flex flex-wrap items-center gap-1">
+				<span class="flex flex-wrap items-center gap-1 pl-11 sm:pl-0">
 					{#each person.memberships as membership (membership.membership_id)}
 						<span
 							class="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700"

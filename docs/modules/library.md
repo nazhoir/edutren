@@ -253,7 +253,7 @@ Notifikasi (target): siswa/wali — tenggat & keterlambatan.
 
 - **`BookRow`**: `id`, `title`, `author`?, `publisher`?, `published_year`?, `isbn`?, `ddc`?, `created_at`
 - **`CopyRow`**: `id`, `book_id`, `barcode`, `status`, `created_at`
-- **`CirculationRow`**: `id`, `copy_id`, `student_id`, `borrowed_on`, `due_on`, `returned_on`?, `fine_amount_minor`, `created_at`
+- **`CirculationRow`**: `id`, `copy_id`, `student_id`, `borrowed_on`, `due_on`, `returned_on`?, `fine_amount_minor`, `created_at`, `status`
 - **`EbookRow`**: `id`, `book_id`?, `title`, `format`, `file_key`, `created_at`
 
 ### A.5 Tabel dan kolom

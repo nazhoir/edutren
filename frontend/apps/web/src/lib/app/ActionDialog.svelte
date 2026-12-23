@@ -2,9 +2,10 @@
 // Workflow action dialog: confirmation + short inputs (decision, status, amount, reason).
 // Fields use the same typed inputs as the add form so the look is consistent.
 
+import { tick } from "svelte";
 import type { Row } from "../shared/core/index";
 import { Button, Dialog, Icon } from "../shared/ui/index";
-import type { RowAction } from "./actions";
+import { actionBody, missingFields, type RowAction } from "./actions";
 import { type TypedField } from "./form";
 import TypedInput from "./TypedInput.svelte";
 
@@ -18,6 +19,8 @@ interface Props {
 	/** Available payment channels; null = show all default options. */
 	channels?: string[] | null;
 	onSubmit: (values: Record<string, unknown>) => void;
+	/** An action with its own dialog saved its changes itself. */
+	onDone?: (message: string) => void;
 	onClose: () => void;
 }
 
@@ -30,6 +33,7 @@ const {
 	fieldErrors = {},
 	channels = null,
 	onSubmit,
+	onDone,
 	onClose,
 }: Props = $props();
 
@@ -66,9 +70,11 @@ function toTypedField(field: RowAction["fields"][number]): TypedField {
 		hidden: false,
 		options,
 		ref: field.ref,
+		endpoint: row ? field.endpoint?.(row) : undefined,
 		hint: field.hint,
 		placeholder: field.placeholder,
-		span: field.kind === "textarea" ? 2 : 1,
+		accept: field.accept,
+		span: ["textarea", "answers"].includes(field.kind) ? 2 : 1,
 	};
 }
 
@@ -87,14 +93,44 @@ $effect(() => {
 	values = initial;
 });
 
-function submit(event: SubmitEvent) {
+/** Fields changed since the last answer; their message no longer applies. */
+let edited = $state<string[]>([]);
+/** Required fields left empty at the last attempt; nothing was sent then. */
+let missing = $state<Record<string, string>>({});
+$effect(() => {
+	void fieldErrors;
+	edited = [];
+});
+$effect(() => {
+	void action;
+	missing = {};
+});
+const problems = $derived({ ...fieldErrors, ...missing });
+
+async function submit(event: SubmitEvent) {
 	event.preventDefault();
-	onSubmit(values);
+	const fields = action?.fields ?? [];
+	missing = missingFields(fields, values);
+	edited = [];
+	if (Object.keys(missing).length) {
+		await tick();
+		document
+			.querySelector<HTMLElement>("#live-action-form [aria-invalid='true']")
+			?.focus();
+		return;
+	}
+	onSubmit(actionBody(fields, values));
 }
 </script>
 
+{#if action?.dialog && row}
+	{#await action.dialog() then { default: Panel }}
+		<Panel {row} {onClose} onDone={(message) => (onDone ? onDone(message) : onClose())} />
+	{/await}
+{/if}
+
 <Dialog
-	open={Boolean(action)}
+	open={Boolean(action) && !action?.dialog}
 	title={action?.label ?? ""}
 	description={action ? `${title} · ${action.label.toLowerCase()}` : undefined}
 	onClose={onClose}
@@ -131,7 +167,15 @@ function submit(event: SubmitEvent) {
 			</div>
 		{/if}
 
-		{#if error}
+		{#if Object.keys(missing).length}
+			<div
+				class="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5 text-sm text-rose-800"
+				role="alert"
+			>
+				<Icon name="alert" size={16} class="mt-0.5 shrink-0 text-rose-700" />
+				<span>Lengkapi isian yang ditandai.</span>
+			</div>
+		{:else if error}
 			<div
 				class="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5 text-sm text-rose-800"
 				role="alert"
@@ -146,9 +190,13 @@ function submit(event: SubmitEvent) {
 				{#each action.fields as field (field.name)}
 					<TypedInput
 						field={toTypedField(field)}
+						{values}
 						value={values[field.name]}
-						error={fieldErrors[field.name]}
-						onChange={(value) => (values = { ...values, [field.name]: value })}
+						error={edited.includes(field.name) ? undefined : problems[field.name]}
+						onChange={(value) => {
+							values = { ...values, [field.name]: value };
+							edited = [...edited, field.name];
+						}}
 						idPrefix="act"
 					/>
 				{/each}

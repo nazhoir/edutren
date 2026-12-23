@@ -3,18 +3,34 @@
 // typed add/edit form (relations through the entity picker, money, dates, enums),
 // row detail, and buttons that only show when the backend endpoint supports them.
 
-import { onDestroy, untrack } from "svelte";
 import { ErrorState, LoadingState } from "@edutren/ui";
+import { onDestroy, tick, untrack } from "svelte";
 import { session } from "#lib";
+import { homeCrumb } from "./sessionNav";
 import { goto } from "$app/navigation";
 import { page } from "$app/state";
-import type { ColumnDef, Row } from "../shared/core/index";
+import {
+	type ColumnDef,
+	type Permission,
+	type Row,
+	rupiah,
+	SYSTEM_COLUMNS,
+	num,
+} from "../shared/core/index";
 import type { RepeaterConfig, ViewConfig } from "../shared/modules/index";
 import { moduleByCode } from "../shared/modules/index";
 import { SCHEMA } from "../shared/schema/schema";
 import { titleOf } from "../shared/schema/titles";
-import { Button, EmptyState, Icon, PageHeader } from "../shared/ui/index";
-import { controlClass } from "../shared/ui/form/control";
+import { controlClass, searchClass } from "../shared/ui/form/control";
+import {
+	Banner,
+	Button,
+	confirmDialog,
+	Dialog,
+	EmptyState,
+	Icon,
+	PageHeader,
+} from "../shared/ui/index";
 import ActionDialog from "./ActionDialog.svelte";
 import EntityPicker from "./EntityPicker.svelte";
 import {
@@ -25,9 +41,11 @@ import {
 } from "./actions";
 import {
 	endpointForTable,
+	hasRowRoute,
 	httpApiAdapter,
 	isPending,
 	isReadOnlyTable,
+	opensRecordPage,
 	readEndpointForTable,
 	staffReadEndpointForTable,
 	UnmappedTableError,
@@ -40,6 +58,8 @@ import {
 	tableModule,
 } from "./capabilities";
 import {
+	acceptedFields,
+	canFill,
 	formSections,
 	initialValues,
 	listColumns,
@@ -48,6 +68,8 @@ import {
 	type TypedField,
 	toPayload,
 	typedField,
+	visibleFields,
+	withChange,
 } from "./form";
 import {
 	foundationManagedInContext,
@@ -55,16 +77,25 @@ import {
 	viewAllowedInContext,
 } from "./liveNav";
 import {
-	ensureRelationLabels,
 	invalidateRelationLabels,
+	relationLabel,
 } from "./relationLabels.svelte";
-import { customScreen, fallbackView, isEntryScreen } from "./customScreens";
+import { rowMatches } from "./cellText";
+import {
+	customScreen,
+	fallbackView,
+	isEntryScreen,
+	SHEETS,
+} from "./customScreens";
 import { importBlocked } from "./import/access";
 import { parseGradingScale, validateGradingScale } from "./gradingScale";
+import { DEEP_ROWS, everyPage } from "./pages";
 import ServerModuleView from "./ServerModuleView.svelte";
+import { pairsProblem } from "./structured";
 import TypedCell from "./TypedCell.svelte";
 import TypedInput from "./TypedInput.svelte";
 import { viewHref } from "./viewSlugs";
+import { holds, maySave } from "./writeAccess";
 
 let {
 	code,
@@ -92,19 +123,17 @@ const category = $derived(session.activeContext?.institution_category ?? null);
 const scopeType = $derived(session.activeContext?.scope_type ?? null);
 // Effective permissions of the active role; empty (not loaded yet) is treated optimistically so buttons
 // do not flicker away, and the server stays the final judge.
-const permissions = $derived(session.permissions);
-const roleCan = (needed: string): boolean =>
-	session.isSuperadmin ||
-	permissions.length === 0 ||
-	permissions.includes(needed);
-/** Writing master data needs `MANAGE`; workflow actions are checked per action. */
-const canWriteRows = $derived(roleCan("MANAGE"));
+const roleCan = (needed: Permission): boolean => holds(session, needed);
 const canAct = $derived(
 	roleCan("APPROVE") ||
 		roleCan("FINANCE_WRITE") ||
 		roleCan("ACADEMIC_WRITE") ||
 		roleCan("HR_WRITE") ||
-		roleCan("LETTER_PROCESS"),
+		roleCan("LETTER_PROCESS") ||
+		roleCan("COUNSELING_WRITE") ||
+		roleCan("TEACHING_WRITE") ||
+		roleCan("STORE_SELL") ||
+		roleCan("STORE_MANAGE"),
 );
 const views = $derived(
 	(mod?.views ?? []).filter(
@@ -205,40 +234,66 @@ const featureEdit = $derived(session.featureAccess(moduleCode, table, "edit"));
 const featureDelete = $derived(
 	session.featureAccess(moduleCode, table, "delete"),
 );
+/** Row being edited; `null` while adding. */
+let editingId = $state<string | null>(null);
+/** Its workflow status: some columns become final with it. */
+let editingStatus = $state<unknown>();
+/** Columns the server did not send for that row: left alone unless the user fills them. */
+let unread = $state<Set<string>>(new Set());
+const everySection = $derived(
+	activeView ? formSections(activeView, columns, category) : [],
+);
+const sectionFields = $derived(
+	everySection.flatMap((section) => (section.repeater ? [] : section.fields)),
+);
 const canCreate = $derived(
 	Boolean(
 		writable &&
+			activeView?.create !== false &&
 			postBase &&
-			canWriteRows &&
+			maySave(session, table, postBase) &&
 			!genericReadOnly &&
-			featureCreate !== false,
+			featureCreate !== false &&
+			canFill(postBase, table, sectionFields),
 	),
 );
 const canEdit = $derived(
 	Boolean(
 		writable &&
 			patchBase &&
-			canWriteRows &&
+			maySave(session, table, patchBase) &&
 			!genericReadOnly &&
-			featureEdit !== false,
+			featureEdit !== false &&
+			acceptedFields(patchBase, table, sectionFields, true).some(
+				(field) => !field.readonly,
+			),
 	),
 );
 const canDelete = $derived(
 	Boolean(
 		writable &&
 			deleteBase &&
-			canWriteRows &&
+			maySave(session, table, deleteBase) &&
 			!genericReadOnly &&
 			featureDelete !== false,
 	),
 );
+/** The dialog that fills a whole class at once, for views that have one. */
+const sheet = $derived(
+	canCreate && !portal && activeView?.sheet
+		? { ...activeView.sheet, load: SHEETS[activeView.sheet.key] }
+		: null,
+);
+let sheetOpen = $state(false);
 const canImport = $derived(
 	!portal && importBlocked(session, code, activeView) === null,
 );
 // CSV export is available when the `.../export` route really exists.
 const exportBase = $derived(staffReadEndpointForTable(table, moduleCode));
 const canExport = $derived(
-	Boolean(exportBase && routeAllows(`${exportBase}/export`, "get")),
+	Boolean(
+		activeView && exportBase && routeAllows(`${exportBase}/export`, "get"),
+	),
 );
 let exporting = $state(false);
 let exportError = $state<string | null>(null);
@@ -263,13 +318,19 @@ async function downloadExport() {
 		exporting = false;
 	}
 }
-const canDetail = $derived(Boolean(base && routeAllows(`${base}/{id}`, "get")));
+// The portal has no record pages, so a row opens there only when it can be read on its own.
+const canDetail = $derived(
+	Boolean(
+		activeView &&
+			(portal ? hasRowRoute(activeView) : opensRecordPage(activeView)),
+	),
+);
 // Workflow actions are derived from real POST routes; empty when the view is read-only.
 const actions = $derived(
 	readonly || !canAct
 		? []
 		: activeView
-			? actionsFor(activeView.table, code, session.activeContext)
+			? actionsFor(activeView.table, code, session.activeContext, session)
 			: [],
 );
 const statusColumn = $derived(
@@ -278,7 +339,22 @@ const statusColumn = $derived(
 const hasRowActions = $derived(actions.length > 0);
 
 const sections = $derived(
-	activeView ? formSections(activeView, columns, category) : [],
+	everySection
+		.map((section) =>
+			section.repeater
+				? section
+				: {
+						...section,
+						fields: acceptedFields(
+							editingId ? patchBase : postBase,
+							table,
+							section.fields,
+							Boolean(editingId),
+							editingStatus,
+						),
+					},
+		)
+		.filter((section) => section.repeater || section.fields.length > 0),
 );
 const allFields = $derived(sections.flatMap((section) => section.fields));
 /** Form section holding an array of child rows (e.g. an employee's education history). */
@@ -297,8 +373,15 @@ const tableColumns = $derived(
 const detailFields = $derived(
 	activeView
 		? columns
-				.filter((column) => column.name !== "id" && column.kind !== "bytes")
+				.filter(
+					(column) =>
+						column.kind !== "bytes" &&
+						(canDetail
+							? column.name !== "id"
+							: !SYSTEM_COLUMNS.has(column.name)),
+				)
 				.map((column) => typedField(activeView, column))
+				.filter((field) => !(field.hidden && field.column.kind === "json"))
 		: [],
 );
 const title = $derived(
@@ -309,36 +392,25 @@ const description = $derived(
 		(activeView ? viewGuide() : (mod?.description ?? "")),
 );
 
-/**
- * Guide text for views without a hand-written description: says what this role can
- * actually do on this screen, so the text never offers a button that is not shown.
- */
+/** One short line for views without their own description; the buttons explain the rest. */
 function viewGuide(): string {
 	if (!activeView) return "";
-	const noun = activeView.singular.toLowerCase();
-	const parts: string[] = [];
-	if (canCreate) {
-		parts.push(
-			`Tambah ${noun} dengan tombol "${activeView.createLabel ?? `Tambah ${noun}`}", cari lewat kotak pencarian, lalu buka baris untuk melihat rinciannya.`,
-		);
-	} else {
-		parts.push(`Daftar ${noun} pada modul ${mod?.label ?? ""}. Cari lewat kotak pencarian${canDetail ? " dan buka baris untuk melihat rinciannya" : ""}.`);
-	}
-	if (canEdit || canDelete) {
-		parts.push(
-			`${canEdit && canDelete ? "Ubah atau hapus" : canEdit ? "Ubah" : "Hapus"} data lewat menu di ujung baris.`,
-		);
-	}
-	if (hasRowActions) parts.push("Proses berikutnya (setujui, terbitkan, dan sejenisnya) ada di tombol aksi tiap baris.");
-	if (canImport) parts.push("Data banyak dapat diimpor dari berkas Excel.");
-	if (!canCreate && !canEdit && fullView && !portal) parts.push(`Perubahan dilakukan di ${liveViewLabel(fullView, category)}.`);
-	return parts.join(" ");
+	if (!canCreate && !canEdit && fullView && !portal)
+		return `Hanya untuk dilihat. Perubahan dilakukan di ${liveViewLabel(fullView, category)}.`;
+	return "";
 }
+/** Sentence case after the verb, but abbreviations such as SK or NISN keep their capitals. */
+const noun = $derived(
+	(activeView?.singular ?? "data").replace(/^[A-Z](?=[a-z])/, (c) =>
+		c.toLowerCase(),
+	),
+);
+const createLabel = $derived(activeView?.createLabel ?? `Tambah ${noun}`);
 const crumbs = $derived(
 	portal
 		? [{ label: "Beranda", href: home }, { label: title }]
 		: [
-				{ label: "Admin", href: "/" },
+				homeCrumb(),
 				{ label: mod?.label ?? code, href: `/modules/${code}` },
 				{ label: title },
 			],
@@ -357,7 +429,13 @@ let loadingMore = $state(false);
 let moreError = $state<string | null>(null);
 
 let formOpen = $state(false);
-let editingId = $state<string | null>(null);
+/** Snapshot of the form as opened; a difference means unsaved input. */
+let pristine = $state("");
+/** Why a row may not be changed; said when its button is pressed. */
+let refused = $state<string | null>(null);
+/** A failed row action; the list itself is still fine. */
+let actionFailed = $state<string | null>(null);
+let formError = $state<string | null>(null);
 let formValues = $state<Record<string, unknown>>({});
 let fieldErrors = $state<Record<string, string>>({});
 /** Child array rows per payload key (e.g. `educations`). */
@@ -400,14 +478,7 @@ function isInherited(row: Row): boolean {
 const filteredRows = $derived.by(() => {
 	const needle = search.trim().toLowerCase();
 	if (!needle) return rows;
-	return rows.filter((row) =>
-		Object.entries(row).some(
-			([key, value]) =>
-				!SKIP_COLS.has(key) &&
-				value != null &&
-				String(value).toLowerCase().includes(needle),
-		),
-	);
+	return rows.filter((row) => rowMatches(row, needle, tableColumns, SKIP_COLS));
 });
 
 function rowLink(row: Row): string | null {
@@ -423,11 +494,24 @@ function rowLink(row: Row): string | null {
 	return `${viewHref(code, activeView.key)}/${String(row.id)}`;
 }
 
-async function ensureLabels() {
-	const refs = tableColumns
-		.filter((field) => field.ref)
-		.map((field) => field.ref as string);
-	if (refs.length) ensureRelationLabels(refs);
+/**
+ * One page, or with a search term as many as `DEEP_ROWS` allows: most lists do not search on the
+ * server, and a match on a later page must not be reported as "not found".
+ */
+async function fetchRows(view: ViewConfig, from?: string | null) {
+	const q = search.trim() || undefined;
+	return everyPage(
+		async (cursor) => {
+			const res = await httpApiAdapter.listRows(view, {
+				q,
+				cursor,
+				limit: q ? 100 : undefined,
+			});
+			return { items: res.items, next: res.nextCursor };
+		},
+		q ? DEEP_ROWS : 1,
+		from,
+	);
 }
 
 async function loadView() {
@@ -436,14 +520,11 @@ async function loadView() {
 	loading = true;
 	error = null;
 	try {
-		const res = await httpApiAdapter.listRows(activeView, {
-			q: search.trim() || undefined,
-		});
+		const { items, next } = await fetchRows(activeView);
 		if (token !== loadToken) return;
-		rows = res.items;
-		nextCursor = res.nextCursor ?? null;
+		rows = items;
+		nextCursor = next;
 		moreError = null;
-		void ensureLabels();
 	} catch (e) {
 		if (token !== loadToken) return;
 		rows = [];
@@ -467,14 +548,10 @@ async function loadMore() {
 	loadingMore = true;
 	moreError = null;
 	try {
-		const res = await httpApiAdapter.listRows(activeView, {
-			q: search.trim() || undefined,
-			cursor,
-		});
+		const { items, next } = await fetchRows(activeView, cursor);
 		if (token !== loadToken) return;
-		rows = [...rows, ...res.items];
-		nextCursor = res.nextCursor ?? null;
-		void ensureLabels();
+		rows = [...rows, ...items];
+		nextCursor = next;
 	} catch (e) {
 		if (token !== loadToken) return;
 		moreError =
@@ -544,9 +621,27 @@ function updateRepeaterRow(
 	repeaterRows = { ...repeaterRows, [repeater.field]: rows };
 }
 
+type RepeaterSum = NonNullable<RepeaterConfig["totals"]>[number];
+function repeaterTotal(repeater: RepeaterConfig, { field, times }: RepeaterSum): number {
+	return (repeaterRows[repeater.field] ?? []).reduce(
+		(sum, row) =>
+			sum + (Number(row[field]) || 0) * (times ? Number(row[times]) || 0 : 1),
+		0,
+	);
+}
+
+/** The largest gap between the totals; 0 when they are equal. */
+function repeaterGap(repeater: RepeaterConfig): number {
+	const sums = (repeater.totals ?? []).map((total) =>
+		repeaterTotal(repeater, total),
+	);
+	return sums.length ? Math.max(...sums) - Math.min(...sums) : 0;
+}
+
 function openCreate() {
+	refused = null;
 	if (foundationManaged) {
-		notice =
+		refused =
 			"Data dasar akademik ini dikelola Yayasan; tambah data dari ruang kerja Yayasan.";
 		return;
 	}
@@ -556,6 +651,7 @@ function openCreate() {
 		return;
 	}
 	editingId = null;
+	unread = new Set();
 	formValues = initialValues(sections);
 	fieldErrors = {};
 	needsDisposition = false;
@@ -573,60 +669,86 @@ function openCreate() {
 			];
 		}),
 	);
+	pristine = formSnapshot();
+	formError = null;
 	formOpen = true;
 	notice = null;
-	error = null;
 }
 
 async function openEdit(row: Row) {
+	notice = null;
+	refused = null;
 	if (isInherited(row)) {
-		notice = "Data ini milik Yayasan; ubah dari ruang kerja Yayasan.";
+		refused = "Data ini milik Yayasan; ubah dari ruang kerja Yayasan.";
 		return;
 	}
 	if (foundationManaged) {
-		notice =
+		refused =
 			"Data dasar akademik ini dikelola Yayasan; ubah dari ruang kerja Yayasan.";
 		return;
 	}
 	const editBlocked = activeView?.editBlocked?.(row);
 	if (editBlocked) {
-		notice = editBlocked;
+		refused = editBlocked;
 		return;
 	}
 	// List rows only hold display columns; load the details so the edit form
-	// does not clear columns missing from the list (e.g. NIP, contact).
+	// does not clear columns missing from the list (e.g. NIP, contact). The generic path
+	// returns every column it accepts, so prefer it when the change is saved there.
 	const seq = ++editSeq;
 	let source = row;
-	if (activeView && canDetail) {
+	const generic = patchBase?.startsWith("/api/v1/rows/") ? patchBase : null;
+	if (activeView && (generic || canDetail)) {
 		try {
-			const fetched = await httpApiAdapter.getRow(activeView.table, String(row.id));
+			const id = String(row.id);
+			const fetched = generic
+				? (await session.client.apiGet<{ data?: Row }>(generic, id)).data
+				: await httpApiAdapter.getRow(activeView.table, id);
 			if (seq !== editSeq) return;
-			source = fetched;
+			source = fetched ?? row;
 		} catch {
 			if (seq !== editSeq) return;
 			source = row;
 		}
 	}
 	editingId = String(row.id ?? "");
+	editingStatus = source[statusColumn];
 	formValues = initialValues(sections, source);
+	unread = new Set(
+		allFields.flatMap(({ name }) => (name in source ? [] : [name])),
+	);
 	fieldErrors = {};
 	// Child arrays are only filled when adding so editing does not overwrite history.
 	repeaterRows = {};
+	pristine = formSnapshot();
+	formError = null;
 	formOpen = true;
 	notice = null;
-	error = null;
 }
 
+/** The list already sent more than its columns show, so a record without its own page can
+ *  still be read in full. */
+const canPeek = $derived(
+	detailFields.some(
+		({ name, hidden }) =>
+			!hidden &&
+			!tableColumns.some((column) => column.name === name) &&
+			rows.some((row) => name in row),
+	),
+);
+
 async function openDetail(row: Row) {
-	if (!activeView || !canDetail) return;
+	if (!activeView) return;
 	const seq = ++detailSeq;
 	detailRow = row;
+	if (!canDetail) {
+		return;
+	}
 	detailLoading = true;
 	try {
 		const fetched = await httpApiAdapter.getRow(activeView.table, String(row.id));
 		if (seq !== detailSeq) return;
 		detailRow = fetched;
-		void ensureLabels();
 	} catch (e) {
 		if (seq !== detailSeq) return;
 		notice =
@@ -636,6 +758,32 @@ async function openDetail(row: Row) {
 	} finally {
 		if (seq === detailSeq) detailLoading = false;
 	}
+}
+
+const formSnapshot = () =>
+	JSON.stringify([
+		formValues,
+		repeaterRows,
+		needsDisposition,
+		dispEmployeeId,
+		dispNote,
+		dispDueOn,
+	]);
+
+/** Closing by accident (Escape, a click outside) must not throw away typed input. */
+async function requestCloseForm() {
+	if (saving) return;
+	if (
+		formSnapshot() !== pristine &&
+		!(await confirmDialog({
+			title: "Buang isian?",
+			message: "Data yang sudah Anda ketik belum disimpan.",
+			confirmLabel: "Buang isian",
+			cancelLabel: "Lanjut mengisi",
+		}))
+	)
+		return;
+	closeForm();
 }
 
 function closeForm() {
@@ -649,11 +797,27 @@ function closeForm() {
 	dispNote = "";
 }
 
+/** A long form can hide the marked field below the fold. */
+async function showFirstProblem() {
+	await tick();
+	const field = document.querySelector<HTMLElement>(
+		'#module-row-form [aria-invalid="true"]',
+	);
+	field?.scrollIntoView({ block: "center" });
+	field?.focus({ preventScroll: true });
+}
+
+const blank = (value: unknown) =>
+	value === "" ||
+	value === null ||
+	value === undefined ||
+	(Array.isArray(value) && value.length === 0);
+
 async function handleSubmit(event: SubmitEvent) {
 	event.preventDefault();
 	if (!activeView) return;
 	saving = true;
-	error = null;
+	formError = null;
 	notice = null;
 	try {
 		const repeaterPayload: Record<string, unknown> = {};
@@ -671,6 +835,9 @@ async function handleSubmit(event: SubmitEvent) {
 					repeaterErrors[repeater.field] =
 						repeater.hint ??
 						`Minimal ${repeater.min} baris pada ${section.title.toLowerCase()} wajib diisi.`;
+				} else if (repeater.balanced && repeaterGap(repeater) !== 0) {
+					repeaterErrors[repeater.field] =
+						`${(repeater.totals ?? []).map(({ label }) => label).join(" dan ")} belum sama. Selisih ${rupiah(repeaterGap(repeater))}.`;
 				}
 				repeaterPayload[repeater.field] = rows.map((row, index) => {
 					const parsed = repeaterRowPayload(fields, row);
@@ -687,23 +854,53 @@ async function handleSubmit(event: SubmitEvent) {
 		}
 		if (Object.keys(repeaterErrors).length > 0) {
 			fieldErrors = repeaterErrors;
-			error = "Lengkapi bagian yang ditandai sebelum menyimpan.";
+			formError = "Lengkapi bagian yang ditandai sebelum menyimpan.";
+			void showFirstProblem();
+			return;
+		}
+		const missing: Record<string, string> = {};
+		for (const field of visibleFields(
+			plainSections.flatMap((section) => section.fields),
+			formValues,
+		)) {
+			const value = formValues[field.name];
+			if (
+				field.required &&
+				!field.readonly &&
+				!unread.has(field.name) &&
+				blank(value)
+			)
+				missing[field.name] = `${field.label} wajib diisi.`;
+		}
+		if (Object.keys(missing).length > 0) {
+			fieldErrors = missing;
+			formError = "Lengkapi isian yang ditandai.";
+			void showFirstProblem();
 			return;
 		}
 		const scaleErrors: Record<string, string> = {};
 		for (const field of allFields) {
-			if (field.kind !== "grading_scale") continue;
-			const issue = validateGradingScale(
-				parseGradingScale(formValues[field.name]).ranges,
-			);
+			const raw = formValues[field.name];
+			const issue =
+				field.kind === "grading_scale"
+					? validateGradingScale(parseGradingScale(raw).ranges)
+					: field.kind === "pairs"
+						? pairsProblem(raw)
+						: null;
 			if (issue) scaleErrors[field.name] = issue;
 		}
 		if (Object.keys(scaleErrors).length > 0) {
 			fieldErrors = scaleErrors;
-			error = "Lengkapi bagian yang ditandai sebelum menyimpan.";
+			formError = "Lengkapi bagian yang ditandai sebelum menyimpan.";
+			void showFirstProblem();
 			return;
 		}
-		const base = { ...toPayload(allFields, formValues), ...repeaterPayload };
+		const known = visibleFields(allFields, formValues).filter(
+			({ name }) =>
+				!unread.has(name) ||
+				!(blank(formValues[name]) || formValues[name] === false),
+		);
+		const base = { ...toPayload(known, formValues), ...repeaterPayload };
 		if (activeView.table === "ltr_incoming" && !editingId && needsDisposition) {
 			const dispErrors: Record<string, string> = {};
 			if (!dispEmployeeId) {
@@ -714,7 +911,7 @@ async function handleSubmit(event: SubmitEvent) {
 			}
 			if (Object.keys(dispErrors).length > 0) {
 				fieldErrors = dispErrors;
-				error = "Lengkapi data disposisi sebelum menyimpan.";
+				formError = "Lengkapi data disposisi sebelum menyimpan.";
 				return;
 			}
 			base.needs_disposition = true;
@@ -737,18 +934,22 @@ async function handleSubmit(event: SubmitEvent) {
 		const result = editingId
 			? await httpApiAdapter.updateRow(activeView, editingId, payload)
 			: await httpApiAdapter.createRow(activeView, payload);
+		const secret = isPending(result) ? null : result.signing_secret;
 		notice = isPending(result)
 			? pendingApprovalNotice(approverRoles(result.request))
 			: editingId
 				? `${activeView.singular} diperbarui.`
-				: `${activeView.singular} ditambahkan.`;
+				: secret
+					? `${activeView.singular} ditambahkan. Simpan kunci tanda tangannya sekarang, hanya tampil sekali ini: ${secret}`
+					: `${activeView.singular} ditambahkan.`;
 		invalidateRelationLabels();
 		closeForm();
 		await loadView();
 	} catch (e) {
 		const errors = (e as { fieldErrors?: Record<string, string> }).fieldErrors;
 		if (errors) fieldErrors = errors;
-		error = e instanceof Error ? e.message : "Gagal menyimpan data.";
+		void showFirstProblem();
+		formError = e instanceof Error ? e.message : "Gagal menyimpan data.";
 	} finally {
 		saving = false;
 	}
@@ -756,23 +957,31 @@ async function handleSubmit(event: SubmitEvent) {
 
 async function handleDelete(row: Row) {
 	if (!activeView || row.id == null) return;
+	notice = null;
+	refused = null;
 	if (isInherited(row)) {
-		notice = "Data ini milik Yayasan; hapus dari ruang kerja Yayasan.";
+		refused = "Data ini milik Yayasan; hapus dari ruang kerja Yayasan.";
 		return;
 	}
 	if (foundationManaged) {
-		notice =
+		refused =
 			"Data dasar akademik ini dikelola Yayasan; hapus dari ruang kerja Yayasan.";
 		return;
 	}
-	const name = titleOf(activeView.table, row);
+	const name = titleOf(activeView.table, row, relationLabel);
 	const deleteBlocked = activeView.deleteBlocked?.(row);
 	if (deleteBlocked) {
-		notice = deleteBlocked;
+		refused = deleteBlocked;
 		return;
 	}
-	if (!confirm(`Hapus ${activeView.singular.toLowerCase()} "${name}"?`)) return;
-	error = null;
+	if (
+		!(await confirmDialog({
+			title: `Hapus ${noun}?`,
+			message: `"${name}" akan dihapus${activeView.deletesWith ? ` beserta ${activeView.deletesWith}` : ""}.`,
+		}))
+	)
+		return;
+	actionFailed = null;
 	notice = null;
 	try {
 		const result = await httpApiAdapter.deleteRow(activeView, String(row.id));
@@ -784,11 +993,12 @@ async function handleDelete(row: Row) {
 			: `${activeView.singular} dihapus.`;
 		await loadView();
 	} catch (e) {
-		error = e instanceof Error ? e.message : "Gagal menghapus data.";
+		actionFailed = e instanceof Error ? e.message : "Gagal menghapus data.";
 	}
 }
 
 function openAction(action: RowAction, row: Row) {
+	refused = null;
 	actionDialog = { action, row };
 	actionError = null;
 	actionFieldErrors = {};
@@ -807,15 +1017,21 @@ function openAction(action: RowAction, row: Row) {
 
 async function submitAction(values: Record<string, unknown>) {
 	if (!activeView || !actionDialog) return;
+	const request = actionDialog.action.toBody?.(values, actionDialog.row) ?? { body: values };
+	if ("errors" in request) {
+		actionFieldErrors = request.errors;
+		actionError = "Lengkapi isian yang ditandai.";
+		return;
+	}
 	actionBusy = true;
 	actionError = null;
 	actionFieldErrors = {};
 	try {
 		const result = await httpApiAdapter.runAction(
 			activeView,
-			String(actionDialog.row.id),
-			actionDialog.action.key,
-			values,
+			actionDialog.row,
+			actionDialog.action,
+			request.body,
 		);
 		notice =
 			!result.pending && actionDialog.action.successMessage
@@ -845,19 +1061,25 @@ onDestroy(() => {
 });
 function onSearchInput() {
 	if (searchTimer) clearTimeout(searchTimer);
+	// What is on the screen still belongs to the previous term.
+	loading = true;
 	searchTimer = setTimeout(() => {
 		void loadView();
 	}, 250);
 }
 $effect(() => {
-	if (!activeView) return;
+	// A dedicated screen reads its own data; the list behind it would be fetched for nothing.
+	if (!activeView || customLoader) return;
 	if (activeView.key !== lastViewKey) {
 		lastViewKey = activeView.key;
 		editSeq++;
 		detailSeq++;
 		formOpen = false;
+		sheetOpen = false;
 		editingId = null;
 		detailRow = null;
+		actionFailed = null;
+		refused = null;
 	}
 	untrack(() => {
 		void loadView();
@@ -906,9 +1128,12 @@ $effect(() => {
 	<div class="space-y-5">
 		<PageHeader title={title} {description} icon={activeView?.icon ?? mod.icon} {crumbs}>
 			{#snippet actions()}
+				{#if sheet?.load}
+					<Button variant="primary" icon="table" onclick={() => (sheetOpen = true)}>{sheet.label}</Button>
+				{/if}
 				{#if canCreate}
-					<Button variant="primary" icon="plus" onclick={openCreate}>
-						{activeView?.createLabel ?? `Tambah ${activeView?.singular ?? "data"}`}
+					<Button variant={sheet ? "secondary" : "primary"} icon="plus" onclick={openCreate}>
+						{createLabel}
 					</Button>
 				{:else if fullView && !portal}
 					<Button href={viewHref(code, fullView.key)} icon="arrow-right">
@@ -925,259 +1150,20 @@ $effect(() => {
 				{/if}
 			{/snippet}
 		</PageHeader>
-{#if exportError}
-	<p role="alert" class="mb-3 text-sm text-red-700">{exportError}</p>
-{/if}
+		{#if exportError}<Banner tone="danger" onDismiss={() => (exportError = null)}>{exportError}</Banner>{/if}
+		{#if actionFailed}<Banner tone="danger" onDismiss={() => (actionFailed = null)}>{actionFailed}</Banner>{/if}
+
+		{#if refused}<Banner tone="warning" icon="lock" onDismiss={() => (refused = null)}>{refused}</Banner>{/if}
 
 		{#if foundationManaged}
-			<div
-				class="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
-			>
-				<Icon name="lock" size={16} />
-				<span>
-					Data dasar akademik ini dikelola Yayasan. Lembaga hanya dapat membaca dan
-					memakainya; perubahan dilakukan admin Yayasan.
-				</span>
-			</div>
+			<Banner tone="warning" icon="lock">Data ini dikelola Yayasan. Lembaga hanya dapat melihat dan memakainya.</Banner>
 		{/if}
 
-		{#if notice}
-			<div
-				class="flex items-center justify-between gap-2 rounded-lg border border-teal-200 bg-teal-50 px-4 py-3 text-sm font-medium text-teal-900"
-			>
-				<span class="inline-flex items-center gap-2"><Icon name="check" size={16} /> {notice}</span>
-				<button
-					type="button"
-					onclick={() => (notice = null)}
-					class="cursor-pointer text-teal-700 hover:text-teal-900"
-					aria-label="Tutup"
-				>
-					<Icon name="x" size={16} />
-				</button>
-			</div>
-		{/if}
-
-		{#if formOpen && activeView}
-			<form onsubmit={handleSubmit} class="rounded-xl border border-teal-200 bg-white p-5 shadow-sm">
-				<div class="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
-					<h2 class="text-base font-semibold text-slate-900">
-						{editingId ? `Ubah ${activeView.singular}` : `Tambah ${activeView.singular}`}
-					</h2>
-					<button
-						type="button"
-						onclick={closeForm}
-						class="grid size-8 cursor-pointer place-items-center rounded-md text-slate-500 hover:bg-slate-100"
-						aria-label="Tutup formulir"
-					>
-						<Icon name="x" size={16} />
-					</button>
-				</div>
-
-				{#if Object.keys(fieldErrors).length}
-					<div class="mb-4 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">
-						{Object.keys(fieldErrors).length} isian perlu diperbaiki.
-					</div>
-				{/if}
-
-				{#each plainSections as section (section.title)}
-					<section class="mb-4">
-						<h3 class="text-sm font-semibold text-slate-900">{section.title}</h3>
-						{#if section.description}
-							<p class="mt-0.5 text-xs text-slate-500">{section.description}</p>
-						{/if}
-						<div class="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-							{#each section.fields as field (field.name)}
-								<TypedInput
-									{field}
-									value={formValues[field.name]}
-									error={fieldErrors[field.name]}
-									onChange={(value) => (formValues = { ...formValues, [field.name]: value })}
-								/>
-							{/each}
-						</div>
-					</section>
-				{/each}
-
-				{#if activeView.table === "ltr_templates"}
-					<div class="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-teal-200 bg-teal-50/70 px-3 py-2.5 text-xs text-teal-900">
-						<span>Perlu mengatur kop, margin, multi-penandatangan, dan posisi QR? Rancang di Studio Surat lalu klik Simpan sebagai templat.</span>
-						<Button size="sm" icon="edit" href="/modules/letters/editor">Buka Studio Surat</Button>
-					</div>
-				{/if}
-
-				{#if activeView.table === "ltr_incoming" && !editingId}
-					<section class="mb-4 space-y-3 rounded-lg border border-slate-200 bg-slate-50/60 p-4">
-						<label class="flex min-h-11 cursor-pointer items-center justify-between gap-3">
-							<div>
-								<span class="block text-sm font-semibold text-slate-900">Perlu didisposisikan sekarang?</span>
-								<span class="block text-xs text-slate-600">Isi disposisi langsung di sini agar tidak perlu berpindah halaman.</span>
-							</div>
-							<input
-								id="inline-needs-disposition"
-								type="checkbox"
-								class="peer sr-only"
-								bind:checked={needsDisposition}
-							/>
-							<span
-								class="relative h-6 w-11 shrink-0 rounded-full bg-slate-300 transition-colors peer-checked:bg-teal-700 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-teal-700 after:absolute after:top-0.5 after:left-0.5 after:size-5 after:rounded-full after:bg-white after:transition-transform peer-checked:after:translate-x-5"
-								aria-hidden="true"
-							></span>
-						</label>
-						{#if needsDisposition}
-							<div class="grid gap-4 border-t border-slate-200 pt-3 sm:grid-cols-2 lg:grid-cols-3">
-								<div>
-									<label for="disp-to-employee" class="mb-1.5 block text-sm font-medium text-slate-800">
-										Diteruskan kepada <span class="text-rose-600">*</span>
-									</label>
-									<EntityPicker
-										id="disp-to-employee"
-										table="mod_employees"
-										value={dispEmployeeId}
-										placeholder="Cari pegawai..."
-										invalid={Boolean(fieldErrors.disposition_to_employee_id)}
-										onChange={(val) => (dispEmployeeId = val ?? "")}
-									/>
-									{#if fieldErrors.disposition_to_employee_id}
-										<p class="mt-1 text-xs font-medium text-rose-700" role="alert">{fieldErrors.disposition_to_employee_id}</p>
-									{/if}
-								</div>
-								<div>
-									<label for="disp-instruction" class="mb-1.5 block text-sm font-medium text-slate-800">
-										Instruksi <span class="text-rose-600">*</span>
-									</label>
-									<select id="disp-instruction" class={controlClass} bind:value={dispInstruction}>
-										<option value="TINDAK_LANJUTI">Tindak lanjuti</option>
-										<option value="PELAJARI">Pelajari</option>
-										<option value="HADIRI">Hadiri</option>
-										<option value="ARSIPKAN">Arsipkan</option>
-										<option value="SIAPKAN_JAWABAN">Siapkan jawaban</option>
-									</select>
-									{#if fieldErrors.disposition_instruction}
-										<p class="mt-1 text-xs font-medium text-rose-700" role="alert">{fieldErrors.disposition_instruction}</p>
-									{/if}
-								</div>
-								<div>
-									<label for="disp-due-on" class="mb-1.5 block text-sm font-medium text-slate-800">
-										Jatuh tempo
-									</label>
-									<input id="disp-due-on" type="date" class={controlClass} bind:value={dispDueOn} />
-								</div>
-								<div class="sm:col-span-2 lg:col-span-3">
-									<label for="disp-note" class="mb-1.5 block text-sm font-medium text-slate-800">
-										Catatan disposisi
-									</label>
-									<textarea id="disp-note" rows="2" class="{controlClass} py-2" placeholder="Arahan singkat untuk penerima disposisi..." bind:value={dispNote}></textarea>
-								</div>
-							</div>
-						{/if}
-					</section>
-				{/if}
-
-				{#if !editingId}
-					{#each repeaterSections as section (section.title)}
-						{@const repeater = section.repeater as RepeaterConfig}
-						<section class="mb-4">
-							<h3 class="text-sm font-semibold text-slate-900">{section.title}</h3>
-							{#if section.description}
-								<p class="mt-0.5 text-xs text-slate-500">{section.description}</p>
-							{/if}
-							{#if repeater.hint}
-								<p class="mt-0.5 text-xs text-amber-700">{repeater.hint}</p>
-							{/if}
-							{#if fieldErrors[repeater.field]}
-								<p class="mt-1 text-xs font-medium text-rose-700" role="alert">
-									{fieldErrors[repeater.field]}
-								</p>
-							{/if}
-							<div class="mt-3 space-y-3">
-								{#each repeaterRows[repeater.field] ?? [] as row, index (index)}
-									<div class="rounded-md border border-slate-200 p-3">
-										<div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-											{#each repeaterFields(repeater) as field (field.name)}
-												<TypedInput
-													{field}
-													idPrefix={`${repeater.field}-${index}`}
-													value={row[field.name]}
-													error={fieldErrors[`${repeater.field}[${index}].${field.name}`]}
-													onChange={(value) =>
-														updateRepeaterRow(repeater, index, field.name, value)}
-												/>
-											{/each}
-										</div>
-										<div class="mt-2 flex justify-end">
-											<Button
-												size="sm"
-												variant="ghost"
-												icon="trash"
-												onclick={() => removeRepeaterRow(repeater, index)}
-											>Hapus baris</Button>
-										</div>
-									</div>
-								{/each}
-							</div>
-							<Button
-								size="sm"
-								variant="subtle"
-								icon="plus"
-								onclick={() => addRepeaterRow(repeater)}
-							>{repeater.addLabel ?? "Tambah baris"}</Button>
-						</section>
-					{/each}
-				{/if}
-
-				<div class="mt-5 flex justify-end gap-2">
-					<button
-						type="button"
-						onclick={closeForm}
-						class="min-h-10 cursor-pointer rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50"
-					>
-						Batal
-					</button>
-					<button
-						type="submit"
-						disabled={saving}
-						class="min-h-10 cursor-pointer rounded-md bg-teal-700 px-4 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60"
-					>
-						{saving ? "Menyimpan…" : editingId ? "Simpan perubahan" : "Simpan"}
-					</button>
-				</div>
-			</form>
-		{/if}
-
-		{#if detailRow && activeView}
-			<section class="rounded-xl border border-slate-200 bg-white p-5">
-				<div class="mb-3 flex items-start justify-between gap-3">
-					<div>
-						<p class="text-xs font-semibold tracking-wide text-teal-700 uppercase">Detail</p>
-						<h2 class="text-base font-semibold text-slate-900">
-							{detailLoading ? "Memuat…" : titleOf(activeView.table, detailRow)}
-						</h2>
-					</div>
-					<button
-						type="button"
-						onclick={() => (detailRow = null)}
-						class="grid size-8 cursor-pointer place-items-center rounded-md text-slate-500 hover:bg-slate-100"
-						aria-label="Tutup detail"
-					>
-						<Icon name="x" size={16} />
-					</button>
-				</div>
-				<dl class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-					{#each detailFields as field (field.name)}
-						<div class="text-sm">
-							<dt class="text-xs text-slate-500">{field.label}</dt>
-							<dd class="mt-0.5 text-slate-900"><TypedCell {field} row={detailRow} /></dd>
-						</div>
-					{/each}
-				</dl>
-			</section>
-		{/if}
+		{#if notice}<Banner tone="success" onDismiss={() => (notice = null)}>{notice}</Banner>{/if}
 
 		{#if activeView}
-			<div
-				class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3"
-			>
-				<div class="relative w-full sm:w-72">
+			<div class="flex flex-wrap items-center gap-3">
+				<div class="relative w-full sm:w-80">
 					<Icon
 						name="search"
 						size={16}
@@ -1189,21 +1175,14 @@ $effect(() => {
 						bind:value={search}
 						oninput={onSearchInput}
 						placeholder={`Cari ${activeView.label.toLowerCase()}…`}
-						class="min-h-9 w-full rounded-md border border-slate-300 bg-white pr-3 pl-9 text-sm text-slate-900 focus:border-teal-700 focus:outline-none"
+						class={searchClass}
 					/>
 				</div>
-				<div class="flex items-center gap-3 text-xs text-slate-500">
-					<span class="rounded-full bg-slate-100 px-2.5 py-1 font-medium text-slate-700">
-						{filteredRows.length} data
-					</span>
-					<button
-						type="button"
-						onclick={() => void loadView()}
-						class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50"
-					>
-						<Icon name="refresh" size={14} /> Muat ulang
-					</button>
-				</div>
+				<p class="text-sm text-slate-600 tabular-nums" aria-live="polite">
+					{loading ? "Memuat…" : `${filteredRows.length}${nextCursor ? "+" : ""} data`}
+				</p>
+				<span class="flex-1"></span>
+				<Button variant="ghost" icon="refresh" onclick={() => void loadView()}>Muat ulang</Button>
 			</div>
 		{/if}
 
@@ -1223,30 +1202,36 @@ $effect(() => {
 			<LoadingState label="Memuat data…" />
 		{:else if filteredRows.length === 0}
 			<EmptyState
-				title={`Belum ada ${activeView.label}`}
-				description={canCreate
-					? `Tidak ada data pada lembaga aktif. Tambah ${activeView.singular.toLowerCase()} pertama.`
-					: "Tidak ada data pada lembaga aktif."}
+				title={search.trim() ? "Tidak ada yang cocok" : `Belum ada ${noun}`}
+				description={search.trim()
+					? nextCursor
+						? `Tidak ada "${search.trim()}" pada ${num(rows.length)} data yang sudah diperiksa.`
+						: `Tidak ada data yang memuat "${search.trim()}". Coba kata lain.`
+					: canCreate
+						? `Mulai dengan menambahkan ${noun} pertama.`
+						: "Data akan tampil di sini setelah diisi."}
 			>
-				{#if canCreate}
+				{#if search.trim()}
+					{#if nextCursor}
+						<Button variant="primary" loading={loadingMore} onclick={() => void loadMore()}>Cari di data lainnya</Button>
+					{/if}
+					<Button onclick={() => { search = ""; void loadView(); }}>Hapus pencarian</Button>
+				{:else if canCreate}
 					<Button variant="primary" icon="plus" onclick={openCreate}>
-						{activeView.createLabel ?? `Tambah ${activeView.singular}`}
+						{createLabel}
 					</Button>
 				{/if}
 			</EmptyState>
 		{:else}
-			<div class="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-xs">
+			<div class="overflow-x-auto rounded-lg border border-slate-200 bg-white">
 				<table class="min-w-full divide-y divide-slate-200 text-sm">
-					<thead class="bg-slate-50 text-left text-xs font-semibold tracking-wide text-slate-600 uppercase">
+					<thead class="bg-slate-50 text-left text-xs font-semibold text-slate-600">
 						<tr>
 							{#each tableColumns as column (column.name)}
 								<th class="px-4 py-3">{column.label}</th>
 							{/each}
-							{#if hasRowActions}
-								<th class="px-4 py-3">Aksi</th>
-							{/if}
-							{#if canEdit || canDelete || canDetail || hasRowActions}
-								<th class="px-4 py-3 text-right">Kelola</th>
+							{#if hasRowActions || canEdit || canDelete || canDetail || canPeek}
+								<th class="px-4 py-3 text-right"><span class="sr-only">Aksi</span></th>
 							{/if}
 						</tr>
 					</thead>
@@ -1266,27 +1251,12 @@ $effect(() => {
 										{/if}
 									</td>
 								{/each}
-								{#if hasRowActions}
-									<td class="px-4 py-2.5 whitespace-nowrap">
-										<div class="flex flex-wrap items-center gap-1">
+								{#if hasRowActions || canEdit || canDelete || canDetail || canPeek}
+									<td class="px-4 py-1.5 text-right whitespace-nowrap">
+										<div class="inline-flex items-center justify-end gap-1">
 											{#each rowActions(row) as action (action.key)}
-												<button
-													type="button"
-													onclick={() => openAction(action, row)}
-													class="inline-flex min-h-8 cursor-pointer items-center rounded-md border px-2 text-xs font-medium {action.tone ===
-													'danger'
-														? 'border-rose-200 bg-white text-rose-700 hover:bg-rose-50'
-														: 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'}"
-												>
-													{action.label}
-												</button>
+												<Button size="sm" variant={action.tone === "danger" ? "danger" : "secondary"} onclick={() => openAction(action, row)}>{action.label}</Button>
 											{/each}
-										</div>
-									</td>
-								{/if}
-								{#if canEdit || canDelete || canDetail || hasRowActions}
-									<td class="px-4 py-2.5 text-right whitespace-nowrap">
-										<div class="inline-flex items-center gap-1">
 											{#if canDetail}
 												<a
 													href={href ?? `${viewHref(code, activeView?.key ?? "")}/${String(row.id)}`}
@@ -1297,18 +1267,28 @@ $effect(() => {
 															void openDetail(row);
 														}
 													}}
-													class="grid size-8 cursor-pointer place-items-center rounded-md text-slate-500 hover:bg-slate-100"
+													class="grid size-9 cursor-pointer place-items-center rounded-md text-slate-500 hover:bg-slate-100"
 													title="Lihat detail"
 													aria-label="Lihat detail"
 												>
 													<Icon name="eye" size={15} />
 												</a>
+											{:else if canPeek}
+												<button
+													type="button"
+													class="grid size-9 cursor-pointer place-items-center rounded-md text-slate-500 hover:bg-slate-100"
+													title="Lihat detail"
+													aria-label="Lihat detail"
+													onclick={() => void openDetail(row)}
+												>
+													<Icon name="eye" size={15} />
+												</button>
 											{/if}
 											{#if canEdit && !isInherited(row)}
 												<button
 													type="button"
 													onclick={() => openEdit(row)}
-													class="grid size-8 cursor-pointer place-items-center rounded-md text-slate-500 hover:bg-teal-50 hover:text-teal-700"
+													class="grid size-9 cursor-pointer place-items-center rounded-md text-slate-500 hover:bg-teal-50 hover:text-teal-700"
 													title="Ubah"
 													aria-label="Ubah"
 												>
@@ -1319,7 +1299,7 @@ $effect(() => {
 												<button
 													type="button"
 													onclick={() => void handleDelete(row)}
-													class="grid size-8 cursor-pointer place-items-center rounded-md text-slate-500 hover:bg-rose-50 hover:text-rose-700"
+													class="grid size-9 cursor-pointer place-items-center rounded-md text-slate-500 hover:bg-rose-50 hover:text-rose-700"
 													title="Hapus"
 													aria-label="Hapus"
 												>
@@ -1336,14 +1316,7 @@ $effect(() => {
 				{#if nextCursor || moreError}
 					<div class="flex flex-col items-center gap-2 border-t border-slate-100 py-3">
 						{#if nextCursor}
-							<button
-								type="button"
-								onclick={() => void loadMore()}
-								disabled={loadingMore}
-								class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
-							>
-								{loadingMore ? "Memuat…" : "Muat lebih banyak"}
-							</button>
+							<Button size="sm" loading={loadingMore} onclick={() => void loadMore()}>Muat lebih banyak</Button>
 						{/if}
 						{#if moreError}
 							<p class="text-xs text-red-700">{moreError}</p>
@@ -1355,15 +1328,251 @@ $effect(() => {
 	</div>
 {/if}
 
+{#if activeView}
+	<Dialog
+		open={formOpen}
+		size="lg"
+		title={editingId ? `Ubah ${noun}` : createLabel}
+		onClose={() => void requestCloseForm()}
+	>
+		<form id="module-row-form" onsubmit={handleSubmit} novalidate>
+			{#if formError}
+				<div class="mb-4"><Banner tone="danger">{formError}</Banner></div>
+			{:else if Object.keys(fieldErrors).length}
+				<div class="mb-4"><Banner tone="danger">{Object.keys(fieldErrors).length} isian perlu diperbaiki.</Banner></div>
+			{/if}
+			{#each plainSections as section (section.title)}
+				<section class="not-first:mt-6">
+					{#if plainSections.length + repeaterSections.length > 1}
+						<h3 class="text-sm font-semibold text-slate-900">{section.title}</h3>
+					{/if}
+					{#if section.description}
+						<p class="mt-0.5 text-xs text-slate-500">{section.description}</p>
+					{/if}
+					<div class="grid gap-4 sm:grid-cols-2 {plainSections.length + repeaterSections.length > 1 || section.description ? 'mt-3' : ''}">
+						{#each visibleFields(section.fields, formValues) as field (field.name)}
+							<TypedInput
+								{field}
+								values={formValues}
+								value={formValues[field.name]}
+								error={fieldErrors[field.name]}
+								onChange={(value) => {
+									formValues = withChange(allFields, formValues, field.name, value);
+									if (fieldErrors[field.name]) {
+										const { [field.name]: _, ...rest } = fieldErrors;
+										fieldErrors = rest;
+									}
+								}}
+							/>
+						{/each}
+					</div>
+				</section>
+			{/each}
+
+			{#if activeView.table === "ltr_templates"}
+				<div class="mt-5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-teal-200 bg-teal-50/70 px-3 py-2.5 text-xs text-teal-900">
+					<span>Perlu mengatur kop, margin, multi-penandatangan, dan posisi QR? Rancang di Studio Surat lalu klik Simpan sebagai templat.</span>
+					<Button size="sm" icon="edit" href="/modules/letters/editor">Buka Studio Surat</Button>
+				</div>
+			{/if}
+
+			{#if activeView.table === "ltr_incoming" && !editingId}
+				<section class="mt-5 space-y-3 rounded-lg border border-slate-200 bg-slate-50/60 p-4">
+					<label class="flex min-h-11 cursor-pointer items-center justify-between gap-3">
+						<div>
+							<span class="block text-sm font-semibold text-slate-900">Perlu didisposisikan sekarang?</span>
+							<span class="block text-xs text-slate-600">Isi disposisi langsung di sini agar tidak perlu berpindah halaman.</span>
+						</div>
+						<input
+							id="inline-needs-disposition"
+							type="checkbox"
+							class="peer sr-only"
+							bind:checked={needsDisposition}
+						/>
+						<span
+							class="relative h-6 w-11 shrink-0 rounded-full bg-slate-300 transition-colors peer-checked:bg-teal-700 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-teal-700 after:absolute after:top-0.5 after:left-0.5 after:size-5 after:rounded-full after:bg-white after:transition-transform peer-checked:after:translate-x-5"
+							aria-hidden="true"
+						></span>
+					</label>
+					{#if needsDisposition}
+						<div class="grid gap-4 border-t border-slate-200 pt-3 sm:grid-cols-2">
+							<div>
+								<label for="disp-to-employee" class="mb-1.5 block text-sm font-medium text-slate-800">
+									Diteruskan kepada <span class="text-rose-600">*</span>
+								</label>
+								<EntityPicker
+									id="disp-to-employee"
+									table="mod_employees"
+									value={dispEmployeeId}
+									placeholder="Cari pegawai..."
+									invalid={Boolean(fieldErrors.disposition_to_employee_id)}
+									onChange={(val) => (dispEmployeeId = val ?? "")}
+								/>
+								{#if fieldErrors.disposition_to_employee_id}
+									<p class="mt-1 text-xs font-medium text-rose-700" role="alert">{fieldErrors.disposition_to_employee_id}</p>
+								{/if}
+							</div>
+							<div>
+								<label for="disp-instruction" class="mb-1.5 block text-sm font-medium text-slate-800">
+									Instruksi <span class="text-rose-600">*</span>
+								</label>
+								<select id="disp-instruction" class={controlClass} bind:value={dispInstruction}>
+									<option value="TINDAK_LANJUTI">Tindak lanjuti</option>
+									<option value="PELAJARI">Pelajari</option>
+									<option value="HADIRI">Hadiri</option>
+									<option value="ARSIPKAN">Arsipkan</option>
+									<option value="SIAPKAN_JAWABAN">Siapkan jawaban</option>
+								</select>
+								{#if fieldErrors.disposition_instruction}
+									<p class="mt-1 text-xs font-medium text-rose-700" role="alert">{fieldErrors.disposition_instruction}</p>
+								{/if}
+							</div>
+							<div>
+								<label for="disp-due-on" class="mb-1.5 block text-sm font-medium text-slate-800">
+									Jatuh tempo
+								</label>
+								<input id="disp-due-on" type="date" class={controlClass} bind:value={dispDueOn} />
+							</div>
+							<div class="sm:col-span-2">
+								<label for="disp-note" class="mb-1.5 block text-sm font-medium text-slate-800">
+									Catatan disposisi
+								</label>
+								<textarea id="disp-note" rows="2" class="{controlClass} py-2" placeholder="Arahan singkat untuk penerima disposisi..." bind:value={dispNote}></textarea>
+							</div>
+						</div>
+					{/if}
+				</section>
+			{/if}
+
+			{#if !editingId}
+				{#each repeaterSections as section (section.title)}
+					{@const repeater = section.repeater as RepeaterConfig}
+					<section class="mt-6">
+						<h3 class="text-sm font-semibold text-slate-900">{section.title}</h3>
+						{#if section.description}
+							<p class="mt-0.5 text-xs text-slate-500">{section.description}</p>
+						{/if}
+						{#if repeater.hint}
+							<p class="mt-0.5 text-xs text-amber-700">{repeater.hint}</p>
+						{/if}
+						{#if fieldErrors[repeater.field]}
+							<p class="mt-1 text-xs font-medium text-rose-700" role="alert">
+								{fieldErrors[repeater.field]}
+							</p>
+						{/if}
+						<div class="mt-3 space-y-3">
+							{#each repeaterRows[repeater.field] ?? [] as row, index (index)}
+								<div class="rounded-md border border-slate-200 p-3">
+									<div class="grid gap-3 sm:grid-cols-2">
+										{#each repeaterFields(repeater) as field (field.name)}
+											<TypedInput
+												{field}
+												idPrefix={`${repeater.field}-${index}`}
+												value={row[field.name]}
+												error={fieldErrors[`${repeater.field}[${index}].${field.name}`]}
+												onChange={(value) =>
+													updateRepeaterRow(repeater, index, field.name, value)}
+											/>
+										{/each}
+									</div>
+									<div class="mt-2 flex justify-end">
+										<Button
+											size="sm"
+											variant="ghost"
+											icon="trash"
+											onclick={() => removeRepeaterRow(repeater, index)}
+										>Hapus baris</Button>
+									</div>
+								</div>
+							{/each}
+						</div>
+						<div class="mt-3">
+							<Button
+								size="sm"
+								variant="subtle"
+								icon="plus"
+								onclick={() => addRepeaterRow(repeater)}
+							>{repeater.addLabel ?? "Tambah baris"}</Button>
+						</div>
+						{#if repeater.totals}
+							<dl class="mt-3 flex flex-wrap justify-end gap-x-6 gap-y-1 border-t border-slate-200 pt-3 text-sm">
+								{#each repeater.totals as total (total.field)}
+									<div class="flex gap-2">
+										<dt class="text-slate-600">{total.label}</dt>
+										<dd class="font-semibold text-slate-900 tabular-nums">{rupiah(repeaterTotal(repeater, total))}</dd>
+									</div>
+								{/each}
+								{#if repeater.balanced && repeaterGap(repeater) !== 0}
+									<div class="flex gap-2 font-medium text-amber-800">
+										<dt>Selisih</dt>
+										<dd class="tabular-nums">{rupiah(repeaterGap(repeater))}</dd>
+									</div>
+								{/if}
+							</dl>
+						{/if}
+					</section>
+				{/each}
+			{/if}
+
+		</form>
+		{#snippet footer()}
+			<Button disabled={saving} onclick={() => void requestCloseForm()}>Batal</Button>
+			<Button
+				variant="primary"
+				loading={saving}
+				onclick={() => (document.getElementById("module-row-form") as HTMLFormElement | null)?.requestSubmit()}
+			>
+				{editingId ? "Simpan perubahan" : "Simpan"}
+			</Button>
+		{/snippet}
+	</Dialog>
+
+	<Dialog
+		open={Boolean(detailRow)}
+		size="lg"
+		title={detailRow && !detailLoading ? titleOf(activeView.table, detailRow, relationLabel) : "Memuat…"}
+		description={activeView.singular}
+		onClose={() => (detailRow = null)}
+	>
+		<dl class="grid gap-4 sm:grid-cols-2">
+			{#each detailRow ? detailFields.filter(({ name }) => canDetail || name in (detailRow as Row)) : [] as field (field.name)}
+				<div class="min-w-0 text-sm {field.span === 2 ? 'sm:col-span-2' : ''}">
+					<dt class="text-xs text-slate-600">{field.label}</dt>
+					<dd class="mt-0.5 break-words text-slate-900"><TypedCell {field} row={detailRow as Row} /></dd>
+				</div>
+			{/each}
+		</dl>
+		{#snippet footer()}<Button onclick={() => (detailRow = null)}>Tutup</Button>{/snippet}
+	</Dialog>
+{/if}
+
+{#if sheetOpen && sheet?.load}
+	{#await sheet.load() then { default: Sheet }}
+		<Sheet
+			onClose={() => (sheetOpen = false)}
+			onDone={(message: string) => {
+				sheetOpen = false;
+				notice = message;
+				void loadView();
+			}}
+		/>
+	{/await}
+{/if}
+
 <ActionDialog
 	action={actionDialog?.action ?? null}
 	row={actionDialog?.row ?? null}
-	title={actionDialog && activeView ? titleOf(activeView.table, actionDialog.row) : ""}
+	title={actionDialog && activeView ? titleOf(activeView.table, actionDialog.row, relationLabel) : ""}
 	busy={actionBusy}
 	error={actionError}
 	fieldErrors={actionFieldErrors}
 	channels={paymentChannels}
 	onSubmit={(values) => void submitAction(values)}
+	onDone={(message) => {
+		actionDialog = null;
+		notice = message;
+		void loadView();
+	}}
 	onClose={() => {
 		actionDialog = null;
 		actionError = null;

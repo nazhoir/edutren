@@ -2,7 +2,9 @@
 // Approval inbox wired to `/api/v1/approvals` and `/api/v1/approvals/{id}/decide`.
 import { onMount } from "svelte";
 import { session } from "#lib";
-import { dateTimeShortId } from "../../shared/core/format";
+import { dateTimeShortId, enumLabel } from "../../shared/core/format";
+import { STAGE_LABELS } from "../../shared/modules/governance";
+import { moduleByCode } from "../../shared/modules/index";
 import {
 	Banner,
 	Button,
@@ -12,6 +14,7 @@ import {
 	Tabs,
 } from "../../shared/ui/index";
 import { controlClass } from "../../shared/ui/form/control";
+import { relationLabel } from "../relationLabels.svelte";
 import { viewHref } from "../viewSlugs";
 
 interface ApprovalItem {
@@ -22,6 +25,29 @@ interface ApprovalItem {
 	status: string;
 	decision_note?: string | null;
 	created_at: string;
+	requester_id: string;
+	target_table?: string | null;
+}
+
+/** Table of the record a request is about, by who asked for the decision. */
+const SUBJECT_TABLES: Record<string, string> = {
+	"expenses:REVIEW": "mod_expense_claims",
+	"time_off:LEAVE": "mod_leave_requests",
+	"invoicing:ADJUSTMENT": "mod_invoice_adjustments",
+	"employees:SK_REVIEW": "hr_sk_documents",
+};
+
+function subjectOf(item: ApprovalItem): string | null {
+	const table =
+		item.target_table ?? SUBJECT_TABLES[`${item.module_code}:${item.stage}`];
+	return item.stage === "create" ? null : relationLabel(table, item.entity_id);
+}
+
+function stageOf(stage: string): string {
+	const label =
+		STAGE_LABELS.find((option) => option.value === stage)?.label ??
+		enumLabel(stage);
+	return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
 const { code }: { code: string; viewKey: string } = $props();
@@ -155,11 +181,18 @@ onMount(() => void load());
 					<div class="flex flex-wrap items-start justify-between gap-2">
 						<div>
 							<p class="text-sm font-semibold text-slate-900">
-								Modul {item.module_code} · Tahap {item.stage}
+								{stageOf(item.stage)} · {moduleByCode(item.module_code)?.label ?? enumLabel(item.module_code)}
 							</p>
-							<p class="font-mono text-xs text-slate-500">
-								ID Entitas: {item.entity_id} · {dateTimeShortId(item.created_at)}
+							{#if subjectOf(item)}
+								<p class="text-sm text-slate-800">{subjectOf(item)}</p>
+							{/if}
+							<p class="text-xs text-slate-600">
+								Diajukan {relationLabel("core_users", item.requester_id) ?? "pengguna lain"} · {dateTimeShortId(item.created_at)}
 							</p>
+							<a
+								class="mt-1 inline-flex min-h-6 items-center text-xs font-medium text-teal-800 underline hover:text-teal-950"
+								href="{viewHref(code, 'permintaan')}/{item.id}">Lihat isi permintaan</a
+							>
 						</div>
 						<StatusBadge value={item.status} />
 					</div>
@@ -172,6 +205,7 @@ onMount(() => void load());
 						<div class="mt-3 flex flex-wrap items-center gap-2">
 							<input
 								class="{controlClass} min-w-52 flex-1"
+								aria-label="Catatan keputusan"
 								placeholder="Catatan keputusan (opsional)"
 								value={notes[item.id] ?? ""}
 								oninput={(e) => (notes[item.id] = e.currentTarget.value)}

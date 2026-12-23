@@ -103,7 +103,7 @@ peringatan duplikat dengan tautan klaim asal, riwayat.
 | A-03 | Bayar | H-01, H-02 | `FinanceWrite` | ya: "Bayar klaim Rp X kepada <nama>?" | `POST /expenses/{id}/pay` | `PAID`; audit `CLAIM_PAID` | Ada |
 | A-04 | Batalkan klaim | H-02 | pengaju | ya | lewat `POST /approvals/{id}/cancel` + target status `CANCELLED` | — | Sebagian (approval saja) |
 | A-05 | Ekspor | H-01 | `FinanceRead` | — | target `GET /expenses/export` | CSV/XLSX | Belum |
-| A-06 | Portal pegawai: klaim saya | portal | `PortalSelf` | — | `GET /portal/expenses` | identitas dari token | API Ada |
+| A-06 | Portal pegawai: klaim saya | portal | `SelfService` | — | `GET /portal/expenses` | identitas dari token | API Ada |
 
 ## 8. Operasi Massal
 
@@ -196,7 +196,7 @@ stateDiagram-v2
 | Method | Path | Handler | Audiens | Guard | Request | Response | Audit | Idempotency |
 |---|---|---|---|---|---|---|---|---|
 | GET | `/expenses` | `list` | staff | FinanceRead | KeysetQuery | halaman `ClaimRow` | — | — |
-| POST | `/expenses` | `create_claim` | staff | SelfService; identitas: owns_employee | CreateRequest | `ClaimRow` | gateway | wajib |
+| POST | `/expenses` | `create_claim` | staff | SelfService | CreateRequest | `ClaimRow` | gateway | wajib |
 | POST | `/expenses/{id}/pay` | `pay` | staff | FinanceWrite | path:Uuid | `ClaimRow` | domain + gateway | wajib |
 | GET | `/portal/expenses` | `portal_claims` | portal | terautentikasi (tanpa izin khusus) | KeysetQuery | Response | — | — |
 
@@ -213,7 +213,7 @@ stateDiagram-v2
 
 | Field | Tipe Rust | Wajib | Keterangan |
 |---|---|---|---|
-| `employee_id` | `Uuid` | ya | — |
+| `employee_id` | `Option<Uuid>` | tidak | Left out by the form: the claim is always for the caller. |
 | `amount_minor` | `i64` | ya | — |
 | `receipt_key` | `String` | ya | — |
 | `note` | `Option<String>` | tidak | — |
@@ -260,11 +260,10 @@ stateDiagram-v2
 |---|---|---|---|
 | `ALREADY_PAID` | — | Klaim sudah dibayar. | POST /expenses/{id}/pay |
 | `APPROVAL_REQUIRED` | — | Klaim belum disetujui. | POST /expenses/{id}/pay |
-| `CLAIM_INCOMPLETE` | — | Jumlah dan kunci nota wajib diisi. | POST /expenses |
+| `CLAIM_INCOMPLETE` | — | Jumlah dan foto nota wajib diisi. | POST /expenses |
 | `CLAIM_NOT_FOUND` | — | Klaim tidak ditemukan. | POST /expenses; POST /expenses/{id}/pay |
 | `DUPLICATE_RECEIPT` | BR-FIN-04 | Nota dengan kunci atau hash ini sudah pernah diajukan. | POST /expenses |
 | `EMPLOYEE_NOT_FOUND` | — | Pegawai tidak ditemukan. | POST /expenses |
-| `NOT_YOUR_RECORD` | — | Klaim hanya dapat diajukan untuk pegawai milik akun ini. | POST /expenses |
 | `RECEIPT_INVALID` | — | Berkas nota harus base64 yang valid. | POST /expenses |
 | `REIMBURSED_IN_PAYROLL` | BR-FIN-03 | Klaim sudah diganti lewat slip gaji. | POST /expenses/{id}/pay |
 

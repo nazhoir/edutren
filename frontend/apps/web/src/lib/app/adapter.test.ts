@@ -2,8 +2,15 @@ import { describe, expect, mock, test } from "bun:test";
 
 mock.module("#lib", () => ({ session: {} }));
 
-const { nestedEndpointForTable, readEndpointForTable, writeEndpointForTable } =
-	await import("./adapter");
+const {
+	nestedEndpointForTable,
+	opensRecordPage,
+	readEndpointForTable,
+	rowEndpointForTable,
+	writeEndpointForTable,
+} = await import("./adapter");
+const { MODULES } = await import("../shared/modules/index");
+const { childForm } = await import("./childForm");
 
 describe("adapter endpoint resolution for nested {id} routes", () => {
 	test("cms_pages falls back to generic rows for list/detail/write instead of literal {id}", () => {
@@ -47,5 +54,38 @@ describe("adapter endpoint resolution for nested {id} routes", () => {
 			expect(writeUrl?.includes("{id}") ?? false, table).toBe(false);
 			expect(nestedEndpointForTable(table, mod)).toContain("{id}");
 		}
+	});
+
+	test("one row is read from the module's own route, else from the generic path", () => {
+		expect(rowEndpointForTable("mod_students")).toBe("/api/v1/students");
+		// `/api/v1/invoicing/export` must not pass for `/api/v1/invoicing/{id}`.
+		expect(rowEndpointForTable("mod_invoices")).toBe(
+			"/api/v1/rows/invoicing/mod_invoices",
+		);
+		expect(rowEndpointForTable("edu_study_groups")).toBe(
+			"/api/v1/rows/academic/edu_study_groups",
+		);
+		expect(rowEndpointForTable("mod_journals")).toBeNull();
+	});
+
+	test("every view with child tabs or a detail panel opens its record page", () => {
+		const views = MODULES.flatMap((mod) => mod.views).filter(
+			(view) =>
+				!view.hidden &&
+				((view.children && view.children.length > 0) || view.detailPanel),
+		);
+		expect(views.length).toBeGreaterThan(50);
+		for (const view of views) expect(opensRecordPage(view), view.key).toBe(true);
+	});
+
+	test("a child tab marked `create` has an add form the server accepts", () => {
+		for (const mod of MODULES)
+			for (const view of mod.views)
+				for (const child of view.children || [])
+					if (child.create)
+						expect(
+							childForm(child, view.module)?.fields.length ?? 0,
+							`${mod.code}/${view.key} > ${child.table}`,
+						).toBeGreaterThan(0);
 	});
 });

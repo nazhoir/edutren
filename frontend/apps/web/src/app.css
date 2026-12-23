@@ -11,6 +11,13 @@
 @import "@fontsource/caladea/latin-400.css";
 @import "@fontsource/caladea/latin-700.css";
 
+/* Paper is always light, whichever theme is on screen. */
+@media print {
+	:root {
+		color-scheme: light !important;
+	}
+}
+
 @theme {
 	/* Edutren palette (same identity as edutren-website). Each step resolves for the
 	   active theme through light-dark(); see tokens.css for how the theme is chosen. */
@@ -103,6 +110,12 @@
 
 	body {
 		@apply bg-slate-50 text-slate-900 antialiased;
+	}
+
+	/* Without this, `sr-only` text inside a scrolled table is placed against the page
+	   and makes the whole page scroll sideways on a phone. */
+	.overflow-x-auto {
+		position: relative;
 	}
 
 	h1,

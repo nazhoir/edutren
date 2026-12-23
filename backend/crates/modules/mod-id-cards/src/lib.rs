@@ -302,6 +302,7 @@ pub struct CardRow {
     pub valid_until: Option<chrono::NaiveDate>,
     pub status: String,
     pub issued_at: chrono::DateTime<chrono::Utc>,
+    pub template_id: Option<Uuid>,
 }
 
 /// Read port: the card with that UID is no longer active in that workspace.
@@ -883,7 +884,7 @@ pub async fn portal_cards(
     auth: AuthContext,
     Query(page): Query<KeysetQuery>,
 ) -> Result<Json<PaginatedResponse<Value>>, AppError> {
-    let actor = edutren_core::portal_self::actor(&state, &auth).await?;
+    let actor = edutren_core::portal_self::staff_actor(&state, &auth).await?;
     let limit = page.clamped_limit();
     let rows = sqlx::query(
         r#"
@@ -928,7 +929,7 @@ pub async fn list(
     let rows = sqlx::query_as::<_, CardRow>(
         r#"
         SELECT id, holder_name, card_uid, qr_payload, qr_token, public_token, card_version,
-               valid_until, status, issued_at
+               valid_until, status, issued_at, template_id
         FROM m_id_cards.mod_id_cards WHERE scope_type = $1 AND scope_id = $2
         AND ($3::uuid IS NULL OR (issued_at, id) < (SELECT issued_at, id FROM m_id_cards.mod_id_cards WHERE id = $3))
         ORDER BY issued_at DESC, id DESC LIMIT $4
@@ -1633,7 +1634,7 @@ async fn bulk_issue(
                  qr_payload, qr_token, public_token, card_version, valid_until)
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
             RETURNING id, holder_name, card_uid, qr_payload, qr_token, public_token,
-                      card_version, valid_until, status, issued_at
+                      card_version, valid_until, status, issued_at, template_id
             "#,
         )
         .bind(id)
@@ -1837,7 +1838,7 @@ pub async fn issue(
     let row = sqlx::query_as::<_, CardRow>(
         r#"
         SELECT id, holder_name, card_uid, qr_payload, qr_token, public_token, card_version,
-               valid_until, status, issued_at
+               valid_until, status, issued_at, template_id
         FROM m_id_cards.mod_id_cards WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
@@ -1854,9 +1855,12 @@ pub async fn revoke(
     State(state): State<AppState>,
     auth: AuthContext,
     Path(id): Path<Uuid>,
+    body: axum::body::Bytes,
 ) -> Result<Json<ApiResponse<Value>>, AppError> {
     require_permission(&auth, Permission::HrWrite)?;
+    let reason = edutren_core::input::note_in_body(&body, "reason", 500)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let result = sqlx::query(
         r#"
         UPDATE m_id_cards.mod_id_cards SET status = 'REVOKED'
@@ -1866,7 +1870,7 @@ pub async fn revoke(
     .bind(id)
     .bind(scope_type.as_str())
     .bind(scope_id)
-    .execute(&state.pool)
+    .execute(&mut *tx)
     .await?;
     if result.rows_affected() == 0 {
         return Err(AppError::not_found(
@@ -1874,6 +1878,22 @@ pub async fn revoke(
             "Kartu tidak ditemukan.",
         ));
     }
+    AuditRecorder::record(
+        &mut tx,
+        AuditEntry {
+            actor_user_id: Some(auth.user_id),
+            foundation_id: auth.foundation_id,
+            institution_id: auth.institution_id,
+            entity_table: "mod_id_cards",
+            entity_id: id,
+            action: "REVOKE",
+            before_state: None,
+            after_state: Some(serde_json::json!({ "status": "REVOKED", "reason": reason })),
+            ip_address: None,
+        },
+    )
+    .await?;
+    tx.commit().await?;
     Ok(Json(ApiResponse::new(serde_json::json!({ "revoked": id }))))
 }
 

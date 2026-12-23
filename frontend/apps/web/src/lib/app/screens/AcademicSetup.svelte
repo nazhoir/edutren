@@ -4,6 +4,7 @@
 // counts of academic master data with direct links to each owning screen,
 // without duplicating the academic year CRUD form.
 import { session } from "#lib";
+import { homeCrumb } from "../sessionNav";
 import { dateId } from "../../shared/core/format";
 import type { Row } from "../../shared/core/index";
 import { moduleByCode, type ViewConfig } from "../../shared/modules/index";
@@ -210,7 +211,7 @@ const periodHref = $derived(
 		crumbs={portal
 			? []
 			: [
-					{ label: "Admin", href: "/" },
+					homeCrumb(),
 					{ label: mod?.label ?? code, href: `/modules/${code}` },
 					{ label: selfView?.label ?? "Pengaturan akademik" },
 				]}

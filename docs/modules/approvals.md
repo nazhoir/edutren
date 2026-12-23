@@ -270,8 +270,8 @@ Hanya `APPROVED` dan `REJECTED` yang menulis event outbox ke modul asal.
 | POST | `/approvals/categories` | `create_category` | staff | Manage | CreateCategoryRequest | `CategoryWithSteps` | gateway | — |
 | GET | `/approvals/{id}` | `get_one` | staff | SelfService | path:Uuid | `ApprovalDetailRow` | — | — |
 | POST | `/approvals/{id}/decide` | `decide` | staff | peran langkah approval | DecideRequest | `ApprovalRow` | domain + gateway | — |
-| POST | `/approvals/{id}/cancel` | `cancel` | staff | SelfService | path:Uuid | `ApprovalRow` | domain + gateway | — |
-| POST | `/approvals/{id}/resubmit` | `resubmit` | staff | SelfService | path:Uuid | `ApprovalRow` | domain + gateway | — |
+| POST | `/approvals/{id}/cancel` | `cancel` | staff | SelfService | path:Uuid, bytes:Bytes | `ApprovalRow` | domain + gateway | — |
+| POST | `/approvals/{id}/resubmit` | `resubmit` | staff | SelfService | path:Uuid, bytes:Bytes | `ApprovalRow` | domain + gateway | — |
 
 ### A.3 DTO request
 
@@ -310,7 +310,7 @@ Hanya `APPROVED` dan `REJECTED` yang menulis event outbox ke modul asal.
 
 ### A.4 DTO response
 
-- **`ApprovalListRow`**: `id`, `module_code`, `entity_id`, `stage`, `status`, `decision_note`?, `created_at`, `current_step`, `approver_role`?
+- **`ApprovalListRow`**: `id`, `module_code`, `entity_id`, `stage`, `status`, `decision_note`?, `created_at`, `current_step`, `approver_role`?, `requester_id`, `category_id`?, `target_table`?
 - **`ApprovalRow`**: `id`, `module_code`, `entity_id`, `stage`, `status`, `decision_note`?, `created_at`
 - **`CategoryWithSteps`**: `category`, `steps`
 - **`ApprovalDetailRow`**: `id`, `scope_type`, `scope_id`, `module_code`, `entity_id`, `stage`, `status`, `decision_note`?, `requester_id`, `decided_by`?, `decided_at`?, `created_at`, `category_id`?, `current_step`, `feature_key`?, `action`?, `payload`?, `title`?, `approver_role`?

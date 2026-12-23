@@ -39,6 +39,8 @@ pub const MAX_FILE_BYTES: usize = 5 * 1024 * 1024;
 /// Body limit of the upload route: base64 adds ±34% plus JSON metadata.
 const UPLOAD_BODY_LIMIT: usize = MAX_FILE_BYTES / 3 * 4 + 64 * 1024;
 const ALLOWED_MIME: &[&str] = &["application/pdf", "image/jpeg", "image/png", "image/webp"];
+/// Only for [`FilePurpose::AcademicAttachment`]: e-books and listening questions.
+const TEACHING_MIME: &[&str] = &["application/epub+zip", "audio/mpeg"];
 
 /// The declared MIME must match the file signature (F1.10), so a HTML/SVG/script
 /// payload cannot be stored under an allowed type.
@@ -48,6 +50,18 @@ fn content_matches_mime(mime: &str, bytes: &[u8]) -> bool {
         "image/jpeg" => bytes.starts_with(&[0xFF, 0xD8, 0xFF]),
         "image/png" => bytes.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]),
         "image/webp" => bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP",
+        // An EPUB is a zip whose first entry is the uncompressed `mimetype` file.
+        "application/epub+zip" => {
+            bytes.starts_with(b"PK\x03\x04")
+                && bytes
+                    .get(30..58)
+                    .is_some_and(|entry| entry == b"mimetypeapplication/epub+zip")
+        }
+        // An ID3 tag, or the sync word of an MPEG layer III frame.
+        "audio/mpeg" => {
+            bytes.starts_with(b"ID3")
+                || (bytes.len() >= 2 && bytes[0] == 0xFF && bytes[1] & 0xE6 == 0xE2)
+        }
         _ => false,
     }
 }
@@ -60,6 +74,10 @@ pub enum FilePurpose {
     ExpenseReceipt,
     ApplicantAttachment,
     BuilderAsset,
+    /// Evidence, reports, e-books, and media attached to academic records.
+    AcademicAttachment,
+    /// Scans of incoming letters.
+    LetterAttachment,
 }
 
 impl FilePurpose {
@@ -70,6 +88,8 @@ impl FilePurpose {
             "EXPENSE_RECEIPT" => Some(Self::ExpenseReceipt),
             "APPLICANT_ATTACHMENT" => Some(Self::ApplicantAttachment),
             "BUILDER_ASSET" => Some(Self::BuilderAsset),
+            "ACADEMIC_ATTACHMENT" => Some(Self::AcademicAttachment),
+            "LETTER_ATTACHMENT" => Some(Self::LetterAttachment),
             _ => None,
         }
     }
@@ -81,7 +101,14 @@ impl FilePurpose {
             Self::ExpenseReceipt => "EXPENSE_RECEIPT",
             Self::ApplicantAttachment => "APPLICANT_ATTACHMENT",
             Self::BuilderAsset => "BUILDER_ASSET",
+            Self::AcademicAttachment => "ACADEMIC_ATTACHMENT",
+            Self::LetterAttachment => "LETTER_ATTACHMENT",
         }
+    }
+
+    fn allows_mime(self, mime: &str) -> bool {
+        ALLOWED_MIME.contains(&mime)
+            || (self == Self::AcademicAttachment && TEACHING_MIME.contains(&mime))
     }
 
     /// Upload permission.
@@ -100,6 +127,8 @@ impl FilePurpose {
                 Permission::HrWrite,
                 Permission::LetterProcess,
             ],
+            Self::AcademicAttachment => &[Permission::Manage, Permission::AcademicWrite],
+            Self::LetterAttachment => &[Permission::Manage, Permission::LetterProcess],
             // Employees upload their own claim receipts through self-service.
             Self::ExpenseReceipt => &[
                 Permission::Manage,
@@ -128,6 +157,17 @@ impl FilePurpose {
                 Permission::HrRead,
                 Permission::HrWrite,
                 Permission::LetterProcess,
+            ],
+            Self::AcademicAttachment => &[
+                Permission::Manage,
+                Permission::AcademicRead,
+                Permission::AcademicWrite,
+                Permission::Approve,
+            ],
+            Self::LetterAttachment => &[
+                Permission::Manage,
+                Permission::LetterProcess,
+                Permission::Approve,
             ],
             Self::ExpenseReceipt => &[
                 Permission::Manage,
@@ -229,6 +269,27 @@ pub async fn ensure_private_ref(
     Ok(())
 }
 
+/// SHA-256 of the stored file a reference points to; `None` for old text keys.
+pub async fn stored_digest(
+    pool: &sqlx::PgPool,
+    scope_type: &str,
+    scope_id: Uuid,
+    value: &str,
+) -> Result<Option<String>, AppError> {
+    let Some(file_id) = parse_file_ref(value) else {
+        return Ok(None);
+    };
+    Ok(sqlx::query_scalar(
+        "SELECT sha256 FROM core_private_files
+          WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+    )
+    .bind(file_id)
+    .bind(scope_type)
+    .bind(scope_id)
+    .fetch_optional(pool)
+    .await?)
+}
+
 fn sanitize_file_name(name: &str) -> String {
     let cleaned: String = name
         .trim()
@@ -328,10 +389,7 @@ async fn upload(
     Json(req): Json<UploadRequest>,
 ) -> Result<Json<ApiResponse<PrivateFileDto>>, AppError> {
     let purpose = FilePurpose::parse(&req.purpose).ok_or_else(|| {
-        AppError::bad_request(
-            "FILE_PURPOSE_INVALID",
-            "Tujuan berkas harus PERSON_DOCUMENT, EMPLOYEE_DOCUMENT, EXPENSE_RECEIPT, atau APPLICANT_ATTACHMENT.",
-        )
+        AppError::bad_request("FILE_PURPOSE_INVALID", "Tujuan berkas tidak dikenal.")
     })?;
     require_any_permission(&auth, purpose.write_permissions())?;
     let saved = store_private(
@@ -359,10 +417,14 @@ pub async fn store_private(
     content_base64: &str,
 ) -> Result<PrivateFileDto, AppError> {
     let mime = mime_type.trim().to_ascii_lowercase();
-    if !ALLOWED_MIME.contains(&mime.as_str()) {
+    if !purpose.allows_mime(&mime) {
         return Err(AppError::bad_request(
             "FILE_TYPE_NOT_ALLOWED",
-            "Jenis berkas harus PDF, JPEG, PNG, atau WebP.",
+            if purpose == FilePurpose::AcademicAttachment {
+                "Jenis berkas harus PDF, EPUB, MP3, JPEG, PNG, atau WebP."
+            } else {
+                "Jenis berkas harus PDF, JPEG, PNG, atau WebP."
+            },
         ));
     }
     let encoded = content_base64
@@ -505,8 +567,8 @@ pub async fn issue_link_for(
 ) -> Result<FileLinkDto, AppError> {
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
-    let purpose: Option<String> = sqlx::query_scalar(
-        "SELECT purpose FROM core_private_files
+    let found: Option<(String, Option<Uuid>)> = sqlx::query_as(
+        "SELECT purpose, created_by FROM core_private_files
           WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
     )
     .bind(id)
@@ -514,12 +576,66 @@ pub async fn issue_link_for(
     .bind(scope_id)
     .fetch_optional(&mut *tx)
     .await?;
-    let purpose = purpose
-        .as_deref()
-        .and_then(FilePurpose::parse)
+    let (purpose, created_by) = found
+        .and_then(|(purpose, by)| Some((FilePurpose::parse(&purpose)?, by)))
         .ok_or_else(|| AppError::not_found("FILE_NOT_FOUND", "Berkas tidak ditemukan."))?;
-    require_any_permission(auth, purpose.read_permissions())?;
+    // Employees may look at the receipts they sent in themselves.
+    let own_receipt = purpose == FilePurpose::ExpenseReceipt && created_by == Some(auth.user_id);
+    if !own_receipt {
+        require_any_permission(auth, purpose.read_permissions())?;
+    }
 
+    let link = sign_and_record(&mut tx, state, auth, id, purpose).await?;
+    tx.commit().await?;
+    Ok(link)
+}
+
+/// A link to a file of a lesson or question, with the type so the page knows how to show it.
+#[derive(Debug, Serialize)]
+pub struct MediaLinkDto {
+    pub url: String,
+    pub expires_at: chrono::DateTime<chrono::Utc>,
+    pub mime_type: String,
+}
+
+/// A link to teaching media for someone without staff permissions, e.g. a student in an exam.
+/// The caller has already checked that this person may see this file; files kept for any other
+/// purpose are refused.
+pub async fn link_teaching_media(
+    state: &AppState,
+    auth: &AuthContext,
+    id: Uuid,
+) -> Result<MediaLinkDto, AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let purpose = FilePurpose::AcademicAttachment;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let mime_type: String = sqlx::query_scalar(
+        "SELECT mime_type FROM core_private_files
+          WHERE id = $1 AND scope_type = $2 AND scope_id = $3 AND purpose = $4",
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(purpose.as_str())
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or_else(|| AppError::not_found("FILE_NOT_FOUND", "Berkas tidak ditemukan."))?;
+    let link = sign_and_record(&mut tx, state, auth, id, purpose).await?;
+    tx.commit().await?;
+    Ok(MediaLinkDto {
+        url: link.url,
+        expires_at: link.expires_at,
+        mime_type,
+    })
+}
+
+async fn sign_and_record(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    state: &AppState,
+    auth: &AuthContext,
+    id: Uuid,
+    purpose: FilePurpose,
+) -> Result<FileLinkDto, AppError> {
     let expires_at = Utc::now() + chrono::Duration::seconds(LINK_TTL_SECS);
     let token = sign_link(
         &state.config.jwt_access_secret,
@@ -528,7 +644,7 @@ pub async fn issue_link_for(
         expires_at.timestamp(),
     );
     AuditRecorder::record(
-        &mut tx,
+        tx,
         AuditEntry {
             actor_user_id: Some(auth.user_id),
             foundation_id: auth.foundation_id,
@@ -545,7 +661,6 @@ pub async fn issue_link_for(
         },
     )
     .await?;
-    tx.commit().await?;
     Ok(FileLinkDto {
         url: format!("/api/v1/files/download/{token}"),
         expires_at,
@@ -644,6 +759,31 @@ mod tests {
         assert!(!content_matches_mime("application/pdf", b"<html><script>"));
         assert!(!content_matches_mime("image/png", b"<svg onload=alert(1)>"));
         assert!(!content_matches_mime("image/webp", b"RIFF"));
+        let epub = [
+            &b"PK\x03\x04"[..],
+            &[0; 26],
+            b"mimetypeapplication/epub+zip",
+        ]
+        .concat();
+        assert!(content_matches_mime("application/epub+zip", &epub));
+        assert!(!content_matches_mime(
+            "application/epub+zip",
+            b"PK\x03\x04 any zip"
+        ));
+        assert!(content_matches_mime("audio/mpeg", b"ID3\x04"));
+        assert!(content_matches_mime("audio/mpeg", b"\xFF\xFB\x90"));
+        assert!(!content_matches_mime("audio/mpeg", b"\xFF\xD8\xFF"));
+    }
+
+    #[test]
+    fn books_and_audio_only_go_with_academic_records() {
+        for mime in TEACHING_MIME {
+            assert!(FilePurpose::AcademicAttachment.allows_mime(mime));
+            assert!(!FilePurpose::PersonDocument.allows_mime(mime));
+        }
+        for purpose in ["ACADEMIC_ATTACHMENT", "LETTER_ATTACHMENT"] {
+            assert_eq!(FilePurpose::parse(purpose).unwrap().as_str(), purpose);
+        }
     }
 
     #[test]

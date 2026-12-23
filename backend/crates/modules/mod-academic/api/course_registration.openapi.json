@@ -48,7 +48,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-edutren-permission": "course_registration.read",
+        "x-edutren-permission": "course_registration.teaching_read",
         "security": [
           {
             "bearer_auth": []

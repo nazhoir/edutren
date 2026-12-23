@@ -18,6 +18,7 @@ const {
 	footerText = "",
 	showPageNumbers = false,
 	pageNumberLabel = "Halaman 1",
+	fitHeight = false,
 }: {
 	layout: ResolvedLayout;
 	children: Snippet;
@@ -30,6 +31,8 @@ const {
 	footerText?: string;
 	showPageNumbers?: boolean;
 	pageNumberLabel?: string;
+	/** Paper from a roll: the page ends where the content ends. */
+	fitHeight?: boolean;
 } = $props();
 
 const MM = 96 / 25.4;
@@ -40,8 +43,11 @@ const baseScale = $derived(
 	available > 0 ? Math.min(maxScale, (available - 2) / paperWidth) : 1,
 );
 const scale = $derived(Math.max(0.25, Math.min(2, baseScale * zoom)));
+const page = $derived(
+	fitHeight ? { ...layout, heightMm: Math.ceil(paperHeight / MM) + 1 } : layout,
+);
 const styleTag = $derived(
-	`<style>${pageRule(layout)} @media print { html, body { background: #fff !important; } }</style>`,
+	`<style>${pageRule(page)} @media print { html, body { background: #fff !important; } }</style>`,
 );
 
 function portal(node: HTMLElement) {
@@ -66,7 +72,7 @@ function portal(node: HTMLElement) {
 		style:font-size="{layout.fontSizePt}pt"
 		style:line-height={layout.lineHeight}
 		style:width={screen ? `${layout.widthMm}mm` : undefined}
-		style:min-height={screen ? `${layout.heightMm}mm` : undefined}
+		style:min-height={screen && !fitHeight ? `${layout.heightMm}mm` : undefined}
 		style:padding={screen
 			? `${layout.margin.top}mm ${layout.margin.right}mm ${layout.margin.bottom}mm ${layout.margin.left}mm`
 			: undefined}

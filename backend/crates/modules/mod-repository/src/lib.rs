@@ -142,6 +142,7 @@ pub struct CreateItemRequest {
     pub item_type: String,
     pub title: String,
     pub authors: String,
+    #[serde(alias = "abstract")]
     pub abstract_text: Option<String>,
     pub keywords: Option<String>,
     pub thesis_id: Option<Uuid>,
@@ -153,6 +154,7 @@ pub struct ItemRow {
     pub item_type: String,
     pub title: String,
     pub authors: String,
+    #[serde(rename = "abstract")]
     pub abstract_text: Option<String>,
     pub keywords: Option<String>,
     pub dc_metadata: Value,
@@ -693,10 +695,11 @@ pub async fn oai(
                      </oai_dc:dc></metadata></record>",
                     row.id,
                     row.created_at.format("%Y-%m-%d"),
-                    field("dc:title"),
-                    field("dc:creator"),
-                    field("dc:description"),
-                    field("dc:subject"),
+                    // The stored metadata is from the day the item was added; these can be edited.
+                    xml_escape(&row.title),
+                    xml_escape(&row.authors),
+                    xml_escape(row.abstract_text.as_deref().unwrap_or_default()),
+                    xml_escape(row.keywords.as_deref().unwrap_or_default()),
                     field("dc:date"),
                     field("dc:type"),
                 ));

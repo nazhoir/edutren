@@ -1,12 +1,20 @@
 <script lang="ts">
-// POS Cashier wired to `/api/v1/pos/products`, `/api/v1/inventory/items` (when active),
-// `/api/v1/wallet` (for WALLET_CARD), and `POST /api/v1/pos`.
+// Cashier: sells the shop's own products (`/api/v1/pos/products`). A shop that has none yet and
+// uses Inventaris keeps selling the goods listed there.
 import { onMount } from "svelte";
 import { session } from "#lib";
-import { rupiah } from "../../shared/core/format";
+import { rupiah, timeId } from "../../shared/core/format";
 import { Banner, Button, EmptyState, PageHeader } from "../../shared/ui/index";
-import { controlClass, controlMonoClass, searchClass } from "../../shared/ui/form/control";
+import { controlClass, controlMonoClass } from "../../shared/ui/form/control";
+import EntityPicker from "../EntityPicker.svelte";
+import { everyPage } from "../pages";
+import { areaFor } from "../routes";
+import { drawer, type Shift } from "../shopShift";
 import { viewHref } from "../viewSlugs";
+import { holds } from "../writeAccess";
+import CloseShift from "./shop/CloseShift.svelte";
+import OpenShift from "./shop/OpenShift.svelte";
+import Receipt from "./shop/Receipt.svelte";
 
 interface CatalogItem {
 	id: string;
@@ -14,7 +22,10 @@ interface CatalogItem {
 	name: string;
 	price_minor: number;
 	stock_qty: number;
+	/** The server refuses to sell more than the stock. */
+	counted: boolean;
 	fromInventory: boolean;
+	outlet_id?: string;
 }
 
 interface WalletLite {
@@ -32,26 +43,63 @@ interface CartLine {
 
 const { code }: { code: string; viewKey: string } = $props();
 
+/** Who may change the catalogue; a cashier only sells from it. */
+const manages = $derived(
+	holds(
+		{
+			isSuperadmin: session.isSuperadmin,
+			permissions: session.permissions,
+			enabledModules: session.enabledModules,
+		},
+		"STORE_MANAGE",
+	),
+);
+/** Inventaris is outside the shop's own menu. */
+const opensInventory = $derived(areaFor(session.workContext) !== "store");
 const inventoryEnabled = $derived(session.enabledModules.includes("inventory"));
 let products = $state<CatalogItem[]>([]);
-let wallets = $state<WalletLite[]>([]);
+let outlets = $state<{ id: string; name: string; status: string }[]>([]);
+/** The cashier's own open shift; goods of the shop are only sold inside one. */
+let shift = $state<Shift | null>(null);
+let closing = $state(false);
+/** No product of the shop itself is on sale, so the goods come from Inventaris. */
+let fromInventory = $state(false);
+let wallet = $state<WalletLite | null>(null);
 let cart = $state<CartLine[]>([]);
 let query = $state("");
 let method = $state<"CASH" | "QRIS" | "WALLET_CARD">("CASH");
-let walletId = $state("");
 let cardUid = $state("");
 let pin = $state("");
 let loading = $state(true);
 let busy = $state(false);
 let notice = $state<string | null>(null);
+/** The sale that was just paid, for its receipt. */
+let sold = $state<{ id: string } | null>(null);
+let printing = $state(false);
 let error = $state<string | null>(null);
 
 const filtered = $derived.by(() => {
 	const term = query.trim().toLowerCase();
-	if (!term) return products;
-	return products.filter((p) => `${p.name} ${p.sku}`.toLowerCase().includes(term));
+	return products.filter(
+		(p) =>
+			(!shift || !p.outlet_id || p.outlet_id === shift.outlet_id) &&
+			(!term || `${p.name} ${p.sku}`.toLowerCase().includes(term)),
+	);
 });
 const total = $derived(cart.reduce((sum, l) => sum + l.product.price_minor * l.qty, 0));
+
+const outletName = $derived(
+	outlets.find((outlet) => outlet.id === shift?.outlet_id)?.name ?? "outlet",
+);
+const openOutlets = $derived(outlets.filter((outlet) => outlet.status === "OPEN"));
+/** Shop goods wait for a shift; goods from Inventaris belong to no outlet. */
+const needsShift = $derived(!shift && !fromInventory && products.length > 0);
+
+const PAID_WITH = {
+	CASH: "tunai",
+	QRIS: "lewat QRIS",
+	WALLET_CARD: "dengan kartu nontunai",
+};
 
 function makeNonce(): string {
 	const c = globalThis.crypto;
@@ -59,9 +107,20 @@ function makeNonce(): string {
 	return `pos-${Date.now()}-${Math.random().toString(16).slice(2, 10)}`;
 }
 
+const atLimit = (product: CatalogItem, qty: number) =>
+	product.counted && qty >= product.stock_qty;
+
+/** Why this product cannot be sold yet. */
+function unsellable(product: CatalogItem): string | null {
+	if (product.price_minor <= 0) return "Belum ada harga";
+	return atLimit(product, 0) ? "Stok habis" : null;
+}
+
 function add(product: CatalogItem) {
 	const existing = cart.find((l) => l.product.id === product.id);
-	if (existing) existing.qty += 1;
+	if (existing) {
+		if (!atLimit(product, existing.qty)) existing.qty += 1;
+	}
 	else cart = [...cart, { product, qty: 1 }];
 }
 
@@ -71,58 +130,70 @@ function updateQty(id: string, delta: number) {
 		.filter((l) => l.qty > 0);
 }
 
+/** Products the cashier can search; a page of the server holds only 100. */
+const MAX_PRODUCTS = 5000;
+
+async function readAll<T>(path: string): Promise<T[]> {
+	const { items } = await everyPage<T>(async (cursor) => {
+		const body = await session.client.apiList<{
+			data?: T[];
+			meta?: { next_cursor?: string | null };
+		}>(path, cursor ? `limit=100&cursor=${cursor}` : "limit=100");
+		return { items: body.data ?? [], next: body.meta?.next_cursor };
+	}, MAX_PRODUCTS);
+	return items;
+}
+
 async function load() {
 	loading = true;
-	error = null;
 	try {
-		if (inventoryEnabled) {
-			const res = await session.client.apiList<{
-				data?: Array<{
-					id: string;
-					sku?: string;
-					name: string;
-					unit_price_minor?: number;
-					price_minor?: number;
-					stock_qty?: number;
-					quantity?: number;
-				}>;
-			}>("/inventory/items", "limit=100");
-			const rows = Array.isArray(res?.data) ? res.data : [];
+		const [own, places, current] = await Promise.all([
+			readAll<{
+				id: string;
+				sku: string;
+				name: string;
+				outlet_id: string;
+				price_minor: number;
+				stock_qty: number;
+				track_stock: boolean;
+				status: string;
+			}>("/pos/products"),
+			readAll<{ id: string; name: string; status: string }>("/pos/outlets"),
+			session.client.apiList<{ data: Shift | null }>("/pos/shifts/current"),
+		]);
+		outlets = places;
+		shift = current.data;
+		fromInventory = inventoryEnabled && own.length === 0;
+		if (fromInventory) {
+			const rows = await readAll<{
+				id: string;
+				sku?: string;
+				name: string;
+				unit_price_minor?: number;
+				quantity?: number;
+			}>("/inventory/items");
 			products = rows.map((r) => ({
 				id: r.id,
-				sku: r.sku ?? r.id.slice(0, 8),
+				sku: r.sku ?? "",
 				name: r.name,
-				price_minor: Number(r.unit_price_minor ?? r.price_minor ?? 0),
-				stock_qty: Number(r.stock_qty ?? r.quantity ?? 0),
+				price_minor: Number(r.unit_price_minor ?? 0),
+				stock_qty: Number(r.quantity ?? 0),
+				counted: true,
 				fromInventory: true,
 			}));
 		} else {
-			const res = await session.client.apiList<{
-				data?: Array<{
-					id: string;
-					sku: string;
-					name: string;
-					price_minor: number;
-					stock_qty: number;
-				}>;
-			}>("/pos/products", "limit=100");
-			const rows = Array.isArray(res?.data) ? res.data : [];
-			products = rows.map((r) => ({
-				id: r.id,
-				sku: r.sku,
-				name: r.name,
-				price_minor: Number(r.price_minor ?? 0),
-				stock_qty: Number(r.stock_qty ?? 0),
-				fromInventory: false,
-			}));
-		}
-		if (session.enabledModules.includes("wallet")) {
-			try {
-				const wres = await session.client.apiList<{ data?: WalletLite[] }>("/wallet", "limit=100");
-				wallets = Array.isArray(wres?.data) ? wres.data : [];
-			} catch {
-				wallets = [];
-			}
+			products = own
+				.filter((r) => r.status === "ACTIVE")
+				.map((r) => ({
+					id: r.id,
+					sku: r.sku,
+					name: r.name,
+					outlet_id: r.outlet_id,
+					price_minor: Number(r.price_minor ?? 0),
+					stock_qty: Number(r.stock_qty ?? 0),
+					counted: r.track_stock,
+					fromInventory: false,
+				}));
 		}
 	} catch (e) {
 		error = e instanceof Error ? e.message : "Gagal memuat katalog produk.";
@@ -131,31 +202,47 @@ async function load() {
 	}
 }
 
-function resolveWalletId(): string | undefined {
-	if (walletId.trim()) return walletId.trim();
-	const uid = cardUid.trim().toLowerCase();
-	if (!uid) return undefined;
-	return wallets.find((w) => (w.card_uid ?? "").toLowerCase() === uid)?.id;
+/** The picked wallet, or the one the scanned card belongs to. */
+async function findWallet(): Promise<WalletLite | null> {
+	const uid = cardUid.trim();
+	if (wallet || !uid) return wallet;
+	const body = await session.client.apiList<{ data?: WalletLite[] }>(
+		"/wallet",
+		new URLSearchParams({ q: uid, limit: "100" }).toString(),
+	);
+	return (
+		body.data?.find(
+			(row) => (row.card_uid ?? "").toLowerCase() === uid.toLowerCase(),
+		) ?? null
+	);
 }
 
 async function checkout() {
 	if (cart.length === 0) return;
-	const resolvedWallet = method === "WALLET_CARD" ? resolveWalletId() : undefined;
-	if (method === "WALLET_CARD" && !resolvedWallet) {
-		error = "Pilih dompet atau masukkan UID kartu yang terdaftar sebelum memproses pembayaran.";
-		return;
+	let paying: WalletLite | null = null;
+	if (method === "WALLET_CARD") {
+		try {
+			paying = await findWallet();
+		} catch (e) {
+			error = e instanceof Error ? e.message : "Gagal mencari dompet.";
+			return;
+		}
+		if (!paying) {
+			error = "Pilih dompet atau tempelkan kartu yang terdaftar sebelum memproses pembayaran.";
+			return;
+		}
 	}
-	const selectedWallet = method === "WALLET_CARD" ? wallets.find((w) => w.id === resolvedWallet) : undefined;
-	const finalCardUid = method === "WALLET_CARD" ? (cardUid.trim() || selectedWallet?.card_uid?.trim() || "") : "";
-	if (method === "WALLET_CARD" && !finalCardUid) {
-		error = "Dompet yang dipilih belum memiliki kartu cashless. Masukkan UID kartu terlebih dahulu.";
+	const finalCardUid = paying ? cardUid.trim() || paying.card_uid?.trim() || "" : "";
+	if (paying && !finalCardUid) {
+		error = "Dompet yang dipilih belum memiliki kartu non-tunai. Isi nomor kartunya dulu.";
 		return;
 	}
 	busy = true;
 	error = null;
 	notice = null;
+	sold = null;
 	try {
-		await session.client.apiWrite("/pos", {
+		const reply = await session.client.apiWrite<{ id: string }>("/pos", {
 			method: "POST",
 			body: JSON.stringify({
 				items: cart.map((l) =>
@@ -165,27 +252,30 @@ async function checkout() {
 								item_name: l.product.name,
 								quantity: l.qty,
 							}
-						: {
-								item_name: l.product.name,
-								quantity: l.qty,
-								price_minor: l.product.price_minor,
-							},
+						: { product_id: l.product.id, quantity: l.qty },
 				),
 				payment_method: method,
 				client_nonce: makeNonce(),
-				wallet_id: resolvedWallet,
-				card_uid: method === "WALLET_CARD" ? finalCardUid : undefined,
-				pin: method === "WALLET_CARD" ? pin.trim() || undefined : undefined,
+				wallet_id: paying?.id,
+				card_uid: paying ? finalCardUid : undefined,
+				pin: paying ? pin.trim() || undefined : undefined,
 			}),
 		});
-		notice = `Penjualan ${rupiah(total)} (${method}) berhasil dicatat.`;
+		notice = `Penjualan ${rupiah(total)} ${PAID_WITH[method]} berhasil dicatat.`;
+		sold = reply.data;
 		cart = [];
 		cardUid = "";
-		walletId = "";
+		wallet = null;
 		pin = "";
 		await load();
 	} catch (e) {
 		error = e instanceof Error ? e.message : "Gagal memproses transaksi kasir.";
+		// Another register may have sold the last goods or changed a price.
+		await load();
+		cart = cart.flatMap((line) => {
+			const product = products.find((p) => p.id === line.product.id);
+			return product ? [{ product, qty: line.qty }] : [];
+		});
 	} finally {
 		busy = false;
 	}
@@ -197,51 +287,95 @@ onMount(() => void load());
 <div class="space-y-4">
 	<PageHeader
 		title="Layar kasir (POS)"
-		description={inventoryEnabled
-			? "Katalog membaca master barang inventaris agar stok terpotong otomatis saat pembayaran."
-			: "Pilih produk toko, atur jumlah, lalu bayar dengan tunai, QRIS, atau kartu non-tunai."}
+		description="Pilih produk, atur jumlah, lalu bayar dengan tunai, QRIS, atau kartu non-tunai."
 		icon="cart"
 	>
 		{#snippet actions()}
-			<Button size="sm" variant="secondary" href={viewHref(code, "produk")}>Kelola produk</Button>
+			{#if fromInventory && opensInventory}
+				<Button size="sm" variant="secondary" href={viewHref("inventory", "barang")}>Kelola barang inventaris</Button>
+			{/if}
+			{#if manages}
+				<Button size="sm" variant="secondary" href={viewHref(code, "produk")}>Kelola produk</Button>
+			{/if}
 			<Button size="sm" variant="secondary" href={viewHref(code, "penjualan")}>Riwayat penjualan</Button>
 		{/snippet}
 	</PageHeader>
 
-	{#if notice}<Banner tone="success" onDismiss={() => (notice = null)}>{notice}</Banner>{/if}
+	{#if notice}
+		<Banner tone="success" onDismiss={() => (notice = null)}>
+			{notice}
+			{#snippet actions()}
+				{#if sold}<Button icon="printer" onclick={() => (printing = true)}>Cetak struk</Button>{/if}
+			{/snippet}
+		</Banner>
+	{/if}
 	{#if error}<Banner tone="danger" onDismiss={() => (error = null)}>{error}</Banner>{/if}
 
+	{#if fromInventory && products.length > 0}
+		<Banner tone="info">Toko belum punya produk sendiri, jadi kasir menjual barang dari Inventaris. Setelah ada produk di menu Produk &amp; harga, kasir hanya menjual produk toko.</Banner>
+	{/if}
+
+	{#if shift}
+		<div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5">
+			<p class="text-sm text-slate-700">
+				Shift Anda di <strong class="text-slate-900">{outletName}</strong>, dibuka pukul {timeId(shift.opened_at)}. Tunai di laci seharusnya <strong class="whitespace-nowrap text-slate-900 tabular-nums">{rupiah(drawer(shift).expected)}</strong>.
+			</p>
+			<Button onclick={() => (closing = true)} reason={cart.length > 0 ? "Selesaikan atau kosongkan keranjang dulu" : null}>Tutup shift</Button>
+		</div>
+	{/if}
+
+	{#if loading && products.length === 0}
+		<p class="py-10 text-center text-sm text-slate-600">Memuat produk…</p>
+	{:else if needsShift && openOutlets.length > 0}
+		<OpenShift
+			outlets={openOutlets}
+			onOpened={() => {
+				notice = null;
+				sold = null;
+				void load();
+			}}
+		/>
+	{:else if needsShift}
+		<EmptyState icon="store" title="Tidak ada outlet yang dibuka" description={manages ? "Ubah status outlet menjadi Dibuka agar kasir dapat membuka shift." : "Minta pengelola toko membuka outletnya, lalu muat ulang halaman ini."}>
+			{#if manages}<Button variant="primary" href={viewHref(code, "outlet")}>Atur outlet</Button>{/if}
+		</EmptyState>
+	{:else}
 	<div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
 		<section class="rounded-xl border border-slate-200 bg-white p-4">
-			<input type="search" bind:value={query} placeholder="Cari nama produk atau SKU…" class={searchClass} aria-label="Cari produk" />
+			<input type="search" bind:value={query} placeholder="Cari nama produk atau SKU…" class={controlClass} aria-label="Cari produk" />
 			{#if loading}
 				<p class="py-10 text-center text-sm text-slate-500">Memuat produk…</p>
 			{:else if filtered.length === 0}
-				<EmptyState icon="package" title="Belum ada produk" description="Tambahkan produk atau barang inventaris sebelum berjualan." />
+				<EmptyState icon="package" title={products.length ? "Produk tidak ditemukan" : "Belum ada produk"} description={products.length ? `Tidak ada produk yang memuat "${query.trim()}".` : manages ? "Tambahkan produk di menu Produk & harga sebelum berjualan." : "Minta pengelola toko menambahkan produk di menu Produk & harga."} />
 			{:else}
 				<div class="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
 					{#each filtered as p (p.id)}
 						<button
 							type="button"
 							onclick={() => add(p)}
-							class="cursor-pointer rounded-lg border border-slate-200 p-3 text-left transition hover:border-teal-600 hover:bg-teal-50/40"
+							disabled={Boolean(unsellable(p))}
+							class="cursor-pointer rounded-lg border border-slate-200 p-3 text-left transition enabled:hover:border-teal-600 enabled:hover:bg-teal-50/40 disabled:cursor-not-allowed disabled:bg-slate-50"
 						>
 							<p class="truncate text-sm font-semibold text-slate-900">{p.name}</p>
-							<p class="font-mono text-[11px] text-slate-500">{p.sku} · Stok {p.stock_qty}</p>
-							<p class="mt-1 text-sm font-bold text-teal-800">{rupiah(p.price_minor)}</p>
+							<p class="font-mono text-xs text-slate-600">{p.sku}{p.counted ? ` · Stok ${p.stock_qty}` : " · Stok tidak dihitung"}</p>
+							{#if unsellable(p)}
+								<p class="mt-1 text-sm font-medium text-slate-600">{unsellable(p)}</p>
+							{:else}
+								<p class="mt-1 text-sm font-bold text-teal-800">{rupiah(p.price_minor)}</p>
+							{/if}
 						</button>
 					{/each}
 				</div>
-				{#if products.length === 100}
-					<p class="mt-2 text-xs text-slate-500">Menampilkan 100 produk pertama. Gunakan kolom pencarian untuk produk lain.</p>
-				{/if}
 			{/if}
 		</section>
 
 		<section class="rounded-xl border border-slate-200 bg-white p-4">
-			<h2 class="text-base font-semibold text-slate-900">Keranjang ({cart.length})</h2>
+			<div class="flex min-h-11 items-center justify-between gap-2">
+				<h2 class="text-base font-semibold text-slate-900">Keranjang ({cart.length})</h2>
+				{#if cart.length > 0}<Button size="sm" onclick={() => (cart = [])}>Kosongkan</Button>{/if}
+			</div>
 			{#if cart.length === 0}
-				<p class="py-6 text-sm text-slate-500">Klik produk di kiri untuk menambahkan ke keranjang.</p>
+				<p class="py-6 text-sm text-slate-500">Pilih produk untuk memasukkannya ke keranjang.</p>
 			{:else}
 				<ul class="mt-3 divide-y divide-slate-100">
 					{#each cart as line (line.product.id)}
@@ -251,8 +385,8 @@ onMount(() => void load());
 								<p class="text-xs text-slate-500">{rupiah(line.product.price_minor)} × {line.qty}</p>
 							</div>
 							<div class="flex items-center gap-1">
-								<button type="button" aria-label="Kurangi jumlah {line.product.name}" class="size-8 cursor-pointer rounded border border-slate-300 text-xs hover:bg-slate-50" onclick={() => updateQty(line.product.id, -1)}>−</button>
-								<button type="button" aria-label="Tambah jumlah {line.product.name}" class="size-8 cursor-pointer rounded border border-slate-300 text-xs hover:bg-slate-50" onclick={() => updateQty(line.product.id, 1)}>+</button>
+								<button type="button" aria-label="Kurangi jumlah {line.product.name}" class="size-11 cursor-pointer rounded border border-slate-300 text-base hover:bg-slate-50" onclick={() => updateQty(line.product.id, -1)}>−</button>
+								<button type="button" aria-label="Tambah jumlah {line.product.name}" disabled={atLimit(line.product, line.qty)} class="size-11 cursor-pointer rounded border border-slate-300 text-base enabled:hover:bg-slate-50 disabled:cursor-not-allowed disabled:text-slate-400" onclick={() => updateQty(line.product.id, 1)}>+</button>
 							</div>
 						</li>
 					{/each}
@@ -273,27 +407,36 @@ onMount(() => void load());
 					</select>
 				</label>
 				{#if method === "WALLET_CARD"}
-					{#if wallets.length > 0}
-						<label class="block text-xs">
-							<span class="mb-1 block font-medium text-slate-700">Akun dompet</span>
-							<select
-								class={controlClass}
-								value={walletId}
-								onchange={(e) => {
-									walletId = e.currentTarget.value;
-									const picked = wallets.find((w) => w.id === walletId);
-									if (picked?.card_uid) cardUid = picked.card_uid;
-								}}
-							>
-								<option value="">Pilih dompet…</option>
-								{#each wallets as w (w.id)}
-									<option value={w.id}>{w.card_uid || w.person_id} ({rupiah(w.balance_minor)})</option>
-								{/each}
-							</select>
-						</label>
-					{/if}
-					<input class={controlMonoClass} placeholder="UID Kartu Non-Tunai" bind:value={cardUid} aria-label="UID Kartu Non-Tunai" />
-					<input class={controlMonoClass} type="password" inputmode="numeric" maxlength="6" placeholder="PIN kartu (opsional)" bind:value={pin} aria-label="PIN kartu" />
+					<div class="text-xs">
+						<label class="mb-1 block font-medium text-slate-700" for="pos-wallet">Pemilik dompet</label>
+						<EntityPicker
+							id="pos-wallet"
+							table="mod_wallets"
+							value={wallet?.id ?? null}
+							placeholder="Cari nama atau nomor kartu…"
+							onChange={() => {}}
+							onPick={(row) => {
+								wallet = row as WalletLite | null;
+								cardUid = wallet?.card_uid ?? "";
+							}}
+						/>
+					</div>
+					<label class="block text-xs">
+						<span class="mb-1 block font-medium text-slate-700">Nomor kartu</span>
+						<input
+							class={controlMonoClass}
+							placeholder="Tempelkan kartu pada pembaca"
+							bind:value={cardUid}
+							oninput={() => {
+								// Another card belongs to another wallet.
+								if (cardUid.trim() !== (wallet?.card_uid ?? "")) wallet = null;
+							}}
+						/>
+					</label>
+					<label class="block text-xs">
+						<span class="mb-1 block font-medium text-slate-700">PIN kartu</span>
+						<input class={controlMonoClass} type="password" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="Isi bila kartu memakai PIN" bind:value={pin} />
+					</label>
 				{/if}
 				<Button variant="primary" full loading={busy} disabled={cart.length === 0} onclick={() => void checkout()}>
 					Proses pembayaran
@@ -301,4 +444,23 @@ onMount(() => void load());
 			</div>
 		</section>
 	</div>
+	{/if}
 </div>
+
+{#if printing && sold}
+	<Receipt row={{ ...sold }} onClose={() => (printing = false)} onDone={() => (printing = false)} />
+{/if}
+
+{#if closing && shift}
+	<CloseShift
+		row={{ ...shift }}
+		onClose={() => (closing = false)}
+		onDone={(message) => {
+			closing = false;
+			shift = null;
+			sold = null;
+			notice = message;
+			void load();
+		}}
+	/>
+{/if}

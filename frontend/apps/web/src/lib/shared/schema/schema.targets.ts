@@ -151,7 +151,19 @@ export const REVISION_TABLES: Record<string, Table> = {
 	edu_time_slots: t("edu_time_slots", "academic", [
 		c("sequence", "int", req),
 		c("label", "text", req),
-		c("day_group", "enum", { ...req, ...e(["REGULER", "JUMAT"]) }),
+		c("day_group", "enum", {
+			...req,
+			...e([
+				"REGULER",
+				"SENIN",
+				"SELASA",
+				"RABU",
+				"KAMIS",
+				"JUMAT",
+				"SABTU",
+				"MINGGU",
+			]),
+		}),
 		c("starts_minute", "int", req),
 		c("ends_minute", "int", req),
 		c("kind", "enum", {
@@ -425,6 +437,7 @@ export const REVISION_TABLES: Record<string, Table> = {
 		c("closing_cash_minor", "money"),
 		c("difference_minor", "money"),
 		c("deposited_minor", "money"),
+		c("note", "text"),
 		status(["OPEN", "CLOSED", "DEPOSITED", "VERIFIED"], "OPEN"),
 	]),
 
@@ -986,13 +999,25 @@ export const REVISION_COLUMNS: Record<string, Col[]> = {
 		c("buyer_name", "text"),
 	],
 	mod_pos_sale_items: [c("product_id", "uuid", ref("pos_products"))],
+	// The server adds the pupil and the component of the mark, and the name of the goods.
+	grd_remedial_logs: [
+		c("student_id", "uuid", { ...ref("mod_students"), target: false }),
+		c("component_id", "uuid", { ...ref("grd_components"), target: false }),
+	],
+	pos_consignment_dues: [c("product_name", "text", { target: false })],
 	mod_letters: [
 		c("template_id", "uuid", ref("ltr_templates")),
 		c("recipient", "text"),
 		c("classification_code", "text"),
 		c("letter_date", "date"),
 	],
-	ppdb_applications: [c("study_program_id", "uuid", ref("pt_study_programs"))],
+	ppdb_applications: [
+		// Exists in the database since the PPDB migration; the generated schema misses it.
+		c("study_program_id", "uuid", {
+			...ref("pt_study_programs"),
+			target: false,
+		}),
+	],
 	pt_yudisium_graduations: [
 		c("ceremony_id", "uuid", ref("pt_ceremonies")),
 		c("predicate", "enum", e(["MEMUASKAN", "SANGAT_MEMUASKAN", "PUJIAN"])),
@@ -1050,7 +1075,13 @@ export const REVISION_ENUM_LABELS: Record<string, string> = {
 	KEJURUAN: "Kejuruan",
 	DINIYAH: "Diniyah",
 	KITAB: "Kitab",
-	REGULER: "Senin–Kamis & Sabtu",
+	REGULER: "Hari biasa",
+	SENIN: "Senin",
+	SELASA: "Selasa",
+	RABU: "Rabu",
+	KAMIS: "Kamis",
+	SABTU: "Sabtu",
+	MINGGU: "Minggu",
 	JUMAT: "Jumat",
 	PELAJARAN: "Pelajaran",
 	ISTIRAHAT: "Istirahat",

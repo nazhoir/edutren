@@ -39,8 +39,9 @@ pub async fn portal_placements(
         &state,
         &actor,
         r#"
-        SELECT to_jsonb(p) AS row
+        SELECT to_jsonb(p) || jsonb_build_object('partner_name', d.name) AS row
         FROM m_industry.ind_pkl_placements p
+        LEFT JOIN m_industry.ind_partners_dudi d ON d.id = p.partner_id
         WHERE p.scope_type = $1 AND p.scope_id = $2
           AND (p.person_id = $3 OR p.person_id IN (
               SELECT student_person_id FROM core_guardianships

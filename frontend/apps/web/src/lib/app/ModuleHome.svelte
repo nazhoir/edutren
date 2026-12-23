@@ -2,13 +2,14 @@
 // Module home: a module summary + a card for every screen, grouped by submenu.
 
 import { session } from "#lib";
+import { homeCrumb, managesWorkspace, sessionNavInput } from "./sessionNav";
 import type { ViewConfig } from "../shared/modules/index";
 import { moduleByCode } from "../shared/modules/index";
-import { Button, Icon, PageHeader } from "../shared/ui/index";
+import { Button, EmptyState, Icon, PageHeader } from "../shared/ui/index";
 import { readEndpointForTable } from "./adapter";
-import { routeAllows, tableModule } from "./capabilities";
+import { routeAllows } from "./capabilities";
 import { isSummaryScreen } from "./customScreens";
-import { liveViewLabel, viewAllowedInContext } from "./liveNav";
+import { liveViewLabel, openViews } from "./liveNav";
 import ServerModuleView from "./ServerModuleView.svelte";
 import { viewHref } from "./viewSlugs";
 
@@ -16,23 +17,7 @@ let { code }: { code: string } = $props();
 
 const mod = $derived(moduleByCode(code));
 const category = $derived(session.activeContext?.institution_category ?? null);
-const scopeType = $derived(session.activeContext?.scope_type ?? null);
-/**
- * A screen is hidden when its table belongs to another module that is not installed: the menu
- * must not offer a page whose API will certainly answer 403.
- */
-const ownedByActiveModule = (view: ViewConfig): boolean => {
-	const owner = tableModule(view.table);
-	return !owner || session.enabledModules.includes(owner);
-};
-const views = $derived(
-	(mod?.views ?? []).filter(
-		(v) =>
-			!v.hidden &&
-			ownedByActiveModule(v) &&
-			viewAllowedInContext(v, category, scopeType),
-	),
-);
+const views = $derived(mod ? openViews(sessionNavInput(), mod) : []);
 /**
  * Does the screen have a real list endpoint? The module's direct route or the generic
  * `/api/v1/rows` path are both valid; both are detected from the backend route map.
@@ -44,7 +29,7 @@ function available(view: ViewConfig): boolean {
 const groups = $derived.by(() => {
 	const map = new Map<string, ViewConfig[]>();
 	for (const view of views) {
-		const key = view.group ?? "Layar modul";
+		const key = view.group ?? "Menu";
 		map.set(key, [...(map.get(key) ?? []), view]);
 	}
 	return [...map.entries()];
@@ -63,22 +48,21 @@ const groups = $derived.by(() => {
 		title={mod.label}
 		description={mod.description}
 		icon={mod.icon}
-		crumbs={[{ label: "Admin", href: "/" }, { label: mod.label }]}
+		crumbs={[homeCrumb(), { label: mod.label }]}
 	>
-		{#snippet meta()}
-			<span class="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-700">
-				{mod.meta.tier === "core" ? "Modul inti" : "Plugin"} · {mod.categoryLabel}
-			</span>
-			<span class="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-700">
-				{mod.meta.routeCount} endpoint · {mod.meta.tables.length} tabel
-			</span>
-		{/snippet}
 		{#snippet actions()}
-			<Button href="/apps" icon="box">Katalog modul</Button>
+			{#if managesWorkspace()}<Button href="/apps" icon="box">Katalog modul</Button>{/if}
 		{/snippet}
 	</PageHeader>
 
 	<div class="space-y-6">
+		{#if groups.length === 0}
+			<EmptyState
+				icon="lock"
+				title="Bukan bagian pekerjaan Anda"
+				description="Peran Anda di ruang kerja ini tidak memakai modul {mod.label}. Minta admin menambah peran bila Anda memerlukannya."
+			/>
+		{/if}
 		{#each groups as [group, items] (group)}
 			<section>
 				<h2 class="mb-2 text-xs font-semibold tracking-wide text-slate-500 uppercase">{group}</h2>
@@ -86,26 +70,22 @@ const groups = $derived.by(() => {
 					{#each items as view (view.key)}
 						<a
 							href={viewHref(code, view.key)}
-							class="group flex items-start gap-3 rounded-xl border border-slate-200 bg-white p-4 transition-colors hover:border-teal-300"
+							class="group flex items-center gap-3 rounded-lg border border-slate-200 bg-white p-4 transition-colors hover:border-teal-300"
 						>
 							<span class="grid size-10 shrink-0 place-items-center rounded-lg bg-teal-50 text-teal-800">
 								<Icon name={view.icon ?? mod.icon} size={19} />
 							</span>
 							<span class="min-w-0 flex-1">
-								<span class="block font-semibold text-slate-900 group-hover:text-teal-800">
+								<span class="block text-sm font-semibold text-slate-900 group-hover:text-teal-800">
 									{liveViewLabel(view, category)}
 								</span>
-								<span class="block text-xs text-slate-500">
-									{#if !available(view)}
-										Belum tersambung ke data
-									{:else if isSummaryScreen(view)}
-										Ringkasan data (hanya baca)
-									{:else}
-										Kelola {view.singular.toLowerCase()}
-									{/if}
-								</span>
+								{#if !available(view)}
+									<span class="block text-xs text-slate-600">Belum tersambung ke data</span>
+								{:else if isSummaryScreen(view)}
+									<span class="block text-xs text-slate-600">Ringkasan, hanya untuk dilihat</span>
+								{/if}
 							</span>
-							<Icon name="chevron-right" size={16} class="mt-1 text-slate-400" />
+							<Icon name="chevron-right" size={16} class="text-slate-400" />
 						</a>
 					{/each}
 				</div>

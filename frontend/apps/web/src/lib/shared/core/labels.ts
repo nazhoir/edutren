@@ -132,7 +132,7 @@ export const COLUMN_LABELS: Record<string, string> = {
 	bank_id: "Bank soal",
 	barcode: "Barcode",
 	base_minor: "Gaji pokok",
-	batch_id: "Angkatan KKN",
+	batch_id: "Angkatan",
 	birth_date: "Tanggal lahir",
 	birth_place: "Tempat lahir",
 	block_type: "Jenis blok",
@@ -261,7 +261,7 @@ export const COLUMN_LABELS: Record<string, string> = {
 	guardian_person_id: "Wali",
 	has_voted: "Sudah memilih",
 	head_employee_id: "Ketua prodi",
-	held_on: "Tanggal rapat",
+	held_on: "Tanggal pelaksanaan",
 	highest_education: "Pendidikan tertinggi",
 	holder_name: "Nama pemegang",
 	homeroom_employee_id: "Wali kelas",
@@ -332,7 +332,9 @@ export const COLUMN_LABELS: Record<string, string> = {
 	output_type: "Jenis luaran",
 	page_id: "Halaman",
 	paid_at: "Dibayar",
+	paid_on: "Tanggal bayar",
 	paid_by_user_id: "Dicatat oleh",
+	payout_number: "Nomor pembayaran",
 	paid_minor: "Terbayar",
 	partner_id: "Mitra",
 	payload: "Muatan",
@@ -362,6 +364,7 @@ export const COLUMN_LABELS: Record<string, string> = {
 	pph21_minor: "PPh 21",
 	preflight_passed: "Lolos pre-flight",
 	previous_score: "Nilai sebelumnya",
+	raw_score: "Nilai yang dimasukkan",
 	price_minor: "Harga",
 	primary_period_id: "Periode induk",
 	prompt: "Soal",
@@ -374,6 +377,7 @@ export const COLUMN_LABELS: Record<string, string> = {
 	purpose: "Keperluan",
 	qr_payload: "Isi QR",
 	qr_token: "Token QR",
+	product_name: "Nama barang",
 	quantity: "Jumlah",
 	question_count: "Jumlah soal",
 	question_id: "Soal",
@@ -409,6 +413,7 @@ export const COLUMN_LABELS: Record<string, string> = {
 	revoked_at: "Dicabut",
 	revoked_by: "Dicabut oleh",
 	room: "Ruang",
+	room_shared: "Ruang dipakai bersama",
 	root_cause: "Akar masalah",
 	run_id: "Periode gaji",
 	sale_id: "Penjualan",
@@ -531,6 +536,15 @@ export const COLUMN_LABELS: Record<string, string> = {
 };
 
 export const ENUM_LABELS: Record<string, string> = {
+	// Employment status: known by their abbreviations.
+	GTY: "GTY",
+	PTY: "PTY",
+	GTT: "GTT",
+	PTT: "PTT",
+	DPK: "DPK",
+	PNS: "PNS",
+	PPPK: "PPPK",
+	DIPERKERJAKAN: "Dipekerjakan",
 	// 63 modules: new module enum values.
 	UNKNOWN: "Belum diketahui",
 	STUDYING: "Melanjutkan studi",
@@ -578,10 +592,6 @@ export const ENUM_LABELS: Record<string, string> = {
 	ATTENDANCE_ABSENT: "Tidak hadir",
 	PERMIT_APPROVED: "Izin disetujui",
 	ANNOUNCEMENT: "Pengumuman",
-	A: "A (mumtaz)",
-	B: "B (jayyid jiddan)",
-	C: "C (jayyid)",
-	D: "D (maqbul)",
 	ACADEMIC: "Rapor akademik",
 	ACCEPT: "Terima",
 	ACCEPTED: "Diterima",
@@ -773,6 +783,9 @@ export const ENUM_LABELS: Record<string, string> = {
 	SICK: "Sakit",
 	ABSENT: "Alpa",
 	SEALED: "Tersegel",
+	ANALYZED: "Dianalisis",
+	REVERSED: "Dibalik",
+	SUCCEEDED: "Berhasil",
 	LOANED_OVERDUE: "Terlambat",
 	L: "Laki-laki",
 	P: "Perempuan",
@@ -913,6 +926,18 @@ export function columnLabel(name: string): string {
 	return COLUMN_LABELS[name] ?? humanize(name);
 }
 
+/** Server message with column names (`ends_on`) in the words used on the form. */
+export function withColumnLabels(message: string): string {
+	return message.replace(/\b[a-z]+(?:_[a-z]+)+\b/g, (name, at: number) => {
+		const label = COLUMN_LABELS[name];
+		if (!label) return name;
+		const opens = at === 0 || /[.!?]\s+$/.test(message.slice(0, at));
+		return opens || /^[A-Z]{2}/.test(label)
+			? label
+			: label.charAt(0).toLowerCase() + label.slice(1);
+	});
+}
+
 export const AUDIT_ACTION_LABELS: Record<string, string> = {
 	CREATE: "Membuat data",
 	UPDATE: "Mengubah data",
@@ -934,13 +959,94 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
 	DISABLE: "Menonaktifkan",
 	PUBLISH: "Menerbitkan",
 	REVERSE: "Membalik",
+	API_POST: "Menyimpan data",
+	API_PUT: "Mengubah data",
+	API_PATCH: "Mengubah data",
+	API_DELETE: "Menghapus data",
+	REFRESH_TOKEN_REUSE: "Sesi ganda ditolak",
+	CREATED: "Membuat data",
+	UPDATED: "Mengubah data",
+	DELETED: "Menghapus data",
+	STATUS_CHANGED: "Mengubah status",
+	CANCEL: "Membatalkan",
+	DECIDE: "Memutuskan persetujuan",
+	LEAVE_DECIDE: "Memutuskan cuti",
+	SIGN: "Menandatangani",
+	REVOKE: "Mencabut",
+	RESUBMIT: "Mengajukan ulang",
+	APPROVAL_REQUESTED: "Meminta persetujuan",
+	PASSWORD_CHANGED: "Mengganti kata sandi",
+	PII_VIEWED: "Melihat data pribadi",
+	PAYMENT_RECORDED: "Mencatat pembayaran",
+	PAYMENT_WEBHOOK_RECORDED: "Menerima pembayaran",
+	POS_SALE_VOIDED: "Membatalkan penjualan",
+	LICENSE_TOKEN_REPLACED: "Mengganti token lisensi",
+	MFA_DISABLED: "Mematikan verifikasi dua langkah",
+	SUBJECTS_ADOPTED: "Memasang mata pelajaran",
+	EMPLOYEE_SELF_UPDATED: "Memperbarui data diri",
+};
+
+/** `<THING>_<VERB>` codes, e.g. `LETTER_TEMPLATE_DELETED`. */
+const AUDIT_VERBS: Record<string, string> = {
+	CREATED: "Membuat",
+	UPDATED: "Mengubah",
+	DELETED: "Menghapus",
+	REVOKED: "Mencabut",
+	REJECTED: "Menolak",
+	SUBMITTED: "Mengajukan",
+	APPROVED: "Menyetujui",
+	PROPOSED: "Mengusulkan",
+	ISSUED: "Menerbitkan",
+	SIGNED: "Menandatangani",
+	IMPORTED: "Mengimpor",
+	UPLOADED: "Mengunggah",
+	DUPLICATED: "Menyalin",
+	ENDED: "Mengakhiri",
+	DEACTIVATED: "Menonaktifkan",
+	INSTALLED: "Memasang",
+	ADJUSTED: "Menyesuaikan",
+};
+const AUDIT_THINGS: Record<string, string> = {
+	SUBJECT: "mata pelajaran",
+	STUDENTS: "data siswa",
+	EMPLOYEES: "data pegawai",
+	SK: "SK",
+	SIGNER_PROFILE: "profil penanda tangan",
+	SHARING_POLICY: "berbagi data",
+	SETTING: "pengaturan",
+	SECURITY_SETTINGS: "pengaturan keamanan",
+	MFA_POLICY: "aturan verifikasi dua langkah",
+	SERVICE_ACCOUNT: "akun layanan",
+	PRIVATE_FILE: "berkas",
+	ORG_UNIT: "unit organisasi",
+	NUMBER_FORMAT: "format nomor",
+	MEMBERSHIP: "penugasan pengguna",
+	INVOICE: "tagihan",
+	BILLING: "tagihan",
+	LETTER: "surat",
+	LETTER_TEMPLATE: "templat surat",
+	LETTER_ASSET: "gambar surat",
+	LETTERHEAD: "kop surat",
+	DISPOSITION: "disposisi",
+	CARD_TEMPLATE: "templat kartu",
+	CARD_ASSET: "gambar kartu",
+	CARD_BULK: "kartu",
+	CARD_UIDS: "nomor chip kartu",
+	BK_CASE: "kasus BK",
+	CAPABILITIES: "kemampuan lembaga",
+	MODULE_GROUP: "modul",
 };
 
 /** Audit log actions are stored as codes (`CREATE`, `LOGIN`, …) and read by users as verbs. */
 export function auditActionLabel(value: unknown): string {
 	if (value === null || value === undefined || value === "") return "Aktivitas";
 	const key = String(value).toUpperCase();
-	return AUDIT_ACTION_LABELS[key] ?? humanize(key.toLowerCase());
+	const known = AUDIT_ACTION_LABELS[key];
+	if (known) return known;
+	const cut = key.lastIndexOf("_");
+	const verb = AUDIT_VERBS[key.slice(cut + 1)];
+	const thing = AUDIT_THINGS[key.slice(0, Math.max(0, cut))];
+	return verb && thing ? `${verb} ${thing}` : humanize(key.toLowerCase());
 }
 
 export function enumLabel(value: unknown): string {

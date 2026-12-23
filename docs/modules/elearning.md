@@ -77,7 +77,7 @@ Semua **Belum**.
 | H-01 | `/modules/elearning` | list kelas (filter rombel, mapel, guru) | `AcademicRead` |
 | H-02 | `/modules/elearning/{id}` | detail kelas bertab: Pengumuman, Materi, Tugas, Kuis, Peserta, Nilai | `AcademicRead` |
 | H-03 | `/modules/elearning/{id}/materi/{lesson}` | form/editor materi | `AcademicWrite` |
-| H-04 | `/modules/elearning/{id}/tugas/{assignment}` | detail tugas + daftar pengumpulan + penilaian | `AcademicWrite` |
+| H-04 | `/modules/elearning/{id}/tugas/{assignment}` | detail tugas + daftar pengumpulan + penilaian | `TeachingWrite` |
 | H-05 | `/portal/elearning` | list + detail (kelas saya, kerjakan tugas/kuis) | `SelfService` (siswa) |
 
 **H-02:** header kelas (rombel, mapel, guru, status); tab Materi berupa daftar berurutan (seret untuk urut);
@@ -105,7 +105,7 @@ tab Tugas: judul, tenggat, terkumpul/total, aksi Nilai; tab Peserta: daftar sisw
 | A-05 | Tugas | login / `AcademicWrite` | `GET /elearning/courses/{id}/assignments`, `POST /elearning/courses/{id}/assignments` | Ada (API) |
 | A-06 | Kuis | login / `AcademicWrite` | `GET /elearning/courses/{id}/quizzes`, `POST /elearning/courses/{id}/quizzes` | Ada (API) |
 | A-07 | Kumpulkan tugas | `SelfService` | `POST /elearning/assignments/{id}/submit` | API Ada |
-| A-08 | Nilai pengumpulan | `AcademicWrite` | `PATCH /elearning/submissions/{id}/grade` | API Ada |
+| A-08 | Nilai pengumpulan | `TeachingWrite` | `PATCH /elearning/submissions/{id}/grade` | API Ada |
 | A-09 | Ubah/arsip kelas, materi, tugas | `AcademicWrite` | target `PATCH …/{id}` | Belum |
 | A-10 | Portal siswa: kelas saya | `PortalSelf` | `GET /portal/elearning/courses` | API Ada |
 
@@ -115,7 +115,7 @@ Endpoint berikut dipasang lewat `.merge(...)` di router modul dan baru terdata s
 
 | Aksi | Izin | Endpoint | Galat utama | Status |
 |---|---|---|---|---|
-| list submissions | `AcademicRead` | `GET /elearning/submissions` | — | Ada (API) |
+| list submissions | `TeachingRead` | `GET /elearning/submissions` | — | Ada (API) |
 | submit assignment | `SelfService` | `POST /elearning/submissions` | — | Ada (API) |
 
 ## 8. Operasi Massal
@@ -206,9 +206,9 @@ Notifikasi (target): siswa — materi/tugas baru, tenggat; guru — pengumpulan 
 | POST | `/elearning/courses/{id}/assignments` | `create_assignment` | staff | AcademicWrite | CreateAssignmentRequest | `AssignmentRow` | gateway | — |
 | GET | `/elearning/courses/{id}/quizzes` | `list_quizzes` | staff | AcademicRead | KeysetQuery | halaman `QuizRow` | — | — |
 | POST | `/elearning/courses/{id}/quizzes` | `create_quiz` | staff | AcademicWrite | CreateQuizRequest | `QuizRow` | gateway | — |
-| GET | `/elearning/submissions` | `list_submissions` | staff | AcademicRead | KeysetQuery | halaman `SubmissionRow` | — | — |
+| GET | `/elearning/submissions` | `list_submissions` | staff | TeachingRead | KeysetQuery | halaman `SubmissionRow` | — | — |
 | POST | `/elearning/submissions` | `submit_assignment` | staff | SelfService | SubmitRequest | `SubmissionRow` | gateway | — |
-| PATCH | `/elearning/submissions/{id}/grade` | `grade_submission` | staff | AcademicWrite | GradeSubmissionRequest | `SubmissionRow` | gateway | — |
+| PATCH | `/elearning/submissions/{id}/grade` | `grade_submission` | staff | TeachingWrite | GradeSubmissionRequest | `SubmissionRow` | gateway | — |
 | POST | `/elearning/assignments/{id}/submit` | `submit_assignment` | staff | SelfService | SubmitRequest | `SubmissionRow` | gateway | — |
 | GET | `/portal/elearning/courses` | `portal_courses` | portal | terautentikasi (tanpa izin khusus) | KeysetQuery | Response | — | — |
 

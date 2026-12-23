@@ -130,6 +130,14 @@
       "description": "Aksi swalayan staf/portal atas identitas token."
     },
     {
+      "key": "cbt.teaching_read",
+      "description": "Membaca nilai, hasil belajar, dan jawaban ujian."
+    },
+    {
+      "key": "cbt.teaching_write",
+      "description": "Mengisi nilai, hasil belajar, dan soal ujian."
+    },
+    {
       "key": "cbt.write",
       "description": "Menulis data akademik modul."
     }
@@ -180,7 +188,7 @@
           },
           "route": "/modules/cbt/attempts",
           "order": 5,
-          "permission": "cbt.read"
+          "permission": "cbt.teaching_read"
         }
       ],
       "pages": [
@@ -196,7 +204,7 @@
           "type": "list",
           "route": "/modules/cbt/questions",
           "entity": "cbt_questions",
-          "permission": "cbt.read"
+          "permission": "cbt.teaching_read"
         },
         {
           "id": "ujian",
@@ -217,7 +225,7 @@
           "type": "list",
           "route": "/modules/cbt/attempts",
           "entity": "cbt_student_attempts",
-          "permission": "cbt.read"
+          "permission": "cbt.teaching_read"
         },
         {
           "id": "berita-acara",

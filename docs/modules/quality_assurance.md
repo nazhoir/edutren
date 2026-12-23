@@ -325,6 +325,7 @@ Audit gateway pada semua tulis. Notifikasi (target): auditee — temuan baru & t
 | Field | Tipe Rust | Wajib | Keterangan |
 |---|---|---|---|
 | `instrument` | `String` | ya | — |
+| `score` | `Option<f64>` | tidak | — |
 
 ### A.4 DTO response
 

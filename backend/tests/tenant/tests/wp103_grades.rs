@@ -7,14 +7,15 @@ mod common;
 
 use axum::{
     Json,
-    extract::{Path, State},
+    extract::{Path, Query, State},
 };
 use edutren_core::config::AppConfig;
 use edutren_core::db::create_pg_pool;
 use edutren_core::middleware::{AuthContext, ClientPlatform, ContextScopeType};
 use edutren_core::state::AppState;
 use edutren_core::tenant::{self, TenantContext};
-use mod_academic::{CreateComponentRequest, ScoreRequest};
+use edutren_shared::KeysetQuery;
+use mod_academic::{CreateComponentRequest, RemedialFilter, RemedialRow, ScoreRequest};
 use mod_elearning::submissions::{GradeSubmissionRequest, grade_submission};
 use serde_json::json;
 use sqlx::PgPool;
@@ -203,6 +204,9 @@ async fn create_component(
                 weight_pct: None,
                 kktp: Some(kktp),
                 remedial_policy: Some(policy.to_string()),
+                kind: None,
+                objective_code: None,
+                assessed_on: None,
             }),
         ),
     )
@@ -328,6 +332,61 @@ async fn kebijakan_remedial_dan_jejak_nilai_asli() {
     assert_eq!(raw, vec![60.0, 80.0, 70.0]);
 }
 
+/// Teachers read the remedial history; the first mark is not a remedial. Marks are not for the
+/// office (K-82).
+#[tokio::test]
+async fn teachers_read_the_remedial_history() {
+    let Some((state, pool)) = setup().await else {
+        return;
+    };
+    let w = world(&pool).await;
+    let component = create_component(&state, &w, "MTK", "CAPPED_KKM", 75).await;
+    let once = create_component(&state, &w, "IPS", "HIGHEST", 75).await;
+    upsert_score(&state, &w, once, 90.0).await;
+    for score in [60.0, 70.0, 90.0] {
+        upsert_score(&state, &w, component, score).await;
+    }
+    let read = async |role: &str, score_id: Option<Uuid>, cursor: Option<Uuid>| {
+        let page = KeysetQuery {
+            cursor,
+            limit: Some(1),
+        };
+        let filter = RemedialFilter {
+            score_id,
+            student_id: Some(w.student),
+        };
+        let caller = auth(w.scope, w.admin, role, None);
+        let rows = mod_academic::list_remedial_logs(
+            State(state.clone()),
+            caller,
+            Query(filter),
+            Query(page),
+        );
+        tenant::scope(tenant_for(w.scope), rows)
+            .await
+            .map(|reply| reply.0.data)
+    };
+    let seen = |rows: &[RemedialRow]| -> Vec<(f64, f64, f64)> {
+        rows.iter()
+            .map(|row| (row.previous_score, row.raw_score, row.new_score))
+            .collect()
+    };
+    let last = read("TEACHER", None, None).await.expect("guru membaca");
+    assert_eq!(seen(&last), [(70.0, 90.0, 75.0)]);
+    assert_eq!(
+        (last[0].component_id, last[0].student_id),
+        (component, w.student)
+    );
+    let before = read("TEACHER", None, Some(last[0].id)).await.unwrap();
+    assert_eq!(seen(&before), [(60.0, 70.0, 70.0)]);
+    let first = read("TEACHER", None, Some(before[0].id)).await.unwrap();
+    assert!(first.is_empty(), "nilai pertama bukan remedial");
+    let other = score_id_for(&pool, once, w.student).await;
+    let other = read("TEACHER", Some(other), None).await.unwrap();
+    assert!(other.is_empty());
+    assert!(read("STAFF", None, None).await.is_err());
+}
+
 /// CBT results already graded automatically flow into the subject+class gradebook;
 /// later manual remedials are still computed with the component policy.
 #[tokio::test]
@@ -388,7 +447,12 @@ async fn nilai_cbt_mengalir_ke_buku_nilai() {
     );
     let started = tenant::scope(
         tenant_for(w.scope),
-        mod_cbt::start_attempt(State(state.clone()), student.clone(), Path(session)),
+        mod_cbt::start_attempt(
+            State(state.clone()),
+            student.clone(),
+            Path(session),
+            Json(serde_json::from_value(serde_json::json!({ "token": "tkn" })).unwrap()),
+        ),
     )
     .await
     .expect("mulai CBT");

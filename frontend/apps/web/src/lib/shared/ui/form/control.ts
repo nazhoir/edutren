@@ -1,7 +1,7 @@
 // Shared classes for form controls (input/select/textarea) so they are not copied on
 // every page (K-53 P1-3). A 44 px size = a comfortable touch target.
 export const controlClass =
-	"min-h-11 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-700 focus:outline-2 focus:outline-offset-2 focus:outline-teal-700 disabled:bg-slate-50 disabled:text-slate-500";
+	"min-h-11 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-700 focus:outline-2 focus:outline-offset-2 focus:outline-teal-700 disabled:bg-slate-50 disabled:text-slate-500 [&[readonly]]:bg-slate-100 [&[readonly]]:text-slate-700";
 
 export const controlMonoClass = `${controlClass} font-mono`;
 

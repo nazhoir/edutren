@@ -4,13 +4,14 @@
 // last step, and rows with problems can be downloaded again with the reason next to them.
 
 import { session } from "#lib";
-import { beforeNavigate } from "$app/navigation";
+import { beforeNavigate, goto } from "$app/navigation";
 import { dateId, num } from "../../shared/core/format";
 import { moduleByCode, type ViewConfig } from "../../shared/modules/index";
 import { controlClass } from "../../shared/ui/form/control";
 import {
 	Banner,
 	Button,
+	confirmDialog,
 	EmptyState,
 	PageHeader,
 	Progress,
@@ -72,10 +73,24 @@ const good = $derived(rows.filter((row) => !row.issues.length));
 const bad = $derived(rows.filter((row) => row.issues.length));
 const problems = $derived(references.filter((list) => list.problem));
 
+let leaving = false;
 beforeNavigate((navigation) => {
-	if (busy !== "store") return;
-	if (!confirm("Penyimpanan masih berjalan. Tinggalkan halaman ini?"))
-		navigation.cancel();
+	if (busy !== "store" || leaving) return;
+	navigation.cancel();
+	const target = navigation.to?.url;
+	// Closing the tab shows the browser's own question; there is nowhere to go to afterwards.
+	if (!target || navigation.willUnload) return;
+	void confirmDialog({
+		title: "Tinggalkan halaman ini?",
+		message:
+			"Penyimpanan masih berjalan. Baris yang belum tersimpan tidak akan masuk.",
+		confirmLabel: "Tinggalkan",
+		cancelLabel: "Tunggu selesai",
+	}).then((leave) => {
+		if (!leave) return;
+		leaving = true;
+		void goto(target);
+	});
 });
 
 function reset() {

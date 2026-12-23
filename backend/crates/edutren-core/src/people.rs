@@ -87,27 +87,6 @@ where
     .await?)
 }
 
-/// The employee's `person_id` (kernel link) in that workspace.
-pub async fn employee_person<'e, E>(
-    executor: E,
-    scope_type: ScopeType,
-    scope_id: Uuid,
-    employee_id: Uuid,
-) -> Result<Option<Uuid>, AppError>
-where
-    E: PgExecutor<'e>,
-{
-    Ok(sqlx::query_scalar(
-        "SELECT COALESCE(person_id, id) FROM m_employees.mod_employees
-         WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
-    )
-    .bind(employee_id)
-    .bind(scope_type.as_str())
-    .bind(scope_id)
-    .fetch_optional(executor)
-    .await?)
-}
-
 /// Student name in that workspace, for reference labels (not a full list).
 pub async fn student_name<'e, E>(
     executor: E,
@@ -260,6 +239,27 @@ where
     Ok(found.is_some())
 }
 
+/// Read port: active students whose home class (`mod_students.study_group_id`) is this one.
+pub async fn homeroom_student_ids<'e, E>(
+    executor: E,
+    scope_type: ScopeType,
+    scope_id: Uuid,
+    group_id: Uuid,
+) -> Result<Vec<Uuid>, AppError>
+where
+    E: PgExecutor<'e>,
+{
+    Ok(sqlx::query_scalar(
+        "SELECT id FROM m_students.mod_students
+         WHERE study_group_id = $1 AND scope_type = $2 AND scope_id = $3 AND status = 'ACTIVE'",
+    )
+    .bind(group_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_all(executor)
+    .await?)
+}
+
 /// Read port: student labels (`full_name`, `nis`) for a list of ids in that
 /// workspace, so other modules do not need to join `mod_students` for names.
 pub async fn student_labels<'e, E>(
@@ -282,6 +282,26 @@ where
     .await?)
 }
 
+/// Read port: every active student of the workspace (`id`, `full_name`, `nis`), by name.
+pub async fn active_students<'e, E>(
+    executor: E,
+    scope_type: ScopeType,
+    scope_id: Uuid,
+) -> Result<Vec<(Uuid, String, Option<String>)>, AppError>
+where
+    E: PgExecutor<'e>,
+{
+    Ok(sqlx::query_as(
+        "SELECT id, full_name, nis FROM m_students.mod_students
+         WHERE scope_type = $1 AND scope_id = $2 AND status = 'ACTIVE'
+         ORDER BY LOWER(full_name), id",
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_all(executor)
+    .await?)
+}
+
 /// Identity printed on a report card: name, NIS, and NISN of one student.
 pub async fn student_report_identity<'e, E>(
     executor: E,
@@ -300,6 +320,48 @@ where
     .bind(scope_id)
     .bind(student_id)
     .fetch_optional(executor)
+    .await?)
+}
+
+/// Read port: employee names for a list of ids in that workspace.
+pub async fn employee_labels<'e, E>(
+    executor: E,
+    scope_type: &str,
+    scope_id: Uuid,
+    employee_ids: &[Uuid],
+) -> Result<Vec<(Uuid, String)>, AppError>
+where
+    E: PgExecutor<'e>,
+{
+    Ok(sqlx::query_as(
+        "SELECT id, full_name FROM m_employees.mod_employees
+         WHERE scope_type = $1 AND scope_id = $2 AND id = ANY($3)",
+    )
+    .bind(scope_type)
+    .bind(scope_id)
+    .bind(employee_ids)
+    .fetch_all(executor)
+    .await?)
+}
+
+/// Read port: names of everyone still working in that workspace, for a picker.
+pub async fn active_employee_labels<'e, E>(
+    executor: E,
+    scope_type: &str,
+    scope_id: Uuid,
+) -> Result<Vec<(Uuid, String)>, AppError>
+where
+    E: PgExecutor<'e>,
+{
+    Ok(sqlx::query_as(
+        "SELECT id, full_name FROM m_employees.mod_employees
+         WHERE scope_type = $1 AND scope_id = $2
+           AND status IN ('ACTIVE', 'PENDING_SK', 'LEAVE')
+         ORDER BY full_name, id",
+    )
+    .bind(scope_type)
+    .bind(scope_id)
+    .fetch_all(executor)
     .await?)
 }
 

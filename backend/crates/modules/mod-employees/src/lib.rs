@@ -206,6 +206,8 @@ pub struct EmployeeRow {
     pub data_verification_status: String,
     pub status: String,
     pub created_at: chrono::DateTime<chrono::Utc>,
+    pub nidn: Option<String>,
+    pub functional_position: Option<String>,
 }
 
 /// Details of one employee for the detail page (`GET /api/v1/employees/{id}`).
@@ -288,17 +290,17 @@ where
 }
 
 /// Read port: salary calculation basis of all active employees in one workspace
-/// for a pay period: `(employee_id, person_id, base_salary_minor, ter_category)`.
+/// for a pay period: `(employee_id, base_salary_minor, ter_category)`.
 pub async fn active_payroll_baselines<'e, E>(
     executor: E,
     scope_type: &str,
     scope_id: Uuid,
-) -> Result<Vec<(Uuid, Uuid, i64, Option<String>)>, AppError>
+) -> Result<Vec<(Uuid, i64, Option<String>)>, AppError>
 where
     E: sqlx::PgExecutor<'e>,
 {
     Ok(sqlx::query_as(
-        "SELECT id, COALESCE(person_id, id), base_salary_minor, ter_category
+        "SELECT id, base_salary_minor, ter_category
          FROM m_employees.mod_employees
          WHERE scope_type = $1 AND scope_id = $2 AND status = 'ACTIVE'
          ORDER BY id",
@@ -652,7 +654,7 @@ pub async fn list(
                 full_name, birth_date, education, position, employment_type,
                 member_number, gender, gtk_type, employee_class, workforce_category,
                 employment_status, functional_role, data_verification_status,
-                status, created_at
+                status, created_at, nidn, functional_position
          {filter_sql}
          ORDER BY id DESC LIMIT $11"
     );
@@ -1096,7 +1098,7 @@ pub async fn issue_employee(
         SELECT id, nik, full_name, birth_date, education, position, employment_type,
                member_number, gender, gtk_type, employee_class, workforce_category,
                employment_status, functional_role, data_verification_status,
-               status, created_at
+               status, created_at, nidn, functional_position
         FROM m_employees.mod_employees WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
@@ -1757,7 +1759,7 @@ pub async fn create_sk(
         SELECT id, nik, full_name, birth_date, education, position, employment_type,
                member_number, gender, gtk_type, employee_class, workforce_category,
                employment_status, functional_role, data_verification_status,
-               status, created_at
+               status, created_at, nidn, functional_position
         FROM m_employees.mod_employees WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
@@ -1840,7 +1842,7 @@ async fn apply_legacy_sk_decision(
         SELECT id, nik, full_name, birth_date, education, position, employment_type,
                member_number, gender, gtk_type, employee_class, workforce_category,
                employment_status, functional_role, data_verification_status,
-               status, created_at
+               status, created_at, nidn, functional_position
         FROM m_employees.mod_employees
         WHERE id = $1 AND scope_type = $2 AND scope_id = $3 AND status = 'PENDING_SK'
         "#,

@@ -75,7 +75,8 @@ pub struct CreateCategoryRequest {
 
 #[derive(Debug, Deserialize)]
 pub struct CreateStepRequest {
-    pub step_order: i32,
+    /// The position in the list when empty.
+    pub step_order: Option<i32>,
     pub approver_role: String,
 }
 
@@ -102,6 +103,10 @@ pub struct ApprovalListRow {
     pub created_at: chrono::DateTime<Utc>,
     pub current_step: i32,
     pub approver_role: Option<String>,
+    pub requester_id: Uuid,
+    pub category_id: Option<Uuid>,
+    /// Table of a held change to basic data; with `entity_id` it names the changed row.
+    pub target_table: Option<String>,
 }
 
 #[derive(Debug, Serialize, FromRow)]
@@ -351,7 +356,8 @@ pub async fn list(
     let rows = sqlx::query_as::<_, ApprovalListRow>(
         r#"
         SELECT r.id, r.module_code, r.entity_id, r.stage, r.status, r.decision_note,
-               r.created_at, r.current_step, s.approver_role
+               r.created_at, r.current_step, s.approver_role, r.requester_id, r.category_id,
+               r.payload ->> 'table' AS target_table
         FROM m_approvals.mod_approval_requests r
         LEFT JOIN LATERAL (
             SELECT step.approver_role
@@ -491,7 +497,7 @@ pub async fn create_category(
     if req
         .steps
         .iter()
-        .any(|s| s.step_order < 1 || s.approver_role.trim().is_empty())
+        .any(|s| s.step_order.is_some_and(|order| order < 1) || s.approver_role.trim().is_empty())
     {
         return Err(AppError::bad_request(
             "CATEGORY_STEP_INVALID",
@@ -538,7 +544,7 @@ pub async fn create_category(
     .bind(req.min_amount_minor)
     .execute(&mut *tx)
     .await?;
-    for step in &req.steps {
+    for (position, step) in (1..).zip(&req.steps) {
         sqlx::query(
             r#"
             INSERT INTO m_approvals.mod_approval_steps (id, category_id, step_order, approver_role)
@@ -547,7 +553,7 @@ pub async fn create_category(
         )
         .bind(Uuid::now_v7())
         .bind(id)
-        .bind(step.step_order)
+        .bind(step.step_order.unwrap_or(position))
         .bind(step.approver_role.trim())
         .execute(&mut *tx)
         .await?;
@@ -1051,8 +1057,10 @@ pub async fn cancel(
     State(state): State<AppState>,
     auth: AuthContext,
     Path(id): Path<Uuid>,
+    body: axum::body::Bytes,
 ) -> Result<Json<ApiResponse<ApprovalRow>>, AppError> {
     require_permission(&auth, Permission::SelfService)?;
+    let reason = edutren_core::input::note_in_body(&body, "reason", 500)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let current: Option<String> = sqlx::query_scalar(
@@ -1079,13 +1087,15 @@ pub async fn cancel(
     };
     sqlx::query(
         r#"
-        UPDATE m_approvals.mod_approval_requests SET status = 'CANCELLED'
+        UPDATE m_approvals.mod_approval_requests
+        SET status = 'CANCELLED', decision_note = COALESCE($4, decision_note)
         WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
     .bind(id)
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(&reason)
     .execute(&mut *tx)
     .await?;
     AuditRecorder::record(
@@ -1098,7 +1108,7 @@ pub async fn cancel(
             entity_id: id,
             action: "CANCEL",
             before_state: Some(serde_json::json!({ "status": current })),
-            after_state: Some(serde_json::json!({ "status": "CANCELLED" })),
+            after_state: Some(serde_json::json!({ "status": "CANCELLED", "reason": reason })),
             ip_address: None,
         },
     )
@@ -1124,8 +1134,12 @@ pub async fn resubmit(
     State(state): State<AppState>,
     auth: AuthContext,
     Path(id): Path<Uuid>,
+    body: axum::body::Bytes,
 ) -> Result<Json<ApiResponse<ApprovalRow>>, AppError> {
     require_permission(&auth, Permission::SelfService)?;
+    // The approver reads what was repaired in the place of their own earlier note.
+    let repaired = edutren_core::input::note_in_body(&body, "note", 500)?
+        .map(|note| format!("Perbaikan: {note}"));
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let found: Option<(String, Uuid)> = sqlx::query_as(
@@ -1160,7 +1174,7 @@ pub async fn resubmit(
     sqlx::query(
         r#"
         UPDATE m_approvals.mod_approval_requests
-        SET status = 'PENDING', current_step = 1, decision_note = NULL,
+        SET status = 'PENDING', current_step = 1, decision_note = $4,
             decided_by = NULL, decided_at = NULL
         WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
@@ -1168,6 +1182,7 @@ pub async fn resubmit(
     .bind(id)
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(&repaired)
     .execute(&mut *tx)
     .await?;
     AuditRecorder::record(
@@ -1180,7 +1195,9 @@ pub async fn resubmit(
             entity_id: id,
             action: "RESUBMIT",
             before_state: Some(serde_json::json!({ "status": "REVISION_REQUESTED" })),
-            after_state: Some(serde_json::json!({ "status": "PENDING", "current_step": 1 })),
+            after_state: Some(
+                serde_json::json!({ "status": "PENDING", "current_step": 1, "note": repaired }),
+            ),
             ip_address: None,
         },
     )

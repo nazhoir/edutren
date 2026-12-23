@@ -7,9 +7,12 @@
 import { type InstitutionDto } from "@edutren/api-client";
 import { session } from "#lib";
 import { page } from "$app/state";
+import { auditSubject } from "../lib/app/auditSubject";
 import PublicHome from "../lib/app/PublicHome.svelte";
 import PublicShell from "../lib/app/PublicShell.svelte";
+import { buildLiveNav, menuHrefs } from "../lib/app/liveNav";
 import { homeFor } from "../lib/app/routes";
+import { managesWorkspace, sessionNavInput } from "../lib/app/sessionNav";
 import { viewHref } from "../lib/app/viewSlugs";
 import {
 	dayDateId,
@@ -53,11 +56,6 @@ let approvalPendingCount = $state(0);
 let auditLogs = $state<Record<string, unknown>[]>([]);
 let workItems = $state<WorkItem[]>([]);
 let foundationUnits = $state<InstitutionDto[]>([]);
-// The number of modules in the server catalog; `MODULES.length` is only the UI screen registry
-// (some infrastructure modules have no screens), so the home page number could
-// differ from `/apps` if it used the registry.
-let catalogTotal = $state(0);
-
 const viewCount = MODULES.reduce((n, m) => n + m.views.length, 0);
 const roleCode = $derived(
 	session.activeContext?.role_code ??
@@ -68,10 +66,14 @@ const firstName = $derived(
 	(session.userName ?? "Pengguna").split(/[\s,]+/)[0] ?? "Pengguna",
 );
 const todayLabel = $derived(dayDateId(new Date()));
-const hasMod = (code: string) => session.enabledModules.includes(code);
+// The home page only links to screens that are also in this role's sidebar.
+const menu = $derived(menuHrefs(buildLiveNav(sessionNavInput())));
+const offers = (code: string, view: string) => menu.has(viewHref(code, view));
+const seesBills = $derived(offers("invoicing", "tagihan"));
+const decides = $derived(offers("approvals", "kotak-masuk"));
 // Portal contexts (student/guardian/teacher/applicant) are redirected by the guard to their own
 // home; do not render or load the admin dashboard for them.
-const adminHome = $derived(homeFor(session.activeContext) === "/");
+const adminHome = $derived(homeFor(session.workContext) === "/");
 // A session cookie exists but hydration has not finished: show the checking status,
 // not the guest home (prevents a flicker for signed-in users).
 const checking = $derived(
@@ -83,8 +85,8 @@ const checking = $derived(
 // (bills donut/approvals) in that row, so no empty column is left.
 const sideCardCount = $derived(
 	[
-		hasMod("invoicing") && invoiceBreakdown.some((x) => x.n > 0),
-		hasMod("approvals"),
+		seesBills && invoiceBreakdown.some((x) => x.n > 0),
+		decides,
 	].filter(Boolean).length,
 );
 const auditSpan = $derived(
@@ -229,7 +231,7 @@ async function loadDashboard() {
 		);
 
 		// Short lists (max 5) use the `limit` parameter so they do not pull 200 rows.
-		if (hasMod("approvals")) {
+		if (decides) {
 			promises.push(
 				fetchList(() => session.client.listApprovals()).then((rows) => {
 					pendingApprovals = rows.filter((r) => r.status === "PENDING");
@@ -248,19 +250,6 @@ async function loadDashboard() {
 		} else {
 			auditLogs = [];
 		}
-
-		// The "Modul aktif" card uses the server catalog (the same as `/apps`), not
-		// the UI screen registry, which does not hold infrastructure modules.
-		promises.push(
-			session.client
-				.listApps()
-				.then((apps) => {
-					catalogTotal = apps.length;
-				})
-				.catch(() => {
-					catalogTotal = 0;
-				}),
-		);
 
 		if (
 			session.activeContext.scope_type === "FOUNDATION" &&
@@ -283,7 +272,7 @@ async function loadDashboard() {
 
 		await Promise.all(promises);
 		const rank: Record<string, number> = { danger: 0, warning: 1, info: 2 };
-		workItems = tasks.sort(
+		workItems = tasks.filter((task) => menu.has(task.href)).sort(
 			(a, b) => (rank[a.tone] ?? 3) - (rank[b.tone] ?? 3) || b.count - a.count,
 		);
 	} finally {
@@ -319,16 +308,16 @@ $effect(() => {
 		description="{todayLabel} · {role.label} · {session.activeContext.workspace_name}"
 	>
 		{#snippet actions()}
-			{#if hasMod("academic")}
-				<Button icon="file-text" href="/reports">Periode rapor</Button>
-			{/if}
-			{#if hasMod("pos")}
-				<Button variant="primary" icon="cart" href={viewHref("pos", "kasir")}>Buka kasir</Button>
-			{/if}
-			{#if hasMod("students") && session.activeContext?.scope_type === "INSTITUTION"}
+			{#if session.activeContext?.scope_type === "INSTITUTION" && managesWorkspace() && offers("students", "siswa")}
 				<Button variant="primary" icon="plus" href={viewHref("students", "siswa")}>
 					Tambah {session.terms.student.toLowerCase()}
 				</Button>
+			{/if}
+			{#if menu.has("/reports")}
+				<Button icon="file-text" href="/reports">Periode rapor</Button>
+			{/if}
+			{#if offers("pos", "kasir")}
+				<Button icon="cart" href={viewHref("pos", "kasir")}>Buka kasir</Button>
 			{/if}
 		{/snippet}
 	</PageHeader>
@@ -374,7 +363,7 @@ $effect(() => {
 			{/if}
 			{#if role.modules?.length}
 				<div class="mt-3 flex flex-wrap gap-1.5">
-					{#each role.modules.filter((m) => hasMod(m)) as m (m)}
+					{#each role.modules.filter((m) => menu.has(`/modules/${m}`)) as m (m)}
 						<a
 							href="/modules/{m}"
 							class="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs text-slate-700 hover:bg-white"
@@ -477,8 +466,9 @@ $effect(() => {
 		</section>
 	{/if}
 
-	<div class="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-		{#if hasMod("students")}
+	<!-- auto-fit: the number of cards depends on the active modules, and the row must stay full. -->
+	<div class="mt-5 grid grid-cols-2 gap-3 md:grid-cols-[repeat(auto-fit,minmax(10.5rem,1fr))]">
+		{#if offers("students", "siswa")}
 			<StatCard
 				label="{session.terms.student} aktif"
 				value={num(activeStudents)}
@@ -488,7 +478,7 @@ $effect(() => {
 				hint="dari {num(studentTotal)} terdaftar"
 			/>
 		{/if}
-		{#if hasMod("employees")}
+		{#if offers("employees", "pegawai")}
 			<StatCard
 				label="Pegawai aktif"
 				value={num(activeEmployees)}
@@ -497,7 +487,7 @@ $effect(() => {
 				href={viewHref("employees", "pegawai")}
 			/>
 		{/if}
-		{#if hasMod("invoicing")}
+		{#if seesBills}
 			<StatCard
 				label="Tagihan belum lunas"
 				value={rupiahShort(outstandingMinor)}
@@ -507,7 +497,7 @@ $effect(() => {
 				hint="{outstandingCount} tagihan"
 			/>
 		{/if}
-		{#if hasMod("approvals")}
+		{#if decides}
 			<StatCard
 				label="Persetujuan menunggu"
 				value={String(approvalPendingCount)}
@@ -516,7 +506,7 @@ $effect(() => {
 				href={viewHref("approvals", "kotak-masuk")}
 			/>
 		{/if}
-		{#if hasMod("wallet")}
+		{#if offers("wallet", "dompet")}
 			<StatCard
 				label="Dana titipan dompet"
 				value={rupiahShort(walletMinor)}
@@ -526,18 +516,10 @@ $effect(() => {
 				hint="liabilitas"
 			/>
 		{/if}
-		<StatCard
-			label="Modul aktif"
-			value="{session.enabledModules.length} / {catalogTotal || MODULES.length}"
-			icon="box"
-			tone="info"
-			href="/apps"
-			hint="katalog modul"
-		/>
 	</div>
 
 	<div class="mt-5 grid gap-4 lg:grid-cols-3">
-		{#if hasMod("invoicing") && invoiceBreakdown.some((x) => x.n > 0)}
+		{#if seesBills && invoiceBreakdown.some((x) => x.n > 0)}
 			<section class="rounded-lg border border-slate-200 bg-white p-4">
 				<h2 class="text-sm font-semibold text-slate-900">Komposisi status tagihan</h2>
 				<div class="mt-4">
@@ -555,7 +537,7 @@ $effect(() => {
 			</section>
 		{/if}
 
-		{#if hasMod("approvals")}
+		{#if decides}
 			<section class="rounded-lg border border-slate-200 bg-white p-4">
 				<div class="flex items-center justify-between">
 					<h2 class="text-sm font-semibold text-slate-900">Menunggu keputusan Anda</h2>
@@ -590,12 +572,12 @@ $effect(() => {
 				</div>
 				<ul class="mt-3 divide-y divide-slate-100 text-sm">
 					{#each auditLogs.slice(0, 6) as log, idx (log.id ?? idx)}
+						{@const subject = auditSubject(log.entity_table)}
 						<li class="flex items-center justify-between gap-3 py-2">
 							<div class="min-w-0">
 								<p class="truncate font-medium text-slate-900">{auditActionLabel(log.action)}</p>
 								<p class="truncate text-xs text-slate-500">
-									{moduleByCode(String(log.module_code ?? ""))?.label ?? log.module_code ?? "Inti"}
-									{#if log.entity} · {log.entity}{/if}
+									{subject.moduleLabel}{subject.data ? ` · ${subject.data}` : ""}
 								</p>
 							</div>
 							<span class="shrink-0 text-xs text-slate-500">
@@ -610,7 +592,7 @@ $effect(() => {
 		{/if}
 	</div>
 
-	{#if hasMod("invoicing") && outstandingMinor > 0}
+	{#if seesBills && outstandingMinor > 0}
 		<p class="mt-4 text-xs text-slate-500">
 			Total piutang {session.activeContext.workspace_name}: {rupiah(outstandingMinor)}.
 		</p>

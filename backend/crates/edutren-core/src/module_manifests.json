@@ -141,6 +141,10 @@
           "pii": "none"
         },
         {
+          "name": "edu_timetable_settings",
+          "pii": "none"
+        },
+        {
           "name": "grd_components",
           "pii": "none"
         },
@@ -291,6 +295,10 @@
     },
     "permissions": [
       {
+        "key": "academic.approve",
+        "description": "Memutuskan permintaan persetujuan."
+      },
+      {
         "key": "academic.portal",
         "description": "Membaca data milik sendiri dari portal wali/siswa.",
         "portal": true
@@ -298,6 +306,14 @@
       {
         "key": "academic.read",
         "description": "Membaca data akademik modul."
+      },
+      {
+        "key": "academic.teaching_read",
+        "description": "Membaca nilai, hasil belajar, dan jawaban ujian."
+      },
+      {
+        "key": "academic.teaching_write",
+        "description": "Mengisi nilai, hasil belajar, dan soal ujian."
       },
       {
         "key": "academic.write",
@@ -507,7 +523,7 @@
             },
             "route": "/modules/academic/remedial",
             "order": 27,
-            "permission": "academic.read"
+            "permission": "academic.teaching_read"
           },
           {
             "id": "kokurikuler",
@@ -518,12 +534,28 @@
             "order": 28
           },
           {
+            "id": "academic/cocurricular",
+            "label": {
+              "id": "Isi per kelas"
+            },
+            "route": "/modules/academic/academic/cocurricular",
+            "order": 29
+          },
+          {
             "id": "nilai-ekskul",
             "label": {
               "id": "Nilai ekstrakurikuler"
             },
             "route": "/modules/academic/extracurricular-grades",
-            "order": 29
+            "order": 30
+          },
+          {
+            "id": "academic/extracurricular",
+            "label": {
+              "id": "Isi per kelas"
+            },
+            "route": "/modules/academic/academic/extracurricular",
+            "order": 31
           },
           {
             "id": "rapor",
@@ -531,7 +563,7 @@
               "id": "Rapor"
             },
             "route": "/modules/academic/report-cards",
-            "order": 31
+            "order": 33
           },
           {
             "id": "templat-rapor",
@@ -539,7 +571,7 @@
               "id": "Templat rapor"
             },
             "route": "/modules/academic/report-templates",
-            "order": 32
+            "order": 34
           },
           {
             "id": "kenaikan",
@@ -547,7 +579,7 @@
               "id": "Kenaikan kelas & kelulusan"
             },
             "route": "/modules/academic/promotions",
-            "order": 34
+            "order": 36
           },
           {
             "id": "proses-kenaikan",
@@ -555,7 +587,7 @@
               "id": "Riwayat proses kenaikan"
             },
             "route": "/modules/academic/promotion-process",
-            "order": 35
+            "order": 37
           },
           {
             "id": "kitab",
@@ -563,7 +595,7 @@
               "id": "Daftar kitab"
             },
             "route": "/modules/academic/kitab",
-            "order": 37
+            "order": 39
           },
           {
             "id": "progres-kitab",
@@ -571,7 +603,7 @@
               "id": "Progres kitab & sorogan"
             },
             "route": "/modules/academic/kitab-progress",
-            "order": 38
+            "order": 40
           },
           {
             "id": "fakultas",
@@ -579,7 +611,7 @@
               "id": "Fakultas"
             },
             "route": "/modules/academic/faculties",
-            "order": 39
+            "order": 41
           },
           {
             "id": "prodi",
@@ -587,7 +619,7 @@
               "id": "Program studi"
             },
             "route": "/modules/academic/study-programs",
-            "order": 40
+            "order": 42
           },
           {
             "id": "mata-kuliah",
@@ -595,7 +627,7 @@
               "id": "Mata kuliah"
             },
             "route": "/modules/academic/courses",
-            "order": 42
+            "order": 44
           },
           {
             "id": "kelas-kuliah",
@@ -603,7 +635,7 @@
               "id": "Kelas kuliah"
             },
             "route": "/modules/academic/class-offerings",
-            "order": 43
+            "order": 45
           },
           {
             "id": "krs",
@@ -611,7 +643,7 @@
               "id": "KRS & perwalian"
             },
             "route": "/modules/academic/study-plans",
-            "order": 44
+            "order": 46
           },
           {
             "id": "nilai-mk",
@@ -619,7 +651,7 @@
               "id": "Nilai mata kuliah"
             },
             "route": "/modules/academic/course-grades",
-            "order": 46
+            "order": 48
           },
           {
             "id": "khs",
@@ -627,7 +659,7 @@
               "id": "KHS & transkrip"
             },
             "route": "/modules/academic/transcripts",
-            "order": 47
+            "order": 49
           },
           {
             "id": "status-semester",
@@ -635,7 +667,7 @@
               "id": "Status & IPK mahasiswa"
             },
             "route": "/modules/academic/semester-status",
-            "order": 48
+            "order": 50
           },
           {
             "id": "cuti-akademik",
@@ -643,7 +675,7 @@
               "id": "Cuti akademik"
             },
             "route": "/modules/academic/academic-leaves",
-            "order": 49
+            "order": 51
           },
           {
             "id": "tugas-akhir",
@@ -651,7 +683,7 @@
               "id": "Tugas akhir"
             },
             "route": "/modules/academic/theses",
-            "order": 50
+            "order": 52
           },
           {
             "id": "yudisium",
@@ -659,7 +691,7 @@
               "id": "Yudisium"
             },
             "route": "/modules/academic/yudisium",
-            "order": 51
+            "order": 53
           },
           {
             "id": "wisuda",
@@ -667,7 +699,7 @@
               "id": "Wisuda"
             },
             "route": "/modules/academic/graduation-ceremonies",
-            "order": 52
+            "order": 54
           },
           {
             "id": "tracer-study",
@@ -675,7 +707,7 @@
               "id": "Tracer study"
             },
             "route": "/modules/academic/tracer-study",
-            "order": 53
+            "order": 55
           },
           {
             "id": "mbkm",
@@ -683,7 +715,7 @@
               "id": "Konversi MBKM/RPL"
             },
             "route": "/modules/academic/independent-learning",
-            "order": 54
+            "order": 56
           },
           {
             "id": "kkn",
@@ -691,7 +723,15 @@
               "id": "KKN"
             },
             "route": "/modules/academic/community-service",
-            "order": 55
+            "order": 57
+          },
+          {
+            "id": "kkn-kelompok",
+            "label": {
+              "id": "Kelompok KKN"
+            },
+            "route": "/modules/academic/community-service-groups",
+            "order": 58
           },
           {
             "id": "bap",
@@ -699,7 +739,7 @@
               "id": "Berita acara perkuliahan"
             },
             "route": "/modules/academic/lecture-records",
-            "order": 58
+            "order": 60
           }
         ],
         "pages": [
@@ -864,7 +904,7 @@
             "type": "list",
             "route": "/modules/academic/remedial",
             "entity": "grd_remedial_logs",
-            "permission": "academic.read"
+            "permission": "academic.teaching_read"
           },
           {
             "id": "kokurikuler",
@@ -873,10 +913,20 @@
             "entity": "rpt_cocurricular"
           },
           {
+            "id": "academic/cocurricular",
+            "type": "list",
+            "route": "/modules/academic/academic/cocurricular"
+          },
+          {
             "id": "nilai-ekskul",
             "type": "list",
             "route": "/modules/academic/extracurricular-grades",
             "entity": "rpt_extracurricular_grades"
+          },
+          {
+            "id": "academic/extracurricular",
+            "type": "list",
+            "route": "/modules/academic/academic/extracurricular"
           },
           {
             "id": "periode-rapor",
@@ -1215,12 +1265,21 @@
             "permission": "accounting.read"
           },
           {
+            "id": "akun-otomatis",
+            "label": {
+              "id": "Akun jurnal otomatis"
+            },
+            "route": "/modules/accounting/journal-accounts",
+            "order": 3,
+            "permission": "accounting.read"
+          },
+          {
             "id": "anggaran",
             "label": {
               "id": "Anggaran (RAPBS)"
             },
             "route": "/modules/accounting/budgets",
-            "order": 3,
+            "order": 4,
             "permission": "accounting.read"
           },
           {
@@ -1229,7 +1288,7 @@
               "id": "Laporan keuangan"
             },
             "route": "/modules/accounting/reports",
-            "order": 4,
+            "order": 5,
             "permission": "accounting.read"
           }
         ],
@@ -1246,6 +1305,13 @@
             "type": "list",
             "route": "/modules/accounting/accounts",
             "entity": "mod_accounts",
+            "permission": "accounting.read"
+          },
+          {
+            "id": "akun-otomatis",
+            "type": "list",
+            "route": "/modules/accounting/journal-accounts",
+            "entity": "mod_journal_account_mappings",
             "permission": "accounting.read"
           },
           {
@@ -2613,6 +2679,14 @@
         "description": "Membaca data akademik modul."
       },
       {
+        "key": "boarding.teaching_read",
+        "description": "Membaca nilai, hasil belajar, dan jawaban ujian."
+      },
+      {
+        "key": "boarding.teaching_write",
+        "description": "Mengisi nilai, hasil belajar, dan soal ujian."
+      },
+      {
         "key": "boarding.write",
         "description": "Menulis data akademik modul."
       }
@@ -3058,6 +3132,14 @@
         "description": "Aksi swalayan staf/portal atas identitas token."
       },
       {
+        "key": "cbt.teaching_read",
+        "description": "Membaca nilai, hasil belajar, dan jawaban ujian."
+      },
+      {
+        "key": "cbt.teaching_write",
+        "description": "Mengisi nilai, hasil belajar, dan soal ujian."
+      },
+      {
         "key": "cbt.write",
         "description": "Menulis data akademik modul."
       }
@@ -3108,7 +3190,7 @@
             },
             "route": "/modules/cbt/attempts",
             "order": 5,
-            "permission": "cbt.read"
+            "permission": "cbt.teaching_read"
           }
         ],
         "pages": [
@@ -3124,7 +3206,7 @@
             "type": "list",
             "route": "/modules/cbt/questions",
             "entity": "cbt_questions",
-            "permission": "cbt.read"
+            "permission": "cbt.teaching_read"
           },
           {
             "id": "ujian",
@@ -3145,7 +3227,7 @@
             "type": "list",
             "route": "/modules/cbt/attempts",
             "entity": "cbt_student_attempts",
-            "permission": "cbt.read"
+            "permission": "cbt.teaching_read"
           },
           {
             "id": "berita-acara",
@@ -3779,6 +3861,10 @@
       {
         "key": "course_registration.read",
         "description": "Membaca data akademik modul."
+      },
+      {
+        "key": "course_registration.teaching_read",
+        "description": "Membaca nilai, hasil belajar, dan jawaban ujian."
       },
       {
         "key": "course_registration.write",
@@ -4614,6 +4700,14 @@
         "description": "Aksi swalayan staf/portal atas identitas token."
       },
       {
+        "key": "elearning.teaching_read",
+        "description": "Membaca nilai, hasil belajar, dan jawaban ujian."
+      },
+      {
+        "key": "elearning.teaching_write",
+        "description": "Mengisi nilai, hasil belajar, dan soal ujian."
+      },
+      {
         "key": "elearning.write",
         "description": "Menulis data akademik modul."
       }
@@ -4655,7 +4749,7 @@
             },
             "route": "/modules/elearning/submissions",
             "order": 4,
-            "permission": "elearning.read"
+            "permission": "elearning.teaching_read"
           }
         ],
         "pages": [
@@ -4685,7 +4779,7 @@
             "type": "list",
             "route": "/modules/elearning/submissions",
             "entity": "lms_submissions",
-            "permission": "elearning.read"
+            "permission": "elearning.teaching_read"
           },
           {
             "id": "kuis",
@@ -8449,14 +8543,6 @@
         "description": "Membaca data keuangan modul."
       },
       {
-        "key": "payroll.role_access",
-        "description": "Akses berbasis peran/langkah alur kerja (bukan izin kasar)."
-      },
-      {
-        "key": "payroll.self_service",
-        "description": "Aksi swalayan staf/portal atas identitas token."
-      },
-      {
         "key": "payroll.write",
         "description": "Menulis data keuangan modul."
       }
@@ -8490,6 +8576,15 @@
             "route": "/modules/payroll/payslips",
             "order": 2,
             "permission": "payroll.read"
+          },
+          {
+            "id": "tarif",
+            "label": {
+              "id": "Tarif honor & potongan"
+            },
+            "route": "/modules/payroll/rates",
+            "order": 3,
+            "permission": "payroll.read"
           }
         ],
         "pages": [
@@ -8505,6 +8600,13 @@
             "type": "list",
             "route": "/modules/payroll/payslips",
             "entity": "mod_payslips",
+            "permission": "payroll.read"
+          },
+          {
+            "id": "tarif",
+            "type": "list",
+            "route": "/modules/payroll/rates",
+            "entity": "mod_payroll_rate_configs",
             "permission": "payroll.read"
           }
         ]
@@ -8913,6 +9015,14 @@
           "pii": "none"
         },
         {
+          "name": "pos_consignment_dues",
+          "pii": "none"
+        },
+        {
+          "name": "pos_consignment_payouts",
+          "pii": "none"
+        },
+        {
           "name": "pos_outlets",
           "pii": "personal"
         },
@@ -9062,12 +9172,30 @@
             "permission": "pos.store_manage"
           },
           {
+            "id": "titipan",
+            "label": {
+              "id": "Utang titipan"
+            },
+            "route": "/modules/pos/consignment",
+            "order": 10,
+            "permission": "pos.store_manage"
+          },
+          {
+            "id": "pembayaran-titipan",
+            "label": {
+              "id": "Pembayaran titipan"
+            },
+            "route": "/modules/pos/consignment-payouts",
+            "order": 11,
+            "permission": "pos.store_manage"
+          },
+          {
             "id": "pemasok",
             "label": {
               "id": "Pemasok"
             },
             "route": "/modules/pos/suppliers",
-            "order": 10,
+            "order": 12,
             "permission": "pos.store_manage"
           },
           {
@@ -9076,7 +9204,7 @@
               "id": "Outlet"
             },
             "route": "/modules/pos/outlets",
-            "order": 11,
+            "order": 13,
             "permission": "pos.sell"
           },
           {
@@ -9085,7 +9213,7 @@
               "id": "Laporan toko"
             },
             "route": "/modules/pos/reports",
-            "order": 12,
+            "order": 14,
             "permission": "pos.store_manage"
           }
         ],
@@ -9151,6 +9279,20 @@
             "type": "list",
             "route": "/modules/pos/purchase-items",
             "entity": "pos_purchase_items",
+            "permission": "pos.store_manage"
+          },
+          {
+            "id": "titipan",
+            "type": "list",
+            "route": "/modules/pos/consignment",
+            "entity": "pos_consignment_payouts",
+            "permission": "pos.store_manage"
+          },
+          {
+            "id": "pembayaran-titipan",
+            "type": "list",
+            "route": "/modules/pos/consignment-payouts",
+            "entity": "pos_consignment_payouts",
             "permission": "pos.store_manage"
           },
           {
@@ -9487,8 +9629,8 @@
         "description": "Membaca data akademik modul."
       },
       {
-        "key": "question_bank.write",
-        "description": "Menulis data akademik modul."
+        "key": "question_bank.teaching_write",
+        "description": "Mengisi nilai, hasil belajar, dan soal ujian."
       }
     ],
     "ui": {
@@ -9765,6 +9907,14 @@
       {
         "key": "report_cards.read",
         "description": "Membaca data akademik modul."
+      },
+      {
+        "key": "report_cards.teaching_read",
+        "description": "Membaca nilai, hasil belajar, dan jawaban ujian."
+      },
+      {
+        "key": "report_cards.teaching_write",
+        "description": "Mengisi nilai, hasil belajar, dan soal ujian."
       },
       {
         "key": "report_cards.write",

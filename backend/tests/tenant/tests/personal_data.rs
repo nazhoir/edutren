@@ -586,6 +586,111 @@ async fn berkas_privat_tautan_sepuluh_menit_dan_izin() {
 /// (id, nik, name, phone, address) for the anonymization test.
 type PersonRow = (Uuid, String, String, Option<String>, Option<String>);
 
+/// Forms of academic records and letters store their files here too; a receipt can be opened
+/// again by the employee who sent it in, and by nobody else without a finance role.
+#[tokio::test]
+async fn lampiran_catatan_dan_nota_sendiri() {
+    let Some((state, pool, _dir)) = setup().await else {
+        return;
+    };
+    let app = app(&state);
+    let scope = Uuid::now_v7();
+    let [user, colleague] = [(); 2].map(|()| Uuid::now_v7());
+    tenant::scope(bypass(), async {
+        for id in [user, colleague] {
+            sqlx::query(
+                "INSERT INTO core_users (id, email, full_name, password_hash)
+                 VALUES ($1, $2, 'Pengunggah Uji', 'x')",
+            )
+            .bind(id)
+            .bind(format!("lampiran-{}@uji.test", id.simple()))
+            .execute(&pool)
+            .await
+            .expect("pengguna uji");
+        }
+    })
+    .await;
+    let as_role = |id: Uuid, permission: &str| token(&state, id, scope, &[permission]);
+    let post = async |who: &str, path: String, body: Option<Value>| {
+        let (status, _, bytes) = call(&app, Method::POST, &path, Some(who), body).await;
+        (status, json_of(&bytes))
+    };
+    let file = |purpose: &str, mime: &str, content: &[u8]| {
+        Some(json!({
+            "purpose": purpose, "file_name": "berkas", "mime_type": mime,
+            "content_base64": base64::engine::general_purpose::STANDARD.encode(content),
+        }))
+    };
+    let files = || "/api/v1/files".to_string();
+    let link = |answer: &Value| {
+        let id = answer["data"]["id"].as_str().expect("id berkas");
+        format!("/api/v1/files/{id}/link")
+    };
+
+    let teacher = as_role(user, "ACADEMIC_WRITE");
+    let epub = [
+        &b"PK\x03\x04"[..],
+        &[0; 26],
+        b"mimetypeapplication/epub+zip",
+    ]
+    .concat();
+    let (status, book) = post(
+        &teacher,
+        files(),
+        file("ACADEMIC_ATTACHMENT", "application/epub+zip", &epub),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{book}");
+    let (status, _) = post(&as_role(colleague, "ACADEMIC_READ"), link(&book), None).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = post(&as_role(colleague, "FINANCE_READ"), link(&book), None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    let clerk = as_role(user, "LETTER_PROCESS");
+    let pdf = b"%PDF-1.4 surat";
+    let (status, scan) = post(
+        &clerk,
+        files(),
+        file("LETTER_ATTACHMENT", "application/pdf", pdf),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{scan}");
+    // The uploader is the same person, but a role in teaching does not open letters.
+    let (status, _) = post(&teacher, link(&scan), None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, refused) = post(
+        &clerk,
+        files(),
+        file("LETTER_ATTACHMENT", "application/epub+zip", &epub),
+    )
+    .await;
+    assert_eq!(
+        refused["error"]["code"], "FILE_TYPE_NOT_ALLOWED",
+        "{status}"
+    );
+
+    let employee = as_role(user, "SELF_SERVICE");
+    let (status, receipt) = post(
+        &employee,
+        files(),
+        file("EXPENSE_RECEIPT", "application/pdf", pdf),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{receipt}");
+    let (status, _) = post(&employee, link(&receipt), None).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = post(&as_role(colleague, "SELF_SERVICE"), link(&receipt), None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let reference = format!("file:{}", receipt["data"]["id"].as_str().unwrap());
+    let digest = tenant::scope(
+        tenant_for(scope),
+        edutren_core::files::stored_digest(&pool, "INSTITUTION", scope, &reference),
+    )
+    .await
+    .unwrap();
+    assert_eq!(digest.as_deref(), receipt["data"]["sha256"].as_str());
+}
+
 fn walk(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
     let mut out = Vec::new();
     for entry in std::fs::read_dir(dir).expect("baca direktori").flatten() {

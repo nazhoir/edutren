@@ -341,8 +341,8 @@ onMount(() => {
 			<form onsubmit={handleSubmit} class="space-y-6">
 				{#if step === 1}
 					<fieldset class="rounded-xl border border-slate-200 bg-white p-5">
-						<legend class="px-1 text-sm font-semibold text-slate-900">Pola alamat</legend>
-						<p class="mt-2 text-sm text-slate-600">
+						<legend class="float-left mb-2 w-full text-sm font-semibold text-slate-900">Pola alamat</legend>
+						<p class="clear-both mt-2 text-sm text-slate-600">
 							Pilih bagaimana modul dibuka. Pola hanya mengatur alamat bawaan platform; hostname
 							lain bisa ditambahkan di langkah 3.
 						</p>
@@ -403,15 +403,15 @@ onMount(() => {
 					</fieldset>
 				{:else}
 					<fieldset class="rounded-xl border border-slate-200 bg-white p-5">
-						<legend class="px-1 text-sm font-semibold text-slate-900">Label subdomain</legend>
+						<legend class="float-left mb-2 w-full text-sm font-semibold text-slate-900">Label subdomain</legend>
 						{#if mode === "SINGLE"}
-							<p class="mt-2 text-sm text-slate-600">
+							<p class="clear-both mt-2 text-sm text-slate-600">
 								Pola satu alamat tidak memakai label. Semua modul dibuka dari
 								<code class="font-mono">{domain.trim() || "erp.sekolah.sch.id"}</code> ditambah
 								path modulnya, mis. <code>/akademik</code>.
 							</p>
 						{:else}
-							<p class="mt-2 text-sm text-slate-600">
+							<p class="clear-both mt-2 text-sm text-slate-600">
 								Isi label tanpa titik. Kosongkan bila modul/grup cukup memakai domain dasar.
 							</p>
 							{#if groups.length === 0}
@@ -605,8 +605,8 @@ onMount(() => {
 		{:else}
 			<div class="space-y-6">
 				<fieldset class="rounded-xl border border-slate-200 bg-white p-5">
-					<legend class="px-1 text-sm font-semibold text-slate-900">Alamat yang aktif</legend>
-					<p class="mt-2 text-sm text-slate-600">
+					<legend class="float-left mb-2 w-full text-sm font-semibold text-slate-900">Alamat yang aktif</legend>
+					<p class="clear-both mt-2 text-sm text-slate-600">
 						Pola dari langkah 1–2 langsung berlaku. Hostname tambahan baru dilayani setelah
 						verifikasi DNS selesai.
 					</p>
@@ -651,10 +651,10 @@ onMount(() => {
 				</fieldset>
 
 				<fieldset class="rounded-xl border border-slate-200 bg-white p-5">
-					<legend class="px-1 text-sm font-semibold text-slate-900">
+					<legend class="float-left mb-2 w-full text-sm font-semibold text-slate-900">
 						Alamat tambahan (opsional)
 					</legend>
-					<p class="mt-2 text-sm text-slate-600">
+					<p class="clear-both mt-2 text-sm text-slate-600">
 						Dipakai bila yayasan sudah punya hostname lain, mis. domain lama atau domain yayasan,
 						dan ingin diarahkan ke ruang kerja, grup, atau modul. Bagian ini tidak mengubah pola
 						di langkah 1–2. Hanya hostname terverifikasi yang dilayani.

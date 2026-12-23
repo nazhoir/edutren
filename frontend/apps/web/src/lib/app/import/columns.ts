@@ -70,6 +70,9 @@ const EXAMPLES: Record<string, string> = {
 const UNSUPPORTED = new Set([
 	"file",
 	"json",
+	"parts",
+	"pairs",
+	"answers",
 	"grading_scale",
 	"password",
 	"color",

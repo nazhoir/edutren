@@ -176,6 +176,9 @@ Lulusan dapat diteruskan ke `alumni`. Audit gateway mencatat setiap endpoint tul
 | `gpa` | `f64` | ya | — |
 | `graduated_on` | `String` | ya | — |
 | `ijazah_no` | `Option<String>` | tidak | — |
+| `skpi` | `Option<Value>` | tidak | Diploma supplement (SKPI) parts, by name. |
+| `ceremony_id` | `Option<Uuid>` | tidak | — |
+| `predicate` | `Option<String>` | tidak | — |
 
 **`CreateCeremonyRequest`** — dipakai `POST /higher_ed/ceremonies`
 
@@ -189,8 +192,8 @@ Lulusan dapat diteruskan ke `alumni`. Audit gateway mencatat setiap endpoint tul
 ### A.4 DTO response
 
 - **`ThesisRow`**: `id`, `student_id`, `study_program_id`, `title`, `advisor_employee_id`?, `stage`, `decided_on`?, `created_at`
-- **`YudisiumRow`**: `id`, `student_id`, `thesis_id`?, `gpa`, `graduated_on`, `ijazah_no`?, `skpi`, `created_at`
-- **`CeremonyRow`**: `id`, `name`, `held_on`, `location`?, `status`
+- **`YudisiumRow`**: `id`, `student_id`, `thesis_id`?, `gpa`, `graduated_on`, `ijazah_no`?, `skpi`, `created_at`, `ceremony_id`?, `predicate`?
+- **`CeremonyRow`**: `id`, `name`, `held_on`, `location`?, `status`, `quota`?
 
 ### A.5 Tabel dan kolom
 
@@ -205,9 +208,10 @@ _Tidak ada FK._
 | Kode | Aturan | Pesan | Endpoint |
 |---|---|---|---|
 | `PT_GPA_INVALID` | FR-EDU-01 | IPK harus 0-4. | POST /higher_ed/yudisium |
+| `PT_SKPI_INVALID` | FR-EDU-01 | SKPI harus berisi bagian bernama. | POST /higher_ed/yudisium |
 | `PT_THESIS_DUPLICATE` | FR-EDU-01 | Mahasiswa itu sudah punya tugas akhir. | POST /higher_ed/theses |
 | `PT_THESIS_NOT_FOUND` | — | Tugas akhir tidak ditemukan pada ruang kerja ini. | POST /higher_ed/theses/{id}/stage |
-| `PT_THESIS_NOT_GRADUATED` | FR-EDU-01 | Tahap tugas akhir harus GRADUATED sebelum yudisium. | POST /higher_ed/yudisium |
+| `PT_THESIS_NOT_GRADUATED` | FR-EDU-01 | Tugas akhir mahasiswa ini belum lulus. Pindahkan tahapnya ke Lulus, lalu ulangi yudisium. | POST /higher_ed/yudisium |
 | `PT_THESIS_REQUIRED` | FR-EDU-01 | Yudisium memerlukan tugas akhir yang sudah lulus. | POST /higher_ed/yudisium |
 | `PT_TITLE_INVALID` | FR-EDU-01 | Judul tugas akhir wajib diisi, maksimal 300 karakter. | POST /higher_ed/theses |
 | `PT_YUDISIUM_DUPLICATE` | FR-EDU-01 | Mahasiswa itu sudah diyudisium. | POST /higher_ed/yudisium |

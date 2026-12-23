@@ -230,10 +230,9 @@ async fn port_baca_lintas_modul_menghormati_ruang_kerja() {
             .unwrap()
     );
     assert!(
-        people::employee_person(&mut *tx, ScopeType::Institution, scope, employee_id)
+        people::employee_in_scope(&mut *tx, ScopeType::Institution, scope, employee_id)
             .await
             .unwrap()
-            .is_some()
     );
     let labels = people::student_labels(&mut *tx, ScopeType::Institution, scope, &[student_id])
         .await

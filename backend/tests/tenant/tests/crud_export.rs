@@ -216,13 +216,23 @@ async fn ekspor_dompet_memvaskan_uid_kartu() {
         .execute(&pool)
         .await
         .expect("pengguna uji");
+        let owner = Uuid::now_v7();
+        sqlx::query(
+            "INSERT INTO core_persons (id, nik, full_name, birth_date)
+             VALUES ($1, $2, 'Bu Sari', '1985-01-01')",
+        )
+        .bind(owner)
+        .bind(&code)
+        .execute(&pool)
+        .await
+        .expect("orang uji");
         sqlx::query(
             "INSERT INTO mod_wallets (id, scope_type, scope_id, person_id, person_type, balance_minor, card_uid, status)
              VALUES ($1, 'INSTITUTION', $2, $3, 'GTK', 150000, 'UID-ABCDEFGH1234', 'ACTIVE')",
         )
         .bind(Uuid::now_v7())
         .bind(scope)
-        .bind(Uuid::now_v7())
+        .bind(owner)
         .execute(&pool)
         .await
         .expect("dompet uji");
@@ -236,7 +246,7 @@ async fn ekspor_dompet_memvaskan_uid_kartu() {
     assert_eq!(status, StatusCode::OK, "{body}");
     assert!(disposition.contains("dompet.csv"), "{disposition}");
     assert!(
-        body.starts_with("jenis_pemilik,saldo,kartu_masked,status\n"),
+        body.starts_with("pemilik,jenis_pemilik,saldo,kartu_masked,status\nBu Sari,GTK,"),
         "{body}"
     );
     assert!(body.contains("****1234"), "{body}");

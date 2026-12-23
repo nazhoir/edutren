@@ -5,10 +5,11 @@
 // Right: Contextual Inspector (card size/custom mm/bg, selected element transform/style/QR/barcode)
 import { onMount } from "svelte";
 import { session } from "#lib";
+import { homeCrumb } from "../app/sessionNav";
 import { viewHref } from "../app/viewSlugs";
 import { loadPrintProfile } from "../print/loadProfile";
 import { controlClass, fieldLabelClass, fieldLabelTextClass } from "../shared/ui/form/control";
-import { Banner, Button, EmptyState, Icon, PageHeader } from "../shared/ui/index";
+import { Banner, Button, confirmDialog, EmptyState, Icon, PageHeader } from "../shared/ui/index";
 import CardFace from "./CardFace.svelte";
 import {
 	CARD_CATEGORIES,
@@ -259,7 +260,7 @@ async function duplicateTemplate(id: string) {
 }
 
 async function deleteTemplate(id: string) {
-	if (!confirm("Hapus templat kartu ini?")) return;
+	if (!(await confirmDialog({ title: "Hapus templat kartu?", message: "Kartu yang sudah diterbitkan tidak berubah." }))) return;
 	error = null;
 	try {
 		await session.client.apiWrite(`/id_cards/templates/${encodeURIComponent(id)}`, { method: "DELETE" });
@@ -360,8 +361,8 @@ function reorder(mode: "front" | "back" | "up" | "down") {
 	updateSide({ ...side, elements: list });
 }
 
-function resetSide() {
-	if (!confirm("Ganti sisi ini dengan desain contoh?")) return;
+async function resetSide() {
+	if (!(await confirmDialog({ title: "Pakai desain contoh?", message: "Desain pada sisi ini akan diganti.", confirmLabel: "Ganti desain" }))) return;
 	recordUndo();
 	updateSide(sideKey === "front" ? { ...defaultFront(), orientation } : defaultBack());
 	selectedId = null;
@@ -484,7 +485,7 @@ async function uploadAsset(event: Event, kind: CardAsset["kind"], apply?: (url: 
 }
 
 async function deleteAsset(id: string) {
-	if (!confirm("Hapus aset kartu ini?")) return;
+	if (!(await confirmDialog({ title: "Hapus gambar ini?", message: "Gambar tidak lagi tersedia untuk desain kartu." }))) return;
 	try {
 		await session.client.apiWrite(`/id_cards/assets/${encodeURIComponent(id)}`, { method: "DELETE" });
 		assets = assets.filter((a) => a.id !== id);
@@ -505,7 +506,7 @@ function num(value: string, fallback: number): number {
 		description="Rancang kartu identitas depan & belakang dengan drag-and-drop, barcode Code 128, QR verifikasi, snap grid, rotasi, dan aset transparan."
 		icon="layout"
 		crumbs={[
-			{ label: "Admin", href: "/" },
+			homeCrumb(),
 			{ label: "Kartu Identitas", href: `/modules/${code}` },
 			{ label: "Studio Desain" },
 		]}

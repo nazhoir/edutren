@@ -36,9 +36,21 @@ export const FINANCE_MODULES: ModuleUi[] = [
 				form: [
 					{ title: "Penerima", fields: ["student_id"] },
 					{
-						title: "Rincian tagihan",
+						title: "Tagihan",
 						description: "Nomor tagihan dibuat otomatis saat disimpan.",
-						fields: ["title", "total_minor", "due_on"],
+						fields: ["title", "due_on"],
+					},
+					{
+						title: "Rincian tagihan",
+						fields: [],
+						repeater: {
+							field: "items",
+							table: "mod_invoice_ledgers",
+							fields: ["label", "amount_minor"],
+							min: 1,
+							addLabel: "Tambah rincian",
+							totals: [{ field: "amount_minor", label: "Total tagihan" }],
+						},
 					},
 				],
 				fields: {
@@ -53,7 +65,6 @@ export const FINANCE_MODULES: ModuleUi[] = [
 						placeholder: "SPP Januari 2027",
 						required: true,
 					},
-					total_minor: { label: "Total tagihan" },
 					due_on: { label: "Jatuh tempo", required: true },
 				},
 				editBlocked: notVoid,
@@ -67,7 +78,7 @@ export const FINANCE_MODULES: ModuleUi[] = [
 					{
 						table: "mod_invoice_ledgers",
 						fk: "invoice_id",
-						label: "Rincian",
+						label: "Item tagihan",
 						columns: ["label", "amount_minor"],
 					},
 					{
@@ -138,6 +149,10 @@ export const FINANCE_MODULES: ModuleUi[] = [
 				table: "mod_invoice_ledgers",
 				label: "Rincian tagihan",
 				singular: "Rincian",
+				fields: {
+					label: { label: "Uraian", placeholder: "SPP Januari" },
+					amount_minor: { label: "Jumlah" },
+				},
 				hidden: true,
 				readonly: true,
 				read: "FINANCE_READ",
@@ -168,17 +183,37 @@ export const FINANCE_MODULES: ModuleUi[] = [
 				filters: ["status"],
 				sort: { field: "created_at", dir: "desc" },
 				custom: undefined,
-				detailPanel: "accounting/journal-lines",
 				form: [
 					{
 						title: "Jurnal",
-						description:
-							"Baris debit/kredit diisi setelah jurnal disimpan sebagai draf.",
+						description: "Nomor jurnal dibuat otomatis saat disimpan.",
 						fields: ["journal_date", "description"],
+					},
+					{
+						title: "Baris jurnal",
+						description:
+							"Isi debit atau kredit pada tiap baris. Jumlah debit dan kredit harus sama.",
+						fields: [],
+						repeater: {
+							field: "lines",
+							table: "mod_journal_lines",
+							fields: ["account_id", "debit_minor", "credit_minor"],
+							min: 2,
+							addLabel: "Tambah baris",
+							totals: [
+								{ field: "debit_minor", label: "Debit" },
+								{ field: "credit_minor", label: "Kredit" },
+							],
+							balanced: true,
+						},
 					},
 				],
 				fields: {
-					journal_date: { required: true, label: "Tanggal jurnal" },
+					journal_date: {
+						required: true,
+						label: "Tanggal jurnal",
+						initial: "CURRENT_DATE",
+					},
 					description: { required: true },
 				},
 				editBlocked: (r) =>
@@ -197,7 +232,6 @@ export const FINANCE_MODULES: ModuleUi[] = [
 						fk: "journal_id",
 						label: "Baris jurnal",
 						columns: ["account_id", "debit_minor", "credit_minor"],
-						create: true,
 					},
 				],
 				createLabel: "Buat jurnal",
@@ -217,6 +251,16 @@ export const FINANCE_MODULES: ModuleUi[] = [
 				archivable: true,
 				deleteBlocked: () =>
 					"Akun yang sudah dipakai jurnal hanya dapat diarsipkan.",
+			},
+			{
+				key: "akun-otomatis",
+				table: "mod_journal_account_mappings",
+				label: "Akun jurnal otomatis",
+				singular: "Akun jurnal otomatis",
+				icon: "link",
+				custom: "accounting/mappings",
+				read: "FINANCE_READ",
+				write: "FINANCE_WRITE",
 			},
 			{
 				key: "anggaran",
@@ -246,7 +290,7 @@ export const FINANCE_MODULES: ModuleUi[] = [
 				hidden: true,
 				read: "FINANCE_READ",
 				write: "FINANCE_WRITE",
-				fields: { account_id: { kind: "entity" } },
+				fields: { account_id: { kind: "entity", span: 2 } },
 			},
 		],
 	},
@@ -275,9 +319,9 @@ export const FINANCE_MODULES: ModuleUi[] = [
 				filters: ["status"],
 				sort: { field: "created_at", dir: "desc" },
 				form: [
-					{ title: "Pengaju", fields: ["employee_id"] },
 					{
 						title: "Klaim",
+						description: "Klaim dicatat atas nama akun yang sedang dipakai.",
 						fields: ["amount_minor", "receipt_number", "receipt_key", "note"],
 					},
 				],
@@ -285,9 +329,10 @@ export const FINANCE_MODULES: ModuleUi[] = [
 					employee_id: { kind: "person", ref: "mod_employees" },
 					receipt_key: {
 						kind: "file",
+						purpose: "EXPENSE_RECEIPT",
 						accept: "image/*,application/pdf",
 						label: "Foto nota",
-						hint: "JPG/PNG/PDF maks. 5 MB; sistem memeriksa duplikat nota (SHA-256).",
+						hint: "Maksimal 5 MB. Nota yang sudah pernah diklaim diberi tanda.",
 					},
 				},
 				editBlocked: (r) =>
@@ -325,7 +370,20 @@ export const FINANCE_MODULES: ModuleUi[] = [
 				search: ["card_uid"],
 				filters: ["status", "person_type"],
 				fields: {
-					person_id: { kind: "person", label: "Pemilik" },
+					person_type: {
+						options: [
+							{ value: "STUDENT", label: "Peserta didik" },
+							{ value: "GTK", label: "Guru & pegawai" },
+						],
+					},
+					person_id: {
+						kind: "person",
+						label: "Pemilik",
+						refBy: {
+							field: "person_type",
+							tables: { STUDENT: "student_persons", GTK: "employee_persons" },
+						},
+					},
 					card_uid: {
 						hint: "Tempel kartu pada pembaca RFID untuk mengisi otomatis.",
 					},
@@ -359,6 +417,7 @@ export const FINANCE_MODULES: ModuleUi[] = [
 							"active",
 							"expires_at",
 						],
+						rowActions: true,
 					},
 				],
 				deleteBlocked: () =>

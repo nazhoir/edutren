@@ -82,6 +82,13 @@ Prinsip pemilihan, berurutan:
 | K-61 | Lembaga di bawah Yayasan hanya membaca data dasar akademik (mapel dikecualikan, K-75) | DITERAPKAN | F4.02 |
 | K-75 | Katalog mapel per kurikulum; Yayasan memilih lembaga penampil | DISETUJUI (pemilik) | F4.02 |
 | K-76 | Item tagihan dengan penerima gabungan dan terbit otomatis | DISETUJUI (pemilik) | F4.08 |
+| K-77 | Papan jadwal dan form dalam dialog | BERLAKU (permintaan pemilik; rincian dari pelaksana) | F4.02 |
+| K-78 | Kolom yang boleh diubah, satu catatan rombel, dan data milik sendiri di portal | BERLAKU (permintaan pemilik; rincian dari pelaksana) | F4.02 |
+| K-79 | Catatan petugas ditulis lewat endpoint modul, bukan jalur admin | BERLAKU (permintaan pemilik; rincian dari pelaksana) | F4.02, F4.04 |
+| K-80 | Toko punya satu angka stok dan jurnal sendiri; surat dan ujian dikerjakan dari portal | BERLAKU (permintaan pemilik; rincian dari pelaksana) | F4.02, F4.04 |
+| K-81 | Toko punya area sendiri; menu mengikuti pekerjaan, bukan status pegawai | BERLAKU (permintaan pemilik; rincian dari pelaksana) | F4.02 |
+| K-82 | Shift kasir ditutup dengan hitungan laci; nilai punya izin sendiri di server | BERLAKU (permintaan pemilik; rincian dari pelaksana) | F4.02, F4.04 |
+| K-83 | Penitip dibayar dari layar toko; struk kasir; pembatalan setelah tutup shift dicatat | BERLAKU (permintaan pemilik; rincian dari pelaksana) | F4.02, F4.03 |
 | K-42 | Nilai akhir dari kebijakan remedial; sumber CBT/LMS lewat port academic | DITERAPKAN | F4.03 |
 | K-19 | Akses kasus BK | DITERAPKAN (delegasi) | F4.04 |
 | K-62 | Form pegawai membedakan Guru/Tendik; detail persetujuan terbaca | DITERAPKAN | F4.06, F4.08 |
@@ -529,7 +536,7 @@ Prinsip pemilihan, berurutan:
      - Kunci lain ditolak `SETTING_KEY_NOT_ALLOWED`; nilai salah ditolak `SETTING_INVALID_VALUE`.
      - `GET /system/status` publik hanya mengembalikan spanduk.
   3. **Skala modul**: 15 modul operasional lembaga hanya `institution` di `applies_to.scopes`: `attendance`, `boarding`, `cbt`, `counseling`, `courses`, `elearning`, `evote`, `student_affairs`, `teaching_modules`, `library`, `pos`, `inventory`, `assets`, `industry`, `id_cards`. Aktivasi di Yayasan ditolak `MODULE_NOT_APPLICABLE`. Sidebar Yayasan memakai `moduleAllowedForScope`.
-  4. **Tabel berinvarian** (uang/status/nomor yang ditulis handler modul) ada di `READ_ONLY_TABLES` jalur generik. `gen_writable_columns.py` menolak kolom uang/kuota/saldo tanpa akhiran `_minor`.
+  4. **Tabel berinvarian** (uang/status/nomor yang ditulis handler modul) ada di `READ_ONLY_TABLES` jalur generik. `gen_writable_columns.py` menolak kolom uang/kuota/saldo tanpa akhiran `_minor`. Kolom yang dikecualikan disebut satu per satu (K-78).
 - **Celah yang diterima**: pemisahan token `FOUNDATION_ADMIN` tidak wajib.
 
 ### K-54 — Satu sumber perilaku
@@ -697,7 +704,7 @@ Prinsip pemilihan, berurutan:
 - **Isi**:
   1. **Jurnal otomatis**:
      - Engine `edutren-shared/src/journal.rs` (`post_journal_in_tx`, `reverse_source_journal_in_tx`), idempoten per `(scope_type, scope_id, source_type, source_id)` lewat `mod_journal_sources` + advisory lock.
-     - Pemetaan akun `CASH`, `WALLET_LIABILITY`, `REVENUE`, `EXPENSE`, `SALARY_EXPENSE`, `SALARY_PAYABLE`, `TAX_PAYABLE` di `mod_journal_account_mappings`. Pemetaan belum lengkap menghasilkan `Ok(None)` tanpa menggagalkan transaksi sumber.
+     - Pemetaan akun `CASH`, `WALLET_LIABILITY`, `REVENUE`, `EXPENSE`, `SALARY_EXPENSE`, `SALARY_PAYABLE`, `TAX_PAYABLE`, serta `INVENTORY`, `ACCOUNTS_PAYABLE`, `COGS` (K-80) di `mod_journal_account_mappings`. Pemetaan belum lengkap menghasilkan `Ok(None)` tanpa menggagalkan transaksi sumber.
      - Hook: `invoice_payment`, `invoice_credit_note`, `wallet_topup`, `pos_sale` (dibalik saat void), `expense_claim`, `payroll_run`.
   2. **Tagihan induk (Single Invoice)**:
      - Tagihan `FOUNDATION` + anak `INSTITUTION` + `mod_invoice_allocations`; total wajib sama.
@@ -801,6 +808,105 @@ Prinsip pemilihan, berurutan:
 - **Alasan**: tagihan rutin tidak perlu dibuat per siswa, dan penerbitan ganda tidak mungkin terjadi walau tombol ditekan dua kali.
 - **Rujukan**: `edutren-core/src/billing.rs`, `mod-invoicing/src/billing.rs`, [1797982728](../1797982728_KATALOG_MAPEL_DAN_ITEM_TAGIHAN.md).
 - **Celah yang diterima**: izinnya `FINANCE_WRITE`, jadi Admin Lembaga juga dapat membuat item. "Per semester" berarti tiap 6 bulan sejak tanggal pertama, bukan mengikuti semester akademik. Lembaga tanpa modul Tagihan aktif dilewati dan disebutkan.
+
+### K-77 — Papan jadwal dan form dalam dialog
+- **Status**: BERLAKU (2026-12-23). Pemilik meminta jam mengajar dan penjadwalan dibuat mudah dan form panjang tidak lagi muncul di halaman; rincian di bawah dipilih pelaksana.
+- **Isi**:
+  1. Penyusunan jadwal memakai satu papan dengan tiga tab: jadwal, guru dan jam mengajar, jam pelajaran. Satu JP disimpan sebagai satu baris `edu_schedules`.
+  2. Isi otomatis hanya mengisi jam kosong dan dapat dibatalkan; jadwal yang sudah ada tidak digeser.
+  3. Papan, Daftar jadwal, dan guru pengganti hanya dapat diubah peran penyusun jadwal (penutupan Daftar jadwal dan guru pengganti disetujui pemilik). Peran bawaan guru, musyrif, pustakawan, dan petugas UKS hanya melihat walau memegang `ACADEMIC_WRITE`; guru yang bertugas menyusun jadwal memakai peran kustom.
+  4. Form tambah, ubah, dan detail dibuka sebagai dialog. Menutup form yang sudah diisi meminta konfirmasi. Konfirmasi memakai `confirmDialog`, bukan `confirm()` peramban.
+  5. Satu ruang hanya untuk satu kelas pada jam, pekan, dan semester yang sama, dijaga trigger database. Berbagi ruang harus disetujui penyusun dan tercatat di `room_shared`. Ruang bernama lapangan atau masjid tidak diperiksa.
+  6. Form tidak menampilkan JSON. Isi berstruktur memakai isian `parts`, `pairs`, atau `answers`; kolom teknis disembunyikan.
+  7. Form hanya mengirim kolom yang diterima server. Pada jalur generik, kolom yang ditolak disembunyikan saat menambah dan hanya baca saat mengubah.
+- **Alasan**: satu klik pada papan dapat mengosongkan jadwal satu sekolah, sedangkan `ACADEMIC_WRITE` diberikan ke guru untuk nilai dan presensi.
+- **Rujukan**: `mod-academic/src/timetable.rs`, `timetable_solver.rs`, `lib/app/screens/timetable/`, [1797991909](../1797991909_UI_UX_DAN_PAPAN_JADWAL.md).
+- **Celah yang diterima**: ruang masih diketik, jadi "Lab 1" dan "Laboratorium 1" dianggap berbeda. Kolom yang masih terkunci setelah dibuat tercatat di K-78.
+
+### K-78 — Kolom yang boleh diubah, satu catatan rombel, dan data milik sendiri
+- **Status**: BERLAKU (2026-12-23). Pemilik meminta tiga hal yang terkunci setelah dibuat (harga dan kuota, modul ajar dan soal, siswa kelompok) dapat dikerjakan dari layar; rincian di bawah dipilih pelaksana.
+- **Isi**:
+  1. **Harga, kuota, dan waktu di jalur generik.** `TYPED_VALUES` di `gen_writable_columns.py` menyebut satu per satu kolom yang diketik orang dan tidak menjadi dasar saldo. Ini mengubah K-53 butir 4 untuk kolom itu saja; `deny()` tidak dilonggarkan. `EDITABLE_WHILE` di `generic_crud.rs` menutup kolom yang sudah final (409 `COLUMN_FINAL`), misalnya anggaran yang sudah disetujui. `NOT_CREATABLE` menolak baris yang harus lahir dari proses lain.
+  2. **Isian yang diterima server dibaca dari kode.** `BODY_FIELDS`, `BODY_REQUIRED`, dan `ACTION_BODY` di `capabilities.ts` dibangkitkan dari struct Rust. Form hanya menampilkan isian yang diterima dan menandai yang wajib.
+  3. **Keanggotaan rombel hanya dicatat di `edu_study_group_memberships`.** Semua penulisan lewat `edutren_core::classes`: kuota, satu rombel induk per semester, dan perpindahan. `mod_students.study_group_id` dan `grade` mengikuti lewat trigger; keduanya, juga kolom `student_id` dan `study_group_id` pada keanggotaan, tidak dapat ditulis jalur generik.
+  4. **`mod_attendance.person_id` berisi id siswa atau id pegawai**, sesuai `person_type`. Cuti dan penggajian memakai id pegawai yang sama. Dompet tetap memakai `core_persons.id`.
+  5. **Portal membaca data milik akun sendiri.** Pegawai memakai `SelfService`, siswa dan wali `PortalSelf`. Nama rujukan dikirim di samping id. Hash PIN dan sidik jari dompet tidak dikirim. Slip gaji tampil setelah periodenya diposting.
+  6. **Cuti dan klaim diajukan atas nama akun sendiri** bila `employee_id` tidak dikirim.
+  7. **Soal CBT** dapat diubah atau dihapus sampai ada jawaban; **modul ajar** dapat diubah selama DRAFT, setelah itu lewat revisi.
+  8. **SKPI** dibaca dari data akademik saat ini dan tidak menyimpan salinan; nama rombel unik per lembaga, bukan se-instalasi.
+- **Sengaja tetap terkunci**: nominal klaim, total SKS KRS, hitungan sif kasir, skor asesmen kursus, SKS BKD, waktu kirim, pengaju, `source_ref`, dan token bridge. Nilainya hasil hitungan, bukti, atau rahasia.
+- **Alasan**: dua catatan rombel yang tidak pernah disamakan membuat siswa yang diisi rombelnya di formulir tidak muncul di jadwal, nilai, dan tagihan. Presensi yang dicatat dari layar tidak ikut dihitung pada slip gaji.
+- **Rujukan**: `edutren-core/src/classes.rs`, `edutren-core/src/portal_self.rs`, `mod-academic/src/class_members.rs`, `mod-academic/src/group_roster.rs`, migrasi `…133` sampai `…138`, [1798022314](../1798022314_ISIAN_TERKUNCI_DAN_UJI_KLIK.md).
+- **Celah yang diterima**: 15 tabel belum punya jalur tulis. Ditutup K-79.
+
+### K-79 — Catatan petugas ditulis lewat endpoint modul
+- **Status**: BERLAKU (2026-12-23). Pemilik meminta 14 jenis data yang hanya dapat dibaca punya proses tambah, lihat, ubah, dan hapus; rincian di bawah dipilih pelaksana.
+- **Isi**:
+  1. **Petugas menulis catatannya sendiri.** Guru, dosen, pengasuh, konselor, instruktur, dan petugas toko memakai endpoint modul dengan izin modul itu. Jalur generik tetap untuk admin (`Manage`), dan tabel-tabel ini ada di `READ_ONLY_TABLES`.
+  2. **Satu kerangka.** `edutren_core::records` menegakkan ruang kerja dari token, Akses fitur, kunci baris, pesan galat DB, dan audit. Modul hanya menulis aturannya sendiri.
+  3. **Isi sekelas.** Kokurikuler, nilai ekskul, dan presensi kursus diisi dalam satu lembar. Klien mengirim baris yang berubah saja; baris tanpa nilai menghapus catatan. Satu lembar satu transaksi.
+  4. **Catatan anekdotal dapat diubah dan dihapus** konselor. Sebelumnya dirancang hanya bertambah. Setiap perubahan tetap tercatat di audit tanpa isinya (K-19).
+  5. **Keputusan cuti akademik** milik pemegang `Approve`. Setelah diputuskan, cuti tidak dapat diubah atau dihapus sampai pimpinan membatalkan keputusannya. Status semester mahasiswa mengikuti keputusan.
+  6. **Pembelian yang sudah diterima bersifat final** karena stok sudah bertambah. Koreksi stok lewat penyesuaian, bukan dengan mengubah pembelian.
+  7. **Pemasok dan sesi kursus ikut dibuka**, karena tanpa keduanya petugas toko dan instruktur masih bergantung pada admin.
+  8. **Satu baris untuk satu kejadian.** Indeks unik untuk nilai ekskul, kokurikuler, nomor syahadah, dan nomor pembelian. Bila data lama berisi nilai ganda, yang terbaru dipertahankan; nomor ganda diberi akhiran.
+- **Alasan**: data ini diisi harian oleh petugas, bukan admin. Memberi `Manage` kepada petugas membuka semua tabel lain.
+- **Rujukan**: `edutren-core/src/records.rs`, `frontend/apps/web/src/lib/app/writeAccess.ts`, migrasi `…139_staff_records_once`, [1798028509](../1798028509_CRUD_14_CATATAN_PETUGAS.md).
+- **Celah yang diterima**: jurnal pembelian dan dua angka stok toko. Ditutup K-80.
+
+### K-80 — Stok dan jurnal toko, ajuan surat, dan ujian dari portal
+- **Status**: BERLAKU (2026-12-23). Pemilik meminta sisa pekerjaan K-78 dan K-79 diselesaikan; rincian di bawah dipilih pelaksana.
+- **Isi**:
+  1. **Toko menjual produk toko.** Kasir memakai `pos_products`; penjualan, pembatalan, penerimaan, dan koreksi mengubah satu angka dan meninggalkan mutasi. `inventory` adalah barang gudang. Kasir memakainya hanya bila toko belum punya produk.
+  2. **Stok boleh tidak dihitung.** Produk tanpa hitungan, misalnya makanan siap saji, dijual tanpa batas. Hitungan mulai berlaku setelah stok awal diisi, barang diterima, atau stok dihitung.
+  3. **Jurnal toko.** Penerimaan: persediaan pada utang. Pelunasan: utang pada kas. Penjualan: pendapatan, lalu harga pokok pada persediaan di jurnal terpisah. Barang titipan baru menjadi utang saat terjual, jadi pelunasan pembelian tidak menghitungnya; pembayaran ke penitip dijurnal utang pada kas (sejak K-83 dari layar Utang titipan). Jenis titipan tidak dapat diubah setelah barangnya dipesan. Barang rusak atau kurang menjadi beban operasional.
+  4. **Akun kosong tidak menahan transaksi.** Transaksinya tersimpan tanpa jurnal dan tidak disusulkan. Layar Akun jurnal otomatis menyebut akun yang kosong dan dapat mengisinya dengan akun standar.
+  5. **Ajuan surat dari portal.** Pemohon diambil dari token; wali hanya untuk anaknya; hanya templat aktif yang ditandai dapat diajukan. Petugas menjawab dengan status dan pesan; penolakan wajib beralasan; pemohon diberi notifikasi.
+  6. **Ujian di web.** Token wajib dan acak. Tenggat dihitung server; jawaban disimpan berkala dan diantrekan di peramban saat koneksi putus. Percobaan yang lewat tenggat dikumpulkan server saat dibaca atau saat sesi ditutup.
+  7. **Nilai ujian.** Tiap soal 0–100 dan nilai akhir rata-ratanya. Poin guru mengalahkan penilaian otomatis. Lembar jawaban memuat kunci, jadi butuh `AcademicWrite`.
+- **Alasan**: kasir dan bagian pembelian memegang barang yang sama. Dua angka stok membuat keduanya salah.
+- **Rujukan**: `mod-pos/src/stock.rs`, `mod-letters/src/requests.rs`, `mod-cbt/src/{exam_room,grading}.rs`, migrasi `…140` sampai `…142`, [1798036168](../1798036168_STOK_JURNAL_SURAT_UJIAN.md).
+- **Celah yang diterima**: shift kasir belum ditautkan ke penjualan. Pelunasan ke penitip ditutup K-83. Mode LAN ujian tetap mengikuti K-71. `access_role` templat surat belum ditegakkan.
+
+### K-81 — Area toko sendiri dan menu menurut pekerjaan
+- **Status**: BERLAKU (2026-12-23). Pemilik meminta tampilan toko dipisah dan menu guru tidak tampil bagi yang bukan guru; rincian di bawah dipilih pelaksana.
+- **Isi**:
+  1. **Area toko.** Kasir, pengelola toko, dan peran kustom yang izinnya hanya `STORE_*` masuk ke `/store`. Yang terbuka hanya modul `pos`, `parent_shop`, layanan kepegawaian, dan akun.
+  2. **Ruang pengajar hanya untuk pengajar.** `/teacher` terbuka bagi peran guru dan peran kustom dengan izin kerja guru.
+  3. **Kepegawaian di `/staff`.** Presensi, cuti, klaim, slip gaji, penilaian kinerja, surat, dan kartu milik sendiri. Tautan lama `/teacher/...` dialihkan.
+  4. **Layar mengajar disembunyikan** dari peran kantor. Admin tetap melihat semuanya. Sejak K-82 dasarnya izin `TEACHING_READ`.
+  5. **Katalog toko lewat endpoint modul.** Outlet, kategori, dan produk butuh `StoreManage`; shift butuh `StoreSell`.
+- **Alasan**: pekerja toko sering bukan guru. Menu yang tidak dapat dipakai membuat orang ragu mana yang tugasnya.
+- **Rujukan**: `lib/app/routes.ts`, `lib/app/liveNav.ts`, `mod-pos/src/store.rs`, [1798040150](../1798040150_AREA_TOKO_DAN_MENU_PERAN.md).
+- **Celah yang diterima**: tidak ada. Izin server untuk nilai ditutup K-82.
+
+### K-82 — Shift kasir dan izin nilai di server
+- **Status**: BERLAKU (2026-12-23). Pemilik meminta sisa pekerjaan K-81 diselesaikan; rincian di bawah dipilih pelaksana.
+- **Isi**:
+  1. **Satu kasir, satu shift terbuka.** Barang outlet hanya dijual di dalam shift outlet itu. Barang Inventaris tidak punya outlet, jadi tidak wajib shift.
+  2. **Tutup shift = hitung laci.** Seharusnya = kas awal + penjualan tunai. Selisih wajib diberi sebab. Setoran boleh dicatat saat itu atau nanti.
+  3. **Yang memeriksa bukan kasirnya.** Pengelola toko atau bendahara memverifikasi. Selisih baru dijurnal setelah itu: kurang ke beban, lebih ke pendapatan.
+  4. **Izin `TEACHING_READ` dan `TEACHING_WRITE`** untuk komponen dan nilai, kokurikuler, nilai ekskul, progres kitab, nilai dan BAP kampus, pengumpulan tugas, soal, serta percobaan ujian. Dimiliki admin lembaga, kepala, dan guru.
+  5. **Peran kustom tidak kehilangan akses.** Migrasi memberi izin baru kepada peran kustom yang sudah punya `ACADEMIC_READ`/`ACADEMIC_WRITE`.
+  6. **Layar yang izinnya tidak dipegang menolak dengan jelas**, juga bila alamatnya diketik. Daftar yang hanya dilayani jalur umum `/rows` disembunyikan dari peran tanpa `MANAGE`, karena server pasti menolaknya.
+- **Alasan**: uang di laci perlu dapat dicocokkan, dan orang yang memegang uang tidak memeriksa dirinya sendiri. Nilai siswa adalah pekerjaan guru, bukan semua pemegang izin akademik.
+- **Rujukan**: `mod-pos/src/shifts.rs`, `edutren-core/src/permissions.rs`, migrasi `20261223000143` dan `20261223000144`, `lib/app/ViewGate.svelte`, [1798042479](../1798042479_SHIFT_KASIR_DAN_IZIN_NILAI.md).
+- **Celah yang diterima**: rapor cetak tetap `ACADEMIC_READ` karena tata usaha mencetaknya. Pembatalan penjualan setelah shift ditutup dicatat terpisah sejak K-83.
+
+### K-83 — Pembayaran titipan, struk, dan pembatalan setelah tutup shift
+- **Status**: BERLAKU (2026-12-24). Pemilik meminta sisa pekerjaan K-80 dan K-82 ditambahkan; rincian di bawah dipilih pelaksana.
+- **Isi**:
+  1. **Satu barang titipan, satu penitip.** Penitip disimpan di produk. Setiap penjualan menyimpan penitipnya sendiri, jadi mengganti penitip hanya berlaku ke depan.
+  2. **Bayar sekaligus lunas.** Pembayaran mengambil semua barang yang belum dibayar. Bila ada penjualan baru setelah layar dibuka, server menolak dan jumlahnya dimuat ulang.
+  3. **Pembatalan mengurangi utang.** Bila penitip sudah dibayar, kelebihannya dipotong dari pembayaran berikutnya.
+  4. **Pengelola toko yang mencatat, bendahara yang membaca.** Uangnya di luar laci kasir dan dijurnal utang pada kas.
+  5. **Struk lewat dialog cetak peramban**, kertas 58 atau 80 mm. Tidak perlu driver atau layanan tambahan.
+  6. **Hitungan laci tidak berubah setelah ditutup.** Pembatalan sesudahnya dicatat di kolom sendiri dan menurunkan batas setoran.
+  7. **Kasir dan pengelola toko boleh mengajukan pembatalan.** Yang menyetujui tetap admin lembaga.
+  8. **Log remedial memakai `TEACHING_READ`** dan tidak memuat nilai pertama.
+- **Alasan**: penitip menanyakan rincian barangnya, dan kasir yang salah memasukkan barang perlu dapat memintanya dibatalkan.
+- **Rujukan**: `mod-pos/src/{consignment,shifts}.rs`, `mod-academic/src/lib.rs`, migrasi `20261223000145`, [1798054515](../1798054515_TITIPAN_STRUK_DAN_LOG_REMEDIAL.md).
+- **Celah yang diterima**: penjualan titipan sebelum migrasi 145 tidak masuk layar Utang titipan karena penitipnya tidak tercatat. Uang diterima dan kembalian belum ada di kasir.
 
 ## Riwayat konsolidasi
 

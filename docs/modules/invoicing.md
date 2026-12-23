@@ -159,7 +159,7 @@ erDiagram
 | A-04 | Bayar | H-01, H-02 | `FinanceWrite` | ya: "Bayar Rp X untuk <nomor>?" | `POST /invoicing/{id}/pay` | pembayaran + status `PARTIAL`/`PAID`; audit `PAYMENT_RECORDED` | Ada |
 | A-05 | Void | H-02 | `FinanceWrite` | ya + alasan | `POST /invoicing/{id}/void` | penyesuaian `PENDING` + approval | Ada (API) / Belum (UI) |
 | A-06 | Credit note | H-02 | `FinanceWrite` | ya + alasan | `POST /invoicing/{id}/credit-notes` | penyesuaian `PENDING` + approval; saat disetujui `paid_minor` berkurang (+ refund dompet) | Ada (API) / Belum (UI) |
-| A-07 | Tagihan saya (portal) | H-06 | `PortalSelf` | — | `GET /portal/invoicing` | tagihan anak | Ada (API) / Belum (UI) |
+| A-07 | Tagihan saya (portal) | H-06 | `PortalSelf` | — | `GET /portal/invoicing` | tagihan anak atau milik siswa sendiri | Ada |
 | A-08 | Detail | H-02 | `FinanceRead` | — | target `GET /invoicing/{id}` | detail lengkap | Belum |
 | A-09 | Riwayat pembayaran | H-02 | `FinanceRead` | — | target, belum ada di kode: `GET /invoicing/{id}/payments` | daftar pembayaran | Belum |
 | A-09b | Kanal pembayaran | — | `FinanceRead` | — | `GET /invoicing/payment-channels` | daftar kanal aktif (tunai, transfer, QRIS) | Ada (API) |
@@ -306,7 +306,7 @@ Penyesuaian: `PENDING → APPLIED` (approval disetujui, efek lewat outbox) atau 
 | POST | `/invoicing/billing-items/{id}/status` | `set_status` | staff | FinanceWrite | StatusRequest | `BillingItemDto` | domain + gateway | — |
 | POST | `/invoicing/billing-items/{id}/issue` | `issue_now` | staff | FinanceWrite | path:Uuid | `Issued` | gateway | — |
 | GET | `/invoicing/billing-items/{id}/invoices` | `invoices` | staff | FinanceRead | KeysetQuery | halaman `IssuedInvoiceRow` | — | — |
-| GET | `/portal/invoicing` | `portal_list` | portal | PortalSelf; identitas: current_person | KeysetQuery | halaman `InvoiceRow` | — | — |
+| GET | `/portal/invoicing` | `portal_list` | portal | terautentikasi (tanpa izin khusus) | KeysetQuery | Response | — | — |
 
 ### A.3 DTO request
 
@@ -323,6 +323,8 @@ Penyesuaian: `PENDING → APPLIED` (approval disetujui, efek lewat outbox) atau 
 |---|---|---|---|
 | `student_id` | `Uuid` | ya | — |
 | `items` | `Vec<InvoiceItem>` | ya | — |
+| `title` | `Option<String>` | tidak | What the family reads on the list, e.g. "SPP Januari 2027". |
+| `due_on` | `Option<chrono::NaiveDate>` | tidak | 30 days from today when empty. |
 
 **`PayRequest`** — dipakai `POST /invoicing/{id}/pay`
 

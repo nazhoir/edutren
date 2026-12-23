@@ -45,6 +45,10 @@ asesmen, kunjungan rumah, surat panggilan, tampilan wali kelas (status saja), st
 | F-10 | Asesmen minat | Instrumen + hasil (JSON). | Ada | — |
 | F-11 | Kunjungan rumah | Tanggal + temuan. | Ada | — |
 | F-12 | Panggilan orang tua | Tingkat (SP1/SP2/SP3/panggilan), alasan, tanggal terbit. | Ada | — |
+| F-16 | Rujukan | Tujuan (7 pilihan), alasan, tanggal; status dan hasilnya. | Ada | K-79 |
+| F-17 | Kontrak perilaku | Komitmen, tanggal, tanggal tinjau; terpenuhi atau dilanggar. | Ada | K-79 |
+| F-18 | Layanan klasikal | Rombel, tanggal, topik, metode, konselor, evaluasi; ditandai selesai. | Ada | K-79 |
+| F-19 | Catatan anekdotal | Situasi dan perilaku yang diamati, pengamat. | Ada | K-79 |
 | F-13 | Ubah kasus & tindak lanjut | Ubah status/tingkat; catatan tindak lanjut berkala. | Belum | — |
 | F-14 | Booking sesi oleh siswa | Siswa meminta jadwal konseling dari portal. | Belum | T-112 |
 | F-15 | Pemicu otomatis | Peringatan presensi/disiplin/penurunan nilai membuat sesi REQUESTED. | Belum (sumber tersedia, pemicu tidak) | — |
@@ -82,12 +86,13 @@ erDiagram
 | Program BK | `bk_programs` | TAHUNAN/SEMESTERAN; komponen LAYANAN_DASAR, PEMINATAN, RESPONSIF, DUKUNGAN_SISTEM; bidang PRIBADI, SOSIAL, BELAJAR, KARIR | — |
 | Layanan klasikal | `bk_classical_services` | PLANNED/DONE; metode CERAMAH … STUDI_KASUS | `bk_programs`, `edu_study_groups`, `mod_employees` |
 | Permintaan konseling | `bk_requests` | `OPEN → SCHEDULED → DONE` (`CANCELLED`); `requested_by`: SISWA/WALI/GURU; 6 topik | `mod_students` |
-| Catatan anekdotal | `bk_anecdotal_notes` | append-only | `mod_students`, `mod_employees` |
+| Catatan anekdotal | `bk_anecdotal_notes` | dapat diubah dan dihapus konselor; setiap perubahan tercatat di audit tanpa isinya (K-79) | `mod_students`, `mod_employees` |
 | Kontrak perilaku | `bk_behavior_contracts` | ACTIVE → FULFILLED / BROKEN | `mod_students` |
 | Rujukan | `bk_referrals` | `OPEN → IN_PROGRESS → CLOSED`; 7 tujuan rujukan | `mod_students` |
 
 Permintaan konseling siswa/wali masuk lewat `POST /portal/counseling/requests` (identitas dari token);
-enam tabel lain ditulis lewat `/api/v1/rows/counseling/<tabel>`.
+rujukan, kontrak perilaku, layanan klasikal, dan catatan anekdotal ditulis konselor lewat endpoint modul (§7.2);
+program lewat `POST /counseling/programs`.
 
 ## 5. Halaman dan UI
 
@@ -114,11 +119,16 @@ Semua **Belum**.
 | FM-01 Sesi | `POST /counseling/sessions` | Siswa (picker; ya), Guru BK (picker pegawai), Sumber (BOOKING/ATTENDANCE_ALERT/DISCIPLINE_ALERT/GRADE_DROP), Jadwal (waktu RFC 3339), Catatan (≤4000), Bagikan ke wali | `BK_STUDENT_NOT_FOUND`, `BK_COUNSELOR_NOT_FOUND`, `BK_INVALID` (FR-EDU-09) | Ada (API) |
 | FM-02 Status sesi | `POST /counseling/sessions/{id}/status` | Status | `BK_SESSION_NOT_FOUND`, `BK_INVALID` | Ada (API) |
 | FM-03 Kasus | `POST /counseling/cases` | Siswa (ya), Tingkat (LOW/MEDIUM/HIGH), Ringkasan (ya, ≤200), Bagikan ke wali, Konselor penanggung jawab (default pembuat; lain hanya koordinator) | `BK_NOT_CASE_COUNSELOR` (BR-BK-01), `BK_STUDENT_NOT_FOUND`, `BK_INVALID` | Ada (API) |
-| FM-04 Beri akses | `POST /counseling/cases/{id}/access` | Pengguna (picker; ya), Kedaluwarsa | `BK_NOT_CASE_COUNSELOR`, `BK_USER_NOT_FOUND`, `BK_CASE_NOT_FOUND` | Ada (API) |
+| FM-04 Beri akses | `POST /counseling/cases/{id}/access` | Pengguna (picker; ya), Berlaku sampai (akhir hari itu) | `BK_NOT_CASE_COUNSELOR`, `BK_USER_NOT_FOUND`, `BK_CASE_NOT_FOUND` | Ada (API) |
 | FM-05 Asesmen | `POST /counseling/interests` | Siswa (ya), Instrumen (ya), Hasil (tabel nilai) | `BK_INVALID`, `BK_STUDENT_NOT_FOUND` | Ada (API) |
 | FM-06 Kunjungan rumah | `POST /counseling/home-visits` | Siswa (ya), Tanggal (ya), Temuan (ya) | `BK_INVALID` | Ada (API) |
 | FM-07 Panggilan orang tua | `POST /counseling/summons` | Siswa (ya), Tingkat (SP1/SP2/SP3/CALL; ya), Alasan (ya), Tanggal terbit | `BK_INVALID` | Ada (API) |
-| FM-08 Ajukan konseling (portal) | `POST /portal/counseling/requests` | Topik (6 pilihan; ya), Uraian (ya), Waktu diinginkan | `BK_INVALID`; siswa/anak sendiri dari token | API Ada |
+| FM-09 Rujukan | `POST /counseling/referrals`, `PATCH /counseling/referrals/{id}` | Siswa (ya), Jenis (ya), Dirujuk ke (ya), Alasan (ya), Tanggal | `STUDENT_NOT_FOUND`, `VALUE_REQUIRED`, `VALUE_UNKNOWN` | Ada |
+| FM-10 Status rujukan | `POST /counseling/referrals/{id}/status` | Status (OPEN/IN_PROGRESS/CLOSED), Hasil (wajib saat menutup) | `COUNSELING_OUTCOME_REQUIRED` | Ada |
+| FM-11 Kontrak perilaku | `POST /counseling/behavior-contracts`, `PATCH /counseling/behavior-contracts/{id}` | Siswa (ya), Tanggal, Komitmen (ya), Ditinjau pada | `COUNSELING_REVIEW_BEFORE_START`, `STATUS_FINAL` | Ada |
+| FM-12 Layanan klasikal | `POST /counseling/classical-services`, `PATCH /counseling/classical-services/{id}` | Program, Rombel (ya), Tanggal (ya), Topik (ya), Metode (ya), Konselor (akun sendiri bila kosong), Evaluasi proses dan hasil | `REFERENCE_NOT_FOUND`, `VALUE_UNKNOWN` | Ada |
+| FM-13 Catatan anekdotal | `POST /counseling/anecdotal-notes`, `PATCH /counseling/anecdotal-notes/{id}` | Siswa (ya), Tanggal, Situasi (ya), Perilaku (ya), Pengamat (akun sendiri bila kosong) | `STUDENT_NOT_FOUND`, `VALUE_REQUIRED` | Ada |
+| FM-08 Ajukan konseling (portal) | `POST /portal/counseling/requests` | Topik (6 pilihan; ya), Uraian (ya), Waktu diinginkan | `BK_INVALID`; siswa/anak sendiri dari token | Ada |
 
 ## 7. Tombol dan Aksi
 
@@ -139,7 +149,7 @@ Semua **Belum**.
 | A-13 | Ubah kasus / tambah tindak lanjut | konselor penanggung jawab | target, belum ada di kode: `PATCH /counseling/cases/{id}`, `POST /counseling/cases/{id}/notes` | Belum |
 | A-14 | Cabut akses | konselor/koordinator | target, belum ada di kode: `DELETE /counseling/cases/{id}/access/{user_id}` | Belum |
 | A-15 | Cetak surat panggilan | `CounselingRead` | target PDF lewat `letters`/`sign` | Belum |
-| A-16 | Permintaan konseling (siswa/wali) | `PortalSelf` | `GET /portal/counseling/requests`, `POST /portal/counseling/requests` | API Ada |
+| A-16 | Permintaan konseling (siswa/wali) | `PortalSelf` | `GET /portal/counseling/requests`, `POST /portal/counseling/requests` | Ada |
 
 ### 7.1 Endpoint dari router gabungan
 
@@ -151,6 +161,16 @@ Endpoint berikut dipasang lewat `.merge(...)` di router modul dan baru terdata s
 | create program | `CounselingWrite` | `POST /counseling/programs` | — | Ada (API) |
 | list requests | `CounselingRead` | `GET /counseling/requests` | — | Ada (API) |
 | create request | `SelfService` | `POST /counseling/requests` | — | Ada (API) |
+### 7.2 Catatan konselor
+
+Baca `CounselingRead`, tulis `CounselingWrite`.
+
+| Catatan | Daftar, detail | Tambah, ubah, hapus | Ubah status |
+|---|---|---|---|
+| Rujukan | `GET /counseling/referrals`, `GET /counseling/referrals/{id}` | `POST /counseling/referrals`, `PATCH /counseling/referrals/{id}`, `DELETE /counseling/referrals/{id}` | `POST /counseling/referrals/{id}/status` |
+| Kontrak perilaku | `GET /counseling/behavior-contracts`, `GET /counseling/behavior-contracts/{id}` | `POST /counseling/behavior-contracts`, `PATCH /counseling/behavior-contracts/{id}`, `DELETE /counseling/behavior-contracts/{id}` | `POST /counseling/behavior-contracts/{id}/status` |
+| Layanan klasikal | `GET /counseling/classical-services`, `GET /counseling/classical-services/{id}` | `POST /counseling/classical-services`, `PATCH /counseling/classical-services/{id}`, `DELETE /counseling/classical-services/{id}` | `POST /counseling/classical-services/{id}/status` |
+| Catatan anekdotal | `GET /counseling/anecdotal-notes`, `GET /counseling/anecdotal-notes/{id}` | `POST /counseling/anecdotal-notes`, `PATCH /counseling/anecdotal-notes/{id}`, `DELETE /counseling/anecdotal-notes/{id}` | — |
 
 ## 8. Operasi Massal
 
@@ -169,11 +189,16 @@ Ekspor data kasus beridentitas **Tidak boleh** (kerahasiaan K-19).
 | Kasus | Ada | Ada (tersaring) | Ada | Belum | **Tidak boleh** (catatan sensitif) |
 | Akses kasus | Ada | dalam detail (Belum endpoint daftar) | — | perbarui kedaluwarsa (upsert) Ada | cabut Belum |
 | Asesmen, kunjungan, panggilan | Ada | Ada | — | Belum | Tidak boleh |
+| Rujukan | Ada | Ada | Ada | Ada (selain `CLOSED`) | hapus hanya `OPEN` |
+| Kontrak perilaku | Ada | Ada | Ada | Ada (hanya `ACTIVE`) | hapus hanya `ACTIVE` |
+| Layanan klasikal | Ada | Ada | Ada | Ada | hapus hanya `PLANNED` |
+| Catatan anekdotal | Ada | Ada | Ada | Ada | hapus Ada |
 
 ## 10. Alur Status
 
 Sesi: `REQUESTED → SCHEDULED → DONE`, `REQUESTED/SCHEDULED → CANCELLED`. Kasus: `OPEN → MONITORING → CLOSED`
-(ubah status Belum).
+(ubah status Belum). Rujukan: `OPEN → IN_PROGRESS → CLOSED`, dapat dibuka lagi. Kontrak: `ACTIVE → FULFILLED | BROKEN`, dapat
+diaktifkan lagi. Layanan klasikal: `PLANNED → DONE`, dapat dikembalikan.
 
 ## 11. Aturan Bisnis dan Validasi
 
@@ -235,7 +260,7 @@ baru ditugaskan.
 | Peran terkait | `COUNSELOR` (Guru BK) |
 | UI web generik `/modules/counseling` | ya |
 | Halaman/layar lain yang memanggil API | — |
-| Jumlah endpoint / tabel | 23 / 12 |
+| Jumlah endpoint / tabel | 46 / 12 |
 
 ### A.2 Endpoint
 
@@ -260,6 +285,29 @@ baru ditugaskan.
 | POST | `/counseling/programs` | `create_program` | staff | CounselingWrite | CreateProgramRequest | `ProgramRow` | gateway | — |
 | GET | `/counseling/requests` | `list_requests` | staff | CounselingRead | KeysetQuery | halaman `BkRequestRow` | — | — |
 | POST | `/counseling/requests` | `create_request` | staff | SelfService | CreateBkRequest | `BkRequestRow` | gateway | — |
+| GET | `/counseling/referrals` | `list_referrals` | staff | CounselingRead | ListQuery | halaman `Value` | — | — |
+| POST | `/counseling/referrals` | `create_referral` | staff | CounselingWrite | ReferralRequest | `Value` | gateway | — |
+| GET | `/counseling/referrals/{id}` | `show_referral` | staff | CounselingRead | path:Uuid | `Value` | — | — |
+| PATCH | `/counseling/referrals/{id}` | `update_referral` | staff | CounselingWrite | ReferralRequest | `Value` | gateway | — |
+| DELETE | `/counseling/referrals/{id}` | `delete_referral` | staff | CounselingWrite | path:Uuid | `Value` | gateway | — |
+| POST | `/counseling/referrals/{id}/status` | `set_referral_status` | staff | CounselingWrite | ReferralStatusRequest | `Value` | gateway | — |
+| GET | `/counseling/behavior-contracts` | `list_behavior_contracts` | staff | CounselingRead | ListQuery | halaman `Value` | — | — |
+| POST | `/counseling/behavior-contracts` | `create_behavior_contract` | staff | CounselingWrite | BehaviorContractRequest | `Value` | gateway | — |
+| GET | `/counseling/behavior-contracts/{id}` | `show_behavior_contract` | staff | CounselingRead | path:Uuid | `Value` | — | — |
+| PATCH | `/counseling/behavior-contracts/{id}` | `update_behavior_contract` | staff | CounselingWrite | BehaviorContractRequest | `Value` | gateway | — |
+| DELETE | `/counseling/behavior-contracts/{id}` | `delete_behavior_contract` | staff | CounselingWrite | path:Uuid | `Value` | gateway | — |
+| POST | `/counseling/behavior-contracts/{id}/status` | `set_behavior_contract_status` | staff | CounselingWrite | ContractStatusRequest | `Value` | gateway | — |
+| GET | `/counseling/classical-services` | `list_classical_services` | staff | CounselingRead | ListQuery | halaman `Value` | — | — |
+| POST | `/counseling/classical-services` | `create_classical_service` | staff | CounselingWrite | ClassicalServiceRequest | `Value` | gateway | — |
+| GET | `/counseling/classical-services/{id}` | `show_classical_service` | staff | CounselingRead | path:Uuid | `Value` | — | — |
+| PATCH | `/counseling/classical-services/{id}` | `update_classical_service` | staff | CounselingWrite | ClassicalServiceRequest | `Value` | gateway | — |
+| DELETE | `/counseling/classical-services/{id}` | `delete_classical_service` | staff | CounselingWrite | path:Uuid | `Value` | gateway | — |
+| POST | `/counseling/classical-services/{id}/status` | `set_classical_service_status` | staff | CounselingWrite | ClassicalServiceStatusRequest | `Value` | gateway | — |
+| GET | `/counseling/anecdotal-notes` | `list_anecdotal_notes` | staff | CounselingRead | ListQuery | halaman `Value` | — | — |
+| POST | `/counseling/anecdotal-notes` | `create_anecdotal_note` | staff | CounselingWrite | AnecdotalNoteRequest | `Value` | gateway | — |
+| GET | `/counseling/anecdotal-notes/{id}` | `show_anecdotal_note` | staff | CounselingRead | path:Uuid | `Value` | — | — |
+| PATCH | `/counseling/anecdotal-notes/{id}` | `update_anecdotal_note` | staff | CounselingWrite | AnecdotalNoteRequest | `Value` | gateway | — |
+| DELETE | `/counseling/anecdotal-notes/{id}` | `delete_anecdotal_note` | staff | CounselingWrite | path:Uuid | `Value` | gateway | — |
 | GET | `/portal/counseling/cases` | `portal_cases` | portal | PortalSelf; identitas: current_person | KeysetQuery | halaman `GuardianCaseRow` | — | — |
 | GET | `/portal/counseling/sessions` | `portal_sessions` | portal | PortalSelf; identitas: current_person | KeysetQuery | halaman `GuardianSessionRow` | — | — |
 | GET | `/portal/counseling/requests` | `portal_requests` | portal | terautentikasi (tanpa izin khusus) | KeysetQuery | halaman `Value` | — | — |
@@ -283,6 +331,11 @@ baru ditugaskan.
 | `scheduled_at` | `Option<String>` | tidak | — |
 | `notes` | `Option<String>` | tidak | — |
 | `share_with_guardian` | `bool` | tidak | — |
+| `kind` | `Option<String>` | tidak | — |
+| `field` | `Option<String>` | tidak | — |
+| `topic` | `Option<String>` | tidak | — |
+| `case_id` | `Option<Uuid>` | tidak | — |
+| `follow_up` | `Option<String>` | tidak | — |
 
 **`StatusRequest`** — dipakai `POST /counseling/sessions/{id}/status`
 
@@ -321,6 +374,8 @@ baru ditugaskan.
 | `student_id` | `Uuid` | ya | — |
 | `instrument` | `String` | ya | — |
 | `result` | `Option<Value>` | tidak | — |
+| `assessed_on` | `Option<NaiveDate>` | tidak | — |
+| `summary` | `Option<String>` | tidak | — |
 
 **`CreateHomeVisitRequest`** — dipakai `POST /counseling/home-visits`
 
@@ -348,6 +403,9 @@ baru ditugaskan.
 | `component` | `String` | ya | — |
 | `field` | `String` | ya | — |
 | `objective` | `String` | ya | — |
+| `target_group` | `Option<String>` | tidak | — |
+| `planned_hours` | `Option<i32>` | tidak | — |
+| `evaluation` | `Option<String>` | tidak | — |
 
 **`CreateBkRequest`** — dipakai `POST /counseling/requests`
 
@@ -359,6 +417,80 @@ baru ditugaskan.
 | `description` | `String` | ya | — |
 | `preferred_on` | `Option<NaiveDate>` | tidak | — |
 
+**`ListQuery`** — dipakai `GET /counseling/referrals`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `q` | `Option<String>` | tidak | — |
+| `sort` | `Option<String>` | tidak | — |
+| `dir` | `Option<String>` | tidak | — |
+| `archived` | `Option<bool>` | tidak | — |
+| `cursor` | `Option<Uuid>` | tidak | — |
+| `limit` | `Option<i64>` | tidak | — |
+
+**`ReferralRequest`** — dipakai `POST /counseling/referrals`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `student_id` | `Uuid` | ya | — |
+| `kind` | `String` | ya | — |
+| `referred_to` | `String` | ya | — |
+| `reason` | `String` | ya | — |
+| `referred_on` | `Option<NaiveDate>` | tidak | — |
+
+**`ReferralStatusRequest`** — dipakai `POST /counseling/referrals/{id}/status`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `status` | `String` | ya | — |
+| `outcome` | `Option<String>` | tidak | — |
+
+**`BehaviorContractRequest`** — dipakai `POST /counseling/behavior-contracts`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `student_id` | `Uuid` | ya | — |
+| `agreed_on` | `Option<NaiveDate>` | tidak | — |
+| `commitments` | `String` | ya | — |
+| `review_on` | `Option<NaiveDate>` | tidak | — |
+
+**`ContractStatusRequest`** — dipakai `POST /counseling/behavior-contracts/{id}/status`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `status` | `String` | ya | — |
+
+**`ClassicalServiceRequest`** — dipakai `POST /counseling/classical-services`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `program_id` | `Option<Uuid>` | tidak | — |
+| `study_group_id` | `Uuid` | ya | — |
+| `held_on` | `NaiveDate` | ya | — |
+| `topic` | `String` | ya | — |
+| `method` | `String` | ya | — |
+| `counselor_employee_id` | `Option<Uuid>` | tidak | The counselor who holds it; without one, the counselor who writes it down. |
+| `evaluation_process` | `Option<String>` | tidak | — |
+| `evaluation_result` | `Option<String>` | tidak | — |
+
+**`ClassicalServiceStatusRequest`** — dipakai `POST /counseling/classical-services/{id}/status`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `status` | `String` | ya | — |
+| `evaluation_process` | `Option<String>` | tidak | — |
+| `evaluation_result` | `Option<String>` | tidak | — |
+
+**`AnecdotalNoteRequest`** — dipakai `POST /counseling/anecdotal-notes`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `student_id` | `Uuid` | ya | — |
+| `observed_on` | `Option<NaiveDate>` | tidak | — |
+| `situation` | `String` | ya | — |
+| `behavior` | `String` | ya | — |
+| `observer_employee_id` | `Option<Uuid>` | tidak | Who saw it; without one, the counselor who writes it down. |
+
 **`MyRequestInput`** — dipakai `POST /portal/counseling/requests`
 
 | Field | Tipe Rust | Wajib | Keterangan |
@@ -369,15 +501,15 @@ baru ditugaskan.
 
 ### A.4 DTO response
 
-- **`SessionRow`**: `id`, `student_id`, `counselor_employee_id`?, `trigger_source`, `scheduled_at`?, `status`, `notes`?, `share_with_guardian`, `source_ref`?, `created_at`
+- **`SessionRow`**: `id`, `student_id`, `counselor_employee_id`?, `trigger_source`, `scheduled_at`?, `status`, `notes`?, `share_with_guardian`, `source_ref`?, `created_at`, `kind`?, `field`?, `topic`?, `case_id`?, `follow_up`?
 - **`CaseRow`**: `id`, `student_id`, `severity`, `summary`, `status`, `share_with_guardian`, `counselor_user_id`?, `created_at`
 - **`HomeroomCaseRow`**: `id`, `student_id`, `status`, `created_at`
 - **`CaseStatRow`**: `status`, `severity`, `total`
-- **`InterestRow`**: `id`, `student_id`, `instrument`, `result`, `created_at`
+- **`InterestRow`**: `id`, `student_id`, `instrument`, `result`, `created_at`, `assessed_on`?, `summary`?, `status`?
 - **`HomeVisitRow`**: `id`, `student_id`, `visited_on`, `findings`, `created_at`
 - **`SummonsRow`**: `id`, `student_id`, `level`, `reason`, `issued_on`, `created_at`
-- **`ProgramRow`**: `id`, `name`, `kind`, `component`, `field`, `objective`, `status`
-- **`BkRequestRow`**: `id`, `student_id`, `requested_by`, `topic`, `description`, `preferred_on`?, `status`
+- **`ProgramRow`**: `id`, `name`, `kind`, `component`, `field`, `objective`, `status`, `target_group`?, `planned_hours`?, `evaluation`?
+- **`BkRequestRow`**: `id`, `student_id`, `requested_by`, `topic`, `description`, `preferred_on`?, `status`, `created_at`
 - **`GuardianCaseRow`**: `id`, `student_id`, `severity`, `summary`, `status`, `created_at`
 - **`GuardianSessionRow`**: `id`, `student_id`, `scheduled_at`?, `status`, `notes`?, `created_at`
 
@@ -625,7 +757,9 @@ baru ditugaskan.
 | `BK_SESSION_NOT_FOUND` | — | Sesi konseling tidak ditemukan pada ruang kerja ini. | POST /counseling/sessions/{id}/status |
 | `BK_STUDENT_NOT_FOUND` | — | Siswa tidak ditemukan pada ruang kerja ini. | POST /counseling/cases; POST /counseling/home-visits; POST /counseling/interests; POST /counseling/sessions; POST /counseling/summons |
 | `BK_USER_NOT_FOUND` | — | Pengguna tidak ditemukan. | POST /counseling/cases/{id}/access |
-| `TOPIC_REQUIRED` | FR-EDU-09 | Topik permintaan wajib diisi. | POST /portal/counseling/requests |
+| `COUNSELING_OUTCOME_REQUIRED` | — | Tulis hasil rujukan sebelum menutupnya. | POST /counseling/referrals/{id}/status |
+| `TOPIC_REQUIRED` | FR-EDU-09 | Pilih topik permintaan. | POST /portal/counseling/requests |
+| `VALUE_OUT_OF_RANGE` | — | Isi 0 atau lebih. | POST /counseling/programs |
 
 ### A.8 Konfigurasi UI web generik
 

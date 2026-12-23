@@ -87,6 +87,12 @@ pub struct RequestRow {
     pub purpose: String,
     pub needed_by: Option<NaiveDate>,
     pub status: String,
+    pub created_at: chrono::DateTime<chrono::Utc>,
+    /// The student the letter is about.
+    pub student_id: Option<Uuid>,
+    pub note: Option<String>,
+    /// What the office answered.
+    pub reply: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -333,7 +339,7 @@ async fn list_requests(
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let rows = sqlx::query_as::<_, RequestRow>(
         "SELECT id, request_number, template_id, requester_kind, requester_user_id, requester_name,
-                purpose, needed_by, status
+                purpose, needed_by, status, created_at, student_id, note, reply
          FROM m_letters.ltr_requests
          WHERE scope_type = $1 AND scope_id = $2
          AND ($5::uuid IS NULL OR requester_user_id = $5)
@@ -412,7 +418,7 @@ async fn create_request(
              requester_user_id, student_id, purpose, needed_by, note, status)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'SUBMITTED')
          RETURNING id, request_number, template_id, requester_kind, requester_user_id,
-                   requester_name, purpose, needed_by, status",
+                   requester_name, purpose, needed_by, status, created_at, student_id, note, reply",
     )
     .bind(id)
     .bind(scope_type.as_str())

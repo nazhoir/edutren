@@ -5,7 +5,7 @@
 //! safe path:
 //! - `Manage` guard (staff/admin only; guardian/student contexts are rejected first),
 //! - `PATCH` only changes columns on the allowlist generated from the migrations
-//!   (`writable_columns.rs`), so workflow status, money, and secrets cannot be overwritten,
+//!   (`writable_columns.rs`), so workflow status, balances, and secrets cannot be overwritten,
 //! - the row must be in the token's scope (`scope_type`, `scope_id` from the JWT, not the body),
 //! - rich values reject unknown keys for columns that are not objects (anti mass-assignment),
 //! - `DELETE` rejects rows still referenced by other tables (409, suggest archiving),
@@ -31,7 +31,10 @@ use uuid::Uuid;
 
 use crate::{
     db::begin_tenant_tx,
-    foundation_basic::ensure_foundation_basic_writable,
+    foundation_basic::{
+        INHERITED_SCOPE_FILTER, VISIBLE_SUBJECT_FILTER, ensure_foundation_basic_writable,
+        is_foundation_basic_table,
+    },
     middleware::{AuthContext, RouteAudience, authorize_module},
     permissions::{Permission, require_permission},
     rbac::{FeatureAction, check_feature_override},
@@ -169,6 +172,95 @@ const UPDATABLE_TABLES: &[(&str, &str)] = &[
     ("obe", "obe_attainments"),
     ("whatsapp", "wa_templates"),
 ];
+
+/// Tables whose rows are only created by a module action, because that action checks more than
+/// the columns do. The generic path still edits and deletes them.
+const NOT_CREATABLE: &[(&str, &str)] = &[
+    // `POST /assets/{id}/loans` refuses an asset that was written off.
+    ("assets", "mod_asset_loans"),
+    // `PUT /academic/teaching-assignments/{id}/members` sets the whole group at once.
+    ("academic", "edu_teaching_group_members"),
+];
+
+/// Columns that become final: (table, columns, SQL condition on `t`, message once it is false).
+///
+/// `gen_ui_capabilities.py` reads the `t.status IN (...)` conditions so the form can lock those
+/// fields up front; the other conditions only show their message after saving.
+const EDITABLE_WHILE: &[(&str, &[&str], &str, &str)] = &[
+    (
+        "edu_leave_permits",
+        &["starts_at", "ends_at"],
+        "t.status IN ('REQUESTED')",
+        "Waktu izin hanya bisa diubah selama izin belum diputuskan.",
+    ),
+    (
+        "lms_assignments",
+        &["max_score"],
+        "NOT EXISTS (SELECT 1 FROM m_elearning.lms_submissions s \
+         WHERE s.assignment_id = t.id AND s.score IS NOT NULL)",
+        "Nilai maksimal tidak bisa diubah karena sudah ada tugas yang dinilai.",
+    ),
+    (
+        "lppm_campus_activities",
+        &["budget"],
+        "t.status IN ('PROPOSED')",
+        "Anggaran hanya bisa diubah selama kegiatan belum disetujui.",
+    ),
+    (
+        "lppm_grants",
+        &["budget"],
+        "t.status IN ('PROPOSED', 'REVIEWED')",
+        "Anggaran hanya bisa diubah selama hibah belum diputuskan.",
+    ),
+    (
+        "mod_appraisals",
+        &["kpi_score"],
+        "t.status IN ('DRAFT', 'SUBMITTED')",
+        "Skor tidak bisa diubah karena penilaian sudah final.",
+    ),
+    (
+        "pt_mbkm_rpl_conversions",
+        &["sks"],
+        "t.status IN ('PROPOSED')",
+        "SKS hanya bisa diubah selama konversi belum diputuskan.",
+    ),
+];
+
+/// Condition and message guarding the final columns of `table` that `payload` touches.
+fn final_columns_guard(table: &str, payload: &Value) -> Option<(&'static str, &'static str)> {
+    let object = payload.as_object()?;
+    EDITABLE_WHILE
+        .iter()
+        .find(|(name, columns, _, _)| {
+            *name == table && columns.iter().any(|column| object.contains_key(*column))
+        })
+        .map(|(_, _, condition, message)| (*condition, *message))
+}
+
+/// Refuse the change when it touches a column that is already final on this row.
+async fn ensure_not_final(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    module: &str,
+    table: &str,
+    id: Uuid,
+    payload: &Value,
+) -> Result<(), AppError> {
+    let Some((condition, message)) = final_columns_guard(table, payload) else {
+        return Ok(());
+    };
+    // `FOR UPDATE` keeps the status still until the caller's own UPDATE commits.
+    let open: Option<bool> = sqlx::query_scalar(&format!(
+        "SELECT {condition} FROM {} t WHERE t.id = $1 FOR UPDATE",
+        qualified_table(module, table)
+    ))
+    .bind(id)
+    .fetch_optional(&mut **tx)
+    .await?;
+    if open == Some(false) {
+        return Err(AppError::conflict("COLUMN_FINAL", None, message));
+    }
+    Ok(())
+}
 
 /// Does this row have `archived_at`? (old tables may not)
 async fn has_archive_column(tx: &mut sqlx::Transaction<'_, sqlx::Postgres>) -> bool {
@@ -379,6 +471,8 @@ const READ_ONLY_TABLES: &[(&str, &str)] = &[
     ("time_off", "mod_substitute_triggers"),
     ("wallet", "mod_wallet_mandates"),
     ("wallet", "mod_wallet_transactions"),
+    ("pos", "pos_consignment_dues"),
+    ("pos", "pos_consignment_payouts"),
     ("pos", "pos_purchase_items"),
     ("pos", "pos_purchases"),
     ("pos", "pos_stock_moves"),
@@ -470,8 +564,20 @@ fn writable_table_of(module: &str, view_table: &str) -> Result<&'static str, App
         })
 }
 
+/// Tables in [`NOT_CREATABLE`] only get rows through their module action.
+fn creatable_table_of(module: &str, view_table: &str) -> Result<&'static str, AppError> {
+    let table = writable_table_of(module, view_table)?;
+    if NOT_CREATABLE.contains(&(module, table)) {
+        return Err(AppError::not_found(
+            "TABLE_NOT_CREATABLE",
+            "Baris tabel ini hanya bisa ditambah lewat aksi modulnya.",
+        ));
+    }
+    Ok(table)
+}
+
 /// Table name qualified with the module schema (`m_<module>.<table>`).
-fn qualified_table(module: &str, table: &str) -> String {
+pub(crate) fn qualified_table(module: &str, table: &str) -> String {
     format!("m_{module}.{table}")
 }
 
@@ -497,7 +603,7 @@ pub fn router() -> Router<AppState> {
 ///
 /// Without an override row, the decision falls back to the role permission (`require_permission`), so
 /// roles that have not been configured behave as before.
-async fn enforce_feature_override(
+pub(crate) async fn enforce_feature_override(
     state: &AppState,
     auth: &AuthContext,
     module: &str,
@@ -575,7 +681,7 @@ async fn create_row_generic(
     // becomes a back door into module tables that have not been enabled.
     authorize_table_module(&state, &auth, &module, &table, Method::POST).await?;
     enforce_feature_override(&state, &auth, &module, &table, FeatureAction::Create).await?;
-    let table_name = writable_table_of(&module, &table)?;
+    let table_name = creatable_table_of(&module, &table)?;
     ensure_foundation_basic_writable(&auth, &module, table_name)?;
     let allowed = writable_columns(table_name).ok_or_else(|| {
         AppError::not_found(
@@ -605,7 +711,7 @@ async fn create_impl(
     id: Uuid,
     values: Map<String, Value>,
 ) -> Result<Value, AppError> {
-    let table_name = writable_table_of(module, table)?;
+    let table_name = creatable_table_of(module, table)?;
     let qualified = qualified_table(module, table_name);
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
@@ -801,13 +907,34 @@ async fn list_rows_generic(
             }));
         }
     };
-    let qualified = qualified_table(&module, table_name);
+    scoped_page(&state, &auth, &module, table_name, &query, &[])
+        .await
+        .map(Json)
+}
+
+/// One page of a table in the caller's workspace, with `q`, `sort`, `dir`, `limit`, and `cursor`.
+///
+/// `only` narrows the page to rows with these ids in the named columns, e.g. one parent record.
+/// The caller has checked the permission.
+pub(crate) async fn scoped_page(
+    state: &AppState,
+    auth: &AuthContext,
+    module: &str,
+    table_name: &'static str,
+    query: &edutren_shared::ListQuery,
+    only: &[(&'static str, Uuid)],
+) -> Result<PaginatedResponse<Value>, AppError> {
+    let qualified = qualified_table(module, table_name);
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let limit = query.clamped_limit();
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     // Base predicate: one workspace (through the scope columns or the parent), not archived.
-    let mut conditions = vec![scope_condition(&mut tx, &module, table_name, "$1", "$2").await?];
+    let mut conditions = vec![scope_condition(&mut tx, module, table_name, "$1", "$2").await?];
     let mut binds: Vec<String> = Vec::new();
+    for (column, id) in only {
+        binds.push(id.to_string());
+        conditions.push(format!("t.{column} = ${}::text::uuid", binds.len() + 2));
+    }
     if has_archive_column(&mut tx).await {
         conditions.push("archived_at IS NULL".to_string());
     }
@@ -894,7 +1021,7 @@ async fn list_rows_generic(
         .collect();
     tx.commit().await?;
     if !keyset {
-        return Ok(Json(PaginatedResponse {
+        return Ok(PaginatedResponse {
             data: rows,
             meta: KeysetPageMeta {
                 limit,
@@ -902,7 +1029,7 @@ async fn list_rows_generic(
                 has_more: false,
                 total: None,
             },
-        }));
+        });
     }
     let has_more = rows.len() as i64 > limit;
     rows.truncate(limit as usize);
@@ -913,7 +1040,7 @@ async fn list_rows_generic(
     } else {
         None
     };
-    Ok(Json(PaginatedResponse {
+    Ok(PaginatedResponse {
         data: rows,
         meta: KeysetPageMeta {
             limit,
@@ -921,11 +1048,11 @@ async fn list_rows_generic(
             has_more,
             total: None,
         },
-    }))
+    })
 }
 
 /// Simple SQL identifier (lowercase letters, digits, underscores) for names from the manifest.
-fn plain_identifier(value: &str) -> bool {
+pub(crate) fn plain_identifier(value: &str) -> bool {
     let mut chars = value.chars();
     chars.next().is_some_and(|c| c.is_ascii_lowercase())
         && value.len() <= 63
@@ -1047,16 +1174,34 @@ async fn get_row_generic(
     let qualified = qualified_table(&module, table_name);
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
-    let condition = scope_condition(&mut tx, &module, table_name, "$2", "$3").await?;
-    let row = fetch_row(
-        &mut tx,
-        &qualified,
-        id,
-        scope_type.as_str(),
-        scope_id,
-        &condition,
-    )
-    .await?
+    let row = if is_foundation_basic_table(&module, table_name) {
+        // The lists of these tables include the Foundation's rows, so opening one works too.
+        let visible = if table_name == "edu_subjects" {
+            VISIBLE_SUBJECT_FILTER
+        } else {
+            INHERITED_SCOPE_FILTER
+        };
+        sqlx::query_scalar::<_, Value>(&format!(
+            "SELECT to_jsonb({table_name}) FROM {qualified} WHERE {visible} AND id = $4"
+        ))
+        .bind(scope_type.as_str())
+        .bind(scope_id)
+        .bind(auth.foundation_id)
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await?
+    } else {
+        let condition = scope_condition(&mut tx, &module, table_name, "$2", "$3").await?;
+        fetch_row(
+            &mut tx,
+            &qualified,
+            id,
+            scope_type.as_str(),
+            scope_id,
+            &condition,
+        )
+        .await?
+    }
     .ok_or_else(|| {
         AppError::not_found(
             "ROW_NOT_FOUND",
@@ -1081,6 +1226,12 @@ async fn update_row_generic(
     enforce_feature_override(&state, &auth, &module, &table, FeatureAction::Edit).await?;
     let table_name = writable_table_of(&module, &table)?;
     ensure_foundation_basic_writable(&auth, &module, table_name)?;
+    if final_columns_guard(table_name, &payload).is_some() {
+        // Checked before the change is held too, so nobody approves a change that cannot apply.
+        let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+        ensure_not_final(&mut tx, &module, table_name, id, &payload).await?;
+        tx.commit().await?;
+    }
     if let Some(staged) = stage_change(&state, &auth, &module, &table, id, "edit", &payload).await?
     {
         return Ok(staged.into_response());
@@ -1144,6 +1295,7 @@ async fn update_impl(
             "Data tidak ditemukan pada ruang kerja ini.",
         ));
     };
+    ensure_not_final(&mut tx, module, table_name, id, &payload).await?;
 
     let mut sql = {
         // Every value is sent as text and then cast to its column type.
@@ -1330,7 +1482,7 @@ fn not_scoped_error(table: &str) -> Result<String, AppError> {
 }
 
 /// Turn a DB error into a field message the UI can show.
-fn map_db_error(error: &sqlx::Error, values: &Map<String, Value>) -> AppError {
+pub(crate) fn map_db_error(error: &sqlx::Error, values: &Map<String, Value>) -> AppError {
     if let sqlx::Error::Database(db) = error {
         match db.code().as_deref() {
             Some("23505") => {
@@ -1356,6 +1508,30 @@ fn map_db_error(error: &sqlx::Error, values: &Map<String, Value>) -> AppError {
                             issue: "Rujukan tidak ditemukan.".to_string(),
                         })
                         .collect(),
+                );
+            }
+            Some("23502") => {
+                let field = db
+                    .try_downcast_ref::<sqlx::postgres::PgDatabaseError>()
+                    .and_then(|pg| pg.column())
+                    .unwrap_or_default();
+                return AppError::validation(
+                    "VALUE_REQUIRED",
+                    None,
+                    "Masih ada kolom wajib yang kosong.",
+                    vec![FieldError {
+                        field: field.to_string(),
+                        issue: "Wajib diisi.".to_string(),
+                    }],
+                );
+            }
+            // A number out of range, or text that is not a number, date, or time.
+            Some("22003" | "22007" | "22008" | "22P02") => {
+                return AppError::validation(
+                    "VALUE_FORMAT_INVALID",
+                    None,
+                    "Format angka, tanggal, atau jam tidak sesuai.",
+                    Vec::new(),
                 );
             }
             Some("23514") => {
@@ -1661,16 +1837,17 @@ mod tests {
     #[test]
     fn money_and_quota_columns_are_removed_from_allowlist() {
         // K-53 P2-2: money/quota/balance columns without the `_minor` suffix are rejected too.
+        // K-78 lists the typed values that are allowed again.
         let removed = [
+            ("crs_assessments", "score"),
             ("lib_circulations", "fine_amount"),
-            ("lppm_grants", "budget"),
-            ("lppm_campus_activities", "budget"),
+            ("mod_expense_claims", "amount_minor"),
             ("mod_inventory_stock", "quantity"),
             ("mod_time_off_balances", "quota_days"),
             ("mod_time_off_balances", "used_days"),
+            ("mod_wallets", "balance_minor"),
+            ("pos_shifts", "expected_cash_minor"),
             ("pt_krs_entries", "total_sks"),
-            ("pt_mbkm_rpl_conversions", "sks"),
-            ("qa_spme_accreditations", "score"),
             ("edu_academic_periods", "is_active"),
         ];
         for (table, column) in removed {
@@ -1709,14 +1886,49 @@ mod tests {
 
     #[test]
     fn money_and_status_columns_are_not_writable() {
+        // K-78: prices and plans someone types. Anything a handler totals or settles stays out.
+        let typed = [
+            ("crs_programs", "fee_minor"),
+            ("gst_rooms", "rate_minor"),
+            ("mod_assets", "purchase_minor"),
+            ("mod_budgets", "amount_minor"),
+            ("pos_products", "cost_minor"),
+            ("pos_products", "price_minor"),
+            ("ppdb_waves", "form_fee_minor"),
+            ("shp_products", "price_minor"),
+            ("zis_programs", "target_minor"),
+        ];
         for (_, table) in UPDATABLE_TABLES {
             for column in writable_columns(table).unwrap() {
                 assert!(
-                    !column.ends_with("_minor"),
+                    !column.ends_with("_minor") || typed.contains(&(*table, *column)),
                     "{table}.{column} tidak boleh diubah lewat PATCH generik"
                 );
                 assert_ne!(*column, "status", "{table}.status harus lewat aksi");
             }
         }
+    }
+
+    #[test]
+    fn final_columns_are_writable_and_guarded() {
+        for (table, columns, _, _) in EDITABLE_WHILE {
+            let allowed = writable_columns(table).expect("tabel terdaftar");
+            for column in *columns {
+                assert!(allowed.contains(column), "{table}.{column} tidak terdaftar");
+                let payload = json!({ *column: 1 });
+                assert!(final_columns_guard(table, &payload).is_some());
+            }
+        }
+        // Editing another column of the same row is not affected by the guard.
+        assert!(final_columns_guard("lppm_grants", &json!({ "title": "x" })).is_none());
+    }
+
+    #[test]
+    fn module_created_tables_refuse_generic_post() {
+        for (module, table) in NOT_CREATABLE {
+            assert!(creatable_table_of(module, table).is_err(), "{table}");
+            assert!(writable_table_of(module, table).is_ok(), "{table}");
+        }
+        assert!(creatable_table_of("academic", "edu_rooms").is_ok());
     }
 }

@@ -28,6 +28,10 @@ export interface RepeaterConfig {
 	addLabel?: string;
 	/** The note under the section title. */
 	hint?: string;
+	/** Money columns added up under the rows, each times another column when `times` is given. */
+	totals?: { field: string; label: string; times?: string }[];
+	/** The totals must be equal before saving (debit and credit). */
+	balanced?: boolean;
 }
 
 export interface ChildConfig {
@@ -35,8 +39,20 @@ export interface ChildConfig {
 	fk: string;
 	label: string;
 	columns?: string[];
+	/** Institution categories that have this tab; empty means all of them. */
+	units?: InstitutionCategory[];
+	/** The property of the parent row that already holds these rows, so none are fetched. */
+	from?: string;
+	/** One row, for "Tambah …" and "Ubah …"; the label in lower case when left out. */
+	singular?: string;
 	/** Allow adding child rows from the detail tab. */
 	create?: boolean;
+	/** Allow changing and removing child rows from the detail tab. */
+	edit?: boolean;
+	/** Why the rows are fixed for this parent, or `null` while they can still change. */
+	locked?: (parent: Row) => string | null;
+	/** Show the table's row actions (`actions.ts`) on the rows of this tab. */
+	rowActions?: boolean;
 }
 
 export interface ViewConfig {
@@ -72,6 +88,8 @@ export interface ViewConfig {
 	editBlocked?: (row: Row) => string | null;
 	/** Delete only for drafts; return the reason when not allowed. */
 	deleteBlocked?: (row: Row) => string | null;
+	/** What the server deletes along with the row, named in the confirmation. */
+	deletesWith?: string;
 	/** Archiving replaces deleting for master data. */
 	archivable?: boolean;
 	/** Read permission (any one is enough when it is an array). */
@@ -93,6 +111,8 @@ export interface ViewConfig {
 	sensitive?: string;
 	/** The add button label. */
 	createLabel?: string;
+	/** A dialog that fills a whole class at once, next to adding rows one by one. */
+	sheet?: { key: string; label: string };
 	/** A dedicated add page; when present, the add button opens this route. */
 	createPath?: string;
 	/** Institution types where this screen applies (empty = all). */

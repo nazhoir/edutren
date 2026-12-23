@@ -156,12 +156,21 @@
           "permission": "accounting.read"
         },
         {
+          "id": "akun-otomatis",
+          "label": {
+            "id": "Akun jurnal otomatis"
+          },
+          "route": "/modules/accounting/journal-accounts",
+          "order": 3,
+          "permission": "accounting.read"
+        },
+        {
           "id": "anggaran",
           "label": {
             "id": "Anggaran (RAPBS)"
           },
           "route": "/modules/accounting/budgets",
-          "order": 3,
+          "order": 4,
           "permission": "accounting.read"
         },
         {
@@ -170,7 +179,7 @@
             "id": "Laporan keuangan"
           },
           "route": "/modules/accounting/reports",
-          "order": 4,
+          "order": 5,
           "permission": "accounting.read"
         }
       ],
@@ -187,6 +196,13 @@
           "type": "list",
           "route": "/modules/accounting/accounts",
           "entity": "mod_accounts",
+          "permission": "accounting.read"
+        },
+        {
+          "id": "akun-otomatis",
+          "type": "list",
+          "route": "/modules/accounting/journal-accounts",
+          "entity": "mod_journal_account_mappings",
           "permission": "accounting.read"
         },
         {

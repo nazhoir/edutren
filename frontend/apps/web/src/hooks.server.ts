@@ -37,14 +37,17 @@ export const handle: Handle = async ({ event, resolve }) => {
 	if (accessToken && (access === "guest" || path === "/") && !bypassGuestRedirect(url)) {
 		const me = await fetchMe(accessToken);
 		if (me) {
+			const active = me.active_context
+				? { ...me.active_context, permissions: me.permissions }
+				: null;
 			const target =
 				access === "guest"
 					? landingAfterAuth({
 							next: url.searchParams.get("next"),
-							active: me.active_context ?? null,
+							active,
 							availableCount: me.available_contexts?.length,
 						})
-					: homeFor(me.active_context ?? null);
+					: homeFor(active);
 			if (target !== path && target !== `${path}${url.search}`) redirect(303, target);
 		}
 	}

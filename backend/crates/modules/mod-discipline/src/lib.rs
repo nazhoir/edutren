@@ -241,6 +241,7 @@ pub struct CreateLetterRequest {
     pub level: String,
     pub reason: String,
     pub signed_document_key: Option<String>,
+    pub issued_on: Option<chrono::NaiveDate>,
 }
 
 #[derive(Debug, Serialize, FromRow)]
@@ -312,8 +313,8 @@ pub async fn create_letter(
     sqlx::query(
         r#"
         INSERT INTO m_discipline.saf_warning_letters
-            (id, scope_type, scope_id, student_id, level, reason, signed_document_key)
-        VALUES ($1, $2, $3, $4, $5, $6, $7)
+            (id, scope_type, scope_id, student_id, level, reason, signed_document_key, issued_on)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, COALESCE($8, CURRENT_DATE))
         "#,
     )
     .bind(id)
@@ -328,6 +329,7 @@ pub async fn create_letter(
             .map(str::trim)
             .filter(|s| !s.is_empty()),
     )
+    .bind(req.issued_on)
     .execute(&state.pool)
     .await?;
     let row = sqlx::query_as::<_, LetterRow>(

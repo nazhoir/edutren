@@ -8,9 +8,10 @@ use axum::{
 use chrono::NaiveDate;
 use edutren_core::{
     db::begin_tenant_tx,
+    input::optional_text,
     middleware::AuthContext,
     permissions::{Permission, require_permission},
-    refs::reference_in_scope,
+    refs::{ensure_reference, reference_in_scope},
     state::AppState,
 };
 use edutren_shared::{ApiResponse, AppError, FieldError, SequenceNumberEngine};
@@ -18,6 +19,8 @@ use edutren_shared::{KeysetQuery, PaginatedResponse};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
+
+use crate::some_or_null;
 
 #[derive(Debug, Serialize, FromRow)]
 pub struct PpdbWaveRow {
@@ -51,8 +54,26 @@ pub struct PpdbApplicationRow {
     pub birth_date: NaiveDate,
     pub gender: Option<String>,
     pub origin_school: Option<String>,
+    pub guardian_name: Option<String>,
+    pub guardian_phone: Option<String>,
+    pub study_program_id: Option<Uuid>,
+    pub test_score: Option<f64>,
+    pub note: Option<String>,
     pub status: String,
 }
+
+const APPLICATION_STATUSES: &[&str] = &[
+    "SUBMITTED",
+    "VERIFIED",
+    "TESTED",
+    "ACCEPTED",
+    "REJECTED",
+    "ENROLLED",
+];
+
+const APPLICATION_COLUMNS: &str = "id, wave_id, registration_number, nik, full_name, birth_date, \
+     gender, origin_school, guardian_name, guardian_phone, study_program_id, \
+     test_score::float8 AS test_score, note, status";
 
 #[derive(Debug, Deserialize)]
 pub struct CreateApplicationRequest {
@@ -67,6 +88,32 @@ pub struct CreateApplicationRequest {
     pub study_program_id: Option<Uuid>,
     pub guardian_name: Option<String>,
     pub guardian_phone: Option<String>,
+    pub test_score: Option<f64>,
+    pub note: Option<String>,
+}
+
+/// `PATCH /ppdb-applications/{id}`: only the fields sent change; `null` clears an optional one.
+#[derive(Debug, Deserialize)]
+pub struct UpdateApplicationRequest {
+    pub wave_id: Option<Uuid>,
+    pub nik: Option<String>,
+    pub full_name: Option<String>,
+    pub birth_date: Option<NaiveDate>,
+    #[serde(default, deserialize_with = "some_or_null")]
+    pub gender: Option<Option<String>>,
+    #[serde(default, deserialize_with = "some_or_null")]
+    pub origin_school: Option<Option<String>>,
+    #[serde(default, deserialize_with = "some_or_null")]
+    pub guardian_name: Option<Option<String>>,
+    #[serde(default, deserialize_with = "some_or_null")]
+    pub guardian_phone: Option<Option<String>>,
+    #[serde(default, deserialize_with = "some_or_null")]
+    pub study_program_id: Option<Option<Uuid>>,
+    #[serde(default, deserialize_with = "some_or_null")]
+    pub test_score: Option<Option<f64>>,
+    #[serde(default, deserialize_with = "some_or_null")]
+    pub note: Option<Option<String>>,
+    pub status: Option<String>,
 }
 
 #[derive(Debug, Serialize, FromRow)]
@@ -81,6 +128,8 @@ pub struct TransferRow {
     pub reason: String,
     pub effective_on: Option<NaiveDate>,
     pub status: String,
+    pub to_group_id: Option<Uuid>,
+    pub document_key: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -92,6 +141,8 @@ pub struct CreateTransferRequest {
     pub school_name: Option<String>,
     pub reason: String,
     pub effective_on: Option<NaiveDate>,
+    pub to_group_id: Option<Uuid>,
+    pub document_key: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -103,7 +154,7 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/ppdb-waves", get(list_waves).post(create_wave))
         .route("/ppdb-applications", get(list_apps).post(create_app))
-        .route("/ppdb-applications/{id}", patch(update_app_status))
+        .route("/ppdb-applications/{id}", patch(update_app))
         .route("/transfers", get(list_transfers).post(create_transfer))
         .route("/transfers/{id}/status", post(update_transfer_status))
 }
@@ -175,11 +226,11 @@ async fn list_apps(
     let limit = page.clamped_limit();
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let rows = sqlx::query_as::<_, PpdbApplicationRow>(
-        "SELECT id, wave_id, registration_number, nik, full_name, birth_date, gender, origin_school, status
+        &format!("SELECT {APPLICATION_COLUMNS}
          FROM m_students.ppdb_applications
          WHERE scope_type = $1 AND scope_id = $2
          AND ($3::uuid IS NULL OR (created_at, id) < (SELECT created_at, id FROM m_students.ppdb_applications WHERE id = $3))
-        ORDER BY created_at DESC, id DESC LIMIT $4",
+        ORDER BY created_at DESC, id DESC LIMIT $4"),
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
@@ -249,13 +300,14 @@ async fn create_app(
         Some(number) if !number.is_empty() => number.to_string(),
         _ => SequenceNumberEngine::next_formatted(&mut tx, scope_id, "registration", "REG").await?,
     };
-    let row = sqlx::query_as::<_, PpdbApplicationRow>(
+    let row = sqlx::query_as::<_, PpdbApplicationRow>(&format!(
         "INSERT INTO m_students.ppdb_applications
             (id, scope_type, scope_id, wave_id, registration_number, nik, full_name,
-             birth_date, gender, origin_school, guardian_name, guardian_phone, study_program_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-         RETURNING id, wave_id, registration_number, nik, full_name, birth_date, gender, origin_school, status",
-    )
+             birth_date, gender, origin_school, guardian_name, guardian_phone, study_program_id,
+             test_score, note)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::float8::numeric, $15)
+         RETURNING {APPLICATION_COLUMNS}"
+    ))
     .bind(id)
     .bind(scope_type.as_str())
     .bind(scope_id)
@@ -269,33 +321,153 @@ async fn create_app(
     .bind(req.guardian_name.as_deref())
     .bind(req.guardian_phone.as_deref())
     .bind(req.study_program_id)
+    .bind(test_score(req.test_score)?)
+    .bind(optional_text(req.note.as_deref(), "note", 2000)?)
     .fetch_one(&mut *tx)
     .await?;
     tx.commit().await?;
     Ok(Json(ApiResponse::new(row)))
 }
 
-async fn update_app_status(
+fn invalid_application(field: &str, message: &str) -> AppError {
+    AppError::validation(
+        "APPLICATION_INVALID",
+        None,
+        message,
+        vec![FieldError {
+            field: field.to_string(),
+            issue: message.to_string(),
+        }],
+    )
+}
+
+fn test_score(score: Option<f64>) -> Result<Option<f64>, AppError> {
+    match score {
+        Some(value) if !(0.0..=9999.0).contains(&value) => Err(invalid_application(
+            "test_score",
+            "Nilai tes harus angka dari 0 sampai 9999.",
+        )),
+        other => Ok(other),
+    }
+}
+
+async fn update_app(
     State(state): State<AppState>,
     auth: AuthContext,
     Path(id): Path<Uuid>,
-    Json(req): Json<UpdateStatusRequest>,
+    Json(req): Json<UpdateApplicationRequest>,
 ) -> Result<Json<ApiResponse<PpdbApplicationRow>>, AppError> {
     require_permission(&auth, Permission::AcademicWrite)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
-    let row = sqlx::query_as::<_, PpdbApplicationRow>(
-        "UPDATE m_students.ppdb_applications SET status = $1, updated_at = NOW()
-         WHERE id = $2 AND scope_type = $3 AND scope_id = $4
-         RETURNING id, wave_id, registration_number, nik, full_name, birth_date, gender, origin_school, status",
-    )
-    .bind(req.status.trim().to_ascii_uppercase())
+    let old = sqlx::query_as::<_, PpdbApplicationRow>(&format!(
+        "SELECT {APPLICATION_COLUMNS} FROM m_students.ppdb_applications
+         WHERE id = $1 AND scope_type = $2 AND scope_id = $3 FOR UPDATE"
+    ))
     .bind(id)
     .bind(scope_type.as_str())
     .bind(scope_id)
     .fetch_optional(&mut *tx)
     .await?
     .ok_or_else(|| AppError::not_found("NOT_FOUND", "Pendaftaran PPDB tidak ditemukan."))?;
+
+    let nik = req.nik.map_or(old.nik, |nik| nik.trim().to_string());
+    if nik.is_empty() || nik.len() > 20 {
+        return Err(invalid_application(
+            "nik",
+            "NIK wajib diisi, paling banyak 20 angka.",
+        ));
+    }
+    let full_name = req
+        .full_name
+        .map_or(old.full_name, |name| name.trim().to_string());
+    if full_name.is_empty() || full_name.chars().count() > 200 {
+        return Err(invalid_application(
+            "full_name",
+            "Nama wajib diisi, paling banyak 200 karakter.",
+        ));
+    }
+    let gender = req.gender.unwrap_or(old.gender).filter(|g| !g.is_empty());
+    if gender.as_deref().is_some_and(|g| g != "L" && g != "P") {
+        return Err(invalid_application(
+            "gender",
+            "Pilih laki-laki atau perempuan.",
+        ));
+    }
+    let status = req
+        .status
+        .map_or(old.status, |status| status.trim().to_ascii_uppercase());
+    if !APPLICATION_STATUSES.contains(&status.as_str()) {
+        return Err(invalid_application(
+            "status",
+            "Status pendaftaran tidak dikenal.",
+        ));
+    }
+    // Only a changed relation is checked, so old rows stay editable.
+    let wave_id = req.wave_id.unwrap_or(old.wave_id);
+    if wave_id != old.wave_id {
+        ensure_reference(
+            &mut *tx,
+            "m_students.ppdb_waves",
+            "wave_id",
+            &auth,
+            Some(wave_id),
+        )
+        .await?;
+    }
+    let study_program_id = req.study_program_id.unwrap_or(old.study_program_id);
+    if study_program_id != old.study_program_id {
+        ensure_reference(
+            &mut *tx,
+            "study-programs",
+            "study_program_id",
+            &auth,
+            study_program_id,
+        )
+        .await?;
+    }
+    let origin_school = req.origin_school.unwrap_or(old.origin_school);
+    let guardian_name = req.guardian_name.unwrap_or(old.guardian_name);
+    let guardian_phone = req.guardian_phone.unwrap_or(old.guardian_phone);
+    let note = req.note.unwrap_or(old.note);
+    let row = sqlx::query_as::<_, PpdbApplicationRow>(&format!(
+        "UPDATE m_students.ppdb_applications
+         SET wave_id = $4, nik = $5, full_name = $6, birth_date = $7, gender = $8,
+             origin_school = $9, guardian_name = $10, guardian_phone = $11,
+             study_program_id = $12, test_score = $13::float8::numeric, note = $14,
+             status = $15, updated_at = NOW()
+         WHERE id = $1 AND scope_type = $2 AND scope_id = $3
+         RETURNING {APPLICATION_COLUMNS}"
+    ))
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(wave_id)
+    .bind(nik)
+    .bind(full_name)
+    .bind(req.birth_date.unwrap_or(old.birth_date))
+    .bind(gender)
+    .bind(optional_text(
+        origin_school.as_deref(),
+        "origin_school",
+        200,
+    )?)
+    .bind(optional_text(
+        guardian_name.as_deref(),
+        "guardian_name",
+        200,
+    )?)
+    .bind(optional_text(
+        guardian_phone.as_deref(),
+        "guardian_phone",
+        30,
+    )?)
+    .bind(study_program_id)
+    .bind(test_score(req.test_score.unwrap_or(old.test_score))?)
+    .bind(optional_text(note.as_deref(), "note", 2000)?)
+    .bind(status)
+    .fetch_one(&mut *tx)
+    .await?;
     tx.commit().await?;
     Ok(Json(ApiResponse::new(row)))
 }
@@ -311,7 +483,7 @@ async fn list_transfers(
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let rows = sqlx::query_as::<_, TransferRow>(
         "SELECT id, transfer_number, student_id, kind, from_unit_id, to_unit_id,
-                school_name, reason, effective_on, status
+                school_name, reason, effective_on, status, to_group_id, document_key
          FROM m_students.stu_transfers
          WHERE scope_type = $1 AND scope_id = $2
          AND ($3::uuid IS NULL OR (created_at, id) < (SELECT created_at, id FROM m_students.stu_transfers WHERE id = $3))
@@ -338,13 +510,21 @@ async fn create_transfer(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let id = Uuid::now_v7();
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    ensure_reference(
+        &mut *tx,
+        "study-groups",
+        "to_group_id",
+        &auth,
+        req.to_group_id,
+    )
+    .await?;
     let row = sqlx::query_as::<_, TransferRow>(
         "INSERT INTO m_students.stu_transfers
             (id, scope_type, scope_id, student_id, kind, from_unit_id, to_unit_id,
-             school_name, reason, effective_on)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+             school_name, reason, effective_on, to_group_id, document_key)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
          RETURNING id, transfer_number, student_id, kind, from_unit_id, to_unit_id,
-                   school_name, reason, effective_on, status",
+                   school_name, reason, effective_on, status, to_group_id, document_key",
     )
     .bind(id)
     .bind(scope_type.as_str())
@@ -356,6 +536,12 @@ async fn create_transfer(
     .bind(req.school_name.as_deref())
     .bind(req.reason.trim())
     .bind(req.effective_on)
+    .bind(req.to_group_id)
+    .bind(optional_text(
+        req.document_key.as_deref(),
+        "document_key",
+        300,
+    )?)
     .fetch_one(&mut *tx)
     .await?;
     tx.commit().await?;
@@ -375,7 +561,7 @@ async fn update_transfer_status(
         "UPDATE m_students.stu_transfers SET status = $1, updated_at = NOW()
          WHERE id = $2 AND scope_type = $3 AND scope_id = $4
          RETURNING id, transfer_number, student_id, kind, from_unit_id, to_unit_id,
-                   school_name, reason, effective_on, status",
+                   school_name, reason, effective_on, status, to_group_id, document_key",
     )
     .bind(req.status.trim().to_ascii_uppercase())
     .bind(id)

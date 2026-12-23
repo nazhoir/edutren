@@ -152,7 +152,7 @@ erDiagram
 | NIK | `nik` | `EntityPicker` data orang (cari NIK/nama) | ya | 16 digit angka (`INVALID_NIK`); unik per lembaga (`NIK_ALREADY_USED`) | — | Sebagian (input teks) |
 | Nama lengkap | `full_name` | teks, terisi otomatis dari data orang | ya bila NIK belum terdaftar | `NAME_REQUIRED` bila NIK belum punya akun/data orang | dari akun pemilik NIK | Ada |
 | Tanggal lahir | `birth_date` | tanggal | ya | `YYYY-MM-DD` (`INVALID_BIRTH_DATE`); tidak di masa depan | dari data orang | Ada (validasi masa depan Belum) |
-| Kelas | `grade` | `EntityPicker` rombel (target) | tidak | saat ini teks bebas maks 40 | — | Sebagian (T-101 relasi rombel) |
+| Kelas | `grade` | `EntityPicker` rombel (target) | tidak | dipilih di isian Rombel (`study_group_id`); `grade` mengikuti keanggotaan rombel (K-78) | — | Ada |
 | Jenis kelamin, tempat lahir, agama | (data orang) | pilihan/teks | ya | sesuai `core_persons` | dari data orang | Belum |
 | NIS/NISN atau atribut rumpun | `school_attrs` (target) | teks | sesuai rumpun | unik per lembaga | — | Belum |
 | Tanggal masuk | `enrolled_on` (target) | tanggal | ya | ≤ hari ini | hari ini | Belum |
@@ -425,6 +425,8 @@ Siswa non-aktif tidak muncul di pemilih siswa modul lain (tagihan baru, presensi
 | `school_name` | `Option<String>` | tidak | — |
 | `reason` | `String` | ya | — |
 | `effective_on` | `Option<NaiveDate>` | tidak | — |
+| `to_group_id` | `Option<Uuid>` | tidak | — |
+| `document_key` | `Option<String>` | tidak | — |
 
 **`UpdateStatusRequest`** — dipakai `POST /students/transfers/{id}/status`
 
@@ -434,9 +436,9 @@ Siswa non-aktif tidak muncul di pemilih siswa modul lain (tagihan baru, presensi
 
 ### A.4 DTO response
 
-- **`StudentRow`**: `id`, `nik`, `full_name`, `birth_date`, `grade`?, `nis`?, `nisn`?, `gender`?, `study_group_id`?, `boarding_status`?, `study_program_id`?, `entry_year`?, `advisor_employee_id`?, `status`, `created_at`
+- **`StudentRow`**: `id`, `nik`, `full_name`, `birth_date`, `grade`?, `nis`?, `nisn`?, `gender`?, `study_group_id`?, `boarding_status`?, `study_program_id`?, `entry_year`?, `advisor_employee_id`?, `status`, `created_at`, `enrolled_on`?
 - **`StudentDetail`**: `id`, `scope_type`, `scope_id`, `person_id`?, `nik`, `full_name`, `birth_date`, `birth_place`?, `gender`?, `religion`?, `address`?, `grade`?, `nis`?, `nisn`?, `study_group_id`?, `boarding_status`?, `study_program_id`?, `entry_year`?, `advisor_employee_id`?, `enrolled_on`?, `enrollment_verified_at`?, `status`, `created_at`
-- **`TransferRow`**: `id`, `transfer_number`?, `student_id`, `kind`, `from_unit_id`?, `to_unit_id`?, `school_name`?, `reason`, `effective_on`?, `status`
+- **`TransferRow`**: `id`, `transfer_number`?, `student_id`, `kind`, `from_unit_id`?, `to_unit_id`?, `school_name`?, `reason`, `effective_on`?, `status`, `to_group_id`?, `document_key`?
 
 ### A.5 Tabel dan kolom
 

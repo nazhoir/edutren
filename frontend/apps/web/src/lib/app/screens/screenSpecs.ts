@@ -103,18 +103,6 @@ export const SMART_SCREEN_SPECS: Record<string, SmartScreenSpec> = {
 			{ key: "penilaian", label: "Komponen penilaian" },
 		],
 	},
-	"academic/timetable": {
-		mode: "calendar",
-		title: "Jadwal pelajaran pekanan",
-		description: "Tampilan jadwal mengajar per hari untuk memudahkan pemeriksaan bentrok ruang dan guru.",
-		icon: "calendar",
-		dateField: "day_of_week",
-		groupField: "day_of_week",
-		titleFields: ["subject_id", "study_group_id", "room_id", "starts_at"],
-		subtitleFields: ["teacher_id", "employee_id", "starts_at", "ends_at"],
-		related: [{ key: "jadwal", label: "Daftar jadwal" }],
-		printable: true,
-	},
 	"academic/assessment": {
 		mode: "workspace",
 		title: "Penilaian per mata pelajaran",
@@ -394,12 +382,12 @@ export const SMART_SCREEN_SPECS: Record<string, SmartScreenSpec> = {
 	"pos/stock": {
 		mode: "workspace",
 		title: "Stok & opname produk toko",
-		description: "Pantau ketersediaan SKU, harga jual, dan stok menipis di outlet toko/koperasi.",
+		description: "Lihat stok tiap barang. Buka produknya lalu pilih Koreksi stok untuk mencatat hasil hitungan atau barang rusak.",
 		icon: "box",
 		statusField: "status",
 		groupField: "outlet_id",
-		amountField: "price_minor",
-		titleFields: ["name", "sku", "stock_qty"],
+		// Prices are per item, so a grand total of them would mean nothing.
+		titleFields: ["name", "sku", "stock_qty", "price_minor"],
 		related: [
 			{ key: "produk", label: "Master produk" },
 			{ key: "outlet", label: "Daftar outlet" },

@@ -16,16 +16,26 @@ const APPROVER_ROLES = [
  * (`edit`), while module flows store uppercase codes (`SK_REVIEW`);
  * both are mapped so "Tahap" does not show as a raw code.
  */
-const STAGE_LABELS = [
+/** What a request asks for, in the words the approver reads. */
+export const STAGE_LABELS = [
 	["SK_REVIEW", "SK pegawai"],
 	["EXPENSE_CLAIM", "klaim biaya"],
+	["REVIEW", "klaim biaya"],
 	["LEAVE", "cuti"],
+	["ADJUSTMENT", "penyesuaian tagihan"],
 	["INVOICE_ADJUSTMENT", "penyesuaian tagihan"],
 	["POS_VOID", "pembatalan penjualan"],
+	["VOID", "pembatalan penjualan"],
 	["create", "penambahan data"],
 	["edit", "perubahan data"],
 	["delete", "penghapusan data"],
 ].map(([value, label]) => ({ value, label }));
+
+/** The same words on their own in a table cell. */
+const STAGE_OPTIONS = STAGE_LABELS.map(({ value, label = "" }) => ({
+	value,
+	label: label.charAt(0).toUpperCase() + label.slice(1),
+}));
 
 export const GOVERNANCE_MODULES: ModuleUi[] = [
 	{
@@ -52,7 +62,7 @@ export const GOVERNANCE_MODULES: ModuleUi[] = [
 				custom: "approvals/inbox",
 				read: "APPROVE",
 				fields: {
-					stage: { kind: "select", options: STAGE_LABELS },
+					stage: { kind: "select", options: STAGE_OPTIONS },
 					approver_role: { kind: "select", options: APPROVER_ROLES },
 				},
 			},
@@ -77,7 +87,7 @@ export const GOVERNANCE_MODULES: ModuleUi[] = [
 				read: "SELF_SERVICE",
 				write: "APPROVE",
 				fields: {
-					stage: { kind: "select", options: STAGE_LABELS },
+					stage: { kind: "select", options: STAGE_OPTIONS },
 					approver_role: { kind: "select", options: APPROVER_ROLES },
 				},
 				detailPanel: "approvals/steps",
@@ -92,13 +102,28 @@ export const GOVERNANCE_MODULES: ModuleUi[] = [
 				search: ["code", "name"],
 				read: "MANAGE",
 				write: "MANAGE",
+				form: [
+					{ title: "Kategori", fields: ["code", "name", "min_amount_minor"] },
+					{
+						title: "Langkah persetujuan",
+						description:
+							"Permintaan diperiksa berurutan dari langkah paling atas.",
+						fields: [],
+						repeater: {
+							field: "steps",
+							table: "mod_approval_steps",
+							fields: ["approver_role"],
+							min: 1,
+							addLabel: "Tambah langkah",
+						},
+					},
+				],
 				children: [
 					{
 						table: "mod_approval_steps",
 						fk: "category_id",
 						label: "Langkah",
 						columns: ["step_order", "approver_role"],
-						create: true,
 					},
 				],
 			},
@@ -143,7 +168,7 @@ export const GOVERNANCE_MODULES: ModuleUi[] = [
 				search: ["holder_name", "card_uid"],
 				filters: ["status", "template_id"],
 				readonly: true,
-				read: ["HR_READ", "ACADEMIC_READ"],
+				read: "HR_READ",
 				write: "HR_WRITE",
 				detailPanel: "id_cards/preview",
 			},
@@ -186,8 +211,9 @@ export const GOVERNANCE_MODULES: ModuleUi[] = [
 							{ value: "CUSTOM", label: "Kustom" },
 						],
 					},
-					front_json: { kind: "json", label: "Desain depan (JSON)" },
-					back_json: { kind: "json", label: "Desain belakang (JSON)" },
+					// Drawn in the card designer; the raw design means nothing to a reader.
+					front_json: { hidden: true },
+					back_json: { hidden: true },
 				},
 			},
 		],
@@ -251,6 +277,7 @@ export const GOVERNANCE_MODULES: ModuleUi[] = [
 						hint: "Kolom gabung: {{nama}}, {{nomor_induk}}, {{kelas}}, {{tanggal}}, {{keperluan}}.",
 					},
 					template_id: { label: "Templat" },
+					approval_request_id: { hidden: true },
 				},
 				editBlocked: (r) =>
 					r.status === "SIGNED" || r.status === "REVOKED"
@@ -352,21 +379,21 @@ export const GOVERNANCE_MODULES: ModuleUi[] = [
 				label: "Ajuan surat",
 				singular: "Ajuan",
 				description:
-					"Catat permohonan surat dari pengguna terdaftar. Nama pemohon diisi otomatis dari akun yang dipilih dan status awal diatur sistem sebagai Diajukan.",
+					"Permohonan surat dari portal siswa, wali, dan guru, atau yang dicatat petugas. Pilih Jawab ajuan untuk memberi tahu pemohon.",
 				icon: "inbox",
 				group: "Layanan",
 				columns: [
-					"request_number",
 					"created_at",
-					"requester_kind",
 					"requester_name",
+					"requester_kind",
+					"student_id",
 					"template_id",
 					"purpose",
 					"needed_by",
 					"status",
 				],
 				filters: ["status", "requester_kind", "template_id"],
-				search: ["request_number", "requester_name", "purpose"],
+				search: ["requester_name", "purpose"],
 				sort: { field: "created_at", dir: "desc" },
 				read: "LETTER_PROCESS",
 				write: "LETTER_PROCESS",
@@ -395,9 +422,10 @@ export const GOVERNANCE_MODULES: ModuleUi[] = [
 						hint: "Pilih satu akun pengguna; nama pemohon diisi otomatis oleh sistem.",
 					},
 					requester_name: { hidden: true },
-					student_id: { hidden: true },
+					student_id: { readonly: true, label: "Untuk siswa" },
 					letter_id: { hidden: true },
 					status: { hidden: true },
+					reply: { readonly: true, label: "Jawaban petugas" },
 					purpose: {
 						label: "Keperluan",
 						placeholder: "Contoh: Persyaratan beasiswa semester genap",
@@ -464,6 +492,7 @@ export const GOVERNANCE_MODULES: ModuleUi[] = [
 					},
 					attachment_key: {
 						kind: "file",
+						purpose: "LETTER_ATTACHMENT",
 						accept: "application/pdf,image/*",
 						label: "Scan surat",
 					},

@@ -4,7 +4,10 @@
 import type {
 	ColumnDef,
 	ColumnKind,
+	FilePurpose,
 	InputKind,
+	PartDef,
+	RefBy,
 	Row,
 } from "../shared/core/index";
 import {
@@ -15,6 +18,13 @@ import {
 	SYSTEM_COLUMNS,
 } from "../shared/core/index";
 import type { RepeaterConfig, ViewConfig } from "../shared/modules/index";
+import {
+	BODY_FIELDS,
+	BODY_REQUIRED,
+	GENERIC_STATUS_LOCKS,
+	GENERIC_WRITABLE_COLUMNS,
+} from "./capabilities";
+import { cleanParts, fromPairs } from "./structured";
 
 /** Columns that are only meaningful for certain institution types. */
 const CATEGORY_ONLY: Record<string, string[]> = {
@@ -138,6 +148,15 @@ export const AUTO_COLUMNS = new Set([
 	"is_superadmin",
 ]);
 
+/** Left out of the form, unless the view asks for the column by giving it a kind or `hidden: false`. */
+function filledBySystem(
+	column: ColumnDef,
+	override?: { hidden?: boolean; kind?: InputKind },
+): boolean {
+	if (override && (override.hidden === false || override.kind)) return false;
+	return AUTO_COLUMNS.has(column.name);
+}
+
 /** References without an FK in the database that have the same meaning. */
 export const IMPLICIT_REFS: Record<string, string> = {
 	employee_id: "mod_employees",
@@ -149,6 +168,7 @@ export const IMPLICIT_REFS: Record<string, string> = {
 	thesis_id: "pt_theses",
 	published_lesson_id: "lms_lessons",
 	teaching_module_id: "cur_teaching_modules",
+	person_id: "core_persons",
 	guardian_person_id: "core_persons",
 	substitute_employee_id: "mod_employees",
 	advisor_employee_id: "mod_employees",
@@ -226,13 +246,13 @@ export function refOf(column: ColumnDef): string | undefined {
 export function kindOf(column: ColumnDef): InputKind {
 	const ref = refOf(column);
 	if (ref) return PERSON_TABLES.has(ref) ? "person" : "entity";
-	if (column.name === "person_id") return "person";
 	switch (column.kind as ColumnKind) {
 		case "enum":
 			return (column.enum?.length ?? 0) <= 3 ? "radio" : "select";
 		case "money":
 			return "money";
 		case "int":
+			if (/_bp$/.test(column.name)) return "percent";
 			return /_minute$/.test(column.name) ? "time" : "number";
 		case "decimal":
 			return "decimal";
@@ -260,6 +280,12 @@ export function kindOf(column: ColumnDef): InputKind {
 	}
 }
 
+/** Fixed choices are picked, never typed; a view keeps `kind: "text"` to offer them as suggestions. */
+function choiceKind(kind: InputKind, choices: number): InputKind {
+	if (kind !== "text" || !choices) return kind;
+	return choices <= 3 ? "radio" : "select";
+}
+
 /** May the value show in an institution of this category? */
 export function relevantColumn(
 	column: string,
@@ -267,6 +293,30 @@ export function relevantColumn(
 ): boolean {
 	const only = CATEGORY_ONLY[column];
 	return !only || !category || only.includes(category);
+}
+
+/** Table the id in `field` points at, for a row or for the values of a form. */
+export function refIn(
+	field: Pick<TypedField, "ref" | "refBy">,
+	values: Record<string, unknown>,
+): string | undefined {
+	return field.refBy
+		? field.refBy.tables[String(values[field.refBy.field] ?? "")]
+		: field.ref;
+}
+
+/** Form values after one changed; an id picked from a table that no longer applies is cleared. */
+export function withChange(
+	fields: TypedField[],
+	values: Record<string, unknown>,
+	name: string,
+	value: unknown,
+): Record<string, unknown> {
+	const next = { ...values, [name]: value };
+	for (const field of fields)
+		if (field.refBy?.field === name && values[name] !== value)
+			next[field.name] = null;
+	return next;
 }
 
 export interface TypedField {
@@ -277,10 +327,11 @@ export interface TypedField {
 	required: boolean;
 	readonly: boolean;
 	hidden: boolean;
-	/** Explicitly opted into the form via `hidden: false` despite being in `AUTO_COLUMNS`. */
-	overrideWritable?: boolean;
 	options: { value: string; label: string }[];
 	ref?: string;
+	refBy?: RefBy;
+	/** List to pick from when it is narrower than the whole target table. */
+	endpoint?: string;
 	placeholder?: string;
 	hint?: string;
 	min?: number;
@@ -289,41 +340,168 @@ export interface TypedField {
 	pattern?: string;
 	patternMessage?: string;
 	accept?: string;
+	purpose?: FilePurpose;
 	rows?: number;
 	span: 1 | 2;
+	showWhen?: { field: string; in: string[] };
+	countField?: string;
+	parts?: PartDef[];
+	initial?: unknown;
+}
+
+/**
+ * Will the server refuse or ignore this column on `endpoint`? The generic path `/rows` refuses
+ * workflow status and calculated money, which fails the whole save. A module endpoint drops a
+ * field it does not read without an error, so what the user typed would be lost.
+ */
+export function refusedByServer(
+	endpoint: string | null,
+	table: string,
+	column: string,
+	method: "post" | "patch" = "post",
+): boolean {
+	if (endpoint?.startsWith("/api/v1/rows/"))
+		return !GENERIC_WRITABLE_COLUMNS[table]?.includes(column);
+	const read =
+		BODY_FIELDS[
+			method === "post" ? `post ${endpoint}` : `patch ${endpoint}/{id}`
+		];
+	return read !== undefined && !read.includes(column);
+}
+
+/**
+ * Can a row be added here? Not when the generic path refuses a required column. A module
+ * endpoint fills the required columns it does not ask for itself, e.g. a number or a status.
+ */
+export function canFill(
+	endpoint: string | null,
+	table: string,
+	fields: TypedField[],
+): boolean {
+	return (
+		!endpoint?.startsWith("/api/v1/rows/") ||
+		!fields.some(
+			(field) => field.required && refusedByServer(endpoint, table, field.name),
+		)
+	);
+}
+
+/** Why this column is final on the row being edited (e.g. an approved budget), if it is. */
+function finalReason(
+	endpoint: string | null,
+	table: string,
+	column: string,
+	status: unknown,
+): string | undefined {
+	if (!endpoint?.startsWith("/api/v1/rows/")) return undefined;
+	const lock = GENERIC_STATUS_LOCKS[table];
+	return lock?.columns.includes(column) &&
+		typeof status === "string" &&
+		!lock.statuses.includes(status)
+		? lock.message
+		: undefined;
+}
+
+/** Off is a valid answer for these. */
+const SWITCH_KINDS = new Set<InputKind>(["checkbox", "switch"]);
+
+/**
+ * The fields a form may show: refused ones are left out when adding, read-only when editing.
+ * `status` is that of the row being edited; some columns become final with it.
+ */
+export function acceptedFields(
+	endpoint: string | null,
+	table: string,
+	fields: TypedField[],
+	editing: boolean,
+	status?: unknown,
+): TypedField[] {
+	return fields.flatMap((field) => {
+		if (
+			!refusedByServer(endpoint, table, field.name, editing ? "patch" : "post")
+		) {
+			const hint = editing && finalReason(endpoint, table, field.name, status);
+			if (hint) return [{ ...field, readonly: true, hint }];
+			// A field the endpoint cannot do without is marked before the form is sent.
+			const needed =
+				!editing &&
+				!SWITCH_KINDS.has(field.kind) &&
+				BODY_REQUIRED[`post ${endpoint}`]?.includes(field.name);
+			return [needed ? { ...field, required: true } : field];
+		}
+		// The list already shows the status, and the row's own buttons change it.
+		if (!editing || field.name === "status" || field.name === "stage")
+			return [];
+		return [
+			{
+				...field,
+				readonly: true,
+				hint: "Tidak bisa diubah dari formulir ini.",
+			},
+		];
+	});
+}
+
+/** Fields that apply to the current values; the rest are neither shown nor sent. */
+export function visibleFields(
+	fields: TypedField[],
+	values: Record<string, unknown>,
+): TypedField[] {
+	return fields.filter(
+		(field) =>
+			!field.showWhen ||
+			field.showWhen.in.includes(String(values[field.showWhen.field] ?? "")),
+	);
+}
+
+/** Longest text the column holds; the database refuses more without naming the field. */
+function columnLength(column: ColumnDef): number | undefined {
+	const limit = /^VARCHAR\((\d+)\)/i.exec(column.sql ?? "")?.[1];
+	return limit ? Number(limit) : undefined;
 }
 
 export function typedField(view: ViewConfig, column: ColumnDef): TypedField {
 	const override = view.fields?.[column.name] ?? {};
-	const kind = override.kind ?? kindOf(column);
 	const options = override.options ?? enumOptions(column);
+	const kind = override.kind ?? choiceKind(kindOf(column), options.length);
 	return {
 		name: column.name,
 		label: override.label ?? columnLabel(column.name),
 		kind,
 		column,
 		required:
-			override.required ?? (column.required && !AUTO_COLUMNS.has(column.name)),
+			override.required ??
+			(column.required && !filledBySystem(column, override)),
 		readonly: Boolean(override.readonly),
 		hidden: Boolean(override.hidden),
-		overrideWritable: override.hidden === false,
 		options,
-		ref: override.ref ?? refOf(column),
+		ref: override.refBy ? undefined : (override.ref ?? refOf(column)),
+		refBy: override.refBy,
 		placeholder: override.placeholder,
 		hint: override.hint,
 		min:
 			override.min ?? (kind === "money" || kind === "number" ? 0 : undefined),
 		max: override.max,
-		maxLength: override.maxLength,
+		maxLength: override.maxLength ?? columnLength(column),
 		pattern: override.pattern,
 		patternMessage: override.patternMessage,
 		accept: override.accept,
+		purpose: override.purpose,
 		rows: override.rows,
+		showWhen: override.showWhen,
+		countField: override.countField,
+		parts: override.parts,
+		initial: override.initial,
 		span:
 			override.span ??
 			(kind === "textarea" ||
 			kind === "richtext" ||
-			kind === "json" ||
+			kind === "parts" ||
+			kind === "pairs" ||
+			kind === "answers" ||
+			kind === "choices" ||
+			kind === "weeks" ||
+			kind === "dates" ||
 			kind === "tags"
 				? 2
 				: 1),
@@ -341,9 +519,9 @@ export function writableColumns(
 		if (override?.hidden === true) return false;
 		if (SYSTEM_COLUMNS.has(column.name)) return false;
 		if (!relevantColumn(column.name, category)) return false;
+		if (filledBySystem(column, override)) return false;
 		if (override && (override.hidden === false || override.kind)) return true;
-		if (SECRET_COLUMNS.has(column.name) || AUTO_COLUMNS.has(column.name))
-			return false;
+		if (SECRET_COLUMNS.has(column.name)) return false;
 		if (column.kind === "json" || column.kind === "bytes") return false;
 		return true;
 	});
@@ -417,14 +595,23 @@ export function listColumns(
 		.filter((column): column is ColumnDef => Boolean(column));
 }
 
-/** Detail columns: all readable columns. */
+/** Codes the server keeps for itself; people read what they point at elsewhere on the page. */
+const INTERNAL_COLUMNS = new Set(["entity_id", "feature_key", "catalog_key"]);
+
+/** Detail columns: all readable columns, without the workspace every row on screen shares. */
 export function detailColumns(
 	columns: ColumnDef[],
 	category?: string | null,
 ): ColumnDef[] {
+	// The server copies `person_id` from the student or employee the row already names.
+	const named = columns.some(({ name }) => /(student|employee)_id$/.test(name));
 	return columns.filter(
 		(column) =>
 			column.name !== "id" &&
+			column.name !== "scope_id" &&
+			column.name !== "scope_type" &&
+			!INTERNAL_COLUMNS.has(column.name) &&
+			!(named && column.name === "person_id") &&
 			!SECRET_COLUMNS.has(column.name) &&
 			column.kind !== "bytes" &&
 			relevantColumn(column.name, category),
@@ -435,6 +622,9 @@ export function detailColumns(
 export function coerceValue(field: TypedField, raw: unknown): unknown {
 	// `null` from a list row (a column the endpoint does not send) must stay
 	// empty, not become the text "null" when sent back through PATCH.
+	if (field.kind === "parts") return cleanParts(raw);
+	if (field.kind === "pairs") return fromPairs(raw);
+	if (field.kind === "choices") return Array.isArray(raw) ? raw : [];
 	if (raw === "" || raw === undefined || raw === null) {
 		return field.kind === "grading_scale" ? {} : null;
 	}
@@ -493,12 +683,7 @@ export function toPayload(
 ): Record<string, unknown> {
 	const out: Record<string, unknown> = {};
 	for (const field of fields) {
-		if (
-			field.readonly ||
-			SYSTEM_COLUMNS.has(field.name) ||
-			(AUTO_COLUMNS.has(field.name) && !field.overrideWritable)
-		)
-			continue;
+		if (field.readonly) continue;
 		if (!(field.name in values)) continue;
 		out[field.name] = coerceValue(field, values[field.name]);
 	}
@@ -527,9 +712,13 @@ export function repeaterRowPayload(
 function computedDefault(kind: ColumnKind, expression: string): string | null {
 	if (!/^\(*\s*(current_|now\s*\(|[a-z_]+\()/i.test(expression)) return null;
 	if (!/^\(*\s*(current_|now)/i.test(expression)) return "";
-	const wib = new Date(Date.now() + 7 * 3_600_000).toISOString();
-	if (kind === "date") return wib.slice(0, 10);
-	return kind === "datetime" ? wib.slice(0, 16) : "";
+	const now = Date.now();
+	if (kind === "date")
+		return new Date(now + 7 * 3_600_000).toISOString().slice(0, 10);
+	// Whole minutes: the input shows no seconds.
+	return kind === "datetime"
+		? new Date(now - (now % 60_000)).toISOString()
+		: "";
 }
 
 /** Initial form values: the existing row, or `initial` from the configuration. */
@@ -541,8 +730,8 @@ export function initialValues(
 	for (const section of sections) {
 		for (const field of section.fields) {
 			if (row && field.name in row) out[field.name] = row[field.name];
-			else if (!row && field.column.default) {
-				const cleaned = String(field.column.default)
+			else if (!row && (field.initial ?? field.column.default)) {
+				const cleaned = String(field.initial ?? field.column.default)
 					.replace(/::[a-z0-9_ ]+$/i, "")
 					.replace(/^'|'$/g, "");
 				const computed = computedDefault(field.column.kind, cleaned);
@@ -554,8 +743,10 @@ export function initialValues(
 					try {
 						out[field.name] = JSON.parse(cleaned);
 					} catch {
-						out[field.name] = cleaned;
+						out[field.name] = cleaned === "ARRAY" ? [] : cleaned;
 					}
+				} else if (field.min !== undefined && Number(cleaned) < field.min) {
+					out[field.name] = field.min;
 				} else {
 					out[field.name] = cleaned;
 				}

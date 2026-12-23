@@ -127,7 +127,7 @@ Notifikasi (target): wali diberi tahu saat izin disetujui; WhatsApp lewat modul 
 | Prasyarat (informasi, tidak ditegakkan) | `boarding` |
 | Peran terkait | — |
 | UI web generik `/modules/permits` | ya |
-| Halaman/layar lain yang memanggil API | — |
+| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/app/screens/boarding/HalaqahMembers.svelte` |
 | Jumlah endpoint / tabel | 7 / 0 |
 
 ### A.2 Endpoint
@@ -159,6 +159,7 @@ Notifikasi (target): wali diberi tahu saat izin disetujui; WhatsApp lewat modul 
 | `purpose` | `String` | ya | — |
 | `starts_at` | `String` | ya | — |
 | `ends_at` | `String` | ya | — |
+| `kind` | `Option<String>` | tidak | — |
 
 **`PermitStatusRequest`** — dipakai `POST /boarding/leave-permits/{id}/status`
 
@@ -177,7 +178,7 @@ Notifikasi (target): wali diberi tahu saat izin disetujui; WhatsApp lewat modul 
 
 ### A.4 DTO response
 
-- **`PermitRow`**: `id`, `student_id`, `purpose`, `starts_at`, `ends_at`, `qr_token`, `status`, `created_at`
+- **`PermitRow`**: `id`, `student_id`, `purpose`, `starts_at`, `ends_at`, `qr_token`, `status`, `created_at`, `kind`?
 - **`VisitRow`**: `id`, `student_id`, `visitor_name`, `visit_date`, `slot_label`?, `status`
 
 ### A.5 Tabel dan kolom

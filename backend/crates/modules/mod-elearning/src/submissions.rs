@@ -60,7 +60,7 @@ async fn list_submissions(
     auth: AuthContext,
     Query(page): Query<KeysetQuery>,
 ) -> Result<Json<PaginatedResponse<SubmissionRow>>, AppError> {
-    require_permission(&auth, Permission::AcademicRead)?;
+    require_permission(&auth, Permission::TeachingRead)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let limit = page.clamped_limit();
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
@@ -124,7 +124,7 @@ pub async fn grade_submission(
     Path(id): Path<Uuid>,
     Json(req): Json<GradeSubmissionRequest>,
 ) -> Result<Json<ApiResponse<SubmissionRow>>, AppError> {
-    require_permission(&auth, Permission::AcademicWrite)?;
+    require_permission(&auth, Permission::TeachingWrite)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let row = sqlx::query_as::<_, SubmissionRow>(

@@ -4,12 +4,12 @@ import { dateLongId } from "../shared/core/format";
 // the Host's `website` site, not the Edutren platform landing page.
 
 import {
-	blockText,
 	type HostSite,
 	type PublicPostSummary,
 	type PublicWebsite,
 } from "../public";
 import { Icon } from "../shared/ui/index";
+import PublicBlock from "../website/PublicBlock.svelte";
 import { publicNav } from "./publicNav";
 
 const {
@@ -63,10 +63,7 @@ const date = (value: string | null) => (value ? dateLongId(value) : null);
 				<h2 class="text-xl font-semibold text-slate-900">{section.title}</h2>
 				<div class="mt-3 space-y-3">
 					{#each section.blocks as block, index (index)}
-						{@const text = blockText(block.content)}
-						{#if text}
-							<p class="whitespace-pre-wrap text-base leading-relaxed text-slate-700">{text}</p>
-						{/if}
+						<PublicBlock {block} />
 					{/each}
 				</div>
 			</section>

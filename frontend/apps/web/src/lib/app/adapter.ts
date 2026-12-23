@@ -10,14 +10,21 @@ import type {
 } from "../shared/core/errors";
 import { ApiError } from "../shared/core/errors";
 import type { BulkResult, ListParams, Row } from "../shared/core/index";
+import { withColumnLabels } from "../shared/core/labels";
 import type { ViewConfig } from "../shared/modules/index";
+import type { RowAction } from "./actions";
 import { approverRoles, pendingApprovalNotice } from "./approvalNotice";
 import {
+	GENERIC_NOT_CREATABLE,
 	GENERIC_READABLE_TABLES,
 	GENERIC_WRITABLE_TABLES,
 	routeAllows,
 } from "./capabilities";
 import { signalApiError } from "./moduleSignals";
+import { DEEP_ROWS, everyPage } from "./pages";
+
+/** Base of the generic row endpoints: `/api/v1/rows/{module}/{table}`. */
+const GENERIC_ROWS = "/api/v1/rows/";
 
 export type { ListResult, PendingChange, WriteResult };
 /** Marker for a `202` response: the change is held for approval (see `generic_crud`). */
@@ -61,8 +68,8 @@ export interface DataAdapter {
 	/** Run a workflow action `POST /{id}/{action}` on one row. */
 	runAction(
 		view: ViewConfig,
-		id: string,
-		action: string,
+		row: Row,
+		action: Pick<RowAction, "key" | "request">,
 		values: Record<string, unknown>,
 	): ActionResult | Promise<ActionResult>;
 }
@@ -103,10 +110,13 @@ const TABLE_ENDPOINT: Record<string, string> = {
 	cur_curricula: "/api/v1/academic/curricula",
 	grd_components: "/api/v1/academic/grade-components",
 	grd_scores: "/api/v1/academic/scores",
+	grd_remedial_logs: "/api/v1/academic/remedial-logs",
 	edu_teaching_assignments: "/api/v1/academic/teaching-assignments",
 	rpt_report_periods: "/api/v1/academic/report-periods",
 	rpt_cards: "/api/v1/academic/report-cards",
 	rpt_templates: "/api/v1/academic/report-templates",
+	rpt_cocurricular: "/api/v1/academic/cocurricular",
+	rpt_extracurricular_grades: "/api/v1/academic/extracurricular-grades",
 	cur_teaching_modules: "/api/v1/teaching_modules",
 	// letters & signatures
 	mod_letters: "/api/v1/letters",
@@ -116,9 +126,15 @@ const TABLE_ENDPOINT: Record<string, string> = {
 	ltr_dispositions: "/api/v1/letters/dispositions",
 	mod_sign_documents: "/api/v1/sign",
 	// toko
+	pos_categories: "/api/v1/pos/categories",
 	pos_outlets: "/api/v1/pos/outlets",
 	pos_products: "/api/v1/pos/products",
 	pos_shifts: "/api/v1/pos/shifts",
+	pos_suppliers: "/api/v1/pos/suppliers",
+	pos_purchases: "/api/v1/pos/purchases",
+	pos_purchase_items: "/api/v1/pos/purchase-items",
+	pos_stock_moves: "/api/v1/pos/stock-moves",
+	pos_consignment_payouts: "/api/v1/pos/consignment-payouts",
 	mod_pos_sales: "/api/v1/pos",
 	// pesantren (Islamic boarding school)
 	pst_halaqahs: "/api/v1/boarding/halaqahs",
@@ -130,6 +146,10 @@ const TABLE_ENDPOINT: Record<string, string> = {
 	edu_dorm_placements: "/api/v1/boarding/placements",
 	edu_tahfidz_logs: "/api/v1/boarding/tahfidz",
 	pst_prayer_attendance: "/api/v1/boarding/prayer",
+	pst_halaqah_members: "/api/v1/boarding/halaqah-members",
+	pst_kitab_progress: "/api/v1/boarding/kitab-progress",
+	pst_room_inspections: "/api/v1/boarding/room-inspections",
+	pst_tahfidz_exams: "/api/v1/boarding/tahfidz-exams",
 	// BK
 	bk_programs: "/api/v1/counseling/programs",
 	bk_cases: "/api/v1/counseling/cases",
@@ -138,6 +158,10 @@ const TABLE_ENDPOINT: Record<string, string> = {
 	bk_requests: "/api/v1/counseling/requests",
 	bk_interest_assessments: "/api/v1/counseling/interests",
 	bk_parent_summons: "/api/v1/counseling/summons",
+	bk_referrals: "/api/v1/counseling/referrals",
+	bk_behavior_contracts: "/api/v1/counseling/behavior-contracts",
+	bk_classical_services: "/api/v1/counseling/classical-services",
+	bk_anecdotal_notes: "/api/v1/counseling/anecdotal-notes",
 	// LMS & CBT
 	lms_courses: "/api/v1/elearning/courses",
 	lms_submissions: "/api/v1/elearning/submissions",
@@ -145,6 +169,7 @@ const TABLE_ENDPOINT: Record<string, string> = {
 	cbt_exam_sessions: "/api/v1/cbt/sessions",
 	cbt_student_attempts: "/api/v1/cbt/attempts",
 	cbt_question_banks: "/api/v1/cbt/banks",
+	cbt_anti_cheat_events: "/api/v1/cbt/anti-cheat-events",
 	// higher education
 	pt_courses: "/api/v1/higher_ed/courses",
 	pt_class_offerings: "/api/v1/higher_ed/class-offerings",
@@ -162,12 +187,16 @@ const TABLE_ENDPOINT: Record<string, string> = {
 	pt_ceremonies: "/api/v1/higher_ed/ceremonies",
 	pt_student_semesters: "/api/v1/higher_ed/student-semesters",
 	pt_grades: "/api/v1/higher_ed/grades",
+	pt_academic_leaves: "/api/v1/higher_ed/academic-leaves",
+	pt_tracer_studies: "/api/v1/higher_ed/tracer-studies",
 	// kursus (LKP)
 	crs_programs: "/api/v1/courses/programs",
 	crs_batches: "/api/v1/courses/batches",
 	crs_enrollments: "/api/v1/courses/enrollments",
 	crs_assessments: "/api/v1/courses/assessments",
 	crs_certificates: "/api/v1/courses/certificates",
+	crs_sessions: "/api/v1/courses/sessions",
+	crs_session_attendance: "/api/v1/courses/session-attendance",
 	// attendance, leave, claims, payroll, performance
 	mod_attendance: "/api/v1/attendance",
 	mod_leave_requests: "/api/v1/time_off/requests",
@@ -175,6 +204,7 @@ const TABLE_ENDPOINT: Record<string, string> = {
 	mod_expense_claims: "/api/v1/expenses",
 	mod_payroll_runs: "/api/v1/payroll/runs",
 	mod_payslips: "/api/v1/payroll/payslips",
+	mod_payroll_rate_configs: "/api/v1/payroll/rates",
 	mod_appraisal_cycles: "/api/v1/appraisals/cycles",
 	mod_appraisals: "/api/v1/appraisals/records",
 	mod_applicants: "/api/v1/recruitment",
@@ -293,6 +323,11 @@ const REFERENCE_SLUG: Record<string, string> = {
 	mod_inventory_warehouses: "warehouses",
 	core_institutions: "institutions",
 	core_users: "users",
+	core_persons: "persons",
+	// Pupils and staff by the id of the person, for rows that belong to a person.
+	student_persons: "student-persons",
+	employee_persons: "employee-persons",
+	lib_book_copies: "book-copies",
 };
 
 export function referenceEndpointForTable(table: string): string | null {
@@ -335,6 +370,16 @@ export function staffReadEndpointForTable(
 }
 
 /**
+ * Is the list only served by the generic path, which needs the Manage permission? A screen or tab
+ * like that ends in a 403 for everyone else.
+ */
+export const managersOnly = (table: string, moduleCode?: string): boolean =>
+	(READ_ENDPOINT_OVERRIDE[table]
+		? staffReadEndpointForTable(table, moduleCode)
+		: nestedEndpointForTable(table, moduleCode)
+	)?.startsWith(GENERIC_ROWS) ?? false;
+
+/**
  * The write endpoint for a row: the module's direct path **when that route really
  * supports the requested method**, otherwise the generic path `/api/v1/rows/{module}/{table}`.
  *
@@ -352,8 +397,9 @@ export function writeEndpointForTable(
 		if (routeAllows(needed, method)) return direct;
 	}
 	const module = GENERIC_WRITABLE_TABLES[table];
-	if (!module) return null;
-	const generic = `/api/v1/rows/${module}/${table}`;
+	if (!module || (method === "post" && GENERIC_NOT_CREATABLE.has(table)))
+		return null;
+	const generic = `${GENERIC_ROWS}${module}/${table}`;
 	return routeAllows(method === "post" ? generic : `${generic}/{id}`, method)
 		? generic
 		: null;
@@ -374,6 +420,8 @@ export class UnmappedTableError extends Error {
 /** Tables that only have a read endpoint; writes go through their parent screen. */
 const READ_ONLY_TABLES = new Set([
 	"grd_scores",
+	"grd_remedial_logs",
+	"pos_consignment_payouts",
 	"pst_prayer_attendance",
 	"mod_payslips",
 	"cbt_student_attempts",
@@ -391,13 +439,19 @@ function rethrowApi<T>(run: () => Promise<T>): Promise<T> {
 		if (err instanceof EdutrenApiError) {
 			const fieldErrors = err.body.field_errors
 				? Object.fromEntries(
-						err.body.field_errors.map((f) => [f.field, f.issue]),
+						err.body.field_errors.map((f) => [
+							f.field,
+							withColumnLabels(f.issue),
+						]),
 					)
 				: undefined;
 			signalApiError(err.body.code);
-			throw new ApiError(err.status, err.body.code, err.message, {
-				fieldErrors,
-			});
+			throw new ApiError(
+				err.status,
+				err.body.code,
+				withColumnLabels(err.message),
+				{ fieldErrors },
+			);
 		}
 		throw err;
 	});
@@ -431,10 +485,47 @@ export function readEndpointForTable(
 	if (direct && !direct.includes("{id}")) return direct;
 	if (direct?.includes("{id}")) {
 		const genericModule = GENERIC_READABLE_TABLES[table];
-		return genericModule ? `/api/v1/rows/${genericModule}/${table}` : null;
+		return genericModule ? `${GENERIC_ROWS}${genericModule}/${table}` : null;
 	}
 	const module = GENERIC_READABLE_TABLES[table] ?? moduleCode;
-	return module ? `/api/v1/rows/${module}/${table}` : null;
+	return module ? `${GENERIC_ROWS}${module}/${table}` : null;
+}
+
+/**
+ * The endpoint one row is read from: the module's own route when it serves a single row,
+ * otherwise the generic path, which needs the Manage permission. `null` means the server has
+ * neither, so the row can only be found in its list.
+ */
+export function rowEndpointForTable(table: string): string | null {
+	const direct = endpointForTable(table);
+	if (
+		direct &&
+		!direct.includes("{id}") &&
+		routeAllows(`${direct}/{id}`, "get")
+	)
+		return direct;
+	const module = GENERIC_READABLE_TABLES[table];
+	return module ? `${GENERIC_ROWS}${module}/${table}` : null;
+}
+
+/** True when whoever may read the list may also read one row from the same place. */
+export function hasRowRoute(view: ViewConfig): boolean {
+	const base = rowEndpointForTable(view.table);
+	return (
+		base !== null && base === readEndpointForTable(view.table, view.module)
+	);
+}
+
+/**
+ * True when a row opens on its own page. Child tabs and detail panels live only there, so a
+ * view that declares one must open it even when its module has no single-row route.
+ */
+export function opensRecordPage(view: ViewConfig): boolean {
+	return Boolean(
+		(view.children && view.children.length > 0) ||
+			view.detailPanel ||
+			hasRowRoute(view),
+	);
 }
 
 /**
@@ -512,12 +603,36 @@ export const httpApiAdapter: DataAdapter = {
 		};
 	},
 	async getRow(table, id, view) {
-		const base = readEndpointForTable(table, view?.module);
-		if (!base) throw new UnmappedTableError(table);
-		const body = await rethrowApi(() =>
-			session.client.apiGet<{ data?: Row }>(base, id),
-		);
-		return body.data as Row;
+		const base = rowEndpointForTable(table);
+		if (base) {
+			try {
+				const body = await rethrowApi(() =>
+					session.client.apiGet<{ data?: Row }>(base, id),
+				);
+				return body.data as Row;
+			} catch (e) {
+				// The generic path is for managers and leaves out rows inherited from the
+				// foundation; the list still holds both.
+				const status = (e as { status?: number }).status;
+				if (
+					!base.startsWith(GENERIC_ROWS) ||
+					(status !== 403 && status !== 404)
+				)
+					throw e;
+			}
+		}
+		const listed = view ?? { key: table, table, label: table, singular: table };
+		let found: Row | undefined;
+		await everyPage<Row>(async (cursor) => {
+			const page = await httpApiAdapter.listRows(listed, {
+				cursor,
+				limit: 100,
+			});
+			found = page.items.find((row) => String(row.id) === id);
+			return { items: page.items, next: found ? null : page.nextCursor };
+		}, DEEP_ROWS);
+		if (!found) throw new Error("Data tidak ditemukan pada ruang kerja ini.");
+		return found;
 	},
 	async createRow(view, values) {
 		const base = requireWriteEndpoint(view.table, view.module, "post");
@@ -559,15 +674,18 @@ export const httpApiAdapter: DataAdapter = {
 		});
 		return data;
 	},
-	async runAction(view, id, action, values) {
-		const base = requireEndpoint(view.table);
-		const { status, data } = await httpJson<Row | PendingChange>(
-			`${base}/${encodeURIComponent(id)}/${action}`,
-			{
-				method: "POST",
-				body: JSON.stringify(values),
-			},
-		);
+	async runAction(view, row, action, values) {
+		const id = encodeURIComponent(String(row.id));
+		const params = action.request?.params?.(row) ?? { id: row.id };
+		const path =
+			action.request?.path.replace(/\{(\w+)\}/g, (_, name) =>
+				encodeURIComponent(String(params[name])),
+			) ?? `${requireEndpoint(view.table)}/${id}/${action.key}`;
+		const method = (action.request?.method ?? "post").toUpperCase();
+		const { status, data } = await httpJson<Row | PendingChange>(path, {
+			method,
+			...(method === "DELETE" ? {} : { body: JSON.stringify(values) }),
+		});
 		if (status === 202)
 			return {
 				message: pendingApprovalNotice(

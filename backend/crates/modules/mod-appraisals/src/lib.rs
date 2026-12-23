@@ -1,6 +1,6 @@
 use axum::{Json, Router, extract::State, routing::get};
 use edutren_core::permissions::{Permission, require_permission, require_read_permission};
-use edutren_core::{middleware::AuthContext, state::AppState};
+use edutren_core::{middleware::AuthContext, refs::ensure_reference, state::AppState};
 use edutren_shared::{ApiResponse, AppError, KeysetQuery, PaginatedResponse};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
@@ -17,6 +17,8 @@ pub struct AppraisalRequest {
     pub employee_id: Uuid,
     pub kpi_score: i32,
     pub supervision_note: Option<String>,
+    /// The newest cycle when empty.
+    pub cycle_id: Option<Uuid>,
 }
 
 #[derive(Debug, Serialize, FromRow)]
@@ -25,6 +27,7 @@ pub struct CycleRow {
     pub name: String,
     pub period: String,
     pub created_at: chrono::DateTime<chrono::Utc>,
+    pub status: String,
 }
 
 #[derive(Debug, Serialize, FromRow)]
@@ -35,6 +38,7 @@ pub struct AppraisalRow {
     pub kpi_score: i32,
     pub supervision_note: Option<String>,
     pub created_at: chrono::DateTime<chrono::Utc>,
+    pub status: String,
 }
 
 pub fn router() -> Router<AppState> {
@@ -52,15 +56,16 @@ pub async fn portal_records(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<serde_json::Value>>>, AppError> {
-    let actor = edutren_core::portal_self::actor(&state, &auth).await?;
+    let actor = edutren_core::portal_self::staff_actor(&state, &auth).await?;
     edutren_core::portal_self::rows(
         &state,
         &actor,
         &format!(
             r#"
-            SELECT to_jsonb(a) AS row
+            SELECT to_jsonb(a) || jsonb_build_object('cycle_name', c.name) AS row
             FROM m_appraisals.mod_appraisals a
-            WHERE a.scope_type = $1 AND a.scope_id = $2 AND {}
+            JOIN m_appraisals.mod_appraisal_cycles c ON c.id = a.cycle_id
+            WHERE c.scope_type = $1 AND c.scope_id = $2 AND {}
             ORDER BY a.created_at DESC LIMIT 50
             "#,
             edutren_core::portal_self::owned_employee_person("a")
@@ -89,7 +94,7 @@ pub async fn list_cycles(
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let rows = sqlx::query_as::<_, CycleRow>(
-        "SELECT id, name, period, created_at FROM m_appraisals.mod_appraisal_cycles WHERE scope_type = $1 AND scope_id = $2 ORDER BY period DESC",
+        "SELECT id, name, period, created_at, status FROM m_appraisals.mod_appraisal_cycles WHERE scope_type = $1 AND scope_id = $2 ORDER BY period DESC",
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
@@ -130,7 +135,7 @@ pub async fn create_cycle(
         ));
     }
     let row = sqlx::query_as::<_, CycleRow>(
-        "SELECT id, name, period, created_at FROM m_appraisals.mod_appraisal_cycles WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+        "SELECT id, name, period, created_at, status FROM m_appraisals.mod_appraisal_cycles WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
     )
     .bind(id)
     .bind(scope_type.as_str())
@@ -151,7 +156,7 @@ pub async fn list_appraisals(
     let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, AppraisalRow>(
         r#"
-        SELECT a.id, a.cycle_id, a.employee_id, a.kpi_score, a.supervision_note, a.created_at
+        SELECT a.id, a.cycle_id, a.employee_id, a.kpi_score, a.supervision_note, a.created_at, a.status
         FROM m_appraisals.mod_appraisals a
         JOIN m_appraisals.mod_appraisal_cycles c ON c.id = a.cycle_id
         WHERE c.scope_type = $1 AND c.scope_id = $2
@@ -185,11 +190,22 @@ pub async fn create_appraisal(
         ));
     }
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    ensure_reference(
+        &state.pool,
+        "m_appraisals.mod_appraisal_cycles",
+        "cycle_id",
+        &auth,
+        req.cycle_id,
+    )
+    .await?;
     let cycle: Option<Uuid> = sqlx::query_scalar(
-        "SELECT id FROM m_appraisals.mod_appraisal_cycles WHERE id = (SELECT MAX(id) FROM m_appraisals.mod_appraisal_cycles WHERE scope_type = $1 AND scope_id = $2)",
+        "SELECT id FROM m_appraisals.mod_appraisal_cycles
+         WHERE scope_type = $1 AND scope_id = $2 AND ($3::uuid IS NULL OR id = $3)
+         ORDER BY id DESC LIMIT 1",
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(req.cycle_id)
     .fetch_optional(&state.pool)
     .await?;
     let cycle_id = cycle.ok_or_else(|| {
@@ -223,7 +239,7 @@ pub async fn create_appraisal(
         ));
     }
     let row = sqlx::query_as::<_, AppraisalRow>(
-        "SELECT id, cycle_id, employee_id, kpi_score, supervision_note, created_at FROM m_appraisals.mod_appraisals WHERE id = $1",
+        "SELECT id, cycle_id, employee_id, kpi_score, supervision_note, created_at, status FROM m_appraisals.mod_appraisals WHERE id = $1",
     )
     .bind(id)
     .fetch_one(&state.pool)

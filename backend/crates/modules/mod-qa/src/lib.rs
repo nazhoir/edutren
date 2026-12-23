@@ -792,6 +792,7 @@ pub async fn create_rtm(
 #[derive(Debug, Deserialize)]
 pub struct CreateAccreditationRequest {
     pub instrument: String,
+    pub score: Option<f64>,
 }
 
 #[derive(Debug, Serialize, FromRow)]
@@ -851,14 +852,15 @@ pub async fn create_accreditation(
     let id = Uuid::now_v7();
     sqlx::query(
         r#"
-        INSERT INTO m_quality_assurance.qa_spme_accreditations (id, scope_type, scope_id, instrument)
-        VALUES ($1, $2, $3, $4)
+        INSERT INTO m_quality_assurance.qa_spme_accreditations (id, scope_type, scope_id, instrument, score)
+        VALUES ($1, $2, $3, $4, $5::float8::numeric)
         "#,
     )
     .bind(id)
     .bind(scope_type.as_str())
     .bind(scope_id)
     .bind(instrument)
+    .bind(req.score)
     .execute(&state.pool)
     .await?;
     let sql = format!(
@@ -1019,6 +1021,7 @@ pub struct CreateGrantRequest {
     pub budget: Option<f64>,
     pub starts_on: Option<String>,
     pub ends_on: Option<String>,
+    pub contract_file_key: Option<String>,
 }
 
 #[derive(Debug, Serialize, FromRow)]
@@ -1034,9 +1037,10 @@ pub struct GrantRow {
     pub starts_on: Option<NaiveDate>,
     pub ends_on: Option<NaiveDate>,
     pub created_at: DateTime<Utc>,
+    pub contract_file_key: Option<String>,
 }
 
-const GRANT_COLUMNS: &str = "id, title, scheme, leader_employee_id, members, budget::float8 AS budget, status, review_note, starts_on, ends_on, created_at";
+const GRANT_COLUMNS: &str = "id, title, scheme, leader_employee_id, members, budget::float8 AS budget, status, review_note, starts_on, ends_on, created_at, contract_file_key";
 
 pub async fn list_grants(
     State(state): State<AppState>,
@@ -1137,8 +1141,8 @@ pub async fn create_grant(
         r#"
         INSERT INTO m_lppm_activities.lppm_grants
             (id, scope_type, scope_id, title, scheme, leader_employee_id, members,
-             budget, starts_on, ends_on)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8::numeric, $9, $10)
+             budget, starts_on, ends_on, contract_file_key)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8::numeric, $9, $10, $11)
         "#,
     )
     .bind(id)
@@ -1151,6 +1155,11 @@ pub async fn create_grant(
     .bind(budget.to_string())
     .bind(starts_on)
     .bind(ends_on)
+    .bind(edutren_core::input::optional_text(
+        req.contract_file_key.as_deref(),
+        "contract_file_key",
+        300,
+    )?)
     .execute(&state.pool)
     .await?;
     let sql = format!(
@@ -1503,6 +1512,7 @@ pub struct CreateActivityRequest {
     pub budget: Option<f64>,
     pub photo_key: Option<String>,
     pub evidence_standard_id: Option<Uuid>,
+    pub report_file_key: Option<String>,
 }
 
 #[derive(Debug, Serialize, FromRow)]
@@ -1593,8 +1603,8 @@ pub async fn create_activity(
     sqlx::query(
         r#"
         INSERT INTO m_lppm_activities.lppm_campus_activities
-            (id, scope_type, scope_id, title, activity_date, budget, photo_key, evidence_standard_id)
-        VALUES ($1, $2, $3, $4, $5, $6::numeric, $7, $8)
+            (id, scope_type, scope_id, title, activity_date, budget, photo_key, evidence_standard_id, report_file_key)
+        VALUES ($1, $2, $3, $4, $5, $6::numeric, $7, $8, $9)
         "#,
     )
     .bind(id)
@@ -1605,6 +1615,7 @@ pub async fn create_activity(
     .bind(budget.to_string())
     .bind(optional_text(req.photo_key.as_deref()))
     .bind(req.evidence_standard_id)
+    .bind(edutren_core::input::optional_text(req.report_file_key.as_deref(), "report_file_key", 300)?)
     .execute(&state.pool)
     .await?;
     let sql = format!(

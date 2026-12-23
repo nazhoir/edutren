@@ -6,8 +6,8 @@ Ringkasan: **63/63 modul lulus**.
 
 | Modul | Tabel | Rute | manifest | sync | table_parity | permission | write_guard | write_audit | openapi | rls | money | fk_privacy | ui |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| [academic](./academic.md) | 47 | 65 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
-| [accounting](./accounting.md) | 6 | 9 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
+| [academic](./academic.md) | 48 | 81 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
+| [accounting](./accounting.md) | 6 | 10 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [admissions](./admissions.md) | 0 | 5 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [ai_assistant](./ai_assistant.md) | 1 | 4 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [alumni](./alumni.md) | 2 | 6 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
@@ -16,13 +16,13 @@ Ringkasan: **63/63 modul lulus**.
 | [assets](./assets.md) | 4 | 6 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [attendance](./attendance.md) | 1 | 4 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [blog](./blog.md) | 2 | 5 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
-| [boarding](./boarding.md) | 13 | 10 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
+| [boarding](./boarding.md) | 13 | 20 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [cashless_card](./cashless_card.md) | 0 | 2 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
-| [cbt](./cbt.md) | 8 | 14 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
+| [cbt](./cbt.md) | 8 | 23 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [cooperative](./cooperative.md) | 3 | 8 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
-| [counseling](./counseling.md) | 12 | 23 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
+| [counseling](./counseling.md) | 12 | 46 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [course_registration](./course_registration.md) | 0 | 6 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
-| [courses](./courses.md) | 10 | 12 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
+| [courses](./courses.md) | 10 | 24 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [dapodik_emis](./dapodik_emis.md) | 1 | 4 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [discipline](./discipline.md) | 2 | 7 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [elearning](./elearning.md) | 7 | 16 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
@@ -40,7 +40,7 @@ Ringkasan: **63/63 modul lulus**.
 | [journal](./journal.md) | 4 | 11 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [kiosk](./kiosk.md) | 1 | 5 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [lecturer_workload](./lecturer_workload.md) | 0 | 2 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
-| [letters](./letters.md) | 9 | 41 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
+| [letters](./letters.md) | 9 | 45 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [library](./library.md) | 5 | 11 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [lppm_activities](./lppm_activities.md) | 4 | 8 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [obe](./obe.md) | 3 | 7 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
@@ -50,22 +50,22 @@ Ringkasan: **63/63 modul lulus**.
 | [payroll](./payroll.md) | 4 | 13 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [pddikti_connector](./pddikti_connector.md) | 3 | 9 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [permits](./permits.md) | 0 | 7 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
-| [pos](./pos.md) | 11 | 9 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
+| [pos](./pos.md) | 13 | 49 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [quality_assurance](./quality_assurance.md) | 7 | 17 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [question_bank](./question_bank.md) | 0 | 4 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [recruitment](./recruitment.md) | 1 | 4 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
-| [report_cards](./report_cards.md) | 0 | 11 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
+| [report_cards](./report_cards.md) | 0 | 26 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [repository](./repository.md) | 2 | 9 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [sign](./sign.md) | 2 | 12 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [student_affairs](./student_affairs.md) | 2 | 4 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [students](./students.md) | 4 | 13 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
-| [tahfidz](./tahfidz.md) | 0 | 5 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
-| [teaching_modules](./teaching_modules.md) | 1 | 5 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
+| [tahfidz](./tahfidz.md) | 0 | 17 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
+| [teaching_modules](./teaching_modules.md) | 1 | 7 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [thesis](./thesis.md) | 0 | 7 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [time_off](./time_off.md) | 3 | 8 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
-| [timetable](./timetable.md) | 0 | 4 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
+| [timetable](./timetable.md) | 0 | 14 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [transport](./transport.md) | 4 | 9 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
-| [wallet](./wallet.md) | 5 | 14 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
+| [wallet](./wallet.md) | 5 | 15 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [website](./website.md) | 3 | 19 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [whatsapp](./whatsapp.md) | 2 | 6 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [ziswaf](./ziswaf.md) | 3 | 8 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |

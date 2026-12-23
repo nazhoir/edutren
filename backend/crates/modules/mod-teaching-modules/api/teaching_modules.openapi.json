@@ -84,6 +84,36 @@
         ]
       }
     },
+    "/api/v1/teaching_modules/{id}": {
+      "patch": {
+        "operationId": "patch_teaching_modules_update",
+        "summary": "update",
+        "tags": [
+          "teaching_modules"
+        ],
+        "x-edutren-module": "teaching_modules",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "teaching_modules.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/teaching_modules/{id}/approve": {
       "post": {
         "operationId": "post_teaching_modules_approve",
@@ -137,6 +167,36 @@
           }
         },
         "x-edutren-permission": "teaching_modules.publish",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/teaching_modules/{id}/revise": {
+      "post": {
+        "operationId": "post_teaching_modules_revise",
+        "summary": "revise",
+        "tags": [
+          "teaching_modules"
+        ],
+        "x-edutren-module": "teaching_modules",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "teaching_modules.write",
         "security": [
           {
             "bearer_auth": []

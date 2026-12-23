@@ -55,10 +55,12 @@ pub struct SubjectRow {
     /// Weekly lesson hours per grade, e.g. `{"10": 2, "11": 5}`; only for catalog subjects.
     pub grade_hours: Option<serde_json::Value>,
     pub shown_in: String,
+    pub report_order: Option<i32>,
+    pub levels: Option<String>,
 }
 
 const SUBJECT_COLUMNS: &str = "id, code, name, category, weekly_hours, kktp_default, status, scope_type, \
-     framework_type, stage, cluster, subject_group, phases, grade_hours, shown_in";
+     framework_type, stage, cluster, subject_group, phases, grade_hours, shown_in, report_order, levels";
 
 #[derive(Debug, Deserialize)]
 pub struct CreateSubjectRequest {
@@ -72,6 +74,8 @@ pub struct CreateSubjectRequest {
     pub cluster: Option<String>,
     pub subject_group: Option<String>,
     pub phases: Option<String>,
+    pub report_order: Option<i32>,
+    pub levels: Option<String>,
 }
 
 #[derive(Debug, Serialize, FromRow)]
@@ -104,6 +108,8 @@ pub struct CalendarEventRow {
     pub ends_on: NaiveDate,
     pub audience: String,
     pub scope_type: String,
+    pub is_effective_day: bool,
+    pub note: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -113,6 +119,8 @@ pub struct CreateCalendarEventRequest {
     pub starts_on: NaiveDate,
     pub ends_on: NaiveDate,
     pub audience: Option<String>,
+    pub is_effective_day: Option<bool>,
+    pub note: Option<String>,
 }
 
 #[derive(Debug, Serialize, FromRow)]
@@ -123,6 +131,9 @@ pub struct PromotionBatchRow {
     pub period_from_id: Uuid,
     pub academic_year_to: String,
     pub status: String,
+    pub meeting_on: Option<NaiveDate>,
+    pub minutes_number: Option<String>,
+    pub note: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -131,6 +142,9 @@ pub struct CreatePromotionBatchRequest {
     pub kind: String,
     pub period_from_id: Uuid,
     pub academic_year_to: String,
+    pub meeting_on: Option<NaiveDate>,
+    pub minutes_number: Option<String>,
+    pub note: Option<String>,
 }
 
 /// Basic academic data read scale: the active workspace + its parent foundation (when it is an institution).
@@ -147,9 +161,7 @@ pub(crate) fn basic_read_scopes(
     Ok((scope_type, scope_id, foundation_id))
 }
 
-/// Inheritance SQL predicate: rows owned by the active workspace, or rows of the parent Foundation.
-/// Parameters: `$1` scope_type, `$2` scope_id, `$3` foundation_id (may be NULL).
-pub(crate) const INHERITED_SCOPE_FILTER: &str = "((scope_type = $1 AND scope_id = $2) OR ($3::uuid IS NOT NULL AND scope_type = 'FOUNDATION' AND scope_id = $3))";
+pub(crate) use edutren_core::foundation_basic::INHERITED_SCOPE_FILTER;
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -420,8 +432,8 @@ async fn create_subject(
     let row = sqlx::query_as::<_, SubjectRow>(&format!(
         "INSERT INTO m_academic.edu_subjects
             (id, scope_type, scope_id, code, name, category, weekly_hours, kktp_default,
-             framework_type, stage, cluster, subject_group, phases)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+             framework_type, stage, cluster, subject_group, phases, report_order, levels)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
          RETURNING {SUBJECT_COLUMNS}"
     ))
     .bind(Uuid::now_v7())
@@ -437,6 +449,12 @@ async fn create_subject(
     .bind(cluster)
     .bind(subject_group)
     .bind(phases)
+    .bind(req.report_order)
+    .bind(edutren_core::input::optional_text(
+        req.levels.as_deref(),
+        "levels",
+        200,
+    )?)
     .fetch_one(&mut *tx)
     .await?;
     AuditRecorder::record(
@@ -514,7 +532,7 @@ async fn list_events(
     let (scope_type, scope_id, foundation_id) = basic_read_scopes(&auth)?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let rows = sqlx::query_as::<_, CalendarEventRow>(&format!(
-        "SELECT id, title, kind, starts_on, ends_on, audience, scope_type
+        "SELECT id, title, kind, starts_on, ends_on, audience, scope_type, is_effective_day, note
          FROM m_academic.edu_calendar_events
          WHERE {INHERITED_SCOPE_FILTER} ORDER BY starts_on"
     ))
@@ -537,9 +555,9 @@ async fn create_event(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let row = sqlx::query_as::<_, CalendarEventRow>(
-        "INSERT INTO m_academic.edu_calendar_events (id, scope_type, scope_id, title, kind, starts_on, ends_on, audience)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-         RETURNING id, title, kind, starts_on, ends_on, audience, scope_type",
+        "INSERT INTO m_academic.edu_calendar_events (id, scope_type, scope_id, title, kind, starts_on, ends_on, audience, is_effective_day, note)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+         RETURNING id, title, kind, starts_on, ends_on, audience, scope_type, is_effective_day, note",
     )
     .bind(Uuid::now_v7())
     .bind(scope_type.as_str())
@@ -553,6 +571,8 @@ async fn create_event(
             .unwrap_or_else(|| "SEMUA".into())
             .to_ascii_uppercase(),
     )
+    .bind(req.is_effective_day.unwrap_or(false))
+    .bind(edutren_core::input::optional_text(req.note.as_deref(), "note", 2000)?)
     .fetch_one(&mut *tx)
     .await?;
     tx.commit().await?;
@@ -567,7 +587,7 @@ async fn list_promotions(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let rows = sqlx::query_as::<_, PromotionBatchRow>(
-        "SELECT id, name, kind, period_from_id, academic_year_to, status FROM m_academic.edu_promotion_batches
+        "SELECT id, name, kind, period_from_id, academic_year_to, status, meeting_on, minutes_number, note FROM m_academic.edu_promotion_batches
          WHERE scope_type = $1 AND scope_id = $2 ORDER BY created_at DESC",
     )
     .bind(scope_type.as_str())
@@ -587,9 +607,9 @@ async fn create_promotion(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let row = sqlx::query_as::<_, PromotionBatchRow>(
-        "INSERT INTO m_academic.edu_promotion_batches (id, scope_type, scope_id, name, kind, period_from_id, academic_year_to)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
-         RETURNING id, name, kind, period_from_id, academic_year_to, status",
+        "INSERT INTO m_academic.edu_promotion_batches (id, scope_type, scope_id, name, kind, period_from_id, academic_year_to, meeting_on, minutes_number, note)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+         RETURNING id, name, kind, period_from_id, academic_year_to, status, meeting_on, minutes_number, note",
     )
     .bind(Uuid::now_v7())
     .bind(scope_type.as_str())
@@ -598,6 +618,9 @@ async fn create_promotion(
     .bind(req.kind.trim().to_ascii_uppercase())
     .bind(req.period_from_id)
     .bind(req.academic_year_to.trim())
+    .bind(req.meeting_on)
+    .bind(edutren_core::input::optional_text(req.minutes_number.as_deref(), "minutes_number", 80)?)
+    .bind(edutren_core::input::optional_text(req.note.as_deref(), "note", 2000)?)
     .fetch_one(&mut *tx)
     .await?;
     tx.commit().await?;

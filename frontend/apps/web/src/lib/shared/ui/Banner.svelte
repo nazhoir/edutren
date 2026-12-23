@@ -31,6 +31,6 @@ const {
 		{#if actions}<div class="mt-2 flex flex-wrap gap-2">{@render actions()}</div>{/if}
 	</div>
 	{#if onDismiss}
-		<button type="button" class="grid size-8 place-items-center rounded hover:bg-black/5" aria-label="Tutup pemberitahuan" onclick={onDismiss}><Icon name="x" size={16} /></button>
+		<button type="button" class="-my-1.5 grid size-8 shrink-0 cursor-pointer place-items-center rounded hover:bg-black/5" aria-label="Tutup pemberitahuan" onclick={onDismiss}><Icon name="x" size={16} /></button>
 	{/if}
 </div>

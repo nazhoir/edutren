@@ -2,7 +2,7 @@
 // Library circulation desk wired to `/api/v1/library/circulations`.
 import { onMount } from "svelte";
 import { session } from "#lib";
-import { dateId } from "../../shared/core/format";
+import { dateId, isoDate } from "../../shared/core/format";
 import {
 	Banner,
 	Button,
@@ -11,7 +11,9 @@ import {
 	StatusBadge,
 	Tabs,
 } from "../../shared/ui/index";
-import { controlMonoClass } from "../../shared/ui/form/control";
+import { controlClass } from "../../shared/ui/form/control";
+import EntityPicker from "../EntityPicker.svelte";
+import { relationLabel } from "../relationLabels.svelte";
 import { viewHref } from "../viewSlugs";
 
 interface CirculationItem {
@@ -29,9 +31,10 @@ const { code }: { code: string; viewKey: string } = $props();
 let rows = $state<CirculationItem[]>([]);
 let nextCursor = $state<string | null>(null);
 let tab = $state<"ACTIVE" | "RETURNED" | "ALL">("ACTIVE");
-let copyId = $state("");
-let studentId = $state("");
-let dueOn = $state("");
+let copyId = $state<string | null>(null);
+let studentId = $state<string | null>(null);
+/** A week from today, the usual loan. */
+let dueOn = $state(isoDate(new Date(Date.now() + 7 * 86_400_000)));
 let loading = $state(true);
 let loadingMore = $state(false);
 let busy = $state(false);
@@ -45,6 +48,11 @@ const filtered = $derived(
 			? rows.filter((r) => Boolean(r.returned_on))
 			: rows.filter((r) => !r.returned_on),
 );
+
+function loanStatus(loan: CirculationItem): string {
+	if (loan.returned_on) return "RETURNED";
+	return loan.due_on < isoDate(new Date()) ? "LOANED_OVERDUE" : "LOANED";
+}
 
 async function load(more = false) {
 	if (more) {
@@ -80,13 +88,13 @@ async function borrow(e: SubmitEvent) {
 		await session.client.apiWrite("/library/circulations", {
 			method: "POST",
 			body: JSON.stringify({
-				copy_id: copyId.trim(),
-				student_id: studentId.trim(),
+				copy_id: copyId,
+				student_id: studentId,
 				due_on: dueOn,
 			}),
 		});
-		copyId = "";
-		studentId = "";
+		copyId = null;
+		studentId = null;
 		notice = "Peminjaman berhasil dicatat.";
 		await load();
 	} catch (err) {
@@ -132,11 +140,34 @@ onMount(() => void load());
 	{#if notice}<Banner tone="success" onDismiss={() => (notice = null)}>{notice}</Banner>{/if}
 	{#if error}<Banner tone="danger" onDismiss={() => (error = null)}>{error}</Banner>{/if}
 
-	<form class="grid gap-2 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-4" onsubmit={borrow}>
-		<input class={controlMonoClass} required placeholder="ID Eksemplar (UUID)" bind:value={copyId} />
-		<input class={controlMonoClass} required placeholder="ID Peserta Didik (UUID)" bind:value={studentId} />
-		<input class={controlMonoClass} type="date" required bind:value={dueOn} />
-		<Button type="submit" variant="primary" loading={busy}>Catat pinjam</Button>
+	<form
+		class="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1.2fr)_minmax(0,0.8fr)_auto] md:items-end"
+		onsubmit={borrow}
+	>
+		<div>
+			<label class="mb-1.5 block text-sm font-medium text-slate-800" for="loan-copy">Buku</label>
+			<EntityPicker
+				id="loan-copy"
+				table="lib_book_copies"
+				value={copyId}
+				placeholder="Cari judul atau pindai barcode…"
+				onChange={(value) => (copyId = value)}
+			/>
+		</div>
+		<div>
+			<label class="mb-1.5 block text-sm font-medium text-slate-800" for="loan-student">Peminjam</label>
+			<EntityPicker
+				id="loan-student"
+				table="mod_students"
+				value={studentId}
+				onChange={(value) => (studentId = value)}
+			/>
+		</div>
+		<div>
+			<label class="mb-1.5 block text-sm font-medium text-slate-800" for="loan-due">Kembali paling lambat</label>
+			<input id="loan-due" class={controlClass} type="date" required bind:value={dueOn} />
+		</div>
+		<Button type="submit" variant="primary" loading={busy} disabled={!copyId || !studentId || !dueOn}>Catat pinjam</Button>
 	</form>
 
 	<Tabs
@@ -155,25 +186,25 @@ onMount(() => void load());
 		<EmptyState icon="book-open" title="Belum ada transaksi" description="Catat peminjaman pertama menggunakan formulir di atas." />
 	{:else}
 		<div class="overflow-x-auto rounded-xl border border-slate-200 bg-white">
-			<table class="w-full min-w-[580px] text-left text-xs">
-				<thead class="bg-slate-50 text-slate-600">
+			<table class="w-full min-w-[580px] text-left text-sm">
+				<thead class="bg-slate-50 text-xs text-slate-600">
 					<tr>
-						<th class="px-3 py-2">Eksemplar</th>
+						<th class="px-3 py-2">Buku</th>
 						<th class="px-3 py-2">Peminjam</th>
 						<th class="px-3 py-2">Pinjam</th>
 						<th class="px-3 py-2">Jatuh tempo</th>
 						<th class="px-3 py-2">Status</th>
-						<th class="px-3 py-2"></th>
+						<th class="px-3 py-2"><span class="sr-only">Aksi</span></th>
 					</tr>
 				</thead>
 				<tbody class="divide-y divide-slate-100">
 					{#each filtered as r (r.id)}
 						<tr>
-							<td class="px-3 py-2 font-mono text-slate-700">{r.copy_id}</td>
-							<td class="px-3 py-2 font-mono text-slate-700">{r.student_id}</td>
+							<td class="px-3 py-2 text-slate-900">{relationLabel("lib_book_copies", r.copy_id) ?? "Buku tidak dikenal"}</td>
+							<td class="px-3 py-2 text-slate-900">{relationLabel("mod_students", r.student_id) ?? "Peminjam tidak dikenal"}</td>
 							<td class="px-3 py-2 text-slate-600">{dateId(r.borrowed_on)}</td>
 							<td class="px-3 py-2 text-slate-600">{dateId(r.due_on)}</td>
-							<td class="px-3 py-2"><StatusBadge value={r.returned_on ? "RETURNED" : (r.status ?? "BORROWED")} /></td>
+							<td class="px-3 py-2"><StatusBadge value={loanStatus(r)} /></td>
 							<td class="px-3 py-2 text-right">
 								{#if !r.returned_on}
 									<Button size="sm" variant="primary" loading={busy} onclick={() => void returnBook(r.id)}>Kembalikan</Button>

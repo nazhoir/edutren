@@ -93,7 +93,7 @@ pub fn evaluate(input: &ReadinessInput) -> Vec<ReadinessCheck> {
             label: "Pengiriman email",
             ok: input.smtp_host || input.email_bridge_active,
             required: false,
-            hint: "Isi SMTP_HOST, SMTP_USERNAME, SMTP_PASSWORD, dan SMTP_FROM — atau aktifkan mode bridge email Edutren (AWS SES) dengan token lisensi aktif.",
+            hint: "Isi SMTP_HOST, SMTP_USERNAME, SMTP_PASSWORD, dan SMTP_FROM, atau aktifkan mode bridge email Edutren (AWS SES) dengan token lisensi aktif.",
         },
         ReadinessCheck {
             key: "verified_domain",

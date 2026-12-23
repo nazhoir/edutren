@@ -1,6 +1,7 @@
 export { default as Avatar } from "./Avatar.svelte";
 export { default as Banner } from "./Banner.svelte";
 export { default as Button } from "./Button.svelte";
+export { confirmDialog } from "./confirm.svelte";
 export { default as Dialog } from "./Dialog.svelte";
 export { default as EmptyState } from "./EmptyState.svelte";
 export { default as Icon } from "./Icon.svelte";

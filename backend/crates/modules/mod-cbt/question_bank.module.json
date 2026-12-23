@@ -71,8 +71,8 @@
       "description": "Membaca data akademik modul."
     },
     {
-      "key": "question_bank.write",
-      "description": "Menulis data akademik modul."
+      "key": "question_bank.teaching_write",
+      "description": "Mengisi nilai, hasil belajar, dan soal ujian."
     }
   ],
   "ui": {

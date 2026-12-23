@@ -126,6 +126,14 @@
       "description": "Aksi swalayan staf/portal atas identitas token."
     },
     {
+      "key": "elearning.teaching_read",
+      "description": "Membaca nilai, hasil belajar, dan jawaban ujian."
+    },
+    {
+      "key": "elearning.teaching_write",
+      "description": "Mengisi nilai, hasil belajar, dan soal ujian."
+    },
+    {
       "key": "elearning.write",
       "description": "Menulis data akademik modul."
     }
@@ -167,7 +175,7 @@
           },
           "route": "/modules/elearning/submissions",
           "order": 4,
-          "permission": "elearning.read"
+          "permission": "elearning.teaching_read"
         }
       ],
       "pages": [
@@ -197,7 +205,7 @@
           "type": "list",
           "route": "/modules/elearning/submissions",
           "entity": "lms_submissions",
-          "permission": "elearning.read"
+          "permission": "elearning.teaching_read"
         },
         {
           "id": "kuis",

@@ -121,6 +121,10 @@ Endpoint berikut dipasang lewat `.merge(...)` di router modul dan baru terdata s
 | list templates | `HrRead` atau `LetterProcess` atau `SelfService` | `GET /letters/templates` | — | Ada (API) |
 | list requests | `HrRead` atau `LetterProcess` atau `SelfService` | `GET /letters/requests` | — | Ada (API) |
 | create request | `SelfService` | `POST /letters/requests` | — | Ada (API) |
+| jawab ajuan | `HrWrite` atau `LetterProcess` | `POST /letters/requests/{id}/status` | `REPLY_REQUIRED`, `STATUS_FINAL` | Ada |
+| surat yang dapat diajukan (portal) | identitas token | `GET /portal/letters/templates` | — | Ada |
+| anak yang dapat diwakili (portal) | identitas token | `GET /portal/letters/students` | — | Ada |
+| ajukan surat (portal) | identitas token | `POST /portal/letters/requests` | `STUDENT_REQUIRED`, `STUDENT_NOT_LINKED`, `LETTER_NOT_REQUESTABLE`, `DATE_IN_PAST` | Ada |
 | list incoming | `HrRead` atau `LetterProcess` | `GET /letters/incoming` | — | Ada (API) |
 | create incoming | `HrWrite` atau `LetterProcess` | `POST /letters/incoming` | — | Ada (API) |
 | list dispositions | `HrRead` atau `LetterProcess` | `GET /letters/dispositions` | — | Ada (API) |
@@ -202,6 +206,8 @@ Notifikasi (target): penanda tangan — surat menunggu; pembuat — surat ditand
 | G-02 | ~~Persetujuan sebelum tanda tangan belum mengirim event otomatis ke `approvals`.~~ Sudah terhubung lewat `ApprovalPort` (`LETTER_APPROVAL`). | Selesai | P2 | catatan WP-2.1 |
 | G-03 | ~~Perizinan & surat masuk belum ada.~~ Sudah tersedia (`ltr_requests`, `ltr_incoming`, `ltr_dispositions`). | Selesai | P2 | — |
 | G-04 | Daftar/detail surat memakai guard `LetterProcess`/`HrRead`/`SelfService`; editor rich-text Tiptap belum terpasang. | Pengeditan isi masih berbasis HTML/toolbar ringan. | P2 | T-110, §10 standar |
+| G-05 | ~~Siswa dan wali tidak dapat mengajukan surat.~~ Sudah lewat portal; petugas menjawab dan pemohon diberi tahu. | Selesai | P1 | K-80 |
+| G-06 | `access_role` templat dan `request_number` ajuan belum dipakai. | Semua templat yang ditandai dapat diajukan tampil untuk siswa dan wali. | P3 | — |
 
 ## Lampiran A — Kondisi Kode (otomatis)
 
@@ -224,7 +230,7 @@ Notifikasi (target): penanda tangan — surat menunggu; pembuat — surat ditand
 | Peran terkait | — |
 | UI web generik `/modules/letters` | ya |
 | Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/letters/LetterEditor.svelte`, `frontend/apps/web/src/lib/letters/LetterPrintPanel.svelte`, `frontend/apps/web/src/routes/print-settings/+page.svelte` |
-| Jumlah endpoint / tabel | 41 / 9 |
+| Jumlah endpoint / tabel | 45 / 9 |
 
 ### A.2 Endpoint
 
@@ -270,7 +276,11 @@ Notifikasi (target): penanda tangan — surat menunggu; pembuat — surat ditand
 | GET | `/letters/dispositions` | `list_dispositions` | staff | HrRead atau LetterProcess | KeysetQuery | halaman `DispositionRow` | — | — |
 | POST | `/letters/dispositions` | `create_disposition` | staff | Approve atau LetterProcess | CreateDispositionRequest | `DispositionRow` | gateway | — |
 | POST | `/letters/dispositions/{id}/status` | `transition_disposition_status` | staff | Approve atau HrWrite atau LetterProcess | DispositionStatusRequest | `DispositionRow` | domain + gateway | — |
+| POST | `/letters/requests/{id}/status` | `answer_request` | staff | HrWrite atau LetterProcess | AnswerRequest | `Value` | gateway | — |
 | GET | `/portal/letters/requests` | `portal_requests` | portal | terautentikasi (tanpa izin khusus) | KeysetQuery | Response | — | — |
+| POST | `/portal/letters/requests` | `request_mine` | portal | PortalSelf | MyLetterRequest | `Value` | gateway | — |
+| GET | `/portal/letters/templates` | `requestable_templates` | portal | PortalSelf | — | daftar `RequestableTemplate` | — | — |
+| GET | `/portal/letters/students` | `students_to_ask_for` | portal | PortalSelf | — | daftar `ChildChoice` | — | — |
 
 ### A.3 DTO request
 
@@ -489,6 +499,23 @@ Notifikasi (target): penanda tangan — surat menunggu; pembuat — surat ditand
 | `status` | `String` | ya | — |
 | `response` | `Option<String>` | tidak | — |
 
+**`AnswerRequest`** — dipakai `POST /letters/requests/{id}/status`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `status` | `String` | ya | `PROCESSING`, `DONE`, or `REJECTED`. |
+| `reply` | `Option<String>` | tidak | What the requester reads: where to pick the letter up, or why it is refused. |
+
+**`MyLetterRequest`** — dipakai `POST /portal/letters/requests`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `template_id` | `Uuid` | ya | — |
+| `student_id` | `Option<Uuid>` | tidak | The child a guardian asks for; may be left out when there is only one. |
+| `purpose` | `String` | ya | — |
+| `needed_by` | `Option<NaiveDate>` | tidak | — |
+| `note` | `Option<String>` | tidak | — |
+
 ### A.4 DTO response
 
 - **`LetterRow`**: `id`, `letter_number`, `title`, `body`, `sign_document_id`?, `created_at`, `status`, `template_id`?, `recipient`?, `recipient_role`?, `recipient_address`?, `attachment`?, `classification_code`?, `letter_date`?, `letterhead_id`?, `design_json`, `signers_json`, `qr_config_json`, `header_text`?, `footer_text`?, `number_manual`, `verification_token`?, `version_no`, `revised_from_id`?, `published_at`?, `cancelled_at`?, `cancellation_reason`?, `updated_at`, `signers_status`?
@@ -497,9 +524,11 @@ Notifikasi (target): penanda tangan — surat menunggu; pembuat — surat ditand
 - **`SignerProfileRow`**: `id`, `label`, `opening_phrase`?, `role_title`, `full_name`, `identity_label`?, `identity_number`?, `rank_title`?, `signature_asset_id`?, `stamp_asset_id`?, `extra_info`?, `is_default`, `created_at`, `updated_at`
 - **`AssetMetaRow`**: `id`, `kind`, `name`, `mime_type`, `size_bytes`, `sha256_hex`, `storage_ref`?, `data_url`, `created_at`
 - **`TemplateRow`**: `id`, `name`, `category`, `description`?, `classification_code`, `body`, `signer_role`, `requestable`, `requires_approval`, `status`, `is_favorite`, `is_default`, `access_role`?, `letterhead_id`?, `number_kind`?, `design_json`, `signers_json`, `qr_config_json`, `header_text`?, `footer_text`?
-- **`RequestRow`**: `id`, `request_number`?, `template_id`, `requester_kind`, `requester_user_id`?, `requester_name`, `purpose`, `needed_by`?, `status`
+- **`RequestRow`**: `id`, `request_number`?, `template_id`, `requester_kind`, `requester_user_id`?, `requester_name`, `purpose`, `needed_by`?, `status`, `created_at`, `student_id`?, `note`?, `reply`?
 - **`IncomingRow`**: `id`, `agenda_number`?, `received_on`, `letter_number`, `letter_date`?, `sender`, `subject`, `nature`, `attachment_key`?, `status`
 - **`DispositionRow`**: `id`, `incoming_id`, `to_employee_id`, `instruction`, `note`?, `due_on`?, `status`, `response`?
+- **`RequestableTemplate`**: `id`, `name`, `category`, `description`?
+- **`ChildChoice`**: `id`, `label`
 
 ### A.5 Tabel dan kolom
 
@@ -616,6 +645,7 @@ Unik: `UNIQUE (scope_id, name)`
 | `created_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
 | `updated_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
 | `person_id` | `UUID` | tidak | — | — | `core_persons` |
+| `reply` | `TEXT` | tidak | — | — | — |
 
 **`ltr_signer_profiles`** — migrasi `20261221000118_letters_builder.sql`; RLS: ya
 
@@ -750,6 +780,7 @@ Unik: `UNIQUE (scope_id, letter_number)`
 | `ASSET_NOT_FOUND` | — | Aset surat tidak ditemukan. | DELETE /letters/assets/{id}; GET /letters/assets/{id} |
 | `BULK_RECIPIENTS_INVALID` | — | Kirim 1 sampai 200 penerima untuk surat massal. | POST /letters/bulk-generate |
 | `CONFIG_TOO_LARGE` | — | Ukuran konfigurasi {label} terlalu besar (maksimal 512 KB). | PATCH /letters/letterheads/{id}; PATCH /letters/templates/{id}; PATCH /letters/{id}; POST /letters; POST /letters/letterheads; POST /letters/templates |
+| `DATE_IN_PAST` | — | Tanggal ini sudah lewat. | POST /portal/letters/requests |
 | `DISPOSITION_INCOMPLETE` | — | Lengkapi tujuan pegawai dan instruksi disposisi. | POST /letters/incoming |
 | `DISPOSITION_NOT_FOUND` | — | Disposisi tidak ditemukan. | POST /letters/dispositions/{id}/status |
 | `EMPLOYEE_NOT_FOUND` | — | Pegawai penerima disposisi tidak ditemukan pada ruang kerja ini. | POST /letters/dispositions; POST /letters/incoming |
@@ -766,16 +797,18 @@ Unik: `UNIQUE (scope_id, letter_number)`
 | `LETTER_ALREADY_SUBMITTED` | — | Surat ini sudah diajukan untuk tanda tangan. | POST /letters/{id}/request-signing |
 | `LETTER_BODY_TOO_LARGE` | — | Isi surat terlalu panjang. | PATCH /letters/{id}; POST /letters |
 | `LETTER_DOCX_LOCKED_AFTER_SIGN` | — | Surat yang sudah diajukan atau ditandatangani tidak dapat diunduh sebagai DOCX. Unduh sebagai PDF. | GET /letters/{id}/docx |
-| `LETTER_FIELD_TOO_LONG` | — | Kolom {field} maksimal {max} karakter. | PATCH /letters/{id}; POST /letters |
+| `LETTER_FIELD_TOO_LONG` | — | Kolom {field} maksimal {max} karakter. | PATCH /letters/{id}; POST /letters; POST /letters/requests/{id}/status; POST /portal/letters/requests |
 | `LETTER_INCOMPLETE` | — | Judul dan isi surat wajib diisi. | PATCH /letters/{id}; POST /letters |
 | `LETTER_NOT_DELETABLE` | — | Hanya surat berstatus draf yang belum ditandatangani yang dapat dihapus. | DELETE /letters/{id} |
 | `LETTER_NOT_EDITABLE` | — | Hanya surat berstatus draf yang dapat diubah. | PATCH /letters/{id}; POST /letters/{id}/revisions/{rev_id}/restore |
+| `LETTER_NOT_REQUESTABLE` | — | Surat ini tidak dapat diajukan dari portal. | POST /portal/letters/requests |
 | `LETTER_NOT_SIGNABLE` | — | Surat ini tidak dapat diajukan untuk tanda tangan. | POST /letters/{id}/request-signing; POST /letters/{id}/sign |
 | `LETTER_NUMBER_EXISTS` | — | Nomor surat sudah digunakan pada ruang kerja ini. | POST /letters; POST /letters/{id}/duplicate; POST /letters/{id}/revise |
 | `LETTER_TEMPLATE_NOT_FOUND` | — | Templat surat tidak ditemukan pada ruang kerja ini. | DELETE /letters/templates/{id}; PATCH /letters/templates/{id}; POST /letters; POST /letters/bulk-generate; POST /letters/templates/{id}/duplicate |
 | `MULTI_SIGNER_REQUIRES_REQUEST` | — | Surat ini melibatkan penanda tangan lain atau lebih dari satu penanda tangan. Gunakan tombol Ajukan TTD agar setiap penanda tangan memproses gilirannya. | POST /letters/{id}/sign |
 | `NAME_REQUIRED` | — | Nama kop surat wajib diisi (maksimal 160 karakter). | PATCH /letters/letterheads/{id}; POST /letters/assets; POST /letters/letterheads |
 | `REASON_REQUIRED` | — | Alasan pembatalan atau pencabutan wajib diisi. | POST /letters/{id}/status |
+| `REPLY_REQUIRED` | — | Tulis alasan penolakan agar pemohon tahu. | POST /letters/requests/{id}/status |
 | `REQUESTER_USER_INVALID` | — | Akun pemohon tidak aktif atau bukan anggota ruang kerja ini. | POST /letters/requests; POST /letters/{id}/status |
 | `REVISION_NOT_FOUND` | — | Versi surat tidak ditemukan. | POST /letters/{id}/revisions/{rev_id}/restore |
 | `SIGNER_EXISTS` | — | Label profil penandatangan sudah digunakan. | POST /letters/signer-profiles |
@@ -784,6 +817,8 @@ Unik: `UNIQUE (scope_id, letter_number)`
 | `SIGNER_REQUIRED` | — | Tambahkan minimal satu penanda tangan beserta akun penggunanya terlebih dahulu. | POST /letters/{id}/request-signing |
 | `SIGNER_USER_INVALID` | — | Akun pengguna penanda tangan tidak valid. | POST /letters/{id}/request-signing; POST /letters/{id}/sign |
 | `SIGNER_USER_REQUIRED` | — | Pilih akun pengguna untuk setiap penanda tangan agar proses hanya dapat dilakukan oleh yang bersangkutan. | POST /letters/{id}/request-signing; POST /letters/{id}/sign |
+| `STUDENT_NOT_LINKED` | — | Akun ini belum terhubung dengan data siswa. Hubungi tata usaha. | POST /portal/letters/requests |
+| `STUDENT_REQUIRED` | — | Pilih anak yang membutuhkan surat ini. | POST /portal/letters/requests |
 | `TEMPLATE_EXISTS` | — | Salinan dengan nama tersebut sudah ada. Ubah nama templat terlebih dahulu. | POST /letters/templates/{id}/duplicate |
 
 ### A.8 Konfigurasi UI web generik

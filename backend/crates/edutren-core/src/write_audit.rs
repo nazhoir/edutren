@@ -42,6 +42,11 @@ const REDACTED_KEYS: &[&str] = &[
 /// only the actor, route, status, and entity id are recorded.
 const BODYLESS_MODULES: &[&str] = &["counseling"];
 
+/// Whether the audit log keeps only who, when, and which row for this module (K-19).
+pub fn is_bodyless(module: &str) -> bool {
+    BODYLESS_MODULES.contains(&module)
+}
+
 pub fn is_write(method: &Method) -> bool {
     matches!(
         *method,
@@ -148,7 +153,7 @@ where
             .or_else(|| req.body().size_hint().upper())
             .is_some_and(|len| len <= MAX_CAPTURE as u64)
     };
-    let bodyless = BODYLESS_MODULES.contains(&module);
+    let bodyless = is_bodyless(module);
     let (req, request_value) = if bodyless {
         (req, json!({ "captured": false }))
     } else if is_json(req.headers()) && small {

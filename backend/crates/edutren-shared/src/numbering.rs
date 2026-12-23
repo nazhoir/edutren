@@ -150,6 +150,8 @@ pub fn default_pattern(subject: &str) -> &'static str {
     match subject {
         "JOURNAL" => "JRN/{TAHUN}/{BULAN}/{SEQ:5}",
         "POS_SALE" => "POS/{TAHUN}/{BULAN}/{SEQ:5}",
+        "POS_PURCHASE" => "PB/{TAHUN}/{BULAN}/{SEQ:5}",
+        "POS_CONSIGNMENT_PAYOUT" => "BT/{TAHUN}/{BULAN}/{SEQ:5}",
         "INVOICE" => "INV/{TAHUN}/{BULAN}/{SEQ:5}",
         "LETTER" => "SURAT/{TAHUN}/{BULAN}/{SEQ:5}",
         _ => "{SEQ:5}",

@@ -14,6 +14,15 @@ const ASSET = { read: "ASSET_MANAGE", write: "ASSET_MANAGE" } as const;
 const ADMIN = { read: "MANAGE", write: "MANAGE" } as const;
 const NOT_COURSE = ["FORMAL", "PESANTREN", "DINIYAH", "HIGHER_ED"] as const;
 const SCHOOLS = ["FORMAL", "PESANTREN", "DINIYAH"] as const;
+/** The events the server can send; the same list as `EVENTS` in `mod-services`. */
+const WEBHOOK_EVENTS = [
+	{ value: "student.created", label: "Siswa baru dicatat" },
+	{ value: "student.updated", label: "Data siswa berubah" },
+	{ value: "invoice.created", label: "Tagihan dibuat" },
+	{ value: "invoice.paid", label: "Tagihan dibayar" },
+	{ value: "attendance.recorded", label: "Presensi dicatat" },
+	{ value: "permit.approved", label: "Izin disetujui" },
+];
 
 export const SERVICE_MODULES: ModuleUi[] = [
 	{
@@ -746,6 +755,19 @@ export const SERVICE_MODULES: ModuleUi[] = [
 				filters: ["status"],
 				...ADMIN,
 				form: [{ title: "Webhook", fields: ["name", "target_url", "events"] }],
+				fields: {
+					target_url: {
+						kind: "url",
+						placeholder: "https://aplikasi.sekolah.sch.id/webhook",
+						hint: "Harus diawali https dan bukan alamat jaringan lokal.",
+					},
+					events: {
+						kind: "choices",
+						label: "Kirim saat",
+						required: true,
+						options: WEBHOOK_EVENTS,
+					},
+				},
 				children: [
 					{
 						table: "oapi_deliveries",

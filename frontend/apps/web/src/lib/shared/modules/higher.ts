@@ -1,5 +1,19 @@
 import type { ModuleUi } from "./types";
 
+/** Data kinds the bridge can send (`ENTITIES` in mod-pddikti). */
+const PDDIKTI_ENTITIES = [
+	{ value: "MAHASISWA", label: "Mahasiswa" },
+	{ value: "DOSEN", label: "Dosen" },
+	{ value: "PRODI", label: "Program studi" },
+	{ value: "MATA_KULIAH", label: "Mata kuliah" },
+	{ value: "KELAS", label: "Kelas kuliah" },
+	{ value: "NILAI", label: "Nilai" },
+	{ value: "AKTIVITAS", label: "Aktivitas mahasiswa" },
+	{ value: "EMIS_SISWA", label: "Siswa (EMIS)" },
+	{ value: "EMIS_PEGAWAI", label: "Pegawai (EMIS)" },
+	{ value: "EMIS_ROMBEL", label: "Rombel (EMIS)" },
+];
+
 export const HIGHER_MODULES: ModuleUi[] = [
 	{
 		code: "pddikti_connector",
@@ -38,8 +52,19 @@ export const HIGHER_MODULES: ModuleUi[] = [
 				sort: { field: "created_at", dir: "desc" },
 				read: "MANAGE",
 				write: "MANAGE",
+				// A job carries data rows, so it starts from its configuration ("Kirim data").
+				create: false,
 				detailPanel: "pddikti/job-errors",
-				fields: { payload: { kind: "json" }, errors: { kind: "json" } },
+				fields: {
+					transport_status: {
+						kind: "select",
+						options: [
+							{ value: "PENDING", label: "Belum dikirim" },
+							{ value: "SENT", label: "Terkirim" },
+							{ value: "FAILED", label: "Gagal dikirim" },
+						],
+					},
+				},
 			},
 			{
 				key: "konfigurasi",
@@ -52,6 +77,7 @@ export const HIGHER_MODULES: ModuleUi[] = [
 				read: "MANAGE",
 				write: "MANAGE",
 				fields: {
+					entity: { kind: "select", options: PDDIKTI_ENTITIES },
 					bridge_token_ciphertext: {
 						kind: "password",
 						label: "Token bridge",
@@ -70,6 +96,7 @@ export const HIGHER_MODULES: ModuleUi[] = [
 				filters: ["entity"],
 				readonly: true,
 				read: "MANAGE",
+				fields: { entity: { kind: "select", options: PDDIKTI_ENTITIES } },
 			},
 		],
 	},
@@ -148,7 +175,6 @@ export const HIGHER_MODULES: ModuleUi[] = [
 				write: "ACADEMIC_WRITE",
 				fields: {
 					employee_id: { kind: "person", ref: "mod_employees" },
-					sister_payload: { kind: "json" },
 				},
 			},
 			{
@@ -228,7 +254,7 @@ export const HIGHER_MODULES: ModuleUi[] = [
 							"recommendation",
 							"completed_at",
 						],
-						create: true,
+						rowActions: true,
 					},
 				],
 			},
@@ -300,7 +326,6 @@ export const HIGHER_MODULES: ModuleUi[] = [
 				read: "ACADEMIC_READ",
 				write: "CONTENT_PUBLISH",
 				fields: {
-					dc_metadata: { kind: "json", label: "Metadata Dublin Core" },
 					thesis_id: { kind: "entity", ref: "pt_theses" },
 				},
 				children: [
@@ -309,7 +334,6 @@ export const HIGHER_MODULES: ModuleUi[] = [
 						fk: "item_id",
 						label: "Berkas per bab",
 						columns: ["chapter", "access_level", "embargo_until"],
-						create: true,
 					},
 				],
 			},
@@ -395,7 +419,7 @@ export const HIGHER_MODULES: ModuleUi[] = [
 						fk: "finding_id",
 						label: "PTK",
 						columns: ["action", "verified_at", "verified_by"],
-						create: true,
+						rowActions: true,
 					},
 				],
 			},
@@ -419,6 +443,7 @@ export const HIGHER_MODULES: ModuleUi[] = [
 				read: "ACADEMIC_READ",
 				write: "ACADEMIC_WRITE",
 				fields: {
+					held_on: { label: "Tanggal rapat" },
 					attendees: { kind: "tags", label: "Peserta" },
 					minutes: { kind: "richtext", rows: 8 },
 				},
@@ -442,7 +467,6 @@ export const HIGHER_MODULES: ModuleUi[] = [
 						columns: ["table_code", "generated_at", "source_modules"],
 					},
 				],
-				fields: { ledger: { kind: "json" } },
 			},
 			{
 				key: "lkps",

@@ -6,9 +6,7 @@ use axum::{
     routing::{get, patch, post},
 };
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
-use edutren_core::permissions::{
-    Permission, require_any_permission, require_permission, require_read_permission,
-};
+use edutren_core::permissions::{Permission, require_permission, require_read_permission};
 use edutren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
 use edutren_shared::audit::{AuditEntry, AuditRecorder};
 use edutren_shared::{ApiResponse, AppError};
@@ -131,6 +129,8 @@ pub struct TerBracketRow {
 
 #[derive(Debug, Serialize)]
 pub struct RateConfigView {
+    /// Flattened, so a rate reads like any other row of a list.
+    #[serde(flatten)]
     pub config: RateConfigRow,
     pub brackets: Vec<TerBracketRow>,
 }
@@ -733,44 +733,44 @@ pub async fn list_all_payslips(
     )))
 }
 
-/// Payslips of the employee in the token.
+/// Payslips of the employee in the token. A slip is shown once its period is posted;
+/// until then the amounts can still change.
 pub async fn portal_payslips(
     State(state): State<AppState>,
     auth: AuthContext,
     Query(page): Query<KeysetQuery>,
-) -> Result<Json<PaginatedResponse<PayslipRow>>, AppError> {
-    require_any_permission(&auth, &[Permission::PortalSelf, Permission::SelfService])?;
-    let (scope_type, scope_id) = auth.active_module_scope()?;
-    let Some(employee_id) = auth.current_employee(&state.pool).await? else {
-        return Ok(Json(PaginatedResponse::from_keyset(
-            Vec::new(),
-            page.clamped_limit(),
-            |row: &PayslipRow| row.id,
-        )));
-    };
-    let limit = page.clamped_limit();
-    let rows = sqlx::query_as::<_, PayslipRow>(
-        r#"
-        SELECT p.id, p.run_id, p.employee_id, p.base_minor, p.teaching_hours, p.substitute_hours,
-               p.expenses_minor, p.employer_bpjs_minor, p.employee_bpjs_minor, p.pph21_minor,
-               p.gross_minor, p.net_minor, p.alpha_days
-        FROM m_payroll.mod_payslips p
-        JOIN m_payroll.mod_payroll_runs r ON r.id = p.run_id
-        WHERE r.scope_type = $1 AND r.scope_id = $2 AND p.employee_id = $3
-        AND ($4::uuid IS NULL OR (r.period, r.id) < (SELECT period, id FROM m_payroll.mod_payslips WHERE id = $4))
-        ORDER BY r.period DESC, r.id DESC LIMIT $5
-        "#,
+) -> Result<Json<PaginatedResponse<serde_json::Value>>, AppError> {
+    let actor = edutren_core::portal_self::staff_actor(&state, &auth).await?;
+    edutren_core::portal_self::rows_paged(
+        &state,
+        &actor,
+        &format!(
+            r#"
+            SELECT jsonb_build_object(
+                       'id', p.id, 'run_id', p.run_id, 'period', r.period,
+                       'employee_id', p.employee_id, 'base_minor', p.base_minor,
+                       'teaching_hours', p.teaching_hours,
+                       'substitute_hours', p.substitute_hours,
+                       'expenses_minor', p.expenses_minor,
+                       'employer_bpjs_minor', p.employer_bpjs_minor,
+                       'employee_bpjs_minor', p.employee_bpjs_minor,
+                       'pph21_minor', p.pph21_minor, 'gross_minor', p.gross_minor,
+                       'net_minor', p.net_minor, 'alpha_days', p.alpha_days) AS row
+            FROM m_payroll.mod_payslips p
+            JOIN m_payroll.mod_payroll_runs r ON r.id = p.run_id
+            WHERE r.scope_type = $1 AND r.scope_id = $2 AND {}
+              AND r.status = 'POSTED'
+              AND ($4::uuid IS NULL OR (r.period, p.id) < (
+                    SELECT cr.period, cp.id FROM m_payroll.mod_payslips cp
+                    JOIN m_payroll.mod_payroll_runs cr ON cr.id = cp.run_id
+                    WHERE cp.id = $4))
+            ORDER BY r.period DESC, p.id DESC LIMIT $5
+            "#,
+            edutren_core::portal_self::owned_employee_person("p")
+        ),
+        &page,
     )
-    .bind(scope_type.as_str())
-    .bind(scope_id)
-    .bind(employee_id)
-    .bind(page.cursor)
-    .bind(limit + 1)
-    .fetch_all(&state.pool)
-    .await?;
-    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
-        row.id
-    })))
+    .await
 }
 
 pub async fn create_payslip(
@@ -806,11 +806,14 @@ pub async fn create_payslip(
     let (start, end) = parse_period(&period)?;
     let effective_to = cutoff_date.map(|c| c.min(end)).unwrap_or(end);
 
-    let person_id =
-        edutren_core::people::employee_person(&mut *tx, scope_type, scope_id, req.employee_id)
-            .await?;
-    let person_id = person_id
-        .ok_or_else(|| AppError::not_found("EMPLOYEE_NOT_FOUND", "Pegawai tidak ditemukan."))?;
+    if !edutren_core::people::employee_in_scope(&mut *tx, scope_type, scope_id, req.employee_id)
+        .await?
+    {
+        return Err(AppError::not_found(
+            "EMPLOYEE_NOT_FOUND",
+            "Pegawai tidak ditemukan.",
+        ));
+    }
     let ter_category =
         employee_ter_category(&mut tx, scope_type.as_str(), scope_id, req.employee_id).await?;
     let rates = load_rates(&mut tx, scope_type.as_str(), scope_id, effective_to).await?;
@@ -818,7 +821,7 @@ pub async fn create_payslip(
         &mut tx,
         scope_type.as_str(),
         scope_id,
-        person_id,
+        req.employee_id,
         start,
         effective_to,
     )
@@ -897,10 +900,13 @@ pub async fn update_payslip(
     }
     let (_, end) = parse_period(&period)?;
     let effective_to = cutoff_date.map(|c| c.min(end)).unwrap_or(end);
-    let person_id =
-        edutren_core::people::employee_person(&mut *tx, scope_type, scope_id, employee_id)
-            .await?
-            .ok_or_else(|| AppError::not_found("EMPLOYEE_NOT_FOUND", "Pegawai tidak ditemukan."))?;
+    if !edutren_core::people::employee_in_scope(&mut *tx, scope_type, scope_id, employee_id).await?
+    {
+        return Err(AppError::not_found(
+            "EMPLOYEE_NOT_FOUND",
+            "Pegawai tidak ditemukan.",
+        ));
+    }
     let ter_category =
         employee_ter_category(&mut tx, scope_type.as_str(), scope_id, employee_id).await?;
     let rates = load_rates(&mut tx, scope_type.as_str(), scope_id, effective_to).await?;
@@ -909,7 +915,7 @@ pub async fn update_payslip(
         &mut tx,
         scope_type.as_str(),
         scope_id,
-        person_id,
+        employee_id,
         start,
         effective_to,
     )
@@ -994,7 +1000,7 @@ pub async fn calculate_run(
     let existing: HashSet<Uuid> = existing.into_iter().collect();
 
     let mut created_ids = Vec::new();
-    for (employee_id, person_id, base_salary, ter_category) in employees {
+    for (employee_id, base_salary, ter_category) in employees {
         if existing.contains(&employee_id) {
             continue;
         }
@@ -1011,7 +1017,7 @@ pub async fn calculate_run(
             &mut tx,
             scope_type.as_str(),
             scope_id,
-            person_id,
+            employee_id,
             start,
             effective_to,
         )

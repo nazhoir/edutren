@@ -1,4 +1,12 @@
 {
+  "DELETE /academic/cocurricular/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "DELETE /academic/extracurricular-grades/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
   "DELETE /academic/report-periods/{id}": {
     "role": "ROLE",
     "audit": true
@@ -7,11 +15,67 @@
     "role": "ROLE",
     "audit": true
   },
+  "DELETE /academic/timetable/entries/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
   "DELETE /api/v1/rows/{module}/{table}/{id}": {
     "role": "ROLE",
     "audit": true
   },
+  "DELETE /boarding/halaqah-members/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "DELETE /boarding/kitab-progress/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "DELETE /boarding/room-inspections/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "DELETE /boarding/tahfidz-exams/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "DELETE /cbt/questions/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "DELETE /counseling/anecdotal-notes/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "DELETE /counseling/behavior-contracts/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "DELETE /counseling/classical-services/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "DELETE /counseling/referrals/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
   "DELETE /courses/programs/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "DELETE /courses/session-attendance/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "DELETE /courses/sessions/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "DELETE /higher_ed/academic-leaves/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "DELETE /higher_ed/tracer-studies/{id}": {
     "role": "ROLE",
     "audit": true
   },
@@ -43,6 +107,22 @@
     "role": "ROLE",
     "audit": true
   },
+  "DELETE /pos/categories/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "DELETE /pos/purchase-items/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "DELETE /pos/purchases/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "DELETE /pos/suppliers/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
   "DELETE /students/{id}/guardians": {
     "role": "ROLE",
     "audit": true
@@ -55,6 +135,14 @@
     "role": "ROLE",
     "audit": true
   },
+  "PATCH /academic/cocurricular/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "PATCH /academic/extracurricular-grades/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
   "PATCH /academic/periods/{id}": {
     "role": "ROLE",
     "audit": true
@@ -63,7 +151,63 @@
     "role": "ROLE",
     "audit": true
   },
+  "PATCH /academic/study-groups/{id}/members": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "PATCH /academic/timetable/entries/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
   "PATCH /api/v1/rows/{module}/{table}/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "PATCH /boarding/halaqah-members/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "PATCH /boarding/halaqahs/{id}/members": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "PATCH /boarding/kitab-progress/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "PATCH /boarding/room-inspections/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "PATCH /boarding/tahfidz-exams/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "PATCH /cbt/questions/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "PATCH /counseling/anecdotal-notes/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "PATCH /counseling/behavior-contracts/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "PATCH /counseling/classical-services/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "PATCH /counseling/referrals/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "PATCH /courses/session-attendance/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "PATCH /courses/sessions/{id}": {
     "role": "ROLE",
     "audit": true
   },
@@ -80,6 +224,14 @@
     "audit": true
   },
   "PATCH /employees/{id}/sk/{sk_id}": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "PATCH /higher_ed/academic-leaves/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "PATCH /higher_ed/tracer-studies/{id}": {
     "role": "ROLE",
     "audit": true
   },
@@ -111,11 +263,39 @@
     "role": "ROLE",
     "audit": true
   },
+  "PATCH /pos/categories/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "PATCH /pos/outlets/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "PATCH /pos/products/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "PATCH /pos/purchase-items/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "PATCH /pos/purchases/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "PATCH /pos/suppliers/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
   "PATCH /students/ppdb-applications/{id}": {
     "role": "ROLE",
     "audit": true
   },
   "PATCH /students/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "PATCH /teaching_modules/{id}": {
     "role": "ROLE",
     "audit": true
   },
@@ -131,7 +311,23 @@
     "role": "ROLE",
     "audit": true
   },
+  "POST /academic/cocurricular": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /academic/cocurricular/sheet": {
+    "role": "ROLE",
+    "audit": true
+  },
   "POST /academic/curricula": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /academic/extracurricular-grades": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /academic/extracurricular-grades/sheet": {
     "role": "ROLE",
     "audit": true
   },
@@ -211,6 +407,22 @@
     "role": "ROLE",
     "audit": true
   },
+  "POST /academic/timetable/clear": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /academic/timetable/copy": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /academic/timetable/entries": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /academic/timetable/generate": {
+    "role": "ROLE",
+    "audit": true
+  },
   "POST /academic/years": {
     "role": "ROLE",
     "audit": true
@@ -236,6 +448,10 @@
     "audit": true
   },
   "POST /accounting/mappings": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /accounting/mappings/standard": {
     "role": "ROLE",
     "audit": true
   },
@@ -331,11 +547,19 @@
     "role": "ROLE",
     "audit": true
   },
+  "POST /boarding/halaqah-members": {
+    "role": "ROLE",
+    "audit": true
+  },
   "POST /boarding/halaqahs": {
     "role": "ROLE",
     "audit": true
   },
   "POST /boarding/health-visits": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /boarding/kitab-progress": {
     "role": "ROLE",
     "audit": true
   },
@@ -359,11 +583,23 @@
     "role": "ROLE",
     "audit": true
   },
+  "POST /boarding/room-inspections": {
+    "role": "ROLE",
+    "audit": true
+  },
   "POST /boarding/tahfidz": {
     "role": "ROLE",
     "audit": true
   },
+  "POST /boarding/tahfidz-exams": {
+    "role": "ROLE",
+    "audit": true
+  },
   "POST /boarding/visits": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /cbt/attempts/{id}/grade": {
     "role": "ROLE",
     "audit": true
   },
@@ -407,11 +643,31 @@
     "role": "ROLE",
     "audit": true
   },
+  "POST /counseling/anecdotal-notes": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /counseling/behavior-contracts": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /counseling/behavior-contracts/{id}/status": {
+    "role": "ROLE",
+    "audit": true
+  },
   "POST /counseling/cases": {
     "role": "ROLE",
     "audit": true
   },
   "POST /counseling/cases/{id}/access": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /counseling/classical-services": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /counseling/classical-services/{id}/status": {
     "role": "ROLE",
     "audit": true
   },
@@ -424,6 +680,14 @@
     "audit": true
   },
   "POST /counseling/programs": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /counseling/referrals": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /counseling/referrals/{id}/status": {
     "role": "ROLE",
     "audit": true
   },
@@ -460,6 +724,18 @@
     "audit": true
   },
   "POST /courses/programs": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /courses/session-attendance": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /courses/sessions": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /courses/sessions/{id}/attendance": {
     "role": "ROLE",
     "audit": true
   },
@@ -607,6 +883,14 @@
     "role": "ROLE",
     "audit": true
   },
+  "POST /higher_ed/academic-leaves": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /higher_ed/academic-leaves/{id}/decide": {
+    "role": "ROLE",
+    "audit": true
+  },
   "POST /higher_ed/bap": {
     "role": "ROLE",
     "audit": true
@@ -668,6 +952,10 @@
     "audit": true
   },
   "POST /higher_ed/theses/{id}/stage": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /higher_ed/tracer-studies": {
     "role": "ROLE",
     "audit": true
   },
@@ -871,6 +1159,10 @@
     "role": "ROLE",
     "audit": true
   },
+  "POST /letters/requests/{id}/status": {
+    "role": "ROLE",
+    "audit": true
+  },
   "POST /letters/signer-profiles": {
     "role": "ROLE",
     "audit": true
@@ -1047,11 +1339,19 @@
     "role": "ROLE",
     "audit": true
   },
+  "POST /portal/cbt/sessions/{id}/questions/{question_id}/media": {
+    "role": "ROLE",
+    "audit": true
+  },
   "POST /portal/counseling/requests": {
     "role": "ROLE",
     "audit": true
   },
   "POST /portal/evote/elections/{id}/ballots": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /portal/letters/requests": {
     "role": "ROLE",
     "audit": true
   },
@@ -1063,6 +1363,18 @@
     "role": "ROLE",
     "audit": true
   },
+  "POST /pos/categories": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /pos/consignment-payouts": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /pos/consignment-payouts/{id}/cancel": {
+    "role": "ROLE",
+    "audit": true
+  },
   "POST /pos/outlets": {
     "role": "ROLE",
     "audit": true
@@ -1071,7 +1383,43 @@
     "role": "ROLE",
     "audit": true
   },
+  "POST /pos/products/{id}/stock": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /pos/purchase-items": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /pos/purchases": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /pos/purchases/{id}/payment": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /pos/purchases/{id}/status": {
+    "role": "ROLE",
+    "audit": true
+  },
   "POST /pos/shifts": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /pos/shifts/{id}/close": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /pos/shifts/{id}/deposit": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /pos/shifts/{id}/verify": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /pos/suppliers": {
     "role": "ROLE",
     "audit": true
   },
@@ -1227,6 +1575,10 @@
     "role": "ROLE",
     "audit": true
   },
+  "POST /teaching_modules/{id}/revise": {
+    "role": "ROLE",
+    "audit": true
+  },
   "POST /teaching_modules/{id}/submit": {
     "role": "ROLE",
     "audit": true
@@ -1375,7 +1727,27 @@
     "role": "ROLE",
     "audit": true
   },
+  "PUT /academic/teaching-assignments/{id}/roster": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "PUT /academic/timetable/groups/{id}/assignments": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "PUT /academic/timetable/hours": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "PUT /academic/timetable/teachers/{id}/days": {
+    "role": "ROLE",
+    "audit": true
+  },
   "PUT /invoicing/billing-items/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "PUT /portal/cbt/attempts/{id}/answers": {
     "role": "ROLE",
     "audit": true
   }

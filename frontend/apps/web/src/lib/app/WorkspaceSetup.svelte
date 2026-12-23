@@ -16,6 +16,7 @@ import {
 // `/onboarding` (workspace & unit profile, `variant="profile"`).
 import { onMount } from "svelte";
 import { session } from "#lib";
+import { homeCrumb } from "./sessionNav";
 import { goto } from "$app/navigation";
 import { enumLabel } from "../shared/core/labels";
 import { canManageWorkspace, roleByCode } from "../shared/core/permissions";
@@ -803,7 +804,7 @@ async function handleSubmit(event: SubmitEvent) {
 		title="Profil ruang kerja & unit"
 		description="{session.activeContext?.workspace_name} · kelola struktur yayasan dan unit lembaga pendidikan."
 		icon="building"
-		crumbs={[{ label: "Admin", href: "/" }, { label: "Ruang kerja" }]}
+		crumbs={[homeCrumb(), { label: "Ruang kerja" }]}
 	>
 		{#snippet actions()}
 			{#if underFoundation && canManage}

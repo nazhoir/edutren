@@ -135,7 +135,8 @@ erDiagram
 | A-09 | Tutup buku | H-06 | `Manage` | ya | target, belum ada di kode: `POST /accounting/periods/{period}/close` | kunci periode | Belum |
 | A-10 | Unduh laporan | H-06 | `FinanceRead` | - | target, belum ada di kode: `GET /accounting/reports/{jenis}` | PDF/XLSX | Belum |
 | A-11 | Lihat pemetaan akun | - | `FinanceRead` | - | `GET /accounting/mappings` | daftar kunci → akun | Ada (API) |
-| A-12 | Simpan pemetaan akun | - | `FinanceWrite` | - | `POST /accounting/mappings` | pemetaan kunci akun (upsert) | Ada (API) |
+| A-12 | Simpan pemetaan akun | - | `FinanceWrite` | - | `POST /accounting/mappings` | pemetaan kunci akun (upsert) | Ada |
+| A-13 | Isi akun kosong dengan akun standar | - | `FinanceWrite` | - | `POST /accounting/mappings/standard` | akun standar dibuat bila belum ada; pilihan yang sudah ada tidak diubah | Ada |
 
 ## 8. Operasi Massal
 
@@ -181,8 +182,8 @@ jurnal balik juga `POSTED` dengan `reverses_journal_id`. Target: `DRAFT → POST
 
 ## 13. Integrasi, Audit, dan Notifikasi
 
-- **Sumber jurnal otomatis (T-092, aktif):** `invoicing` (`invoice_payment`, `invoice_credit_note`), `wallet` (`wallet_topup`), `pos` (`pos_sale`, dibalik saat void), `expenses` (`expense_claim`), `payroll` (`payroll_run`). Mutasi/void jurnal memakai `reverse_source_journal_in_tx`; mapping belum lengkap tidak menggagalkan transaksi sumber. Persediaan/penyusutan belum dijurnal.
-- **Pemetaan akun:** `GET /accounting/mappings` (`FinanceRead`) dan `POST /accounting/mappings` (`FinanceWrite`) untuk mengisi kunci akun per ruang kerja; nilai resmi kategori akun tetap ditetapkan akuntan.
+- **Sumber jurnal otomatis (T-092, aktif):** `invoicing` (`invoice_payment`, `invoice_credit_note`), `wallet` (`wallet_topup`), `pos` (penjualan, harga pokok, titipan, pembelian, pelunasan, koreksi stok; K-80), `expenses` (`expense_claim`), `payroll` (`payroll_run`). Mutasi/void jurnal memakai `reverse_source_journal_in_tx`; mapping belum lengkap tidak menggagalkan transaksi sumber. Persediaan `inventory` dan penyusutan belum dijurnal.
+- **Pemetaan akun:** `GET /accounting/mappings` (`FinanceRead`) dan `POST /accounting/mappings` (`FinanceWrite`) untuk mengisi kunci akun per ruang kerja, dari layar Akun jurnal otomatis; nilai resmi kategori akun tetap ditetapkan akuntan.
 - **Audit:** gateway; belum ada audit domain.
 - **Notifikasi (target):** bendahara — jurnal otomatis gagal; kepala — laporan bulanan siap.
 
@@ -217,8 +218,8 @@ jurnal balik juga `POSTED` dengan `reverses_journal_id`. Target: `DRAFT → POST
 | Prasyarat (informasi, tidak ditegakkan) | `invoicing` |
 | Peran terkait | `TREASURER` (Bendahara) |
 | UI web generik `/modules/accounting` | ya |
-| Halaman/layar lain yang memanggil API | — |
-| Jumlah endpoint / tabel | 9 / 6 |
+| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/app/screens/finance/JournalAccounts.svelte` |
+| Jumlah endpoint / tabel | 10 / 6 |
 
 ### A.2 Endpoint
 
@@ -228,6 +229,7 @@ jurnal balik juga `POSTED` dengan `reverses_journal_id`. Target: `DRAFT → POST
 | POST | `/accounting/accounts` | `create_account` | staff | FinanceWrite | AccountRequest | `AccountRow` | gateway | — |
 | GET | `/accounting/mappings` | `list_mappings` | staff | FinanceRead | — | daftar `MappingRow` | — | — |
 | POST | `/accounting/mappings` | `upsert_mapping` | staff | FinanceWrite | MappingRequest | `MappingRow` | gateway | — |
+| POST | `/accounting/mappings/standard` | `use_standard_accounts` | staff | FinanceRead + FinanceWrite | — | daftar `MappingRow` | domain + gateway | — |
 | GET | `/accounting/journals` | `list_journals` | staff | FinanceRead | KeysetQuery | halaman `JournalRow` | — | — |
 | POST | `/accounting/journals` | `create_journal` | staff | FinanceWrite | JournalRequest | `JournalRow` | gateway | — |
 | POST | `/accounting/journals/{id}/reverse` | `reverse_journal` | staff | FinanceWrite | path:Uuid | `JournalRow` | gateway | — |
@@ -264,6 +266,7 @@ jurnal balik juga `POSTED` dengan `reverses_journal_id`. Target: `DRAFT → POST
 |---|---|---|---|
 | `description` | `String` | ya | — |
 | `lines` | `Vec<JournalLine>` | ya | — |
+| `journal_date` | `Option<chrono::NaiveDate>` | tidak | — |
 
 **`BudgetRequest`** — dipakai `POST /accounting/budgets`
 
@@ -277,7 +280,7 @@ jurnal balik juga `POSTED` dengan `reverses_journal_id`. Target: `DRAFT → POST
 
 - **`AccountRow`**: `id`, `code`, `name`, `category`
 - **`MappingRow`**: `mapping_key`, `account_id`
-- **`JournalRow`**: `id`, `journal_number`, `description`, `created_at`
+- **`JournalRow`**: `id`, `journal_number`, `description`, `created_at`, `journal_date`, `status`, `reversed_by_journal_id`?
 - **`BudgetRow`**: `id`, `name`, `period`, `amount_minor`
 
 ### A.5 Tabel dan kolom
@@ -377,7 +380,7 @@ Unik: `UNIQUE (scope_id, journal_number)`
 
 | Kode | Aturan | Pesan | Endpoint |
 |---|---|---|---|
-| `ACCOUNT_EXISTS` | — | Kode akun sudah ada. | POST /accounting/accounts |
+| `ACCOUNT_EXISTS` | — | Kode akun sudah ada. | POST /accounting/accounts; POST /accounting/mappings/standard |
 | `ACCOUNT_NOT_FOUND` | — | Akun tidak ditemukan. | POST /accounting/journals; POST /accounting/mappings |
 | `ALREADY_REVERSED` | — | Jurnal ini sudah dibalik. | POST /accounting/journals/{id}/reverse |
 | `BUDGET_EXISTS` | — | Anggaran periode ini sudah ada. | POST /accounting/budgets |
@@ -395,6 +398,7 @@ Judul: **Akuntansi** — layar `/accounting/<key>` dirender `DynamicModuleView`.
 |---|---|---|---|
 | `jurnal` | Jurnal umum | `mod_journals` | ya |
 | `akun` | Bagan akun | `mod_accounts` | ya |
+| `akun-otomatis` | Akun jurnal otomatis | `mod_journal_account_mappings` | ya |
 | `anggaran` | Anggaran (RAPBS) | `mod_budgets` | ya |
 | `laporan` | Laporan keuangan | `mod_journals` | ya |
 | `baris-jurnal` | Baris jurnal | `mod_journal_lines` | tidak (tab anak/tautan) |

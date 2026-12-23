@@ -86,8 +86,8 @@
     },
     "/api/v1/students/ppdb-applications/{id}": {
       "patch": {
-        "operationId": "patch_admissions_update_app_status",
-        "summary": "update app status",
+        "operationId": "patch_admissions_update_app",
+        "summary": "update app",
         "tags": [
           "admissions"
         ],

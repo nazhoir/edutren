@@ -52,6 +52,8 @@ pub struct StockRow {
     pub warehouse_id: Uuid,
     pub price_minor: i64,
     pub quantity: i64,
+    /// Same as `id`; the stock tab of an item looks its rows up by this name.
+    pub item_id: Uuid,
 }
 
 pub fn router() -> Router<AppState> {
@@ -126,7 +128,7 @@ pub async fn list_items(
     let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, StockRow>(
         r#"
-        SELECT i.id, i.sku, i.name, i.unit, i.warehouse_id, i.price_minor, COALESCE(s.quantity, 0) AS quantity
+        SELECT i.id, i.sku, i.name, i.unit, i.warehouse_id, i.price_minor, COALESCE(s.quantity, 0) AS quantity, i.id AS item_id
         FROM m_inventory.mod_inventory_items i
         LEFT JOIN m_inventory.mod_inventory_stock s ON s.item_id = i.id
         WHERE i.scope_type = $1 AND i.scope_id = $2
@@ -203,7 +205,7 @@ pub async fn create_item(
 
     let row = sqlx::query_as::<_, StockRow>(
         r#"
-        SELECT i.id, i.sku, i.name, i.unit, i.warehouse_id, i.price_minor, COALESCE(s.quantity, 0) AS quantity
+        SELECT i.id, i.sku, i.name, i.unit, i.warehouse_id, i.price_minor, COALESCE(s.quantity, 0) AS quantity, i.id AS item_id
         FROM m_inventory.mod_inventory_items i LEFT JOIN m_inventory.mod_inventory_stock s ON s.item_id = i.id WHERE i.id = $1 AND i.scope_type = $2 AND i.scope_id = $3
         "#,
     )
@@ -254,7 +256,7 @@ pub async fn adjust(
     }
     let row = sqlx::query_as::<_, StockRow>(
         r#"
-        SELECT i.id, i.sku, i.name, i.unit, i.warehouse_id, i.price_minor, COALESCE(s.quantity, 0) AS quantity
+        SELECT i.id, i.sku, i.name, i.unit, i.warehouse_id, i.price_minor, COALESCE(s.quantity, 0) AS quantity, i.id AS item_id
         FROM m_inventory.mod_inventory_items i LEFT JOIN m_inventory.mod_inventory_stock s ON s.item_id = i.id WHERE i.id = $1 AND i.scope_type = $2 AND i.scope_id = $3
         "#,
     )
@@ -359,7 +361,7 @@ pub async fn set_price(
     }
     let row = sqlx::query_as::<_, StockRow>(
         r#"
-        SELECT i.id, i.sku, i.name, i.unit, i.warehouse_id, i.price_minor, COALESCE(s.quantity, 0) AS quantity
+        SELECT i.id, i.sku, i.name, i.unit, i.warehouse_id, i.price_minor, COALESCE(s.quantity, 0) AS quantity, i.id AS item_id
         FROM m_inventory.mod_inventory_items i LEFT JOIN m_inventory.mod_inventory_stock s ON s.item_id = i.id
         WHERE i.id = $1 AND i.scope_type = $2 AND i.scope_id = $3
         "#,

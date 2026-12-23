@@ -31,17 +31,23 @@ pub const FACETS: &[Facet] = &[
     Facet {
         code: ModuleCode::Timetable,
         host: ModuleCode::Academic,
-        routes: &[("academic", "schedules")],
+        routes: &[("academic", "schedules"), ("academic", "timetable")],
         tables: &[
             "edu_schedules",
             "edu_schedule_substitutions",
             "edu_time_slots",
+            "edu_timetable_settings",
         ],
     },
     Facet {
         code: ModuleCode::ReportCards,
         host: ModuleCode::Academic,
-        routes: &[("academic", "report-cards"), ("academic", "report-periods")],
+        routes: &[
+            ("academic", "report-cards"),
+            ("academic", "report-periods"),
+            ("academic", "cocurricular"),
+            ("academic", "extracurricular-grades"),
+        ],
         tables: &[
             "rpt_cards",
             "rpt_cocurricular",
@@ -89,7 +95,12 @@ pub const FACETS: &[Facet] = &[
     Facet {
         code: ModuleCode::Tahfidz,
         host: ModuleCode::Boarding,
-        routes: &[("boarding", "tahfidz"), ("boarding", "halaqahs")],
+        routes: &[
+            ("boarding", "tahfidz"),
+            ("boarding", "tahfidz-exams"),
+            ("boarding", "halaqahs"),
+            ("boarding", "halaqah-members"),
+        ],
         tables: &[
             "edu_tahfidz_logs",
             "pst_tahfidz_exams",

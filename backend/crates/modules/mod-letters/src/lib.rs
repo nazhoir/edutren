@@ -1,6 +1,7 @@
 pub mod builders;
 pub mod export;
 mod ports;
+pub mod requests;
 pub mod workflows;
 
 pub use ports::register_ports;
@@ -171,11 +172,18 @@ pub fn router() -> Router<AppState> {
         .merge(export::router())
         .merge(builders::router())
         .merge(workflows::router())
+        .merge(requests::router())
 }
 
-/// Portal route: letter requests made by the caller or for their child.
+/// Portal routes: letter requests made by the caller or for their child.
 pub fn portal_router() -> Router<AppState> {
-    Router::new().route("/requests", get(portal_requests))
+    Router::new()
+        .route(
+            "/requests",
+            get(portal_requests).post(requests::request_mine),
+        )
+        .route("/templates", get(requests::requestable_templates))
+        .route("/students", get(requests::students_to_ask_for))
 }
 
 pub async fn portal_requests(
@@ -183,12 +191,13 @@ pub async fn portal_requests(
     auth: AuthContext,
     Query(page): Query<KeysetQuery>,
 ) -> Result<Json<PaginatedResponse<serde_json::Value>>, AppError> {
-    let actor = edutren_core::portal_self::actor(&state, &auth).await?;
+    let actor = edutren_core::portal_self::staff_actor(&state, &auth).await?;
     let limit = page.clamped_limit();
     let rows = sqlx::query(
         r#"
-        SELECT to_jsonb(r) AS row
+        SELECT to_jsonb(r) || jsonb_build_object('template_name', t.name) AS row
         FROM m_letters.ltr_requests r
+        LEFT JOIN m_letters.ltr_templates t ON t.id = r.template_id
         WHERE r.scope_type = $1 AND r.scope_id = $2
           AND (r.requester_user_id = $3
                OR r.person_id = $4
@@ -210,12 +219,7 @@ pub async fn portal_requests(
     .into_iter()
     .map(|row| sqlx::Row::get::<serde_json::Value, _>(&row, "row"))
     .collect();
-    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
-        row["id"]
-            .as_str()
-            .and_then(|id| id.parse().ok())
-            .unwrap_or_default()
-    })))
+    edutren_core::portal_self::page_of(&state, &actor, rows, limit).await
 }
 
 pub async fn list(

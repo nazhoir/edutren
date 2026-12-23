@@ -8,6 +8,7 @@ use axum::{
 use chrono::NaiveDate;
 use edutren_core::{
     db::begin_tenant_tx,
+    input::{field_error, one_of, required_text},
     middleware::AuthContext,
     permissions::{Permission, require_permission},
     state::AppState,
@@ -27,6 +28,9 @@ pub struct ProgramRow {
     pub field: String,
     pub objective: String,
     pub status: String,
+    pub target_group: Option<String>,
+    pub planned_hours: Option<i32>,
+    pub evaluation: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -36,6 +40,9 @@ pub struct CreateProgramRequest {
     pub component: String,
     pub field: String,
     pub objective: String,
+    pub target_group: Option<String>,
+    pub planned_hours: Option<i32>,
+    pub evaluation: Option<String>,
 }
 
 #[derive(Debug, Serialize, FromRow)]
@@ -47,6 +54,7 @@ pub struct BkRequestRow {
     pub description: String,
     pub preferred_on: Option<NaiveDate>,
     pub status: String,
+    pub created_at: chrono::DateTime<chrono::Utc>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -72,7 +80,7 @@ async fn list_programs(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let rows = sqlx::query_as::<_, ProgramRow>(
-        "SELECT id, name, kind, component, field, objective, status FROM m_counseling.bk_programs
+        "SELECT id, name, kind, component, field, objective, status, target_group, planned_hours, evaluation FROM m_counseling.bk_programs
          WHERE scope_type = $1 AND scope_id = $2 ORDER BY created_at DESC",
     )
     .bind(scope_type.as_str())
@@ -90,20 +98,43 @@ async fn create_program(
 ) -> Result<Json<ApiResponse<ProgramRow>>, AppError> {
     require_permission(&auth, Permission::CounselingWrite)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let name = required_text(&req.name, "name", 200)?;
+    let kind = one_of(&req.kind, "kind", &["TAHUNAN", "SEMESTERAN"])?;
+    let component = one_of(
+        &req.component,
+        "component",
+        &["LAYANAN_DASAR", "PEMINATAN", "RESPONSIF", "DUKUNGAN_SISTEM"],
+    )?;
+    let field = one_of(
+        &req.field,
+        "field",
+        &["PRIBADI", "SOSIAL", "BELAJAR", "KARIR"],
+    )?;
+    let objective = required_text(&req.objective, "objective", 4000)?;
+    if req.planned_hours.is_some_and(|hours| hours < 0) {
+        return Err(field_error(
+            "planned_hours",
+            "VALUE_OUT_OF_RANGE",
+            "Isi 0 atau lebih.",
+        ));
+    }
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let row = sqlx::query_as::<_, ProgramRow>(
-        "INSERT INTO m_counseling.bk_programs (id, scope_type, scope_id, name, kind, component, field, objective)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-         RETURNING id, name, kind, component, field, objective, status",
+        "INSERT INTO m_counseling.bk_programs (id, scope_type, scope_id, name, kind, component, field, objective, target_group, planned_hours, evaluation)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+         RETURNING id, name, kind, component, field, objective, status, target_group, planned_hours, evaluation",
     )
     .bind(Uuid::now_v7())
     .bind(scope_type.as_str())
     .bind(scope_id)
-    .bind(req.name.trim())
-    .bind(req.kind.trim().to_ascii_uppercase())
-    .bind(req.component.trim().to_ascii_uppercase())
-    .bind(req.field.trim().to_ascii_uppercase())
-    .bind(req.objective.trim())
+    .bind(name)
+    .bind(kind)
+    .bind(component)
+    .bind(field)
+    .bind(objective)
+    .bind(edutren_core::input::optional_text(req.target_group.as_deref(), "target_group", 120)?)
+    .bind(req.planned_hours)
+    .bind(edutren_core::input::optional_text(req.evaluation.as_deref(), "evaluation", 4000)?)
     .fetch_one(&mut *tx)
     .await?;
     tx.commit().await?;
@@ -120,7 +151,7 @@ async fn list_requests(
     let limit = page.clamped_limit();
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let rows = sqlx::query_as::<_, BkRequestRow>(
-        "SELECT id, student_id, requested_by, topic, description, preferred_on, status FROM m_counseling.bk_requests
+        "SELECT id, student_id, requested_by, topic, description, preferred_on, status, created_at FROM m_counseling.bk_requests
          WHERE scope_type = $1 AND scope_id = $2 AND ($3::uuid IS NULL OR (created_at, id) < (SELECT created_at, id FROM m_counseling.bk_requests WHERE id = $3))
         ORDER BY created_at DESC, id DESC LIMIT $4",
     )
@@ -147,7 +178,7 @@ async fn create_request(
     let row = sqlx::query_as::<_, BkRequestRow>(
         "INSERT INTO m_counseling.bk_requests (id, scope_type, scope_id, student_id, requested_by, topic, description, preferred_on)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-         RETURNING id, student_id, requested_by, topic, description, preferred_on, status",
+         RETURNING id, student_id, requested_by, topic, description, preferred_on, status, created_at",
     )
     .bind(Uuid::now_v7())
     .bind(scope_type.as_str())

@@ -187,8 +187,11 @@ async fn config_in_scope(
 pub struct CreateConfigRequest {
     pub entity: String,
     pub endpoint_url: String,
+    /// The form names it after its column; the token itself is stored encrypted.
+    #[serde(alias = "bridge_token_ciphertext")]
     pub bridge_token: String,
     pub feeder_mode: Option<String>,
+    pub is_active: Option<bool>,
 }
 
 #[derive(Debug, Serialize, FromRow)]
@@ -274,8 +277,8 @@ pub async fn create_config(
     let inserted = sqlx::query(
         r#"
         INSERT INTO m_pddikti_connector.pddikti_sync_configs
-            (id, scope_type, scope_id, entity, endpoint_url, bridge_token_ciphertext, feeder_mode)
-        VALUES ($1, $2, $3, $4, $5, $6, $7)
+            (id, scope_type, scope_id, entity, endpoint_url, bridge_token_ciphertext, feeder_mode, is_active)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
         ON CONFLICT (scope_id, entity) DO NOTHING
         "#,
     )
@@ -286,6 +289,7 @@ pub async fn create_config(
     .bind(&endpoint_url)
     .bind(&sealed)
     .bind(feeder_mode)
+    .bind(req.is_active.unwrap_or(true))
     .execute(&state.pool)
     .await?;
     if inserted.rows_affected() == 0 {

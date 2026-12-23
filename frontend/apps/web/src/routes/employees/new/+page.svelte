@@ -9,6 +9,9 @@
 import { onMount } from "svelte";
 import { goto } from "$app/navigation";
 import { session } from "#lib";
+import FunctionalRoleSelect from "../../../lib/app/FunctionalRoleSelect.svelte";
+import { functionalRoleLabel } from "../../../lib/shared/core/functionalRoles";
+import { enumLabel } from "../../../lib/shared/core/labels";
 import Banner from "../../../lib/shared/ui/Banner.svelte";
 import Button from "../../../lib/shared/ui/Button.svelte";
 import PageHeader from "../../../lib/shared/ui/PageHeader.svelte";
@@ -449,10 +452,10 @@ const reviewRows = $derived([
 	["Jenis kelamin", form.gender === "P" ? "Perempuan" : form.gender === "L" ? "Laki-laki" : "—"],
 	["Status perkawinan", form.marital_status || "—"],
 	["Jenis GTK", form.gtk_type || "—"],
-	["Jenis pegawai", form.employee_class || "—"],
-	["Kategori tenaga kerja", form.workforce_category || "—"],
-	["Status kepegawaian", form.employment_status || "—"],
-	["Peran fungsional", form.functional_role || "—"],
+	["Jenis pegawai", enumLabel(form.employee_class)],
+	["Kategori tenaga kerja", enumLabel(form.workforce_category)],
+	["Status kepegawaian", enumLabel(form.employment_status)],
+	["Peran fungsional", functionalRoleLabel(form.functional_role)],
 	["Satminkal", form.satminkal_name || "—"],
 	["Mulai bekerja", form.started_on || "—"],
 	["Tanggal penetapan", form.appointed_on || "—"],
@@ -655,14 +658,11 @@ const reviewRows = $derived([
 						<select class={controlClass} bind:value={form.employment_status}>
 							<option value="">— Belum ditetapkan —</option>
 							{#each EMPLOYMENT_STATUSES as status}
-								<option value={status}>{status}</option>
+								<option value={status}>{enumLabel(status)}</option>
 							{/each}
 						</select>
 					</label>
-					<label class={fieldLabelClass}>
-						<span class={fieldLabelTextClass}>Peran fungsional</span>
-						<input class={controlClass} placeholder="mis. GURU_KELAS" bind:value={form.functional_role} />
-					</label>
+					<FunctionalRoleSelect bind:value={form.functional_role} />
 					<label class={fieldLabelClass}>
 						<span class={fieldLabelTextClass}>Jabatan fungsional</span>
 						<input class={controlClass} bind:value={form.functional_position} />
@@ -811,7 +811,7 @@ const reviewRows = $derived([
 					</div>
 				</div>
 				<p class="mt-3 text-xs text-slate-500">
-					BR-HR-01: minimal dua riwayat (SD/MI dan SLTA ke atas). Nomor dan scan ijazah
+					Minimal dua riwayat (SD/MI dan SLTA ke atas). Nomor dan scan ijazah
 					wajib untuk SLTA ke atas; tahun masuk wajib untuk D3/S1/S2/S3. Berkas maksimum
 					2 MB.
 				</p>

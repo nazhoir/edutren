@@ -17,7 +17,7 @@
 | Menu | Plugin › Pendidikan › Kursus / LKP |
 | Prasyarat (informasi) | `students` |
 | Dipakai oleh | — |
-| Status implementasi | Backend: program, angkatan, pendaftaran, penilaian unit kompetensi, sertifikat, portal peserta. UI web: generik (`DynamicModuleView`) untuk semua layar. Unit kompetensi, sesi, presensi, penyaluran, dan evaluasi instruktur belum punya endpoint modul; ditulis lewat jalur generik `/api/v1/rows/courses/<tabel>`. |
+| Status implementasi | Backend: program, angkatan, pendaftaran, penilaian unit kompetensi, sertifikat, portal peserta. UI web: generik (`DynamicModuleView`) untuk semua layar. Sesi dan presensinya ditulis instruktur lewat endpoint modul (K-79). Unit kompetensi, penyaluran, dan evaluasi instruktur belum punya endpoint modul; ditulis lewat jalur generik `/api/v1/rows/courses/<tabel>`. |
 
 ## 2. Tujuan dan Ruang Lingkup
 
@@ -39,8 +39,8 @@ presensi harian kehadiran (lewat `attendance`).
 | F-02 | Unit kompetensi | Daftar unit per program dengan ambang nilai (`min_score`). | Sebagian (tabel ada, tanpa endpoint) | — |
 | F-03 | Angkatan/gelombang | Program, nama, instruktur, rentang tanggal, kuota. | Ada | — |
 | F-04 | Pendaftaran peserta | Satu baris per (angkatan, siswa); status aktif/selesai/berhenti. | Ada | — |
-| F-05 | Sesi & jurnal | Pertemuan per angkatan: nomor sesi, tanggal, topik, catatan. | Sebagian (tabel ada, tanpa endpoint) | — |
-| F-06 | Presensi sesi | PRESENT/LATE/PERMIT/SICK/ABSENT per peserta. | Sebagian (tabel ada, tanpa endpoint) | — |
+| F-05 | Sesi & jurnal | Pertemuan per angkatan: nomor sesi (otomatis bila kosong), tanggal, topik, catatan. | Ada | — |
+| F-06 | Presensi sesi | PRESENT/LATE/PERMIT/SICK/ABSENT per peserta; satu layar untuk satu pertemuan (**Isi presensi**). | Ada | — |
 | F-07 | Penilaian unit | Skor per unit per pendaftaran; hasil `K`/`BK` dihitung dari `min_score`. | Ada | — |
 | F-08 | Sertifikat | Nomor sertifikat + QR per pendaftaran; hanya `Approve` yang menerbitkan. | Ada | — |
 | F-09 | Penyaluran kerja | Penempatan peserta di perusahaan setelah lulus. | Sebagian (tabel ada, tanpa endpoint) | — |
@@ -107,7 +107,7 @@ aksi diturunkan dari skema tabel + `capabilities.ts`.
 **H-01 Papan angkatan:** kartu jumlah angkatan berjalan, peserta aktif, sertifikat terbit bulan ini.
 **H-04 Angkatan:** filter program, status, instruktur; kolom Nama, Program, Instruktur, Periode, Kuota,
 Status; aksi Ubah, Lihat peserta.
-**H-06 Sesi:** tab Presensi (H-14) per sesi; isi status per peserta.
+**H-06 Sesi:** tombol **Isi presensi** membuka semua peserta angkatan; tab Presensi (H-14) memuat hasilnya per sesi.
 **H-07 Penilaian:** pilih angkatan + unit → baris peserta; skor 0–100; hasil `K` bila skor ≥ `min_score`.
 **H-09 Sertifikat:** tombol **Terbitkan** hanya untuk `Approve`; nomor unik + QR.
 
@@ -121,8 +121,9 @@ Status; aksi Ubah, Lihat peserta.
 | FM-04 Penilaian unit | `POST /courses/assessments` | Pendaftaran* (picker), Unit* (picker), Skor* (0–100), Tanggal | `NOT_FOUND` (unit tidak ada); unik (pendaftaran, unit) | Ada |
 | FM-05 Sertifikat | `POST /courses/certificates` | Pendaftaran* (picker), Nomor* , Tanggal terbit* | `Approve`; nomor unik | Ada |
 | FM-06 Unit kompetensi | `/api/v1/rows/courses/crs_competency_units` | Program* , Kode* , Judul* , Ambang nilai | — | Sebagian (jalur generik) |
-| FM-07 Sesi | `/api/v1/rows/courses/crs_sessions` | Angkatan* , Nomor sesi* , Tanggal* , Topik, Catatan | — | Sebagian (jalur generik) |
-| FM-08 Presensi sesi | `/api/v1/rows/courses/crs_session_attendance` | Sesi* , Siswa* , Status* | unik (sesi, siswa) | Sebagian (jalur generik) |
+| FM-07 Sesi | `POST /courses/sessions`, `PATCH /courses/sessions/{id}` | Angkatan* , Nomor sesi (lanjutan bila kosong), Tanggal* , Topik* , Catatan | `COURSES_SESSION_NO_INVALID`, `DUPLICATE_VALUE`, `REFERENCE_NOT_FOUND` | Ada |
+| FM-08 Presensi sesi | `POST /courses/sessions/{id}/attendance` | `marks[]` (peserta, status) | `COURSES_SESSION_NOT_FOUND`, `SHEET_STUDENT_UNKNOWN`, `SHEET_STUDENT_TWICE`, `VALUE_UNKNOWN` | Ada |
+| FM-08b Presensi satu peserta | `POST /courses/session-attendance`, `PATCH /courses/session-attendance/{id}` | Sesi* , Siswa* , Status* | `COURSES_NOT_ENROLLED`, `DUPLICATE_VALUE` | Ada |
 | FM-09 Penyaluran kerja | `/api/v1/rows/courses/crs_placements` | Siswa* , Perusahaan* , Posisi, Mulai, Status | — | Sebagian (jalur generik) |
 | FM-10 Evaluasi instruktur | `/api/v1/rows/courses/crs_ratings` | Angkatan* , Siswa* , Skor* , Komentar | — | Sebagian (jalur generik) |
 
@@ -140,6 +141,11 @@ Status; aksi Ubah, Lihat peserta.
 | A-08 | Hapus draf | `AcademicWrite` | ya | `DELETE /api/v1/rows/courses/<tabel>/{id}` | Ada (jalur generik, ditolak bila dirujuk) |
 | A-09 | Cabut sertifikat | `Approve` | ya + alasan | target, belum ada di kode: `POST /courses/certificates/{id}/revoke` | Belum |
 | A-10 | Portal peserta | `PortalSelf` | — | `GET /portal/courses/assessments` | Ada |
+| A-11 | Sesi: daftar, detail | `AcademicRead` | — | `GET /courses/sessions`, `GET /courses/sessions/{id}` | Ada |
+| A-12 | Sesi: tambah, ubah, hapus | `AcademicWrite` | hapus: ya | `POST /courses/sessions`, `PATCH /courses/sessions/{id}`, `DELETE /courses/sessions/{id}` | Ada |
+| A-13 | **Isi presensi** satu sesi | `AcademicRead` / `AcademicWrite` | — | `GET /courses/sessions/{id}/attendance`, `POST /courses/sessions/{id}/attendance` | Ada |
+| A-14 | Presensi satu peserta: daftar, detail | `AcademicRead` | — | `GET /courses/session-attendance`, `GET /courses/session-attendance/{id}` | Ada |
+| A-15 | Presensi satu peserta: tambah, ubah, hapus | `AcademicWrite` | hapus: ya | `POST /courses/session-attendance`, `PATCH /courses/session-attendance/{id}`, `DELETE /courses/session-attendance/{id}` | Ada |
 
 ## 8. Operasi Massal
 
@@ -148,7 +154,7 @@ Status; aksi Ubah, Lihat peserta.
 | B-01 | Impor peserta | CSV `nis`/`nik`, angkatan; validasi semua baris dulu. | Belum |
 | B-02 | Ekspor rekap kompetensi | Per angkatan: peserta × unit, hasil K/BK, sertifikat. | Belum |
 | B-03 | Sertifikat massal | Peserta `COMPLETED` yang semua unitnya `K`. | Belum |
-| B-04 | Presensi massal | Lembar centang per sesi. | Sebagian (satu baris per peserta) |
+| B-04 | Presensi massal | Satu lembar per sesi; peserta yang kosong dapat diisi sekaligus. | Ada |
 
 ## 9. Matriks CRUD
 
@@ -158,7 +164,7 @@ Status; aksi Ubah, Lihat peserta.
 | Unit kompetensi | generik | generik | generik | generik | generik |
 | Angkatan | Ada | Ada | generik | Ada (generik) | hapus hanya `DRAFT` |
 | Pendaftaran | Ada | Ada | generik | Ada (generik) | `DROPPED`, bukan hapus |
-| Sesi & presensi | generik | generik | generik | generik | generik |
+| Sesi & presensi | Ada | Ada | Ada | Ada | hapus Ada; presensi sesi ikut terhapus |
 | Penilaian | Ada | Ada | generik | **Tidak boleh** (unik per unit) | hapus bila salah input; jejak audit |
 | Sertifikat | Ada (`Approve`) | Ada | generik | **Tidak boleh** | cabut, bukan hapus |
 | Penyaluran & evaluasi | generik | generik | generik | generik | generik |
@@ -197,7 +203,7 @@ Notifikasi (target): peserta saat angkatan dibuka, sertifikat terbit.
 
 | ID | Gap | Dampak | Prioritas | Tugas terkait |
 |---|---|---|---|---|
-| G-01 | Tidak ada endpoint modul untuk unit, sesi, presensi, penyaluran, evaluasi. | Ditulis lewat jalur generik tanpa aturan domain. | P1 | — |
+| G-01 | Tidak ada endpoint modul untuk unit, penyaluran, evaluasi. Sesi dan presensi ditutup K-79. | Ditulis lewat jalur generik tanpa aturan domain. | P1 | — |
 | G-02 | Sertifikat belum bisa dicabut; tidak ada PDF bersegel. | Sertifikat salah tidak dapat ditarik. | P1 | — |
 | G-03 | Tidak ada impor/ekspor dan sertifikat massal. | Pendaftaran manual. | P2 | — |
 | G-04 | Unit tidak divalidasi terhadap program angkatan peserta. | Nilai bisa tercatat di unit program lain. | P2 | — |
@@ -224,8 +230,8 @@ Notifikasi (target): peserta saat angkatan dibuka, sertifikat terbit.
 | Prasyarat (informasi, tidak ditegakkan) | `students` |
 | Peran terkait | — |
 | UI web generik `/modules/courses` | ya |
-| Halaman/layar lain yang memanggil API | — |
-| Jumlah endpoint / tabel | 12 / 10 |
+| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/app/screens/marks/SessionAttendance.svelte` |
+| Jumlah endpoint / tabel | 24 / 10 |
 
 ### A.2 Endpoint
 
@@ -242,7 +248,19 @@ Notifikasi (target): peserta saat angkatan dibuka, sertifikat terbit.
 | POST | `/courses/certificates` | `issue_certificate` | staff | Approve | IssueCertificateRequest | `CertificateRow` | gateway | — |
 | GET | `/courses/assessments` | `list_assessments` | staff | AcademicRead | KeysetQuery | halaman `AssessmentRow` | — | — |
 | POST | `/courses/assessments` | `record_assessment` | staff | AcademicWrite | RecordAssessmentRequest | `Value` | gateway | — |
-| GET | `/portal/courses/assessments` | `portal_assessments` | portal | PortalSelf; identitas: current_person | KeysetQuery | halaman `AssessmentRow` | — | — |
+| GET | `/courses/sessions` | `list_course_sessions` | staff | AcademicRead | ListQuery | halaman `Value` | — | — |
+| POST | `/courses/sessions` | `create_course_session` | staff | AcademicWrite | CourseSessionRequest | `Value` | gateway | — |
+| GET | `/courses/sessions/{id}` | `show_course_session` | staff | AcademicRead | path:Uuid | `Value` | — | — |
+| PATCH | `/courses/sessions/{id}` | `update_course_session` | staff | AcademicWrite | CourseSessionRequest | `Value` | gateway | — |
+| DELETE | `/courses/sessions/{id}` | `delete_course_session` | staff | AcademicWrite | path:Uuid | `Value` | gateway | — |
+| GET | `/courses/sessions/{id}/attendance` | `show_attendance_sheet` | staff | AcademicRead | path:Uuid | `Sheet` | — | — |
+| POST | `/courses/sessions/{id}/attendance` | `save_attendance_sheet` | staff | AcademicWrite | AttendanceSheetRequest | `Sheet` | gateway | — |
+| GET | `/courses/session-attendance` | `list_session_attendances` | staff | AcademicRead | ListQuery | halaman `Value` | — | — |
+| POST | `/courses/session-attendance` | `create_session_attendance` | staff | AcademicWrite | SessionAttendanceRequest | `Value` | gateway | — |
+| GET | `/courses/session-attendance/{id}` | `show_session_attendance` | staff | AcademicRead | path:Uuid | `Value` | — | — |
+| PATCH | `/courses/session-attendance/{id}` | `update_session_attendance` | staff | AcademicWrite | SessionAttendanceRequest | `Value` | gateway | — |
+| DELETE | `/courses/session-attendance/{id}` | `delete_session_attendance` | staff | AcademicWrite | path:Uuid | `Value` | gateway | — |
+| GET | `/portal/courses/assessments` | `portal_assessments` | portal | terautentikasi (tanpa izin khusus) | KeysetQuery | Response | — | — |
 
 ### A.3 DTO request
 
@@ -298,6 +316,41 @@ Notifikasi (target): peserta saat angkatan dibuka, sertifikat terbit.
 | `unit_id` | `Uuid` | ya | — |
 | `score` | `f64` | ya | — |
 | `assessed_on` | `Option<NaiveDate>` | tidak | — |
+
+**`ListQuery`** — dipakai `GET /courses/sessions`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `q` | `Option<String>` | tidak | — |
+| `sort` | `Option<String>` | tidak | — |
+| `dir` | `Option<String>` | tidak | — |
+| `archived` | `Option<bool>` | tidak | — |
+| `cursor` | `Option<Uuid>` | tidak | — |
+| `limit` | `Option<i64>` | tidak | — |
+
+**`CourseSessionRequest`** — dipakai `POST /courses/sessions`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `batch_id` | `Uuid` | ya | — |
+| `session_no` | `Option<i32>` | tidak | Without one, the session follows the last one of the batch. |
+| `held_on` | `NaiveDate` | ya | — |
+| `topic` | `String` | ya | — |
+| `notes` | `Option<String>` | tidak | — |
+
+**`AttendanceSheetRequest`** — dipakai `POST /courses/sessions/{id}/attendance`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `marks` | `Vec<Mark>` | ya | — |
+
+**`SessionAttendanceRequest`** — dipakai `POST /courses/session-attendance`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `session_id` | `Uuid` | ya | — |
+| `student_id` | `Uuid` | ya | — |
+| `status` | `String` | ya | — |
 
 ### A.4 DTO response
 
@@ -498,6 +551,7 @@ Unik: `UNIQUE (session_id, student_id)`
 
 | Kode | Aturan | Pesan | Endpoint |
 |---|---|---|---|
+| `COURSES_SESSION_NOT_FOUND` | — | Pertemuan tidak ditemukan pada ruang kerja ini. | GET /courses/sessions/{id}/attendance; POST /courses/sessions/{id}/attendance |
 | `COURSE_PROGRAM_HAS_BATCHES` | — | Program masih memiliki batch. Hapus atau pindahkan batch terlebih dahulu. | DELETE /courses/programs/{id} |
 | `COURSE_PROGRAM_NOT_FOUND` | — | Program tidak ditemukan pada ruang kerja ini. | DELETE /courses/programs/{id} |
 | `INVALID_DATE_RANGE` | — | Tanggal selesai harus setelah atau sama dengan tanggal mulai. | POST /courses/batches |

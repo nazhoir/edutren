@@ -11,7 +11,11 @@ paths = [
 ]
 
 # Subject keys such as "k13.sma.matematika" sit in a field named `key` and look like API keys.
-[[allowlists]]
+# A rule allowlist, because gitleaks 8.24 (CI) ignores global `[[allowlists]]`.
+[[rules]]
+id = "generic-api-key"
+
+[[rules.allowlists]]
 description = "Kode mapel di katalog kurikulum"
 condition = "AND"
 paths = ['''^backend/crates/modules/mod-academic/catalog/subjects\.json$''']

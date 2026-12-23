@@ -168,13 +168,13 @@ pub async fn tick(state: &AppState, now: DateTime<Utc>) -> Result<bool, AppError
     Ok(true)
 }
 
+/// The pick is materialized: a plain subquery can run again per joined row and lock jobs that are
+/// never returned.
 async fn claim(state: &AppState, now: DateTime<Utc>) -> Result<Option<ClaimedJob>, AppError> {
     let lease_until = now + chrono::Duration::seconds(i64::from(state.config.scheduler_lease_secs));
     let row = sqlx::query(
         r#"
-        UPDATE core_scheduled_jobs j
-        SET locked_by = $1, locked_until = $2, updated_at = NOW()
-        FROM (
+        WITH pick AS MATERIALIZED (
             SELECT id FROM core_scheduled_jobs
             WHERE enabled
               AND next_run_at <= $3
@@ -182,7 +182,10 @@ async fn claim(state: &AppState, now: DateTime<Utc>) -> Result<Option<ClaimedJob
             ORDER BY next_run_at
             LIMIT 1
             FOR UPDATE SKIP LOCKED
-        ) pick
+        )
+        UPDATE core_scheduled_jobs j
+        SET locked_by = $1, locked_until = $2, updated_at = NOW()
+        FROM pick
         WHERE j.id = pick.id
         RETURNING j.id, j.code, j.cron, j.attempts, j.max_attempts
         "#,

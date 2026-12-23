@@ -11,7 +11,7 @@
 
 use std::{
     collections::BTreeMap,
-    io::{Cursor, Write},
+    io::{self, Cursor, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -25,10 +25,11 @@ use axum::{
 };
 use chrono::{DateTime, Utc};
 use edutren_shared::{ApiResponse, AppError};
+use futures_util::TryStreamExt;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use sqlx::{PgConnection, Row};
+use sqlx::{Acquire, PgConnection, Row};
 use uuid::Uuid;
 use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 
@@ -44,7 +45,8 @@ use crate::{
 
 pub const JOB_CODE: &str = "core.workspace_backups";
 pub const DEFAULT_CRON: &str = "0 19 * * *"; // 02:00 WIB daily
-const MAX_ARCHIVE_BYTES: usize = 150 * 1024 * 1024;
+/// Cap on the finished ZIP, which is kept in memory until it is stored or uploaded.
+const MAX_ARCHIVE_BYTES: usize = 250 * 1024 * 1024;
 const MAX_SINGLE_FILE_BYTES: u64 = 15 * 1024 * 1024;
 const MAX_BUNDLED_FILES_BYTES: u64 = 100 * 1024 * 1024;
 const LOCK_LEASE_SECS: i64 = 600;
@@ -61,49 +63,49 @@ pub const DATASET_CATALOG: &[DatasetSpec] = &[
     DatasetSpec {
         code: "org",
         label: "Identitas & unit organisasi",
-        description: "Profil yayasan/lembaga, unit kerja, format penomoran, dan profil cetak.",
+        description: "Profil yayasan/lembaga, unit kerja, dan penomoran surat.",
         default_enabled: true,
     },
     DatasetSpec {
         code: "settings",
         label: "Pengaturan ruang kerja",
-        description: "Setelan aplikasi, domain binding, dan daftar modul aktif (tanpa rahasia).",
+        description: "Setelan aplikasi, profil cetak, tampilan, domain, SSO, dan daftar modul aktif (tanpa rahasia).",
         default_enabled: true,
     },
     DatasetSpec {
         code: "users",
         label: "Pengguna & peran",
-        description: "Daftar anggota, peran, dan keanggotaan ruang kerja (tanpa sandi/MFA/token).",
+        description: "Akun anggota, peran, dan keanggotaan ruang kerja (tanpa sandi/MFA/token).",
         default_enabled: true,
     },
     DatasetSpec {
         code: "people",
         label: "Data orang & metadata berkas",
-        description: "Profil orang, dokumen orang, dan daftar metadata lampiran.",
+        description: "Profil orang, hubungan wali, dokumen orang, dan daftar metadata lampiran.",
         default_enabled: true,
     },
     DatasetSpec {
         code: "academic",
         label: "Akademik & pembelajaran",
-        description: "Siswa, kelas, presensi, CBT, e-learning, BK, perpustakaan, pondok, dll.",
+        description: "Siswa, kelas, nilai, presensi, CBT, e-learning, BK, perpustakaan, pondok, penjaminan mutu, alumni, dll.",
         default_enabled: true,
     },
     DatasetSpec {
         code: "finance",
         label: "Keuangan & aset",
-        description: "Tagihan, dompet, POS, beban, akuntansi, inventaris, dan aset.",
+        description: "Tagihan dan pembayarannya, cicilan, dompet, POS, beban, akuntansi, inventaris, aset, koperasi, dan ZISWAF.",
         default_enabled: true,
     },
     DatasetSpec {
         code: "hr",
         label: "Kepegawaian & penggajian",
-        description: "Pegawai, cuti, payroll, rekrutmen, dan penilaian kinerja.",
+        description: "Pegawai, cuti, payroll dan slip gaji, rekrutmen, dan penilaian kinerja.",
         default_enabled: true,
     },
     DatasetSpec {
         code: "correspondence",
         label: "Persuratan, TTE & modul lain",
-        description: "Surat, tanda tangan, persetujuan, kartu identitas, e-vote, disiplin, website.",
+        description: "Pengumuman, surat, tanda tangan, persetujuan, kartu identitas, e-vote, disiplin, website, transportasi, akun Google Workspace, dan modul selebihnya.",
         default_enabled: true,
     },
     DatasetSpec {
@@ -208,6 +210,10 @@ fn normalize_datasets(input: &[String]) -> Result<Vec<String>, AppError> {
 
 fn is_sensitive_column(col: &str) -> bool {
     let c = col.to_ascii_lowercase();
+    // Status flags of Google accounts, not credentials.
+    if matches!(c.as_str(), "password_issued" | "password_reset_at") {
+        return false;
+    }
     c.contains("password")
         || c.contains("secret")
         || c.contains("token")
@@ -228,29 +234,274 @@ fn sha256_hex(bytes: &[u8]) -> String {
     hex::encode(Sha256::digest(bytes))
 }
 
-fn schema_dataset_group(schema: &str, table: &str) -> Option<&'static str> {
+const SCOPED: &str = "x.scope_type = $1 AND x.scope_id = $2";
+
+/// Core tables in the backup: table, dataset, and the rows `x` that belong to the workspace
+/// (`$1` = scope type, `$2` = scope id). Tokens, sessions, queues, and server-wide tables are left
+/// out on purpose; `every_table_is_backed_up_or_left_out_on_purpose` lists them.
+const CORE_TABLES: &[(&str, &str, &str)] = &[
+    ("core_foundations", "org", "$1 = 'FOUNDATION' AND x.id = $2"),
+    (
+        "core_institutions",
+        "org",
+        "$1 = 'INSTITUTION' AND x.id = $2",
+    ),
+    ("core_institution_capabilities", "org", SCOPED),
+    (
+        "core_org_units",
+        "org",
+        "CASE $1 WHEN 'INSTITUTION' THEN x.institution_id = $2
+         ELSE x.foundation_id = $2 AND x.institution_id IS NULL END",
+    ),
+    ("core_number_formats", "org", SCOPED),
+    ("core_sequences", "org", "$1 <> '' AND x.scope_id = $2"),
+    (
+        "core_settings",
+        "settings",
+        "x.scope_type = $1 AND x.scope_id = $2
+         AND x.setting_key !~* '(secret|token|password|credential|key)'",
+    ),
+    ("core_domain_bindings", "settings", SCOPED),
+    ("core_workspace_domains", "settings", SCOPED),
+    ("core_workspace_modules", "settings", SCOPED),
+    ("core_workspace_groups", "settings", SCOPED),
+    ("core_backup_configs", "settings", SCOPED),
+    ("core_mobile_brand_configs", "settings", SCOPED),
+    ("core_mobile_feature_policies", "settings", SCOPED),
+    ("core_mobile_ota_channels", "settings", SCOPED),
+    (
+        "core_brand_assets",
+        "settings",
+        "EXISTS (SELECT 1 FROM core_mobile_brand_configs b
+                 WHERE b.scope_type = $1 AND b.scope_id = $2
+                   AND x.sha256 IN (b.logo_sha256, b.icon_sha256))",
+    ),
+    ("core_sso_clients", "settings", SCOPED),
+    ("core_sso_upstream_policies", "settings", SCOPED),
+    ("core_service_accounts", "settings", SCOPED),
+    ("core_notification_preferences", "settings", SCOPED),
+    (
+        "core_sharing_policies",
+        "settings",
+        "(x.owner_scope_type = $1 AND x.owner_scope_id = $2)
+         OR (x.grantee_scope_type = $1 AND x.grantee_scope_id = $2)",
+    ),
+    (
+        "core_context_memberships",
+        "users",
+        "CASE $1 WHEN 'INSTITUTION' THEN x.institution_id = $2
+         ELSE x.foundation_id = $2 AND x.institution_id IS NULL END",
+    ),
+    (
+        "core_users",
+        "users",
+        "x.id IN (SELECT m.user_id FROM core_context_memberships m
+                  WHERE CASE $1 WHEN 'INSTITUTION' THEN m.institution_id = $2
+                        ELSE m.foundation_id = $2 AND m.institution_id IS NULL END)",
+    ),
+    ("core_custom_roles", "users", SCOPED),
+    ("core_custom_role_permissions", "users", SCOPED),
+    ("core_role_feature_grants", "users", SCOPED),
+    ("core_mfa_role_policies", "users", SCOPED),
+    (
+        "core_persons",
+        "people",
+        "CASE $1 WHEN 'INSTITUTION' THEN x.owner_institution_id ELSE x.owner_foundation_id END = $2
+         OR x.id IN (SELECT r.person_id FROM core_person_roles r
+                     WHERE r.scope_type = $1 AND r.scope_id = $2)
+         OR x.id IN (SELECT g.guardian_person_id FROM core_guardianships g
+                     JOIN core_person_roles r ON r.person_id = g.student_person_id
+                     WHERE r.scope_type = $1 AND r.scope_id = $2)",
+    ),
+    ("core_person_roles", "people", SCOPED),
+    (
+        "core_guardianships",
+        "people",
+        "x.student_person_id IN (SELECT r.person_id FROM core_person_roles r
+                                 WHERE r.scope_type = $1 AND r.scope_id = $2)",
+    ),
+    (
+        "core_person_links",
+        "people",
+        "(x.left_scope_type = $1 AND x.left_scope_id = $2)
+         OR (x.right_scope_type = $1 AND x.right_scope_id = $2)",
+    ),
+    ("core_person_documents", "people", SCOPED),
+    ("core_private_files", "people", SCOPED),
+    ("core_announcements", "correspondence", SCOPED),
+    (
+        "core_audit_logs",
+        "audit",
+        "CASE $1 WHEN 'INSTITUTION' THEN x.institution_id = $2
+         ELSE x.foundation_id = $2 AND x.institution_id IS NULL END",
+    ),
+    (
+        "core_sharing_access_log",
+        "audit",
+        "x.owner_scope_type = $1 AND x.owner_scope_id = $2",
+    ),
+];
+
+/// Dataset of a module schema. A module without its own line still lands in the last group, so a
+/// new module is never left out silently.
+fn module_dataset(schema: &str) -> &'static str {
     match schema {
-        "public" => match table {
-            "core_org_units" | "core_number_formats" | "core_print_profiles" => Some("org"),
-            "core_workspace_settings" | "core_domain_bindings" | "core_workspace_apps" => {
-                Some("settings")
-            }
-            "core_memberships" | "core_roles" => Some("users"),
-            "core_persons" | "core_person_documents" | "core_private_files" => Some("people"),
-            "core_audit_logs" | "core_write_audit_logs" => Some("audit"),
-            _ => None,
-        },
-        "m_academic" | "m_students" | "m_attendance" | "m_cbt" | "m_elearning"
-        | "m_teaching_modules" | "m_counseling" | "m_student_affairs" | "m_courses"
-        | "m_higher_ed" | "m_pddikti" | "m_qa" | "m_repository" | "m_journal" | "m_library"
-        | "m_boarding" | "m_industry" => Some("academic"),
-        "m_invoicing" | "m_wallet" | "m_pos" | "m_expenses" | "m_accounting" | "m_inventory"
-        | "m_assets" | "m_services" => Some("finance"),
-        "m_employees" | "m_time_off" | "m_payroll" | "m_recruitment" | "m_appraisals" => Some("hr"),
-        "m_letters" | "m_sign" | "m_approvals" | "m_id_cards" | "m_evote" | "m_discipline"
-        | "m_website" | "m_integrations" => Some("correspondence"),
-        _ => None,
+        "m_academic"
+        | "m_students"
+        | "m_attendance"
+        | "m_cbt"
+        | "m_elearning"
+        | "m_teaching_modules"
+        | "m_counseling"
+        | "m_student_affairs"
+        | "m_courses"
+        | "m_repository"
+        | "m_journal"
+        | "m_library"
+        | "m_boarding"
+        | "m_industry"
+        | "m_alumni"
+        | "m_dapodik_emis"
+        | "m_pddikti_connector"
+        | "m_quality_assurance"
+        | "m_lppm_activities"
+        | "m_obe" => "academic",
+        "m_invoicing" | "m_installments" | "m_wallet" | "m_pos" | "m_parent_shop"
+        | "m_expenses" | "m_accounting" | "m_inventory" | "m_assets" | "m_cooperative"
+        | "m_ziswaf" => "finance",
+        "m_employees" | "m_time_off" | "m_payroll" | "m_recruitment" | "m_appraisals" => "hr",
+        _ => "correspondence",
     }
+}
+
+/// One table to export and the rows of it that belong to the workspace.
+struct ExportTable {
+    schema: String,
+    name: String,
+    /// `None` when nothing ties the table to a workspace.
+    predicate: Option<String>,
+    redacted: Vec<String>,
+}
+
+/// Every module table and every table of `CORE_TABLES` in the chosen datasets.
+async fn export_tables(
+    tx: &mut PgConnection,
+    datasets: &[String],
+) -> Result<Vec<ExportTable>, AppError> {
+    // Detail tables (payments, payslips, journal lines) have no scope of their own: they follow a
+    // required reference to a scoped table of the same module.
+    let rows = sqlx::query(
+        "SELECT n.nspname::text AS schema, c.relname::text AS name,
+                array_agg(a.attname::text ORDER BY a.attnum) AS columns,
+                parent.name AS parent, parent.child_column, parent.parent_column
+         FROM pg_class c
+         JOIN pg_namespace n ON n.oid = c.relnamespace
+         JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+         LEFT JOIN LATERAL (
+             SELECT p.relname::text AS name, ca.attname::text AS child_column,
+                    pa.attname::text AS parent_column
+             FROM pg_constraint k
+             JOIN pg_class p ON p.oid = k.confrelid AND p.relnamespace = c.relnamespace
+             JOIN pg_attribute ca ON ca.attrelid = k.conrelid AND ca.attnum = k.conkey[1]
+             JOIN pg_attribute pa ON pa.attrelid = k.confrelid AND pa.attnum = k.confkey[1]
+             WHERE k.contype = 'f' AND k.conrelid = c.oid AND cardinality(k.conkey) = 1
+               AND ca.attnotnull
+               AND (SELECT count(*) FROM pg_attribute s
+                    WHERE s.attrelid = p.oid AND s.attname IN ('scope_type', 'scope_id')
+                      AND NOT s.attisdropped) = 2
+             ORDER BY k.conname
+             LIMIT 1
+         ) parent ON TRUE
+         WHERE c.relkind IN ('r', 'p') AND NOT c.relispartition
+           AND (n.nspname = 'public' OR n.nspname LIKE 'm\\_%')
+         GROUP BY n.nspname, c.relname, parent.name, parent.child_column, parent.parent_column
+         ORDER BY n.nspname, c.relname",
+    )
+    .fetch_all(tx)
+    .await?;
+
+    let chosen = |group: &str| datasets.iter().any(|d| d == group);
+    let mut tables = Vec::new();
+    for row in rows {
+        let schema: String = row.get("schema");
+        let name: String = row.get("name");
+        let columns: Vec<String> = row.get("columns");
+        let predicate = if schema == "public" {
+            match CORE_TABLES.iter().find(|(table, _, _)| *table == name) {
+                Some((_, group, predicate)) if chosen(group) => Some((*predicate).to_string()),
+                _ => continue,
+            }
+        } else if !chosen(module_dataset(&schema)) {
+            continue;
+        } else if ["scope_type", "scope_id"]
+            .iter()
+            .all(|scope| columns.iter().any(|c| c == scope))
+        {
+            Some(SCOPED.to_string())
+        } else {
+            row.get::<Option<String>, _>("parent").map(|parent| {
+                let child_column: String = row.get("child_column");
+                let parent_column: String = row.get("parent_column");
+                format!(
+                    "x.{} IN (SELECT p.{} FROM {}.{} p WHERE p.scope_type = $1 AND p.scope_id = $2)",
+                    quote_ident(&child_column),
+                    quote_ident(&parent_column),
+                    quote_ident(&schema),
+                    quote_ident(&parent),
+                )
+            })
+        };
+        let redacted = columns
+            .into_iter()
+            .filter(|column| is_sensitive_column(column))
+            .collect();
+        tables.push(ExportTable {
+            schema,
+            name,
+            predicate,
+            redacted,
+        });
+    }
+    Ok(tables)
+}
+
+/// In-memory ZIP target that refuses to grow past `MAX_ARCHIVE_BYTES`.
+struct CappedBuffer(Cursor<Vec<u8>>);
+
+impl Write for CappedBuffer {
+    fn write(&mut self, data: &[u8]) -> io::Result<usize> {
+        if self.0.position() as usize + data.len() > MAX_ARCHIVE_BYTES {
+            return Err(io::ErrorKind::FileTooLarge.into());
+        }
+        self.0.write(data)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+impl Seek for CappedBuffer {
+    fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
+        self.0.seek(to)
+    }
+}
+
+type BackupZip = ZipWriter<CappedBuffer>;
+
+fn zip_error(error: impl Into<io::Error>) -> AppError {
+    let error = error.into();
+    if error.kind() == io::ErrorKind::FileTooLarge {
+        return AppError::bad_request(
+            "BACKUP_TOO_LARGE",
+            "Ukuran cadangan melebihi batas 250 MB. Kurangi kelompok data yang dipilih.",
+        );
+    }
+    AppError::Internal(format!("Gagal menulis arsip ZIP: {error}"))
+}
+
+fn zip_options() -> SimpleFileOptions {
+    SimpleFileOptions::default().compression_method(CompressionMethod::Deflated)
 }
 
 fn local_backup_dir(state: &AppState, scope_type: &str, scope_id: Uuid) -> PathBuf {
@@ -764,39 +1015,52 @@ async fn delete_backup(
     Ok(Json(ApiResponse::new(json!({ "deleted": true, "id": id }))))
 }
 
+/// Streams the workspace's rows of one table into the ZIP as a JSON array. Rows go straight to the
+/// compressor, so a large table does not have to fit in memory. An empty table gets no file.
 async fn export_table_rows(
     tx: &mut PgConnection,
-    schema: &str,
-    table: &str,
-    cols: &[String],
+    zip: &mut BackupZip,
+    table: &ExportTable,
+    predicate: &str,
     scope_type: &str,
     scope_id: Uuid,
-) -> Result<(Value, i64), AppError> {
-    let safe_cols: Vec<String> = cols
-        .iter()
-        .filter(|c| !is_sensitive_column(c))
-        .map(|c| {
-            let escaped_key = c.replace('\'', "''");
-            format!("'{escaped_key}', t.{}", quote_ident(c))
-        })
-        .collect();
-    if safe_cols.is_empty() {
-        return Ok((json!([]), 0));
-    }
-    let obj_expr = safe_cols.join(", ");
-    let q_schema = quote_ident(schema);
-    let q_table = quote_ident(table);
+) -> Result<i64, AppError> {
     let sql = format!(
-        "SELECT coalesce(jsonb_agg(jsonb_build_object({obj_expr})), '[]'::jsonb) AS rows, count(*)::bigint AS cnt
-         FROM {q_schema}.{q_table} t
-         WHERE t.scope_type = $1 AND t.scope_id = $2"
+        "SELECT (to_jsonb(x) - $3::text[])::text FROM {}.{} x WHERE {predicate}",
+        quote_ident(&table.schema),
+        quote_ident(&table.name),
     );
-    let row = sqlx::query(&sql)
+    let mut rows = sqlx::query_scalar::<_, String>(&sql)
         .bind(scope_type)
         .bind(scope_id)
-        .fetch_one(&mut *tx)
-        .await?;
-    Ok((row.get("rows"), row.get("cnt")))
+        .bind(&table.redacted)
+        .fetch(tx);
+    let mut count = 0i64;
+    loop {
+        let row = match rows.try_next().await {
+            Ok(Some(row)) => row,
+            Ok(None) => break,
+            Err(err) => {
+                // Without a started file this would drop the previous table instead.
+                if count > 0 {
+                    zip.abort_file().map_err(zip_error)?;
+                }
+                return Err(err.into());
+            }
+        };
+        if count == 0 {
+            let entry = format!("data/{}.{}.json", table.schema, table.name);
+            zip.start_file(entry, zip_options()).map_err(zip_error)?;
+        }
+        zip.write_all(if count == 0 { b"[" } else { b",\n" })
+            .map_err(zip_error)?;
+        zip.write_all(row.as_bytes()).map_err(zip_error)?;
+        count += 1;
+    }
+    if count > 0 {
+        zip.write_all(b"]").map_err(zip_error)?;
+    }
+    Ok(count)
 }
 
 async fn build_zip_archive(
@@ -808,96 +1072,42 @@ async fn build_zip_archive(
     let mut tx = begin_system_tx(&state.pool).await?;
     let mut table_counts = BTreeMap::new();
     let mut total_rows = 0i64;
-    let mut cursor = Cursor::new(Vec::new());
-    let file_opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
-    let mut writer = ZipWriter::new(&mut cursor);
+    let mut writer = ZipWriter::new(CappedBuffer(Cursor::new(Vec::new())));
 
-    // Export foundation / institution profile record when `org` is selected.
-    if datasets.iter().any(|d| d == "org") {
-        let profile_sql = if scope_type == "FOUNDATION" {
-            "SELECT coalesce(jsonb_agg(jsonb_build_object('id', id, 'name', name, 'code', code, 'created_at', created_at)), '[]'::jsonb), count(*)::bigint
-             FROM core_foundations WHERE id = $1 AND deleted_at IS NULL"
-        } else {
-            "SELECT coalesce(jsonb_agg(jsonb_build_object('id', id, 'foundation_id', foundation_id, 'name', name, 'code', code, 'level', level, 'created_at', created_at)), '[]'::jsonb), count(*)::bigint
-             FROM core_institutions WHERE id = $1 AND deleted_at IS NULL"
-        };
-        let (rows, cnt): (Value, i64) = sqlx::query_as(profile_sql)
-            .bind(scope_id)
-            .fetch_one(&mut *tx)
-            .await
-            .unwrap_or((json!([]), 0));
-        let path = "data/public.core_workspace.json";
-        writer
-            .start_file(path, file_opts)
-            .map_err(|e| AppError::Internal(format!("Gagal menulis ZIP: {e}")))?;
-        let payload = serde_json::to_vec_pretty(&rows).unwrap_or_else(|_| b"[]".to_vec());
-        writer
-            .write_all(&payload)
-            .map_err(|e| AppError::Internal(format!("Gagal menulis isi ZIP: {e}")))?;
-        table_counts.insert("public.core_workspace".to_string(), cnt);
-        total_rows += cnt;
-    }
-
-    // Discover every tenant-scoped table across `public` and `m_*` module schemas.
-    let col_rows = sqlx::query(
-        "SELECT c.table_schema, c.table_name, c.column_name
-         FROM information_schema.columns c
-         JOIN information_schema.tables t
-           ON t.table_schema = c.table_schema AND t.table_name = c.table_name
-         WHERE t.table_type = 'BASE TABLE'
-           AND (c.table_schema = 'public' OR c.table_schema LIKE 'm\\_%')
-         ORDER BY c.table_schema, c.table_name, c.ordinal_position",
-    )
-    .fetch_all(&mut *tx)
-    .await?;
-
-    let mut grouped: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
-    for r in col_rows {
-        let schema: String = r.get("table_schema");
-        let table: String = r.get("table_name");
-        let col: String = r.get("column_name");
-        grouped.entry((schema, table)).or_default().push(col);
-    }
-
-    let mut approx_bytes = 0usize;
-    for ((schema, table), cols) in grouped {
-        let Some(group) = schema_dataset_group(&schema, &table) else {
+    let mut skipped_tables = Vec::new();
+    let mut redacted_columns = Vec::new();
+    for table in export_tables(&mut tx, datasets).await? {
+        let label = format!("{}.{}", table.schema, table.name);
+        let Some(predicate) = &table.predicate else {
+            tracing::warn!(table = label, "backup: table has no link to a workspace");
+            skipped_tables.push(label);
             continue;
         };
-        if !datasets.iter().any(|d| d == group) {
-            continue;
-        }
-        let has_scope_type = cols.iter().any(|c| c == "scope_type");
-        let has_scope_id = cols.iter().any(|c| c == "scope_id");
-        if !has_scope_type || !has_scope_id {
-            continue;
-        }
         // scope-lint: allow — tenant-filtered export strictly bound to (scope_type, scope_id).
-        match export_table_rows(&mut tx, &schema, &table, &cols, scope_type, scope_id).await {
-            Ok((rows_val, cnt)) => {
-                if cnt > 0 {
-                    let bytes = serde_json::to_vec(&rows_val).unwrap_or_else(|_| b"[]".to_vec());
-                    approx_bytes = approx_bytes.saturating_add(bytes.len());
-                    if approx_bytes > MAX_ARCHIVE_BYTES {
-                        return Err(AppError::bad_request(
-                            "BACKUP_TOO_LARGE",
-                            "Ukuran cadangan melebihi batas 150 MB. Kurangi kelompok data yang dipilih.",
-                        ));
-                    }
-                    let entry = format!("data/{schema}.{table}.json");
-                    writer
-                        .start_file(&entry, file_opts)
-                        .map_err(|e| AppError::Internal(format!("Gagal membuat entri ZIP: {e}")))?;
-                    writer
-                        .write_all(&bytes)
-                        .map_err(|e| AppError::Internal(format!("Gagal menulis entri ZIP: {e}")))?;
-                }
-                table_counts.insert(format!("{schema}.{table}"), cnt);
-                total_rows += cnt;
+        // A savepoint per table: one failing query would otherwise abort the whole export.
+        let mut savepoint = tx.begin().await?;
+        let exported = export_table_rows(
+            &mut savepoint,
+            &mut writer,
+            &table,
+            predicate,
+            scope_type,
+            scope_id,
+        )
+        .await;
+        match exported {
+            Ok(count) => {
+                savepoint.commit().await?;
+                redacted_columns.extend(table.redacted.iter().map(|c| format!("{label}.{c}")));
+                table_counts.insert(label, count);
+                total_rows += count;
             }
-            Err(err) => {
-                tracing::warn!(%err, schema, table, "backup: skipping table due to export error");
+            Err(AppError::Database(err)) => {
+                savepoint.rollback().await?;
+                tracing::warn!(%err, table = label, "backup: skipping table due to export error");
+                skipped_tables.push(label);
             }
+            Err(err) => return Err(err),
         }
     }
 
@@ -913,8 +1123,7 @@ async fn build_zip_archive(
         .bind(scope_type)
         .bind(scope_id)
         .fetch_all(&mut *tx)
-        .await
-        .unwrap_or_default();
+        .await?;
 
         let mut total_file_bytes = 0u64;
         for (fid, key, fname, backend, size_bytes) in files {
@@ -939,10 +1148,12 @@ async fn build_zip_archive(
                 continue;
             }
             let entry = format!("files/{}_{}", fid, safe_file_name(&fname));
-            if writer.start_file(&entry, file_opts).is_ok() && writer.write_all(&bytes).is_ok() {
-                total_file_bytes = total_file_bytes.saturating_add(bytes.len() as u64);
-                bundled_files += 1;
-            }
+            writer
+                .start_file(&entry, zip_options())
+                .map_err(zip_error)?;
+            writer.write_all(&bytes).map_err(zip_error)?;
+            total_file_bytes = total_file_bytes.saturating_add(bytes.len() as u64);
+            bundled_files += 1;
         }
     }
     tx.commit().await?;
@@ -955,22 +1166,20 @@ async fn build_zip_archive(
         "datasets": datasets,
         "row_count": total_rows,
         "table_counts": table_counts,
+        "skipped_tables": skipped_tables,
+        "redacted_columns": redacted_columns,
         "bundled_files": bundled_files,
         "skipped_files": skipped_files,
         "note": "Kolom kredensial, password, hash, token, dan kunci enkripsi dikecualikan otomatis.",
     });
     writer
-        .start_file("manifest.json", file_opts)
-        .map_err(|e| AppError::Internal(format!("Gagal menulis manifest ZIP: {e}")))?;
+        .start_file("manifest.json", zip_options())
+        .map_err(zip_error)?;
     let manifest_bytes = serde_json::to_vec_pretty(&manifest).unwrap_or_else(|_| b"{}".to_vec());
-    writer
-        .write_all(&manifest_bytes)
-        .map_err(|e| AppError::Internal(format!("Gagal menulis isi manifest ZIP: {e}")))?;
-    writer
-        .finish()
-        .map_err(|e| AppError::Internal(format!("Gagal menutup arsip ZIP: {e}")))?;
+    writer.write_all(&manifest_bytes).map_err(zip_error)?;
+    let archive = writer.finish().map_err(zip_error)?.0.into_inner();
 
-    Ok((cursor.into_inner(), total_rows, table_counts))
+    Ok((archive, total_rows, table_counts))
 }
 
 fn build_multipart_backup(boundary: &str, file_name: &str, zip_bytes: &[u8]) -> Vec<u8> {
@@ -1246,10 +1455,10 @@ pub async fn run_due_backups(state: &AppState, now: DateTime<Utc>) -> Result<usi
     loop {
         let mut tx = begin_system_tx(&state.pool).await?;
         // scope-lint: allow — scheduled worker claiming due backup configs across workspaces.
+        // Materialized: as a plain subquery the pick can run once per joined row, which locks
+        // several workspaces while only the first one is returned and backed up.
         let claimed: Option<(String, Uuid)> = sqlx::query_as(
-            "UPDATE core_backup_configs c
-             SET locked_by = $1, locked_until = $2, updated_at = NOW()
-             FROM (
+            "WITH pick AS MATERIALIZED (
                 SELECT scope_type, scope_id FROM core_backup_configs
                 WHERE enabled
                   AND next_run_at IS NOT NULL
@@ -1258,7 +1467,10 @@ pub async fn run_due_backups(state: &AppState, now: DateTime<Utc>) -> Result<usi
                 ORDER BY next_run_at
                 LIMIT 1
                 FOR UPDATE SKIP LOCKED
-             ) pick
+             )
+             UPDATE core_backup_configs c
+             SET locked_by = $1, locked_until = $2, updated_at = NOW()
+             FROM pick
              WHERE c.scope_type = pick.scope_type AND c.scope_id = pick.scope_id
              RETURNING c.scope_type, c.scope_id",
         )
@@ -1318,6 +1530,8 @@ mod tests {
         assert!(is_sensitive_column("secret_enc"));
         assert!(is_sensitive_column("refresh_token"));
         assert!(is_sensitive_column("mfa_secret"));
+        assert!(is_sensitive_column("credentials_ciphertext"));
+        assert!(!is_sensitive_column("password_issued"));
         assert!(!is_sensitive_column("full_name"));
         assert!(!is_sensitive_column("scope_id"));
     }

@@ -236,17 +236,28 @@ struct SigningMaterial {
     public_raw: [u8; 32],
 }
 
+/// Read `EDUTREN_SSO_SIGNING_KEY`. Both PKCS#8 forms are accepted: the one of
+/// `edutren-server sso-key` and the shorter one `openssl genpkey` writes, which leaves out the
+/// public key.
+pub fn parse_signing_key(
+    hex_key: &str,
+) -> Result<(Vec<u8>, ring::signature::Ed25519KeyPair), &'static str> {
+    let pkcs8 = hex::decode(hex_key.trim())
+        .map_err(|_| "EDUTREN_SSO_SIGNING_KEY harus berupa hex, bukan PEM atau base64")?;
+    let keypair = ring::signature::Ed25519KeyPair::from_pkcs8_maybe_unchecked(&pkcs8).map_err(
+        |_| "EDUTREN_SSO_SIGNING_KEY bukan kunci Ed25519 PKCS#8; buat dengan `edutren-server sso-key`",
+    )?;
+    Ok((pkcs8, keypair))
+}
+
 fn signing_material(config: &crate::config::AppConfig) -> Result<SigningMaterial, AppError> {
     let hex_key = config.sso_signing_key.as_deref().ok_or_else(|| {
         AppError::Internal(
             "Kunci penanda tangan SSO belum dikonfigurasi (EDUTREN_SSO_SIGNING_KEY).".to_string(),
         )
     })?;
-    let pkcs8 = hex::decode(hex_key)
-        .map_err(|_| AppError::Internal("EDUTREN_SSO_SIGNING_KEY bukan hex sah.".to_string()))?;
-    let keypair = ring::signature::Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).map_err(|_| {
-        AppError::Internal("EDUTREN_SSO_SIGNING_KEY bukan PKCS#8 Ed25519.".to_string())
-    })?;
+    let (pkcs8, keypair) =
+        parse_signing_key(hex_key).map_err(|reason| AppError::Internal(reason.to_string()))?;
     use ring::signature::KeyPair as _;
     let mut public_raw = [0u8; 32];
     public_raw.copy_from_slice(keypair.public_key().as_ref());
@@ -288,11 +299,8 @@ pub fn sign_jws(
     let Some(hex_key) = config.sso_signing_key.as_deref() else {
         return Ok(None);
     };
-    let pkcs8 = hex::decode(hex_key)
-        .map_err(|_| AppError::Internal("EDUTREN_SSO_SIGNING_KEY bukan hex sah.".to_string()))?;
-    let keypair = ring::signature::Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).map_err(|_| {
-        AppError::Internal("EDUTREN_SSO_SIGNING_KEY bukan PKCS#8 Ed25519.".to_string())
-    })?;
+    let (_, keypair) =
+        parse_signing_key(hex_key).map_err(|reason| AppError::Internal(reason.to_string()))?;
     use ring::signature::KeyPair as _;
     let kid = config.sso_key_id.clone().unwrap_or_else(|| {
         sha256_hex(&hex::encode(keypair.public_key().as_ref()))[..16].to_string()
@@ -1625,6 +1633,11 @@ pub struct UpstreamPolicyDto {
     pub auto_provision: bool,
     pub is_enabled: bool,
     pub default_role_code: Option<String>,
+    pub label: String,
+    /// The operator has filled in the client id and secret; without them no button is shown.
+    pub configured: bool,
+    /// Address to register at the provider.
+    pub callback_url: String,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -1745,15 +1758,40 @@ async fn scope_from_host(state: &AppState, host: Option<&str>) -> Result<(String
         .map(str::trim)
         .filter(|value| !value.is_empty())
         .ok_or_else(|| AppError::bad_request("SSO_HOST_REQUIRED", "Parameter host wajib diisi."))?;
-    let binding = crate::domains::resolve(state, host, "/")
-        .await?
-        .ok_or_else(|| {
-            AppError::not_found(
-                "SSO_HOST_UNKNOWN",
-                "Host ini belum terhubung ke ruang kerja mana pun.",
-            )
-        })?;
-    Ok((binding.scope_type, binding.scope_id))
+    if let Some(binding) = crate::domains::resolve(state, host, "/").await? {
+        return Ok((binding.scope_type, binding.scope_id));
+    }
+    main_workspace(state, host).await?.ok_or_else(|| {
+        AppError::not_found(
+            "SSO_HOST_UNKNOWN",
+            "Host ini belum terhubung ke ruang kerja mana pun.",
+        )
+    })
+}
+
+/// The installation's own address needs no domain binding: one installation holds one workspace
+/// (K-67), the foundation or else its only institution. With several (a demo server) the
+/// address says nothing, so nothing is guessed.
+async fn main_workspace(state: &AppState, host: &str) -> Result<Option<(String, Uuid)>, AppError> {
+    let own_host = reqwest::Url::parse(&state.config.sso_issuer)
+        .ok()
+        .and_then(|url| url.host_str().map(str::to_ascii_lowercase));
+    if own_host != Some(host_name(host)) {
+        return Ok(None);
+    }
+    let mut tx = crate::db::begin_system_tx(&state.pool).await?;
+    let sole = crate::branding::sole_workspace(&mut tx).await?;
+    tx.commit().await?;
+    Ok(sole.map(|(scope_type, id)| (scope_type.as_str().to_string(), id)))
+}
+
+/// `School.example:8443` → `school.example`.
+fn host_name(host: &str) -> String {
+    let host = host.trim().to_ascii_lowercase();
+    match host.rsplit_once(':') {
+        Some((name, port)) if port.bytes().all(|b| b.is_ascii_digit()) => name.to_string(),
+        _ => host,
+    }
 }
 
 const CONFIG_KEY_EDUTREN_SSO: &str = "sso_edutren";
@@ -2618,21 +2656,33 @@ pub async fn list_upstream_policies(
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;
-    Ok(Json(ApiResponse::new(
-        rows.into_iter()
-            .map(
-                |(provider, allowed_domains, auto_provision, is_enabled, default_role_code)| {
-                    UpstreamPolicyDto {
-                        provider,
-                        allowed_domains,
-                        auto_provision,
-                        is_enabled,
-                        default_role_code,
-                    }
-                },
-            )
-            .collect(),
-    )))
+    // Every provider is listed, also the ones never set, so the settings page can offer them.
+    let mut list = Vec::new();
+    for provider in [Upstream::Edutren, Upstream::Google, Upstream::Microsoft] {
+        let (_, allowed_domains, auto_provision, is_enabled, default_role_code) = rows
+            .iter()
+            .find(|row| row.0 == provider.code())
+            .cloned()
+            .unwrap_or_default();
+        list.push(UpstreamPolicyDto {
+            provider: provider.code().to_string(),
+            allowed_domains,
+            auto_provision,
+            is_enabled,
+            default_role_code,
+            label: provider.label().to_string(),
+            configured: provider_configured(&state, provider).await,
+            callback_url: upstream_redirect_uri(&state.config, provider),
+        });
+    }
+    Ok(Json(ApiResponse::new(list)))
+}
+
+async fn provider_configured(state: &AppState, provider: Upstream) -> bool {
+    match provider {
+        Upstream::Edutren => resolve_edutren_sso(state).await.credentials.is_some(),
+        _ => upstream_credentials(&state.config, provider).is_some(),
+    }
 }
 
 #[utoipa::path(
@@ -2640,7 +2690,7 @@ pub async fn list_upstream_policies(
     path = "/api/v1/sso/upstreams/{provider}",
     tag = "SSO",
     security(("bearer_auth" = [])),
-    params(("provider" = String, Path, description = "GOOGLE atau MICROSOFT")),
+    params(("provider" = String, Path, description = "EDUTREN, GOOGLE, atau MICROSOFT")),
     request_body = UpstreamPolicyRequest,
     responses((status = 200, body = ApiResponse<UpstreamPolicyDto>))
 )]
@@ -2718,6 +2768,9 @@ pub async fn upsert_upstream_policy(
         auto_provision: payload.auto_provision,
         is_enabled: payload.is_enabled,
         default_role_code,
+        label: provider.label().to_string(),
+        configured: provider_configured(&state, provider).await,
+        callback_url: upstream_redirect_uri(&state.config, provider),
     })))
 }
 
@@ -3155,6 +3208,23 @@ mod tests {
 
     fn verifier() -> String {
         "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJ".to_string()
+    }
+
+    #[test]
+    fn signing_keys_from_openssl_and_from_the_server_both_work() {
+        let (own, _) = generate_signing_key().expect("kunci");
+        assert!(parse_signing_key(&own).is_ok());
+        // `openssl genpkey -algorithm ed25519 -outform DER`: version 0, no public key.
+        let openssl = format!("302e020100300506032b657004220420{}", "42".repeat(32));
+        assert!(parse_signing_key(&openssl).is_ok());
+        assert!(parse_signing_key("bukan-hex").is_err());
+        assert!(parse_signing_key(&"42".repeat(32)).is_err());
+    }
+
+    #[test]
+    fn host_names_drop_the_port() {
+        assert_eq!(host_name("School.Example:8443"), "school.example");
+        assert_eq!(host_name("school.example"), "school.example");
     }
 
     #[test]

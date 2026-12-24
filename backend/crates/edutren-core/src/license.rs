@@ -872,6 +872,8 @@ pub struct PartnerPermissionMatch {
     pub permission_id: Option<String>,
     pub app: String,
     pub scopes: Vec<String>,
+    /// Code of the one institution the permission is for; `None` covers the license holder.
+    pub institution_code: Option<String>,
 }
 
 /// Extracts active add-on module codes from `entitlements.addon_modules`.
@@ -922,6 +924,117 @@ pub fn has_addon_module(
         code.eq_ignore_ascii_case(target)
             || (module.is_some() && edutren_shared::ModuleCode::from_catalog_key(code) == module)
     })
+}
+
+/// Codes from `modules` that the dashboard sells separately and this license did not buy. A
+/// license report without `paid_modules` (an older dashboard, a development license) sells none.
+pub fn unpaid_modules(
+    entitlements: Option<&serde_json::Value>,
+    modules: &[String],
+    now: DateTime<Utc>,
+) -> Vec<String> {
+    let sold: Vec<&str> = entitlements
+        .and_then(|value| value.get("paid_modules"))
+        .and_then(serde_json::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(serde_json::Value::as_str)
+        .collect();
+    let same = |code: &str, module: &str| {
+        let known = edutren_shared::ModuleCode::from_catalog_key(module);
+        code.eq_ignore_ascii_case(module)
+            || (known.is_some() && edutren_shared::ModuleCode::from_catalog_key(code) == known)
+    };
+    modules
+        .iter()
+        .filter(|module| sold.iter().any(|code| same(code, module)))
+        .filter(|module| !has_addon_module(entitlements, module, now))
+        .cloned()
+        .collect()
+}
+
+/// Entitlements of the license that covers a workspace: its own, or its foundation's.
+async fn workspace_entitlements(
+    state: &AppState,
+    scope_type: crate::registry::ScopeType,
+    scope_id: uuid::Uuid,
+) -> Result<Option<serde_json::Value>, AppError> {
+    let mut tx = crate::db::begin_system_tx(&state.pool).await?;
+    let token: Option<String> = sqlx::query_scalar(
+        "SELECT edutren_license_token FROM core_foundations WHERE $1 = 'FOUNDATION' AND id = $2
+         UNION ALL
+         SELECT COALESCE(NULLIF(trim(i.edutren_license_token), ''), f.edutren_license_token)
+         FROM core_institutions i LEFT JOIN core_foundations f ON f.id = i.foundation_id
+         WHERE $1 = 'INSTITUTION' AND i.id = $2",
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_optional(&mut *tx)
+    .await?
+    .flatten();
+    let entitlements = match token.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
+        Some(token) => {
+            sqlx::query_scalar("SELECT entitlements FROM core_license_status WHERE token_hash = $1")
+                .bind(token_hash(token))
+                .fetch_optional(&mut *tx)
+                .await?
+                .flatten()
+        }
+        None => None,
+    };
+    tx.commit().await?;
+    Ok(entitlements)
+}
+
+/// Refuse to switch on a separately sold module that was not bought. Modules that are already
+/// on are left alone. A purchase of a minute ago is not in the stored report yet, so the
+/// dashboard is asked once more before refusing.
+pub async fn ensure_purchased(
+    state: &AppState,
+    scope_type: crate::registry::ScopeType,
+    scope_id: uuid::Uuid,
+    targets: &[&str],
+    foundation: Option<(crate::registry::ScopeType, uuid::Uuid)>,
+) -> Result<(), AppError> {
+    let plan = state
+        .modules
+        .plan_install(scope_type, scope_id, targets, foundation)
+        .await?;
+    let active = state.modules.enabled_ids(scope_type, scope_id).await?;
+    let added: Vec<String> = plan
+        .steps
+        .into_iter()
+        .filter(|step| !active.contains(step))
+        .collect();
+    let mut unpaid = Vec::new();
+    for asked_again in [false, true] {
+        let entitlements = workspace_entitlements(state, scope_type, scope_id).await?;
+        unpaid = unpaid_modules(entitlements.as_ref(), &added, Utc::now());
+        if unpaid.is_empty() {
+            return Ok(());
+        }
+        if !asked_again {
+            console_heartbeat(state, Utc::now()).await?;
+        }
+    }
+    let names = state.modules.catalog().await?;
+    let names: Vec<String> = unpaid
+        .iter()
+        .map(|code| {
+            names
+                .iter()
+                .find(|manifest| &manifest.id == code)
+                .map_or_else(|| code.clone(), |manifest| manifest.name.id.clone())
+        })
+        .collect();
+    Err(AppError::payment_required(
+        "MODULE_NOT_PURCHASED",
+        None,
+        format!(
+            "Modul {} dijual terpisah. Pesan di dashboard Edutren, menu Modul tambahan, lalu pasang lagi setelah lunas.",
+            names.join(", ")
+        ),
+    ))
 }
 
 fn constant_eq_bytes(a: &[u8], b: &[u8]) -> bool {
@@ -976,6 +1089,10 @@ pub fn verify_partner_key(
                     .unwrap_or_default()
                     .to_string(),
                 scopes,
+                institution_code: item
+                    .get("institution_code")
+                    .and_then(serde_json::Value::as_str)
+                    .map(str::to_string),
             });
         }
     }
@@ -1201,5 +1318,28 @@ mod status_tests {
         assert_eq!(matched.app, "Kantin");
         assert_eq!(matched.scopes, vec!["student_data"]);
         assert!(super::verify_partner_key(Some(&ent), "etm_wrong").is_none());
+    }
+}
+
+#[cfg(test)]
+mod paid_module_tests {
+    use super::unpaid_modules;
+
+    #[test]
+    fn only_modules_that_are_sold_and_not_bought_are_refused() {
+        let now = chrono::Utc::now();
+        let asked: Vec<String> = ["evote", "students", "cbt"].map(String::from).to_vec();
+        let license = serde_json::json!({
+            "paid_modules": ["e-vote", "cbt"],
+            "addon_modules": [{ "code": "cbt", "valid_until": null }],
+        });
+        assert_eq!(
+            unpaid_modules(Some(&license), &asked, now),
+            vec!["evote".to_string()]
+        );
+        // An older dashboard does not say what is sold: nothing is blocked.
+        let older = serde_json::json!({ "addon_modules": [] });
+        assert!(unpaid_modules(Some(&older), &asked, now).is_empty());
+        assert!(unpaid_modules(None, &asked, now).is_empty());
     }
 }

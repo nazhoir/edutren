@@ -1339,6 +1339,10 @@
     "role": "ROLE",
     "audit": true
   },
+  "POST /open_api/webhooks/{id}/secret": {
+    "role": "ROLE",
+    "audit": true
+  },
   "POST /open_api/webhooks/{id}/status": {
     "role": "ROLE",
     "audit": true
@@ -1400,6 +1404,14 @@
     "audit": true
   },
   "POST /pddikti/mappings": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /portal/attendance/check-in": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /portal/attendance/check-out": {
     "role": "ROLE",
     "audit": true
   },
@@ -1603,6 +1615,10 @@
     "role": "ROLE",
     "audit": true
   },
+  "POST /sign/{id}/pdf-link": {
+    "role": "ROLE",
+    "audit": true
+  },
   "POST /sign/{id}/revoke": {
     "role": "ROLE",
     "audit": true
@@ -1635,7 +1651,15 @@
     "role": "ROLE",
     "audit": true
   },
+  "POST /students/ppdb-applications/{id}/enroll": {
+    "role": "ROLE",
+    "audit": true
+  },
   "POST /students/ppdb-waves": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /students/ppdb-waves/{id}/status": {
     "role": "ROLE",
     "audit": true
   },

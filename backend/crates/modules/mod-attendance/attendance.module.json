@@ -93,6 +93,10 @@
       "description": "Membaca data akademik modul."
     },
     {
+      "key": "attendance.self_service",
+      "description": "Aksi swalayan staf/portal atas identitas token."
+    },
+    {
       "key": "attendance.write",
       "description": "Menulis data akademik modul."
     }

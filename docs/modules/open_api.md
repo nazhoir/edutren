@@ -68,6 +68,7 @@ Relasi: `oapi_deliveries.webhook_id` → `oapi_webhooks`. Rujukan ke modul lain 
 | A-03 | set webhook status | `Manage` | `POST /open_api/webhooks/{id}/status` | Ada (API) |
 | A-04 | test webhook | `Manage` | `POST /open_api/webhooks/{id}/test` | Ada (API) |
 | A-05 | list webhook deliveries | `Manage` | `GET /open_api/deliveries` | Ada (API) |
+| A-06 | Ganti kunci tanda tangan | `Manage` | `POST /open_api/webhooks/{id}/secret` | Ada; kunci baru tampil sekali |
 
 ## 8. Operasi Massal
 
@@ -103,7 +104,7 @@ Kiriman dicatat di `oapi_deliveries`. Audit gateway mencatat setiap endpoint tul
 
 | ID | Gap | Dampak | Prioritas |
 |---|---|---|---|
-| G-01 | Pekerja pengirim belum ada. | Kiriman berhenti di antrean. | P1 |
+| — | Pengirim webhook sudah ada (migrasi 153, `open_api.rs::deliver_due`): badan JSON bertanda tangan `x-edutren-signature: sha256=<HMAC-SHA256>`, dicoba lagi setelah 1, 5, 30, 120, dan 720 menit. | — | Selesai |
 
 ## Lampiran A — Kondisi Kode (otomatis)
 
@@ -126,7 +127,7 @@ Kiriman dicatat di `oapi_deliveries`. Audit gateway mencatat setiap endpoint tul
 | Peran terkait | — |
 | UI web generik `/modules/open_api` | ya |
 | Halaman/layar lain yang memanggil API | — |
-| Jumlah endpoint / tabel | 5 / 2 |
+| Jumlah endpoint / tabel | 6 / 2 |
 
 ### A.2 Endpoint
 
@@ -136,6 +137,7 @@ Kiriman dicatat di `oapi_deliveries`. Audit gateway mencatat setiap endpoint tul
 | POST | `/open_api/webhooks` | `create_webhook` | staff | Manage | WebhookRequest | `Value` | gateway | — |
 | POST | `/open_api/webhooks/{id}/status` | `set_webhook_status` | staff | Manage | StatusRequest | `Value` | gateway | — |
 | POST | `/open_api/webhooks/{id}/test` | `test_webhook` | staff | Manage | path:Uuid | `Value` | gateway | — |
+| POST | `/open_api/webhooks/{id}/secret` | `renew_webhook_secret` | staff | Manage | path:Uuid | `Value` | gateway | — |
 | GET | `/open_api/deliveries` | `list_webhook_deliveries` | staff | Manage | ListQuery | halaman `Value` | — | — |
 
 ### A.3 DTO request
@@ -186,6 +188,8 @@ _Tidak ada DTO response terstruktur._
 | `status` | `VARCHAR(16)` | ya | 'QUEUED' | `QUEUED`, `DELIVERED`, `FAILED` | — |
 | `created_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
 | `updated_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
+| `next_attempt_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
+| `last_error` | `VARCHAR(300)` | tidak | — | — | — |
 
 **`oapi_webhooks`** — migrasi `20261210000111_module_open_api.sql`; RLS: ya; Langganan webhook.
 
@@ -201,6 +205,7 @@ _Tidak ada DTO response terstruktur._
 | `status` | `VARCHAR(16)` | ya | 'ACTIVE' | `ACTIVE`, `PAUSED` | — |
 | `created_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
 | `updated_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
+| `secret_sealed` | `TEXT` | tidak | — | — | — |
 
 ### A.6 Relasi
 
@@ -215,7 +220,8 @@ _Tidak ada DTO response terstruktur._
 | `INVALID_EVENTS` | — | Pilih peristiwa dari: {}. | POST /open_api/webhooks |
 | `INVALID_STATUS` | — | Status tidak dikenal. Pilihan: {}. | POST /open_api/webhooks/{id}/status |
 | `INVALID_TARGET_URL` | — | URL tujuan harus https dan bukan alamat lokal. | POST /open_api/webhooks |
-| `ROW_NOT_FOUND` | — | Data tidak ditemukan. | POST /open_api/webhooks; POST /open_api/webhooks/{id}/status; POST /open_api/webhooks/{id}/test |
+| `ROW_NOT_FOUND` | — | Data tidak ditemukan. | POST /open_api/webhooks; POST /open_api/webhooks/{id}/secret; POST /open_api/webhooks/{id}/status; POST /open_api/webhooks/{id}/test |
+| `WEBHOOK_NOT_FOUND` | — | Webhook tidak ditemukan. | POST /open_api/webhooks/{id}/secret |
 | `WEBHOOK_PAUSED` | — | Aktifkan webhook sebelum mengirim uji. | POST /open_api/webhooks/{id}/test |
 
 ### A.8 Konfigurasi UI web generik

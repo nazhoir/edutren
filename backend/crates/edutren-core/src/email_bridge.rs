@@ -632,36 +632,26 @@ async fn demo_provision(
     .await?;
     tx.commit().await?;
 
-    // Activate recommended starter modules for the requested institution category.
-    let starter: &[&str] = match category.as_str() {
-        "HIGHER_ED" => &[
-            "students",
-            "academic",
-            "course_registration",
-            "invoicing",
-            "employees",
-        ],
-        "PESANTREN" => &["students", "boarding", "tahfidz", "invoicing", "wallet"],
-        _ => &[
-            "students",
-            "academic",
-            "attendance",
-            "invoicing",
-            "employees",
-        ],
+    // A demo without modules or sample data is not what the visitor was promised, so a failed one
+    // is taken away again and reported instead of handed out.
+    let seeded = crate::dev_seed::seed_workspace(
+        &state,
+        crate::registry::ScopeType::Institution,
+        inst_id,
+        Some(&category),
+        user_id,
+    )
+    .await;
+    let problem = match seeded {
+        Ok(summary) if summary.modules_enabled > 0 && summary.students > 0 => None,
+        Ok(summary) => Some(format!("{summary:?}")),
+        Err(error) => Some(error.to_string()),
     };
-    if let Err(err) = state
-        .modules
-        .install_many(
-            crate::registry::ScopeType::Institution,
-            inst_id,
-            starter,
-            user_id,
-            None,
-        )
-        .await
-    {
-        tracing::warn!(%err, institution_id = %inst_id, "demo starter module installation partially failed");
+    if let Some(problem) = problem {
+        remove_demo(&state, inst_id).await?;
+        return Err(AppError::Internal(format!(
+            "data contoh demo tidak dapat disiapkan: {problem}"
+        )));
     }
 
     let base_url = state
@@ -686,6 +676,14 @@ async fn demo_cleanup(
     Path(workspace_id): Path<Uuid>,
 ) -> Result<Json<ApiResponse<Value>>, AppError> {
     verify_demo_hmac(&headers, workspace_id.to_string().as_bytes())?;
+    let deleted = remove_demo(&state, workspace_id).await?;
+    Ok(Json(ApiResponse::new(
+        json!({ "deleted": deleted, "workspace_id": workspace_id }),
+    )))
+}
+
+/// Close a demo workspace and its account; `false` when it was closed before.
+async fn remove_demo(state: &AppState, workspace_id: Uuid) -> Result<bool, AppError> {
     let mut tx = crate::db::begin_system_tx(&state.pool).await?;
     let deleted = sqlx::query(
         "UPDATE core_institutions SET deleted_at = NOW()
@@ -721,9 +719,7 @@ async fn demo_cleanup(
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
-    Ok(Json(ApiResponse::new(
-        json!({ "deleted": deleted > 0, "workspace_id": workspace_id }),
-    )))
+    Ok(deleted > 0)
 }
 
 #[cfg(test)]

@@ -2058,12 +2058,16 @@ dependencies = [
  "chrono",
  "edutren-core",
  "edutren-shared",
+ "futures-util",
  "hex",
  "rand 0.8.8",
+ "reqwest",
+ "ring",
  "serde",
  "serde_json",
  "sha2",
  "sqlx",
+ "tokio",
  "uuid",
 ]
 

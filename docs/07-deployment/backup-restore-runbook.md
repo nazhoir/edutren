@@ -152,7 +152,7 @@ Langkah potong (detik, bukan jam):
 |---|---|---|
 | `JWT_ACCESS_SECRET` / `JWT_REFRESH_SECRET` | semua sesi keluar (pengguna login ulang); kunci akun layanan Google Workspace tidak terbaca lagi dan harus diunggah ulang di layar Koneksi | ganti di berkas env → `systemctl restart edutren`; lakukan di luar jam sibuk, umumkan sebelumnya |
 | Kata sandi `edutren_app` | koneksi gagal sampai env diperbarui | `ALTER ROLE ... PASSWORD`, ubah env, restart; urutan ini menghindari jendela gagal |
-| `SMTP_PASSWORD`, `FCM_SERVER_KEY` | kanal notifikasi berhenti sesaat | ubah env → restart; outbox menahan pesan, jadi tidak ada yang hilang |
+| `SMTP_PASSWORD`, `EXPO_ACCESS_TOKEN` | kanal notifikasi berhenti sesaat | ubah env → restart; outbox menahan pesan, jadi tidak ada yang hilang |
 | Kunci publisher artefak (`EDUTREN_MODULE_ARTIFACT_PUBLIC_KEY`) | modul dari kunci lama ditolak | sebarkan kunci baru bersama rilis, tandatangani ulang `index.json`, baru cabut kunci lama |
 | Kunci enkripsi dump (`age`) | dump lama tak terbaca | simpan kunci lama minimal selama retensi dump terpanjang |
 

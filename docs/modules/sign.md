@@ -87,6 +87,7 @@ tangan termasker; formulir "Periksa berkas" mengunggah PDF dan menampilkan cocok
 | A-01 | Lihat dokumen | `HrRead` | — | `GET /sign` | Ada (tanpa izin baca khusus) |
 | A-02 | Segel dokumen | peran `HR_ROLES` (ADMIN, HR, SDM, HEAD, KEPALA) | ya: "Isi tidak dapat diubah setelah disegel." | `POST /sign` | Ada |
 | A-03 | Unduh PDF | login | — | `GET /sign/{id}/pdf` | Ada |
+| A-03b | Buka PDF dari HP | `HrRead`/`LetterProcess` | tautan 10 menit tanpa sesi | `POST /sign/{id}/pdf-link`, `GET /public/verify/pdf/{token}` | Ada |
 | A-04 | Cabut | peran `ADMIN_ROLES` | ya + alasan | `POST /sign/{id}/revoke` | Ada (API) |
 | A-05 | Verifikasi (publik) | publik | — | `GET /public/verify/{id}` | Ada |
 | A-06 | Periksa berkas (publik) | publik | — | `POST /public/verify/{id}/check-file` | Ada |
@@ -164,7 +165,7 @@ Notifikasi (target): pemilik dokumen — dokumen dicabut.
 | Peran terkait | — |
 | UI web generik `/modules/sign` | ya |
 | Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/app/panels/SignVerificationPanel.svelte`, `frontend/apps/web/src/lib/app/screens/SignDocumentsScreen.svelte`, `frontend/apps/web/src/lib/letters/LetterEditor.svelte`, `frontend/apps/web/src/lib/letters/LetterPrintPanel.svelte` |
-| Jumlah endpoint / tabel | 12 / 2 |
+| Jumlah endpoint / tabel | 14 / 2 |
 
 ### A.2 Endpoint
 
@@ -174,6 +175,7 @@ Notifikasi (target): pemilik dokumen — dokumen dicabut.
 | POST | `/sign` | `create` | staff | peran HR_ROLES | CreateRequest | `DocumentRow` | domain + gateway | — |
 | POST | `/sign/upload-pdf` | `upload_external_pdf` | staff | peran HR_ROLES | UploadExternalPdfRequest | `DocumentRow` | domain + gateway | — |
 | GET | `/sign/{id}/pdf` | `pdf` | staff | HrRead + LetterProcess | path:Uuid | Response | — | — |
+| POST | `/sign/{id}/pdf-link` | `pdf_link` | staff | HrRead + LetterProcess | path:Uuid | `Value` | domain + gateway | — |
 | POST | `/sign/{id}/revoke` | `revoke` | staff | peran ADMIN_ROLES | RevokeRequest | `Value` | domain + gateway | — |
 | GET | `/sign/{id}/signers` | `list_signers` | staff | HrRead + LetterProcess | path:Uuid | daftar `SignerRow` | — | — |
 | POST | `/sign/{id}/signers` | `add_signer` | staff | peran HR_ROLES | AddSignerRequest | `SignerRow` | domain + gateway | — |
@@ -182,6 +184,7 @@ Notifikasi (target): pemilik dokumen — dokumen dicabut.
 | POST | `/public/verify/{id}/check-file` | `public_check_file` | public | publik (tanpa token) | path:Uuid, bytes:Bytes | `Value` | — | — |
 | GET | `/public/verify/token/{token}` | `public_verify_by_token` | public | publik (tanpa token) | path:String | `Value` | — | — |
 | POST | `/public/verify/token/{token}/check-file` | `public_check_file_by_token` | public | publik (tanpa token) | path:String, bytes:Bytes | `Value` | — | — |
+| GET | `/public/verify/pdf/{token}` | `pdf_by_link` | public | publik (tanpa token) | path:String | Response | — | — |
 
 ### A.3 DTO request
 
@@ -301,10 +304,11 @@ Notifikasi (target): pemilik dokumen — dokumen dicabut.
 | Kode | Aturan | Pesan | Endpoint |
 |---|---|---|---|
 | `DOCUMENT_INCOMPLETE` | — | Judul dan isi dokumen wajib diisi. | POST /sign; POST /sign/upload-pdf |
-| `DOCUMENT_NOT_FOUND` | — | Dokumen tidak ditemukan. | GET /public/verify/token/{token}; GET /public/verify/{id}; GET /sign/{id}/pdf; POST /public/verify/token/{token}/check-file; POST /public/verify/{id}/check-file; POST /sign/{id}/signers |
+| `DOCUMENT_NOT_FOUND` | — | Dokumen tidak ditemukan. | GET /public/verify/pdf/{token}; GET /public/verify/token/{token}; GET /public/verify/{id}; GET /sign/{id}/pdf; POST /public/verify/token/{token}/check-file; POST /public/verify/{id}/check-file; POST /sign/{id}/pdf-link; POST /sign/{id}/signers |
 | `DOCUMENT_NOT_REVOCABLE` | — | Dokumen tidak ditemukan atau sudah dicabut. | POST /sign/{id}/revoke |
 | `DOCUMENT_NOT_SIGNABLE` | — | Dokumen sudah dicabut sehingga penanda tangan baru tidak dapat ditambahkan. | POST /sign/{id}/signers |
 | `DOCUMENT_SIGN_DECLINED` | — | Dokumen ini sudah ditolak oleh salah satu penanda tangan. | POST /sign/{id}/sign |
+| `FILE_LINK_EXPIRED` | — | Tautan dokumen sudah kedaluwarsa. Buka lagi dari aplikasi. | GET /public/verify/pdf/{token} |
 | `INVALID_SIGN_DECISION` | — | Keputusan tanda tangan harus SIGNED atau DECLINED. | POST /sign/{id}/sign |
 | `PDF_INVALID` | — | Isi PDF base64 tidak valid. | POST /sign/upload-pdf |
 | `PDF_INVALID_MAGIC` | — | Berkas yang diunggah bukan dokumen PDF yang valid. | POST /sign/upload-pdf |

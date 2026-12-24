@@ -1,7 +1,6 @@
 <script lang="ts">
-// PPDB/PMB self-registration (Phase 4). The account is locked to the
-// PPDB_APPLICANT role until the committee promotes it; the proxy stores the session
-// in an HttpOnly cookie and the applicant is sent to the status page.
+// Applicant account (PPDB_APPLICANT role). The proxy stores the session in an HttpOnly cookie
+// and the applicant goes on to the form on the status page.
 
 import { EdutrenApiError } from "@edutren/api-client";
 import { onDestroy } from "svelte";
@@ -105,7 +104,7 @@ const field =
 			class="w-full rounded-md bg-teal-700 px-4 py-2.5 text-sm font-medium text-white hover:bg-teal-800 disabled:opacity-60"
 			disabled={submitting}
 		>
-			{submitting ? "Mendaftarkan…" : "Daftar"}
+			{submitting ? "Mendaftarkan…" : "Lanjut ke formulir"}
 		</button>
 		<p class="text-center text-xs text-slate-500">
 			Sudah punya akun? <a href="/login?next=%2Fadmission%2Fstatus" class="font-medium text-teal-800 hover:underline">Masuk</a>

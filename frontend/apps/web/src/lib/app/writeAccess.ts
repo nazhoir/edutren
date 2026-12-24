@@ -88,7 +88,7 @@ export function installed(rights: Rights, table: string): boolean {
  */
 export function holds(
 	rights: Rights,
-	needed: Permission | readonly Permission[] | undefined,
+	needed: string | readonly string[] | undefined,
 ): boolean {
 	return (
 		!needed ||

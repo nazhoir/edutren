@@ -106,8 +106,11 @@ pub struct AppConfig {
     pub smtp_username: Option<String>,
     pub smtp_password: Option<String>,
     pub smtp_from: String,
-    /// FCM server key (HTTP legacy) for the push channel. Empty = skipped.
-    pub fcm_server_key: Option<String>,
+    /// Expo push service, which reaches Android (FCM) and iOS (APNs) for the mobile app.
+    /// `EDUTREN_PUSH_URL` replaces it in tests.
+    pub push_url: String,
+    /// Only needed when the Expo project enforces push security (`EXPO_ACCESS_TOKEN`).
+    pub expo_access_token: Option<String>,
     /// Scheduler polling interval and job lock lifetime.
     pub scheduler_interval_secs: u64,
     pub scheduler_lease_secs: i32,
@@ -292,7 +295,9 @@ impl AppConfig {
         let smtp_password = optional_env("SMTP_PASSWORD");
         let smtp_from = env::var("SMTP_FROM")
             .unwrap_or_else(|_| "Edutren <no-reply@edutren.local>".to_string());
-        let fcm_server_key = optional_env("FCM_SERVER_KEY");
+        let push_url = optional_env("EDUTREN_PUSH_URL")
+            .unwrap_or_else(|| "https://exp.host/--/api/v2/push/send".to_string());
+        let expo_access_token = optional_env("EXPO_ACCESS_TOKEN");
         let scheduler_interval_secs = env::var("SCHEDULER_INTERVAL_SECS")
             .ok()
             .and_then(|v| v.parse::<u64>().ok())
@@ -308,6 +313,10 @@ impl AppConfig {
             .or_else(|_| env::var("PUBLIC_APP_URL"))
             .unwrap_or_else(|_| "http://localhost:5173".to_string());
         let sso_signing_key = optional_env("EDUTREN_SSO_SIGNING_KEY");
+        // A wrong key would only show up later as a mobile app that cannot load anything.
+        if let Some(key) = sso_signing_key.as_deref() {
+            crate::sso::parse_signing_key(key)?;
+        }
         let sso_key_id = optional_env("EDUTREN_SSO_KEY_ID");
         let sso_google_client_id = optional_env("EDUTREN_SSO_GOOGLE_CLIENT_ID");
         let sso_google_client_secret = optional_env("EDUTREN_SSO_GOOGLE_CLIENT_SECRET");
@@ -378,7 +387,8 @@ impl AppConfig {
             smtp_username,
             smtp_password,
             smtp_from,
-            fcm_server_key,
+            push_url,
+            expo_access_token,
             scheduler_interval_secs,
             scheduler_lease_secs,
             proxy_secret,

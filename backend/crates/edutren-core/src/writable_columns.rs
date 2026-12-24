@@ -1973,6 +1973,7 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
         &[
             "attempts",
             "event",
+            "last_error",
             "payload",
             "response_code",
             "webhook_id",

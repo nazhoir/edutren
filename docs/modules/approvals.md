@@ -264,23 +264,22 @@ Hanya `APPROVED` dan `REJECTED` yang menulis event outbox ke modul asal.
 
 | Method | Path | Handler | Audiens | Guard | Request | Response | Audit | Idempotency |
 |---|---|---|---|---|---|---|---|---|
-| GET | `/approvals` | `list` | staff | SelfService | KeysetQuery | halaman `ApprovalListRow` | — | — |
+| GET | `/approvals` | `list` | staff | Approve + SelfService | ListQuery | halaman `ApprovalListRow` | — | — |
 | POST | `/approvals` | `create` | staff | SelfService | CreateRequest | `ApprovalRow` | gateway | — |
 | GET | `/approvals/categories` | `list_categories` | staff | SelfService | KeysetQuery | halaman `CategoryWithSteps` | — | — |
 | POST | `/approvals/categories` | `create_category` | staff | Manage | CreateCategoryRequest | `CategoryWithSteps` | gateway | — |
-| GET | `/approvals/{id}` | `get_one` | staff | SelfService | path:Uuid | `ApprovalDetailRow` | — | — |
+| GET | `/approvals/{id}` | `get_one` | staff | Approve + SelfService; peran langkah approval | path:Uuid | `ApprovalDetailRow` | — | — |
 | POST | `/approvals/{id}/decide` | `decide` | staff | peran langkah approval | DecideRequest | `ApprovalRow` | domain + gateway | — |
 | POST | `/approvals/{id}/cancel` | `cancel` | staff | SelfService | path:Uuid, bytes:Bytes | `ApprovalRow` | domain + gateway | — |
 | POST | `/approvals/{id}/resubmit` | `resubmit` | staff | SelfService | path:Uuid, bytes:Bytes | `ApprovalRow` | domain + gateway | — |
 
 ### A.3 DTO request
 
-**`KeysetQuery`** — dipakai `GET /approvals`
+**`ListQuery`** — dipakai `GET /approvals`
 
 | Field | Tipe Rust | Wajib | Keterangan |
 |---|---|---|---|
-| `cursor` | `Option<Uuid>` | tidak | — |
-| `limit` | `Option<i64>` | tidak | — |
+| `mine` | `bool` | tidak | Only what waits for this caller's decision and what they asked for themselves. |
 
 **`CreateRequest`** — dipakai `POST /approvals`
 
@@ -291,6 +290,13 @@ Hanya `APPROVED` dan `REJECTED` yang menulis event outbox ke modul asal.
 | `stage` | `String` | ya | — |
 | `category_code` | `Option<String>` | tidak | — |
 | `amount_minor` | `Option<i64>` | tidak | — |
+
+**`KeysetQuery`** — dipakai `GET /approvals/categories`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `cursor` | `Option<Uuid>` | tidak | — |
+| `limit` | `Option<i64>` | tidak | — |
 
 **`CreateCategoryRequest`** — dipakai `POST /approvals/categories`
 
@@ -310,7 +316,7 @@ Hanya `APPROVED` dan `REJECTED` yang menulis event outbox ke modul asal.
 
 ### A.4 DTO response
 
-- **`ApprovalListRow`**: `id`, `module_code`, `entity_id`, `stage`, `status`, `decision_note`?, `created_at`, `current_step`, `approver_role`?, `requester_id`, `category_id`?, `target_table`?
+- **`ApprovalListRow`**: `id`, `module_code`, `entity_id`, `stage`, `status`, `decision_note`?, `created_at`, `current_step`, `approver_role`?, `requester_id`, `category_id`?, `target_table`?, `title`?, `requester_name`?, `can_decide`
 - **`ApprovalRow`**: `id`, `module_code`, `entity_id`, `stage`, `status`, `decision_note`?, `created_at`
 - **`CategoryWithSteps`**: `category`, `steps`
 - **`ApprovalDetailRow`**: `id`, `scope_type`, `scope_id`, `module_code`, `entity_id`, `stage`, `status`, `decision_note`?, `requester_id`, `decided_by`?, `decided_at`?, `created_at`, `category_id`?, `current_step`, `feature_key`?, `action`?, `payload`?, `title`?, `approver_role`?

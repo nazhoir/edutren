@@ -143,6 +143,96 @@
           }
         ]
       }
+    },
+    "/api/v1/portal/attendance/check-in": {
+      "post": {
+        "operationId": "post_attendance_check_in",
+        "summary": "check in",
+        "tags": [
+          "attendance"
+        ],
+        "x-edutren-module": "attendance",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "attendance.self_service",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/portal/attendance/check-out": {
+      "post": {
+        "operationId": "post_attendance_check_out",
+        "summary": "check out",
+        "tags": [
+          "attendance"
+        ],
+        "x-edutren-module": "attendance",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "attendance.self_service",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/portal/attendance/today": {
+      "get": {
+        "operationId": "get_attendance_today",
+        "summary": "today",
+        "tags": [
+          "attendance"
+        ],
+        "x-edutren-module": "attendance",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "attendance.portal",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
     }
   },
   "x-edutren-manifest": {

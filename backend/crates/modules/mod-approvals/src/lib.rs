@@ -7,7 +7,9 @@ use axum::{
     routing::{get, post},
 };
 use chrono::Utc;
-use edutren_core::permissions::{Permission, require_permission, require_read_permission};
+use edutren_core::permissions::{
+    Permission, auth_grants, require_permission, require_read_permission,
+};
 use edutren_core::{
     db::begin_tenant_tx,
     middleware::AuthContext,
@@ -107,6 +109,11 @@ pub struct ApprovalListRow {
     pub category_id: Option<Uuid>,
     /// Table of a held change to basic data; with `entity_id` it names the changed row.
     pub target_table: Option<String>,
+    /// What is asked, e.g. the amount of an expense claim or the dates of a leave.
+    pub title: Option<String>,
+    pub requester_name: Option<String>,
+    /// It is this caller's turn to decide (the checks of [`decide_request`]).
+    pub can_decide: bool,
 }
 
 #[derive(Debug, Serialize, FromRow)]
@@ -342,22 +349,39 @@ async fn ensure_default_category(
     Ok(Some(category_id))
 }
 
+#[derive(Debug, Default, Deserialize)]
+pub struct ListQuery {
+    /// Only what waits for this caller's decision and what they asked for themselves.
+    #[serde(default)]
+    pub mine: bool,
+}
+
 /// Keyset pagination `?cursor=<id>&limit=` (UUIDv7 id, newest first),
 /// without OFFSET. Default 200 so old views stay intact; maximum 200.
+///
+/// `title` can name an amount or a reason, so it is only sent to the requester, to whoever has
+/// to decide, and to roles that approve.
 pub async fn list(
     State(state): State<AppState>,
     auth: AuthContext,
+    axum::extract::Query(query): axum::extract::Query<ListQuery>,
     axum::extract::Query(page): axum::extract::Query<edutren_shared::KeysetQuery>,
 ) -> Result<Json<edutren_shared::PaginatedResponse<ApprovalListRow>>, AppError> {
     require_read_permission(&auth, &[Permission::SelfService])?;
 
     let limit = page.limit.unwrap_or(200).clamp(1, 200);
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let approves = auth.is_superadmin || auth_grants(&auth, Permission::Approve);
     let rows = sqlx::query_as::<_, ApprovalListRow>(
         r#"
         SELECT r.id, r.module_code, r.entity_id, r.stage, r.status, r.decision_note,
                r.created_at, r.current_step, s.approver_role, r.requester_id, r.category_id,
-               r.payload ->> 'table' AS target_table
+               r.payload ->> 'table' AS target_table,
+               CASE WHEN $7 OR r.requester_id = $5
+                         OR lower(trim(s.approver_role)) = lower(trim($6))
+                    THEN r.title END AS title,
+               (SELECT u.full_name FROM core_users u WHERE u.id = r.requester_id) AS requester_name,
+               turn.is_mine AS can_decide
         FROM m_approvals.mod_approval_requests r
         LEFT JOIN LATERAL (
             SELECT step.approver_role
@@ -366,8 +390,15 @@ pub async fn list(
               AND step.step_order = r.current_step
             LIMIT 1
         ) s ON TRUE
+        CROSS JOIN LATERAL (
+            SELECT (r.status = 'PENDING' AND r.requester_id <> $5
+                    AND CASE WHEN r.category_id IS NULL THEN $7
+                             ELSE lower(trim(s.approver_role)) = lower(trim($6)) END)
+                   IS TRUE AS is_mine
+        ) turn
         WHERE r.scope_type = $1 AND r.scope_id = $2
         AND ($3::uuid IS NULL OR r.id < $3)
+        AND (NOT $8 OR turn.is_mine OR r.requester_id = $5)
         ORDER BY r.id DESC LIMIT $4
         "#,
     )
@@ -375,6 +406,10 @@ pub async fn list(
     .bind(scope_id)
     .bind(page.cursor)
     .bind(limit + 1)
+    .bind(auth.user_id)
+    .bind(auth.role_code.as_deref())
+    .bind(approves)
+    .bind(query.mine)
     .fetch_all(&state.pool)
     .await?;
     Ok(Json(edutren_shared::PaginatedResponse::from_keyset(
@@ -393,7 +428,7 @@ pub async fn get_one(
     require_read_permission(&auth, &[Permission::SelfService])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
-    let row = sqlx::query_as::<_, ApprovalDetailRow>(
+    let mut row = sqlx::query_as::<_, ApprovalDetailRow>(
         r#"
         SELECT r.id, r.scope_type, r.scope_id, r.module_code, r.entity_id, r.stage,
                r.status, r.decision_note, r.requester_id, r.decided_by, r.decided_at,
@@ -421,6 +456,16 @@ pub async fn get_one(
             "Permintaan persetujuan tidak ditemukan pada ruang kerja ini.",
         )
     })?;
+    let may_read_title = auth.is_superadmin
+        || row.requester_id == auth.user_id
+        || auth_grants(&auth, Permission::Approve)
+        || row
+            .approver_role
+            .as_deref()
+            .is_some_and(|role| role_matches_step(auth.role_code.as_deref(), role));
+    if !may_read_title {
+        row.title = None;
+    }
     Ok(Json(ApiResponse::new(row)))
 }
 
@@ -593,6 +638,47 @@ pub async fn issue_request(
     stage: &str,
 ) -> Result<Uuid, AppError> {
     issue_request_with_category(state, auth, module_code, entity_id, stage, None, None).await
+}
+
+/// Say in one line what a request is about, so an approver does not have to open the source
+/// module. The source module writes the text; at most 240 characters are kept.
+pub async fn describe_request(
+    state: &AppState,
+    auth: &AuthContext,
+    request_id: Uuid,
+    title: &str,
+) -> Result<(), AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    sqlx::query(
+        "UPDATE m_approvals.mod_approval_requests SET title = $4
+         WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+    )
+    .bind(request_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(title.trim().chars().take(240).collect::<String>())
+    .execute(&state.pool)
+    .await?;
+    Ok(())
+}
+
+/// `1234500` → `Rp12.345`; sen are only shown when there are any.
+pub fn rupiah(amount_minor: i64) -> String {
+    let whole = (amount_minor / 100).unsigned_abs().to_string();
+    let grouped = whole
+        .as_bytes()
+        .rchunks(3)
+        .rev()
+        .map(|part| std::str::from_utf8(part).unwrap_or_default())
+        .collect::<Vec<_>>()
+        .join(".");
+    let sen = (amount_minor % 100).unsigned_abs();
+    let sign = if amount_minor < 0 { "-" } else { "" };
+    if sen == 0 {
+        format!("{sign}Rp{grouped}")
+    } else {
+        format!("{sign}Rp{grouped},{sen:02}")
+    }
 }
 
 /// Approver roles of a request in the active workspace, in stage order.
@@ -1253,6 +1339,14 @@ pub fn register_ports() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn amounts_read_as_rupiah() {
+        assert_eq!(rupiah(15_000_000), "Rp150.000");
+        assert_eq!(rupiah(123_456_789), "Rp1.234.567,89");
+        assert_eq!(rupiah(50_000), "Rp500");
+        assert_eq!(rupiah(-100_000), "-Rp1.000");
+    }
 
     #[test]
     fn rejects_unknown_module_code() {

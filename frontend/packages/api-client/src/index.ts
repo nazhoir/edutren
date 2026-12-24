@@ -1022,8 +1022,13 @@ export class EdutrenClient {
 	// --- Person lookup by NIK ---
 	personLookupByNik(nik: string) {
 		return this.request<PersonLookup | null>(
-			`/persons/lookup?nik=${encodeURIComponent(nik)}`,
+			`/persons/lookup-nik?nik=${encodeURIComponent(nik)}`,
 		);
+	}
+
+	/** Identity behind the signed-in account; `null` when the admin has not linked one yet. */
+	ownPerson() {
+		return this.request<PersonLookup | null>("/persons/me");
 	}
 
 	// --- Custom roles & approval policies ---
@@ -1314,6 +1319,26 @@ export class EdutrenClient {
 	}) {
 		return this.request<AuthTokenResponse>("/auth/ppdb-register", {
 			method: "POST",
+			body: JSON.stringify(payload),
+		});
+	}
+
+	/** Waves an applicant can choose today, with the name of the institution. */
+	openAdmission(institutionId: string) {
+		return this.request<OpenAdmission>(
+			`/public/ppdb/waves?institution_id=${encodeURIComponent(institutionId)}`,
+		);
+	}
+
+	/** The application of the signed-in applicant; `null` before the form was sent. */
+	ownApplication() {
+		return this.request<OwnApplication | null>("/public/ppdb/application");
+	}
+
+	/** Send the form, or correct it while the committee has not checked it yet. */
+	sendApplication(payload: ApplicationInput) {
+		return this.request<OwnApplication>("/public/ppdb/application", {
+			method: "PUT",
 			body: JSON.stringify(payload),
 		});
 	}
@@ -1829,6 +1854,37 @@ export interface PersonDocumentDto {
 	verified_by: string | null;
 	verified_at: string | null;
 	note: string | null;
+	created_at: string;
+}
+
+export interface AdmissionWave {
+	id: string;
+	name: string;
+	track: string;
+	closes_on: string;
+	form_fee_minor: number;
+}
+
+export interface OpenAdmission {
+	institution_name: string;
+	waves: AdmissionWave[];
+}
+
+export interface ApplicationInput {
+	wave_id: string;
+	birth_date: string;
+	gender: string | null;
+	origin_school: string | null;
+	guardian_name: string;
+	guardian_phone: string;
+}
+
+export interface OwnApplication extends ApplicationInput {
+	id: string;
+	registration_number: string;
+	wave_name: string;
+	full_name: string;
+	status: string;
 	created_at: string;
 }
 

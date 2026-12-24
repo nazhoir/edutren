@@ -30,7 +30,7 @@ pub fn run_services(services: &[&'static str]) {
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "edutren_module_host=info,edutren_core=info".into()),
+                .unwrap_or_else(|_| "warn,edutren_module_host=info,edutren_core=info".into()),
         )
         .init();
 
@@ -210,6 +210,7 @@ fn router(prefix: &str, public: bool) -> Option<Router<AppState>> {
             "websites" => Some(mod_website::public_router()),
             "repository" => Some(mod_repository::public_router()),
             "payments" => Some(mod_invoicing::public_router()),
+            "ppdb" => Some(mod_students::public_router()),
             "verify" => Some(mod_sign::public_router()),
             "id-cards" => Some(mod_id_cards::public_router()),
             "journals" => Some(mod_journal::public_router()),

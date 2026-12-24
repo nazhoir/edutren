@@ -311,7 +311,7 @@ Dikonsumsi SSR `apps/web/src/routes/situs/[slug]/+page.server.ts` dan `lib/serve
 | Sidecar (cbt-lan-node, face-recognition, neofeeder-bridge, pos-hardware-bridge) | Partial | `backend/services/` (508 baris total) | Kedalaman belum diverifikasi |
 | Payment gateway (VA/QRIS) | **Missing** | — | Hanya field `channel` |
 | Email / SMS / WhatsApp | **Missing** | — | |
-| Push FCM/APNs | Client only | `apps/mobile/lib/push.ts` | Backend pengirim **Missing** |
+| Push (Expo) | Ada | `edutren-mobile/lib/push.ts` | `bins/edutren-server/src/notifications.rs` (K-90) |
 | Object storage (S3/MinIO) | **Missing** (MinIO di dev) | `docker-compose.dev.yml` | Saat ini `LOCAL_STORAGE_DIR` |
 | OAuth / SSO | **Missing** | — | |
 | Redis | Dev compose + disebut di `edutren-shared/src/profile.rs` | `docker-compose.dev.yml` | Tidak ada klien Redis di crate backend yang dibaca. Cache memakai moka in-memory [AKTUAL] |

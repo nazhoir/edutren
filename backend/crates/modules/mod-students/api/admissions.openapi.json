@@ -114,6 +114,36 @@
         ]
       }
     },
+    "/api/v1/students/ppdb-applications/{id}/enroll": {
+      "post": {
+        "operationId": "post_admissions_enroll_app",
+        "summary": "enroll app",
+        "tags": [
+          "admissions"
+        ],
+        "x-edutren-module": "admissions",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "admissions.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/students/ppdb-waves": {
       "get": {
         "operationId": "get_admissions_list_waves",
@@ -146,6 +176,36 @@
       "post": {
         "operationId": "post_admissions_create_wave",
         "summary": "create wave",
+        "tags": [
+          "admissions"
+        ],
+        "x-edutren-module": "admissions",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "admissions.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/students/ppdb-waves/{id}/status": {
+      "post": {
+        "operationId": "post_admissions_set_wave_status",
+        "summary": "set wave status",
         "tags": [
           "admissions"
         ],

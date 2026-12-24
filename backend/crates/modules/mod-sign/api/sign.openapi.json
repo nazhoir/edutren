@@ -26,6 +26,30 @@
     }
   ],
   "paths": {
+    "/api/v1/public/verify/pdf/{token}": {
+      "get": {
+        "operationId": "get_sign_pdf_by_link",
+        "summary": "pdf by link",
+        "tags": [
+          "sign"
+        ],
+        "x-edutren-module": "sign",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        }
+      }
+    },
     "/api/v1/public/verify/token/{token}": {
       "get": {
         "operationId": "get_sign_public_verify_by_token",
@@ -214,6 +238,36 @@
       "get": {
         "operationId": "get_sign_pdf",
         "summary": "pdf",
+        "tags": [
+          "sign"
+        ],
+        "x-edutren-module": "sign",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "sign.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/sign/{id}/pdf-link": {
+      "post": {
+        "operationId": "post_sign_pdf_link",
+        "summary": "pdf link",
         "tags": [
           "sign"
         ],

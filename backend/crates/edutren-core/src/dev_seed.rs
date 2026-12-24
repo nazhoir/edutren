@@ -1,12 +1,13 @@
-//! Workspace-scoped dummy data seeder for development licenses (`environment = "development"`).
+//! Workspace-scoped sample data for development licenses (`environment = "development"`) and
+//! for demo workspaces on a demo server.
 //!
-//! Strictly gated to workspaces whose active license (or parent foundation license)
+//! The route is strictly gated to workspaces whose active license (or parent foundation license)
 //! reports `development` mode in `core_license_status`. Every generated identifier and
 //! record is deterministic per `(scope_type, scope_id)` so repeated runs are idempotent
 //! and never leak into other workspaces.
 
 use axum::{Json, Router, extract::State, routing::post};
-use chrono::NaiveDate;
+use chrono::{Datelike, NaiveDate};
 use edutren_shared::{ApiResponse, AppError, AuditEntry, AuditRecorder};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -190,6 +191,210 @@ fn student_number_pattern(category: Option<&str>) -> &'static str {
     }
 }
 
+/// School year and semester that a day falls in: July to December is odd, January to June even.
+struct Term {
+    year_name: String,
+    year_start: NaiveDate,
+    year_end: NaiveDate,
+    period_name: String,
+    semester: &'static str,
+    starts_on: NaiveDate,
+    ends_on: NaiveDate,
+}
+
+impl Term {
+    fn on(day: NaiveDate) -> Self {
+        let odd = day.month() >= 7;
+        let first = if odd { day.year() } else { day.year() - 1 };
+        let date = |year, month, day| NaiveDate::from_ymd_opt(year, month, day).expect("tanggal");
+        let year_name = format!("{first}/{}", first + 1);
+        let (semester, word, starts_on, ends_on) = if odd {
+            ("GANJIL", "Ganjil", date(first, 7, 1), date(first, 12, 31))
+        } else {
+            (
+                "GENAP",
+                "Genap",
+                date(first + 1, 1, 1),
+                date(first + 1, 6, 30),
+            )
+        };
+        Self {
+            period_name: format!("{year_name} {word}"),
+            year_name,
+            year_start: date(first, 7, 1),
+            year_end: date(first + 1, 6, 30),
+            semester,
+            starts_on,
+            ends_on,
+        }
+    }
+}
+
+/// Two classes with their pupils and a small timetable.
+async fn seed_classes(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    scope_id: Uuid,
+    period_name: &str,
+    employees_ready: bool,
+) -> Result<(), AppError> {
+    let period_id: Option<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM m_academic.edu_academic_periods WHERE scope_id = $1 AND name = $2",
+    )
+    .bind(scope_id)
+    .bind(period_name)
+    .fetch_optional(&mut **tx)
+    .await?;
+    let Some(period_id) = period_id else {
+        return Ok(());
+    };
+    let level_id = scoped_uuid(scope_id, "grade-level");
+    sqlx::query(
+        "INSERT INTO m_academic.edu_grade_levels (id, scope_type, scope_id, name, sequence)
+         VALUES ($1, 'INSTITUTION', $2, 'X', 10) ON CONFLICT DO NOTHING",
+    )
+    .bind(level_id)
+    .bind(scope_id)
+    .execute(&mut **tx)
+    .await?;
+    let known: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM m_academic.edu_grade_levels WHERE id = $1)",
+    )
+    .bind(level_id)
+    .fetch_one(&mut **tx)
+    .await?;
+    if !known {
+        // The institution already set up its own grades; its classes are left alone.
+        return Ok(());
+    }
+    for (class, teacher) in [("X-1", "emp-1"), ("X-2", "emp-2")] {
+        let group_id = scoped_uuid(scope_id, &format!("class:{period_name}:{class}"));
+        let employee_id =
+            employees_ready.then(|| scoped_uuid(scope_id, &format!("employee:{teacher}")));
+        sqlx::query(
+            "INSERT INTO m_academic.edu_study_groups
+                (id, scope_type, scope_id, period_id, grade_level_id, name, group_type,
+                 homeroom_employee_id)
+             VALUES ($1, 'INSTITUTION', $2, $3, $4, $5, 'PRIMARY_HOMEROOM',
+                     (SELECT id FROM m_employees.mod_employees WHERE id = $6))
+             ON CONFLICT DO NOTHING",
+        )
+        .bind(group_id)
+        .bind(scope_id)
+        .bind(period_id)
+        .bind(level_id)
+        .bind(class)
+        .bind(employee_id)
+        .execute(&mut **tx)
+        .await?;
+        for sample in SAMPLE_PERSONS
+            .iter()
+            .filter(|sample| sample.kind == SampleKind::Student && sample.role_or_grade == class)
+        {
+            let student_id = scoped_uuid(scope_id, &format!("student:{}", sample.slot));
+            sqlx::query(
+                "INSERT INTO m_academic.edu_study_group_memberships
+                    (id, scope_type, scope_id, study_group_id, student_id, primary_period_id)
+                 SELECT $1, 'INSTITUTION', $2, $3, s.id, $5
+                 FROM m_students.mod_students s WHERE s.id = $4
+                 ON CONFLICT DO NOTHING",
+            )
+            .bind(scoped_uuid(
+                scope_id,
+                &format!("member:{group_id}:{}", sample.slot),
+            ))
+            .bind(scope_id)
+            .bind(group_id)
+            .bind(student_id)
+            .bind(period_id)
+            .execute(&mut **tx)
+            .await?;
+            sqlx::query(
+                "UPDATE m_students.mod_students SET study_group_id = $2
+                 WHERE id = $1 AND study_group_id IS NULL",
+            )
+            .bind(student_id)
+            .bind(group_id)
+            .execute(&mut **tx)
+            .await?;
+        }
+        for (day, subject) in [
+            (1, "Matematika"),
+            (2, "Bahasa Indonesia"),
+            (3, "Bahasa Inggris"),
+        ] {
+            sqlx::query(
+                "INSERT INTO m_academic.edu_schedules
+                    (id, scope_type, scope_id, period_id, study_group_id, subject, employee_id,
+                     day_of_week, starts_minute, ends_minute, room)
+                 VALUES ($1, 'INSTITUTION', $2, $3, $4, $5,
+                         (SELECT id FROM m_employees.mod_employees WHERE id = $6),
+                         $7, 420, 510, $8)
+                 ON CONFLICT DO NOTHING",
+            )
+            .bind(scoped_uuid(scope_id, &format!("lesson:{group_id}:{day}")))
+            .bind(scope_id)
+            .bind(period_id)
+            .bind(group_id)
+            .bind(subject)
+            .bind(employee_id)
+            .bind(day as i16)
+            .bind(format!("Ruang {class}"))
+            .execute(&mut **tx)
+            .await?;
+        }
+    }
+    Ok(())
+}
+
+/// One open tuition bill per sample student, when the invoicing module is on.
+async fn seed_bills(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    scope_id: Uuid,
+) -> Result<(), AppError> {
+    let ready: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM core_workspace_modules
+          WHERE scope_type = 'INSTITUTION' AND scope_id = $1
+            AND module_code = 'invoicing' AND is_enabled)",
+    )
+    .bind(scope_id)
+    .fetch_one(&mut **tx)
+    .await?;
+    if !ready {
+        return Ok(());
+    }
+    let students = SAMPLE_PERSONS
+        .iter()
+        .filter(|sample| sample.kind == SampleKind::Student);
+    for (sample, number) in students.zip(1..) {
+        let id = scoped_uuid(scope_id, &format!("invoice:{}", sample.slot));
+        let added = sqlx::query(
+            "INSERT INTO m_invoicing.mod_invoices
+                (id, scope_type, scope_id, invoice_number, student_id, total_minor, title)
+             SELECT $1, 'INSTITUTION', $2, $3, s.id, 25000000, 'SPP bulan ini'
+             FROM m_students.mod_students s WHERE s.id = $4
+             ON CONFLICT DO NOTHING",
+        )
+        .bind(id)
+        .bind(scope_id)
+        .bind(format!("CONTOH-{number:03}"))
+        .bind(scoped_uuid(scope_id, &format!("student:{}", sample.slot)))
+        .execute(&mut **tx)
+        .await?
+        .rows_affected();
+        if added == 1 {
+            sqlx::query(
+                "INSERT INTO m_invoicing.mod_invoice_ledgers (id, invoice_id, label, amount_minor)
+                 VALUES ($1, $2, 'SPP', 25000000) ON CONFLICT DO NOTHING",
+            )
+            .bind(scoped_uuid(scope_id, &format!("ledger:{}", sample.slot)))
+            .bind(id)
+            .execute(&mut **tx)
+            .await?;
+        }
+    }
+    Ok(())
+}
+
 /// Returns `true` only when the workspace's active license (or parent foundation license)
 /// is recorded with `environment = 'development'` in `core_license_status`.
 pub async fn is_workspace_development(
@@ -287,6 +492,19 @@ pub async fn seed_workspace(
 
     let category = category_hint.map(str::to_string).or(resolved_category);
     let starter = starter_modules(scope_type, category.as_deref());
+    // The boarding modules refuse an institution that did not say it has a dormitory.
+    if scope_type == ScopeType::Institution && starter.contains(&"boarding") {
+        let mut sys_tx = begin_system_tx(&state.pool).await?;
+        sqlx::query(
+            "INSERT INTO core_institution_capabilities (id, scope_type, scope_id, capability)
+             VALUES ($1, 'INSTITUTION', $2, 'boarding') ON CONFLICT DO NOTHING",
+        )
+        .bind(scoped_uuid(scope_id, "capability-boarding"))
+        .bind(scope_id)
+        .execute(&mut *sys_tx)
+        .await?;
+        sys_tx.commit().await?;
+    }
     let mut modules_enabled = 0usize;
     if let Err(err) = state
         .modules
@@ -503,49 +721,70 @@ pub async fn seed_workspace(
         .fetch_one(&mut *tx)
         .await?;
         if academic_ready {
-            let ay_seed = scoped_uuid(scope_id, "ay-2026-2027");
-            let ay_start = NaiveDate::from_ymd_opt(2026, 7, 13).expect("valid date");
-            let ay_end = NaiveDate::from_ymd_opt(2027, 6, 20).expect("valid date");
+            let term = Term::on(crate::input::today());
             sqlx::query(
                 "INSERT INTO m_academic.edu_academic_years
                     (id, scope_type, scope_id, name, starts_on, ends_on, status)
-                 VALUES ($1, 'INSTITUTION', $2, '2026/2027', $3, $4, 'ACTIVE')
+                 VALUES ($1, 'INSTITUTION', $2, $3, $4, $5, 'ACTIVE')
                  ON CONFLICT (scope_id, name) DO NOTHING",
             )
-            .bind(ay_seed)
+            .bind(scoped_uuid(scope_id, &format!("ay-{}", term.year_name)))
             .bind(scope_id)
-            .bind(ay_start)
-            .bind(ay_end)
+            .bind(&term.year_name)
+            .bind(term.year_start)
+            .bind(term.year_end)
             .execute(&mut *tx)
             .await?;
 
             let ay_id: Option<Uuid> = sqlx::query_scalar(
                 "SELECT id FROM m_academic.edu_academic_years
-                 WHERE scope_id = $1 AND name = '2026/2027'
+                 WHERE scope_id = $1 AND name = $2
                  LIMIT 1",
             )
             .bind(scope_id)
+            .bind(&term.year_name)
             .fetch_optional(&mut *tx)
             .await?;
 
             if let Some(ay_id) = ay_id {
-                let period_end = NaiveDate::from_ymd_opt(2026, 12, 19).expect("valid date");
                 academic_periods += sqlx::query(
                     "INSERT INTO m_academic.edu_academic_periods
                         (id, scope_type, scope_id, name, starts_on, ends_on, is_active, academic_year_id, semester)
-                     VALUES ($1, 'INSTITUTION', $2, '2026/2027 Ganjil', $3, $4, TRUE, $5, 'GANJIL')
+                     VALUES ($1, 'INSTITUTION', $2, $3, $4, $5, TRUE, $6, $7)
                      ON CONFLICT (scope_id, name) DO NOTHING",
                 )
-                .bind(scoped_uuid(scope_id, "period-2026-ganjil"))
+                .bind(scoped_uuid(scope_id, &format!("period-{}", term.period_name)))
                 .bind(scope_id)
-                .bind(ay_start)
-                .bind(period_end)
+                .bind(&term.period_name)
+                .bind(term.starts_on)
+                .bind(term.ends_on)
                 .bind(ay_id)
+                .bind(term.semester)
                 .execute(&mut *tx)
                 .await?
                 .rows_affected() as usize;
+                let classes = category.as_deref() != Some("HIGHER_ED");
+                if classes && students_ready {
+                    seed_classes(&mut tx, scope_id, &term.period_name, employees_ready).await?;
+                }
             }
         }
+        if students_ready {
+            seed_bills(&mut tx, scope_id).await?;
+        }
+        sqlx::query(
+            "INSERT INTO core_announcements
+                (id, scope_type, scope_id, title, body, audience, pinned, published_at, created_by)
+             VALUES ($1, 'INSTITUTION', $2, 'Selamat datang di Edutren',
+                     'Ruang kerja ini berisi data contoh. Silakan ubah, tambah, atau hapus sesukanya.',
+                     'SEMUA', TRUE, NOW(), $3)
+             ON CONFLICT (id) DO NOTHING",
+        )
+        .bind(scoped_uuid(scope_id, "announcement-welcome"))
+        .bind(scope_id)
+        .bind(actor_user_id)
+        .execute(&mut *tx)
+        .await?;
     }
 
     let summary = DevSeedSummary {
@@ -611,6 +850,24 @@ mod tests {
         assert!(nik_a.chars().all(|c| c.is_ascii_digit()));
         assert_eq!(nik_a, synthetic_nik(a, "stu-1"));
         assert_ne!(nik_a, nik_b);
+    }
+
+    #[test]
+    fn sample_school_year_contains_the_day() {
+        for (day, period, semester) in [
+            ((2026, 12, 24), "2026/2027 Ganjil", "GANJIL"),
+            ((2027, 1, 1), "2026/2027 Genap", "GENAP"),
+            ((2027, 7, 1), "2027/2028 Ganjil", "GANJIL"),
+        ] {
+            let day = NaiveDate::from_ymd_opt(day.0, day.1, day.2).unwrap();
+            let term = Term::on(day);
+            assert_eq!(
+                (term.period_name.as_str(), term.semester),
+                (period, semester)
+            );
+            assert!(term.starts_on <= day && day <= term.ends_on);
+            assert!(term.year_start <= term.starts_on && term.ends_on <= term.year_end);
+        }
     }
 
     #[test]

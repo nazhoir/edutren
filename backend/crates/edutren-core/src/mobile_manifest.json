@@ -2,108 +2,59 @@
   "screens": [
     {
       "key": "absen",
-      "title": "Presensi GPS",
+      "title": "Presensi",
       "type": "scan",
       "renderer": "native",
       "feature": "absen",
-      "capabilities": ["location", "camera"],
-      "allowlist": [],
-      "note": "Catat kehadiran dengan lokasi"
-    },
-    {
-      "key": "expenses",
-      "title": "Klaim Nota",
-      "type": "form",
-      "renderer": "sdui",
-      "feature": "expenses",
-      "capabilities": ["camera"],
-      "allowlist": ["GET /expenses", "POST /expenses"],
-      "note": "Foto nota dan kirim ke approvals",
-      "forms": [
-        {
-          "id": "claim",
-          "title": "Klaim Nota",
-          "fields": [
-            {
-              "name": "employee_id",
-              "label": "ID Pegawai",
-              "type": "text",
-              "required": true,
-              "placeholder": "ID Pegawai"
-            },
-            {
-              "name": "amount_minor",
-              "label": "Jumlah (sen)",
-              "type": "number",
-              "required": true,
-              "placeholder": "Jumlah (sen)"
-            },
-            {
-              "name": "receipt_key",
-              "label": "Pilih Foto Nota",
-              "type": "image",
-              "required": false,
-              "default": "manual-entry"
-            }
-          ],
-          "schema": {
-            "type": "object",
-            "required": ["employee_id", "amount_minor"],
-            "properties": {
-              "employee_id": { "type": "string", "minLength": 1 },
-              "amount_minor": { "type": "number", "minimum": 0 },
-              "receipt_key": { "type": "string" }
-            }
-          },
-          "submit": {
-            "label": "Kirim Klaim",
-            "method": "POST",
-            "path": "/expenses",
-            "include": ["employee_id", "amount_minor", "receipt_key"],
-            "refresh": ["claims"]
-          }
-        }
+      "audience": "INSTITUTION_STAFF",
+      "capabilities": [
+        "location"
       ],
-      "loads": [
-        {
-          "id": "claims",
-          "path": "/expenses",
-          "empty_text": "Belum ada klaim.",
-          "fields": [
-            { "key": "receipt_key", "label": "Nota" },
-            { "key": "amount_minor", "label": "Jumlah (sen)" },
-            { "key": "status", "label": "Status" }
-          ]
-        }
-      ]
+      "allowlist": [],
+      "note": "Catat jam masuk dan pulang dengan lokasi"
     },
     {
-      "key": "approvals",
-      "title": "Persetujuan",
-      "type": "approval",
+      "key": "my_attendance",
+      "title": "Kehadiran",
+      "type": "list",
       "renderer": "sdui",
-      "feature": "approvals",
+      "feature": "my_attendance",
+      "audience": "PORTAL",
       "capabilities": [],
-      "allowlist": ["GET /approvals", "POST /approvals/{id}/decide"],
-      "note": "Setujui atau tolak pengajuan",
+      "allowlist": [
+        "GET /portal/attendance"
+      ],
+      "note": "Riwayat kehadiran di sekolah",
       "loads": [
         {
-          "id": "items",
-          "path": "/approvals",
-          "empty_text": "Belum ada pengajuan.",
+          "id": "rows",
+          "path": "/portal/attendance",
+          "empty_text": "Belum ada catatan kehadiran.",
           "fields": [
-            { "key": "module_code", "label": "Modul" },
-            { "key": "stage", "label": "Tahap" },
-            { "key": "status", "label": "Status" }
-          ],
-          "row_actions": [
             {
-              "label": "Setujui",
-              "method": "POST",
-              "path": "/approvals/{id}/decide",
-              "body": { "decision": "APPROVED" },
-              "condition": { "field": "status", "equals": "PENDING" },
-              "refresh": ["items"]
+              "key": "attendance_date",
+              "label": "Tanggal",
+              "heading": true
+            },
+            {
+              "key": "student_name",
+              "label": "Siswa"
+            },
+            {
+              "key": "status",
+              "label": "Status"
+            },
+            {
+              "key": "check_in",
+              "label": "Masuk"
+            },
+            {
+              "key": "check_out",
+              "label": "Pulang"
+            },
+            {
+              "key": "note",
+              "label": "Catatan"
             }
           ]
         }
@@ -111,73 +62,756 @@
     },
     {
       "key": "my_invoices",
-      "title": "Tagihan Anak",
+      "title": "Tagihan",
       "type": "list",
       "renderer": "sdui",
       "feature": "my_invoices",
+      "audience": "PORTAL",
       "capabilities": [],
-      "allowlist": ["GET /portal/invoicing"],
-      "note": "Tagihan milik anak Anda",
+      "allowlist": [
+        "GET /portal/invoicing"
+      ],
+      "note": "Tagihan sekolah dan status pembayarannya",
       "loads": [
         {
-          "id": "invoices",
+          "id": "rows",
           "path": "/portal/invoicing",
           "empty_text": "Belum ada tagihan.",
           "fields": [
-            { "key": "invoice_number", "label": "Nomor" },
-            { "key": "total_minor", "label": "Total (sen)" },
-            { "key": "paid_minor", "label": "Dibayar (sen)" },
-            { "key": "status", "label": "Status" }
+            {
+              "key": "title",
+              "label": "Tagihan",
+              "heading": true
+            },
+            {
+              "key": "invoice_number",
+              "label": "Nomor"
+            },
+            {
+              "key": "student_name",
+              "label": "Siswa"
+            },
+            {
+              "key": "total_minor",
+              "label": "Total"
+            },
+            {
+              "key": "paid_minor",
+              "label": "Sudah dibayar"
+            },
+            {
+              "key": "due_on",
+              "label": "Jatuh tempo"
+            },
+            {
+              "key": "status",
+              "label": "Status"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "schedules",
+      "title": "Jadwal Pelajaran",
+      "type": "list",
+      "renderer": "sdui",
+      "feature": "schedules",
+      "audience": "PORTAL",
+      "capabilities": [],
+      "allowlist": [
+        "GET /portal/academic/schedules"
+      ],
+      "note": "Jadwal kelas per hari",
+      "loads": [
+        {
+          "id": "rows",
+          "path": "/portal/academic/schedules",
+          "empty_text": "Jadwal belum diisi sekolah.",
+          "fields": [
+            {
+              "key": "subject",
+              "label": "Mata pelajaran",
+              "heading": true
+            },
+            {
+              "key": "day_of_week",
+              "label": "Hari"
+            },
+            {
+              "key": "starts_minute",
+              "label": "Mulai"
+            },
+            {
+              "key": "ends_minute",
+              "label": "Selesai"
+            },
+            {
+              "key": "study_group_name",
+              "label": "Kelas"
+            },
+            {
+              "key": "employee_name",
+              "label": "Pengajar"
+            },
+            {
+              "key": "room",
+              "label": "Ruang"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "grades",
+      "title": "Nilai",
+      "type": "list",
+      "renderer": "sdui",
+      "feature": "grades",
+      "audience": "PORTAL",
+      "capabilities": [],
+      "allowlist": [
+        "GET /portal/academic/grades"
+      ],
+      "note": "Nilai yang sudah diisi guru",
+      "loads": [
+        {
+          "id": "rows",
+          "path": "/portal/academic/grades",
+          "empty_text": "Belum ada nilai.",
+          "fields": [
+            {
+              "key": "subject",
+              "label": "Mata pelajaran",
+              "heading": true
+            },
+            {
+              "key": "component_name",
+              "label": "Penilaian"
+            },
+            {
+              "key": "student_name",
+              "label": "Siswa"
+            },
+            {
+              "key": "score",
+              "label": "Nilai"
+            },
+            {
+              "key": "letter",
+              "label": "Predikat"
+            },
+            {
+              "key": "narrative",
+              "label": "Catatan"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "discipline",
+      "title": "Poin Pelanggaran",
+      "type": "list",
+      "renderer": "sdui",
+      "feature": "discipline",
+      "audience": "PORTAL",
+      "capabilities": [],
+      "allowlist": [
+        "GET /portal/discipline/points"
+      ],
+      "note": "Catatan pelanggaran tata tertib",
+      "loads": [
+        {
+          "id": "rows",
+          "path": "/portal/discipline/points",
+          "empty_text": "Tidak ada catatan pelanggaran.",
+          "fields": [
+            {
+              "key": "category",
+              "label": "Pelanggaran",
+              "heading": true
+            },
+            {
+              "key": "recorded_on",
+              "label": "Tanggal"
+            },
+            {
+              "key": "student_name",
+              "label": "Siswa"
+            },
+            {
+              "key": "points",
+              "label": "Poin"
+            },
+            {
+              "key": "sanction",
+              "label": "Tindak lanjut"
+            },
+            {
+              "key": "note",
+              "label": "Catatan"
+            },
+            {
+              "key": "status",
+              "label": "Status"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "wallet",
+      "title": "Dompet",
+      "type": "dashboard",
+      "renderer": "sdui",
+      "feature": "wallet",
+      "audience": "PORTAL",
+      "capabilities": [],
+      "allowlist": [
+        "GET /portal/wallet"
+      ],
+      "note": "Saldo uang saku",
+      "loads": [
+        {
+          "id": "rows",
+          "path": "/portal/wallet",
+          "empty_text": "Belum ada dompet. Hubungi bagian keuangan sekolah.",
+          "fields": [
+            {
+              "key": "person_name",
+              "label": "Pemilik",
+              "heading": true
+            },
+            {
+              "key": "balance_minor",
+              "label": "Saldo"
+            },
+            {
+              "key": "daily_limit_minor",
+              "label": "Batas belanja harian"
+            },
+            {
+              "key": "spent_today_minor",
+              "label": "Belanja hari ini"
+            },
+            {
+              "key": "status",
+              "label": "Status"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "ecard",
+      "title": "Kartu Identitas",
+      "type": "detail",
+      "renderer": "native",
+      "feature": "ecard",
+      "audience": "ALL",
+      "capabilities": [],
+      "allowlist": [],
+      "note": "Kartu digital dengan kode QR"
+    },
+    {
+      "key": "approvals",
+      "title": "Persetujuan",
+      "type": "approval",
+      "renderer": "sdui",
+      "feature": "approvals",
+      "audience": "STAFF",
+      "capabilities": [],
+      "allowlist": [
+        "GET /approvals",
+        "POST /approvals/{id}/decide"
+      ],
+      "note": "Putuskan pengajuan dan lihat status pengajuan Anda",
+      "forms": [
+        {
+          "id": "decision",
+          "title": "Keputusan Anda",
+          "fields": [
+            {
+              "name": "note",
+              "label": "Catatan",
+              "type": "text",
+              "required": false,
+              "placeholder": "Ditulis sebelum menekan Setujui atau Tolak"
+            }
+          ],
+          "schema": {
+            "type": "object",
+            "required": [],
+            "properties": {
+              "note": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        }
+      ],
+      "loads": [
+        {
+          "id": "items",
+          "path": "/approvals?mine=true",
+          "empty_text": "Tidak ada pengajuan.",
+          "fields": [
+            {
+              "key": "title",
+              "label": "Pengajuan",
+              "heading": true
+            },
+            {
+              "key": "module_code",
+              "label": "Bagian"
+            },
+            {
+              "key": "requester_name",
+              "label": "Diajukan oleh"
+            },
+            {
+              "key": "created_at",
+              "label": "Tanggal"
+            },
+            {
+              "key": "status",
+              "label": "Status"
+            },
+            {
+              "key": "decision_note",
+              "label": "Catatan"
+            }
+          ],
+          "row_actions": [
+            {
+              "label": "Setujui",
+              "method": "POST",
+              "path": "/approvals/{id}/decide",
+              "body": {
+                "decision": "APPROVED"
+              },
+              "form": "decision",
+              "include": [
+                "note"
+              ],
+              "condition": {
+                "field": "can_decide",
+                "equals": true
+              },
+              "confirm": "Setujui pengajuan ini?",
+              "refresh": [
+                "items"
+              ],
+              "success": "Pengajuan disetujui."
+            },
+            {
+              "label": "Tolak",
+              "method": "POST",
+              "path": "/approvals/{id}/decide",
+              "body": {
+                "decision": "REJECTED"
+              },
+              "form": "decision",
+              "include": [
+                "note"
+              ],
+              "condition": {
+                "field": "can_decide",
+                "equals": true
+              },
+              "confirm": "Tolak pengajuan ini?",
+              "refresh": [
+                "items"
+              ],
+              "success": "Pengajuan ditolak.",
+              "style": "secondary"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "expenses",
+      "title": "Klaim Nota",
+      "type": "form",
+      "renderer": "sdui",
+      "feature": "expenses",
+      "audience": "STAFF",
+      "capabilities": [
+        "camera"
+      ],
+      "allowlist": [
+        "GET /portal/expenses",
+        "POST /expenses",
+        "POST /files"
+      ],
+      "note": "Foto nota, isi nominal, lalu kirim",
+      "forms": [
+        {
+          "id": "claim",
+          "title": "Klaim baru",
+          "fields": [
+            {
+              "name": "receipt_key",
+              "label": "Foto nota",
+              "type": "image",
+              "required": true,
+              "upload": "EXPENSE_RECEIPT"
+            },
+            {
+              "name": "amount_minor",
+              "label": "Nominal (Rp)",
+              "type": "money",
+              "required": true,
+              "placeholder": "Contoh: 150.000"
+            },
+            {
+              "name": "receipt_number",
+              "label": "Nomor nota",
+              "type": "text",
+              "required": false,
+              "placeholder": "Bila tercetak di nota"
+            },
+            {
+              "name": "note",
+              "label": "Keperluan",
+              "type": "text",
+              "required": false,
+              "placeholder": "Contoh: beli kertas ujian"
+            }
+          ],
+          "schema": {
+            "type": "object",
+            "required": [
+              "receipt_key",
+              "amount_minor"
+            ],
+            "properties": {
+              "receipt_key": {
+                "type": "string",
+                "minLength": 1
+              },
+              "amount_minor": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "receipt_number": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "note": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          "submit": {
+            "label": "Kirim klaim",
+            "method": "POST",
+            "path": "/expenses",
+            "include": [
+              "receipt_key",
+              "amount_minor",
+              "receipt_number",
+              "note"
+            ],
+            "refresh": [
+              "claims"
+            ],
+            "success": "Klaim terkirim dan menunggu keputusan."
+          }
+        }
+      ],
+      "loads": [
+        {
+          "id": "claims",
+          "title": "Klaim saya",
+          "path": "/portal/expenses",
+          "empty_text": "Belum ada klaim.",
+          "fields": [
+            {
+              "key": "amount_minor",
+              "label": "Nominal",
+              "heading": true
+            },
+            {
+              "key": "note",
+              "label": "Keperluan"
+            },
+            {
+              "key": "receipt_number",
+              "label": "Nomor nota"
+            },
+            {
+              "key": "created_at",
+              "label": "Dikirim"
+            },
+            {
+              "key": "status",
+              "label": "Status"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "time_off",
+      "title": "Cuti dan Izin",
+      "type": "form",
+      "renderer": "sdui",
+      "feature": "time_off",
+      "audience": "STAFF",
+      "capabilities": [],
+      "allowlist": [
+        "GET /portal/time_off/requests",
+        "POST /time_off/requests"
+      ],
+      "note": "Ajukan cuti dan lihat keputusannya",
+      "forms": [
+        {
+          "id": "leave",
+          "title": "Ajukan cuti atau izin",
+          "fields": [
+            {
+              "name": "leave_type",
+              "label": "Jenis cuti",
+              "type": "select",
+              "required": true,
+              "options": [
+                {
+                  "value": "CUTI TAHUNAN",
+                  "label": "Cuti tahunan"
+                },
+                {
+                  "value": "CUTI SAKIT",
+                  "label": "Cuti sakit"
+                },
+                {
+                  "value": "CUTI MELAHIRKAN",
+                  "label": "Cuti melahirkan"
+                },
+                {
+                  "value": "IZIN KEPERLUAN KELUARGA",
+                  "label": "Izin keperluan keluarga"
+                },
+                {
+                  "value": "CUTI BESAR",
+                  "label": "Cuti besar"
+                }
+              ]
+            },
+            {
+              "name": "start_date",
+              "label": "Mulai",
+              "type": "date",
+              "required": true
+            },
+            {
+              "name": "end_date",
+              "label": "Sampai",
+              "type": "date",
+              "required": true
+            },
+            {
+              "name": "reason",
+              "label": "Alasan",
+              "type": "text",
+              "required": false
+            }
+          ],
+          "schema": {
+            "type": "object",
+            "required": [
+              "leave_type",
+              "start_date",
+              "end_date"
+            ],
+            "properties": {
+              "leave_type": {
+                "type": "string",
+                "minLength": 1
+              },
+              "start_date": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              },
+              "end_date": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              },
+              "reason": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          "submit": {
+            "label": "Kirim pengajuan",
+            "method": "POST",
+            "path": "/time_off/requests",
+            "include": [
+              "leave_type",
+              "start_date",
+              "end_date",
+              "reason"
+            ],
+            "refresh": [
+              "requests"
+            ],
+            "success": "Permohonan terkirim dan menunggu keputusan."
+          }
+        }
+      ],
+      "loads": [
+        {
+          "id": "requests",
+          "title": "Pengajuan saya",
+          "path": "/portal/time_off/requests",
+          "empty_text": "Belum ada pengajuan.",
+          "fields": [
+            {
+              "key": "leave_type",
+              "label": "Jenis",
+              "heading": true
+            },
+            {
+              "key": "start_date",
+              "label": "Mulai"
+            },
+            {
+              "key": "end_date",
+              "label": "Sampai"
+            },
+            {
+              "key": "reason",
+              "label": "Alasan"
+            },
+            {
+              "key": "status",
+              "label": "Status"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "payslips",
+      "title": "Slip Gaji",
+      "type": "list",
+      "renderer": "sdui",
+      "feature": "payslips",
+      "audience": "STAFF",
+      "capabilities": [],
+      "allowlist": [
+        "GET /portal/payroll/payslips"
+      ],
+      "note": "Slip gaji Anda yang sudah terbit",
+      "loads": [
+        {
+          "id": "rows",
+          "path": "/portal/payroll/payslips",
+          "empty_text": "Belum ada slip gaji yang terbit.",
+          "fields": [
+            {
+              "key": "period",
+              "label": "Periode",
+              "heading": true
+            },
+            {
+              "key": "base_minor",
+              "label": "Gaji pokok"
+            },
+            {
+              "key": "expenses_minor",
+              "label": "Penggantian nota"
+            },
+            {
+              "key": "gross_minor",
+              "label": "Jumlah kotor"
+            },
+            {
+              "key": "employee_bpjs_minor",
+              "label": "Potongan BPJS"
+            },
+            {
+              "key": "pph21_minor",
+              "label": "PPh 21"
+            },
+            {
+              "key": "net_minor",
+              "label": "Diterima"
+            }
           ]
         }
       ]
     },
     {
       "key": "sign",
-      "title": "Tanda Tangan",
+      "title": "Dokumen Resmi",
       "type": "detail",
       "renderer": "native",
       "feature": "sign",
+      "audience": "STAFF",
+      "needs": [
+        "HR_READ",
+        "LETTER_PROCESS"
+      ],
       "capabilities": [],
       "allowlist": [],
-      "note": "Buka dokumen PDF bersegel"
+      "note": "Buka dokumen bertanda tangan"
     },
     {
-      "key": "ecard",
-      "title": "E-Card",
-      "type": "detail",
-      "renderer": "native",
-      "feature": "ecard",
-      "capabilities": [],
-      "allowlist": [],
-      "note": "Tampilkan kartu digital"
-    },
-    {
-      "key": "wallet",
-      "title": "Dompet Cashless",
+      "key": "wallet_topup",
+      "title": "Isi Saldo Dompet",
       "type": "dashboard",
       "renderer": "sdui",
       "feature": "wallet",
+      "audience": "STAFF",
+      "needs": [
+        "FINANCE_READ"
+      ],
       "capabilities": [],
-      "allowlist": ["GET /wallet", "POST /wallet/{id}/topup"],
-      "note": "Saldo dan pembayaran",
+      "allowlist": [
+        "GET /wallet",
+        "POST /wallet/{id}/topup"
+      ],
+      "note": "Cari pemilik dompet lalu isi saldonya",
       "forms": [
         {
           "id": "topup",
+          "title": "Nominal isi saldo",
+          "needs": [
+            "FINANCE_WRITE"
+          ],
           "fields": [
             {
               "name": "amount_minor",
-              "label": "Jumlah top up (sen)",
-              "type": "number",
+              "label": "Nominal (Rp)",
+              "type": "money",
               "required": true,
-              "placeholder": "Jumlah top up (sen)"
+              "placeholder": "Contoh: 50.000"
             }
           ],
           "schema": {
             "type": "object",
-            "required": ["amount_minor"],
+            "required": [
+              "amount_minor"
+            ],
             "properties": {
-              "amount_minor": { "type": "number", "minimum": 0 }
+              "amount_minor": {
+                "type": "integer",
+                "minimum": 1
+              }
             }
           }
         }
@@ -185,20 +819,47 @@
       "loads": [
         {
           "id": "wallets",
+          "title": "Dompet",
           "path": "/wallet",
-          "empty_text": "Belum ada dompet.",
+          "search": "q",
+          "search_label": "Cari nama atau nomor kartu",
+          "empty_text": "Dompet tidak ditemukan.",
           "fields": [
-            { "key": "balance_minor", "label": "Saldo (sen)" },
-            { "key": "status", "label": "Status" }
+            {
+              "key": "person_name",
+              "label": "Pemilik",
+              "heading": true
+            },
+            {
+              "key": "balance_minor",
+              "label": "Saldo"
+            },
+            {
+              "key": "card_uid",
+              "label": "Nomor kartu"
+            },
+            {
+              "key": "status",
+              "label": "Status"
+            }
           ],
           "row_actions": [
             {
-              "label": "Top Up",
+              "label": "Isi saldo",
+              "needs": [
+                "FINANCE_WRITE"
+              ],
               "method": "POST",
               "path": "/wallet/{id}/topup",
               "form": "topup",
-              "include": ["amount_minor"],
-              "refresh": ["wallets"]
+              "include": [
+                "amount_minor"
+              ],
+              "confirm": "Isi saldo dompet ini dengan nominal di atas?",
+              "refresh": [
+                "wallets"
+              ],
+              "success": "Saldo bertambah."
             }
           ]
         }
@@ -206,85 +867,74 @@
     },
     {
       "key": "operasional",
-      "title": "Operasional",
+      "title": "Penggajian",
       "type": "dashboard",
       "renderer": "sdui",
       "feature": "operasional",
+      "audience": "STAFF",
+      "needs": [
+        "FINANCE_READ",
+        "HR_READ"
+      ],
       "capabilities": [],
       "allowlist": [
         "GET /payroll/runs",
-        "POST /payroll/runs",
-        "GET /pddikti/jobs",
-        "POST /pddikti/jobs/{id}/dispatch",
-        "POST /accounting/journals/{id}/reverse"
+        "POST /payroll/runs"
       ],
-      "note": "Cutoff penggajian, pembalikan jurnal, dan pengiriman feeder.",
+      "note": "Periode gaji dan statusnya",
       "forms": [
         {
           "id": "payroll",
-          "title": "Penggajian",
+          "title": "Periode baru",
+          "needs": [
+            "FINANCE_WRITE"
+          ],
           "fields": [
             {
               "name": "period",
-              "label": "Periode (2026-12)",
+              "label": "Bulan (YYYY-MM)",
               "type": "text",
               "required": true,
-              "placeholder": "Periode (2026-12)"
+              "placeholder": "Contoh: 2026-12"
             },
             {
               "name": "cutoff_date",
-              "label": "Cutoff (YYYY-MM-DD)",
+              "label": "Batas tanggal klaim",
               "type": "date",
-              "required": false,
-              "placeholder": "Cutoff (YYYY-MM-DD)"
+              "required": false
             }
           ],
           "schema": {
             "type": "object",
-            "required": ["period"],
+            "required": [
+              "period"
+            ],
             "properties": {
-              "period": { "type": "string", "minLength": 1 },
+              "period": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}$"
+              },
               "cutoff_date": {
-                "type": ["string", "null"],
+                "type": [
+                  "string",
+                  "null"
+                ],
                 "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
               }
             }
           },
           "submit": {
-            "label": "Buat Run",
+            "label": "Buat periode gaji",
             "method": "POST",
             "path": "/payroll/runs",
-            "include": ["period", "cutoff_date"],
-            "refresh": ["runs"],
-            "success": "Run dibuat dengan cutoff."
-          }
-        },
-        {
-          "id": "journal",
-          "title": "Balik Jurnal",
-          "fields": [
-            {
-              "name": "journal_id",
-              "label": "ID Jurnal (UUID)",
-              "type": "uuid",
-              "required": true,
-              "placeholder": "ID Jurnal (UUID)"
-            }
-          ],
-          "schema": {
-            "type": "object",
-            "required": ["journal_id"],
-            "properties": {
-              "journal_id": { "type": "string", "format": "uuid" }
-            }
-          },
-          "submit": {
-            "label": "Balik Jurnal",
-            "method": "POST",
-            "path": "/accounting/journals/{journal_id}/reverse",
-            "include": [],
-            "refresh": [],
-            "success": "Jurnal dibalik."
+            "include": [
+              "period",
+              "cutoff_date"
+            ],
+            "refresh": [
+              "runs"
+            ],
+            "success": "Periode gaji dibuat."
           }
         }
       ],
@@ -292,33 +942,185 @@
         {
           "id": "runs",
           "path": "/payroll/runs",
-          "empty_text": "Belum ada run penggajian.",
+          "empty_text": "Belum ada periode gaji.",
           "fields": [
-            { "key": "period", "label": "Periode" },
-            { "key": "cutoff_date", "label": "Cutoff" },
-            { "key": "status", "label": "Status" }
+            {
+              "key": "period",
+              "label": "Periode",
+              "heading": true
+            },
+            {
+              "key": "cutoff_date",
+              "label": "Batas tanggal klaim"
+            },
+            {
+              "key": "status",
+              "label": "Status"
+            }
           ]
-        },
+        }
+      ]
+    },
+    {
+      "key": "journals",
+      "title": "Jurnal",
+      "type": "list",
+      "renderer": "sdui",
+      "feature": "journals",
+      "audience": "STAFF",
+      "needs": [
+        "FINANCE_READ"
+      ],
+      "capabilities": [],
+      "allowlist": [
+        "GET /accounting/journals",
+        "POST /accounting/journals/{id}/reverse"
+      ],
+      "note": "Jurnal akuntansi terbaru",
+      "loads": [
+        {
+          "id": "journals",
+          "path": "/accounting/journals",
+          "empty_text": "Belum ada jurnal.",
+          "fields": [
+            {
+              "key": "description",
+              "label": "Keterangan",
+              "heading": true
+            },
+            {
+              "key": "journal_number",
+              "label": "Nomor"
+            },
+            {
+              "key": "journal_date",
+              "label": "Tanggal"
+            },
+            {
+              "key": "status",
+              "label": "Status"
+            }
+          ],
+          "row_actions": [
+            {
+              "label": "Balik jurnal",
+              "needs": [
+                "FINANCE_WRITE"
+              ],
+              "method": "POST",
+              "path": "/accounting/journals/{id}/reverse",
+              "condition": {
+                "field": "status",
+                "equals": "POSTED"
+              },
+              "confirm": "Balik jurnal ini? Jurnal pembalik akan dibuat.",
+              "refresh": [
+                "journals"
+              ],
+              "success": "Jurnal dibalik.",
+              "style": "secondary"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "feeder",
+      "title": "Antrean Feeder",
+      "type": "list",
+      "renderer": "sdui",
+      "feature": "feeder",
+      "audience": "STAFF",
+      "needs": [
+        "MANAGE"
+      ],
+      "capabilities": [],
+      "allowlist": [
+        "GET /pddikti/jobs",
+        "POST /pddikti/jobs/{id}/dispatch"
+      ],
+      "note": "Kirim data ke Neo Feeder PDDikti",
+      "loads": [
         {
           "id": "jobs",
-          "title": "Antrean Feeder",
           "path": "/pddikti/jobs",
-          "empty_text": "Belum ada job sinkronisasi.",
+          "empty_text": "Belum ada antrean sinkronisasi.",
           "fields": [
-            { "key": "direction", "label": "Arah" },
-            { "key": "status", "label": "Pre-flight" },
-            { "key": "transport_status", "label": "Kirim" },
-            { "key": "transport_attempts", "label": "Percobaan" },
-            { "key": "last_error", "label": "Galat" }
+            {
+              "key": "created_at",
+              "label": "Dibuat",
+              "heading": true
+            },
+            {
+              "key": "direction",
+              "label": "Arah"
+            },
+            {
+              "key": "status",
+              "label": "Pemeriksaan"
+            },
+            {
+              "key": "transport_status",
+              "label": "Pengiriman"
+            },
+            {
+              "key": "transport_attempts",
+              "label": "Percobaan"
+            },
+            {
+              "key": "last_error",
+              "label": "Galat"
+            }
           ],
           "row_actions": [
             {
               "label": "Kirim",
               "method": "POST",
               "path": "/pddikti/jobs/{id}/dispatch",
-              "condition": { "field": "direction", "equals": "PUSH" },
-              "refresh": ["jobs"],
+              "condition": {
+                "field": "direction",
+                "equals": "PUSH"
+              },
+              "refresh": [
+                "jobs"
+              ],
               "show_result": "pddikti"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "notifications",
+      "title": "Pemberitahuan",
+      "type": "list",
+      "renderer": "sdui",
+      "feature": "notifications",
+      "audience": "ALL",
+      "capabilities": [],
+      "allowlist": [
+        "GET /notifications"
+      ],
+      "note": "Kabar terbaru untuk Anda",
+      "loads": [
+        {
+          "id": "rows",
+          "path": "/notifications",
+          "empty_text": "Belum ada pemberitahuan.",
+          "fields": [
+            {
+              "key": "title",
+              "label": "Judul",
+              "heading": true
+            },
+            {
+              "key": "body",
+              "label": "Isi",
+              "plain": true
+            },
+            {
+              "key": "created_at",
+              "label": "Waktu"
             }
           ]
         }

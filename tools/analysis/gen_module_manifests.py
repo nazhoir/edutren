@@ -197,6 +197,7 @@ PUBLIC_ROUTES = [
     ("id-cards", "mod-id-cards", "id_cards"),
     ("journals", "mod-journal", "journal"),
     ("payments", "mod-invoicing", "invoicing"),
+    ("ppdb", "mod-students", "students"),
 ]
 
 

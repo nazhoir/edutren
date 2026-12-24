@@ -85,7 +85,7 @@ def parse_body(entry, body):
         if not methods:
             methods = sorted(set(re.findall(r'routing::(get|post|put|patch|delete)', expr)))
         entry['routes'].append((pm.group(1), methods or ['get']))
-        for hm in re.finditer(r'\b(post|patch|put)\s*\(\s*((?:\w+::)*\w+)', expr):
+        for hm in re.finditer(r'\b(post|patch|put|delete)\s*\(\s*((?:\w+::)*\w+)', expr):
             entry['handlers'].append((pm.group(1), hm.group(1), hm.group(2)))
     for cm in re.finditer(r'\.merge\(\s*(?:([a-z_]+)::)?(\w+)\(\)', body):
         if nested(cm.start()):
@@ -212,6 +212,42 @@ def body_fields(handler, files):
     return [(name, False) for name in re.findall(r'note_in_body\(&\w+,\s*"(\w+)"', body)]
 
 
+# Role groups of the older `require_roles` guard that equal one permission.
+ROLE_GROUPS = {'ADMIN_ROLES': 'MANAGE'}
+
+
+def screaming(name):
+    return re.sub(r'(?<!^)(?=[A-Z])', '_', name).upper()
+
+
+def write_guard(handler, files):
+    """Permissions of which one is enough to call a handler, or `None` when that cannot be told.
+
+    Only a guard every call passes counts: one at the top level of the handler, not one inside
+    an `if` or a `match`.
+    """
+    home, name = handler.split('::')[-2:]
+    m, src = find(r'fn ' + name + r'\s*\(', files, home)
+    if not m:
+        return None
+    body = brace(src, src.index('{', balanced(src, m.end() - 1)[1]))
+    for gm in re.finditer(r'\brequire_(permission|any_permission|roles)\(', body):
+        before = body[:gm.start()]
+        if before.count('{') != before.count('}'):
+            continue
+        args, _ = balanced(body, gm.end() - 1)
+        if gm.group(1) == 'roles':
+            group = ROLE_GROUPS.get(args.split(',')[-1].strip())
+            return [group] if group else None
+        named = re.findall(r'Permission::(\w+)', args)
+        # `require_permission(..).or_else(..)` accepts more than the first permission.
+        after = body[gm.start() + len(gm.group(0)) + len(args) + 1:].lstrip()
+        if not named or after.startswith('.or_else'):
+            return None
+        return sorted({screaming(one) for one in named})
+    return None
+
+
 def main():
     main_src = read(MAIN)
     mounts = []
@@ -229,9 +265,15 @@ def main():
     cache = {}
     sources = {}
     bodies = {}
+    guards = {}
 
     def add_bodies(found, files):
         for path, method, handler in found:
+            guard = write_guard(handler, files)
+            if guard:
+                guards.setdefault(path.rstrip('/'), {})[method] = guard
+            if method == 'delete':
+                continue
             fields = body_fields(handler, files)
             if fields is not None:
                 bodies[(path.rstrip('/'), method)] = sorted(set(fields))
@@ -297,6 +339,29 @@ def main():
             methods = ','.join(f'"{m}"' for m in sorted(normalized[path]))
             f.write(f'\t"{path}": [{methods}],\n')
         f.write('};\n')
+        f.write(
+            '\n/** Per write route the permissions of which one is enough; routes with another kind of\n'
+            ' * guard are left out. */\n'
+            'export const ROUTE_PERMISSIONS: Record<\n\tstring,\n\tRecord<string, readonly string[]>\n> = {\n'
+        )
+        for path in sorted(guards):
+            by_method = ', '.join(
+                f'{m}: [' + ', '.join(f'"{one}"' for one in guards[path][m]) + ']'
+                for m in sorted(guards[path])
+            )
+            f.write(f'\t"{path}": {{ {by_method} }},\n')
+        f.write('};\n')
+        f.write(
+            '\n/** Permissions of the route a call to `path` would reach, when they are known. */\n'
+            'export function routePermissions(\n\tpath: string,\n\tmethod: string,\n): readonly string[] | undefined {\n'
+            '\tconst wanted = method.toLowerCase();\n'
+            '\tconst target = normalizePath(path);\n'
+            '\tfor (const [pattern, methods] of Object.entries(ROUTE_PERMISSIONS)) {\n'
+            '\t\tif (methods[wanted] && matches(target, normalizePath(pattern))) return methods[wanted];\n'
+            '\t}\n'
+            '\treturn undefined;\n'
+            '}\n'
+        )
         f.write(
             '\n/**\n'
             ' * Does this endpoint support that method?\n'

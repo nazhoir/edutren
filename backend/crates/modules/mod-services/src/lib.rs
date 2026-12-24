@@ -220,5 +220,9 @@ pub fn open_api_router() -> Router<AppState> {
         )
         .route("/webhooks/{id}/status", post(open_api::set_webhook_status))
         .route("/webhooks/{id}/test", post(open_api::test_webhook))
+        .route(
+            "/webhooks/{id}/secret",
+            post(open_api::renew_webhook_secret),
+        )
         .route("/deliveries", get(open_api::list_webhook_deliveries))
 }

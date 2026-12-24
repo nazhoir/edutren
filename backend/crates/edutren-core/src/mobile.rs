@@ -31,7 +31,7 @@ use crate::{
     auth::terminology_for,
     db::{begin_system_tx, begin_tenant_tx},
     middleware::AuthContext,
-    permissions::{Permission, require_permission},
+    permissions::{Permission, auth_grants, is_portal_context, require_permission},
     state::AppState,
 };
 
@@ -66,17 +66,76 @@ fn screen_feature(screen: &Value) -> &str {
     screen_str(screen, "feature")
 }
 
-fn visible_screens(allowed: &HashSet<&str>) -> Vec<Value> {
+/// What the signed-in role may open. The routes still check it; this only keeps the app from
+/// offering screens and buttons that would be refused.
+struct Viewer<'a> {
+    portal: bool,
+    /// At the foundation there are no pupils and no school gate.
+    institution: bool,
+    grants: &'a dyn Fn(Permission) -> bool,
+}
+
+impl Viewer<'_> {
+    /// `needs` of a screen, form, or button: any one permission is enough, none means everyone.
+    fn may(&self, part: &Value) -> bool {
+        let Some(needs) = part.get("needs").and_then(Value::as_array) else {
+            return true;
+        };
+        needs
+            .iter()
+            .filter_map(Value::as_str)
+            .filter_map(|code| code.parse::<Permission>().ok())
+            .any(|permission| (self.grants)(permission))
+    }
+
+    fn sees(&self, screen: &Value) -> bool {
+        let audience = match screen_str(screen, "audience") {
+            "PORTAL" => self.portal,
+            "STAFF" => !self.portal,
+            "INSTITUTION_STAFF" => !self.portal && self.institution,
+            _ => true,
+        };
+        audience && self.may(screen)
+    }
+
+    fn keep(&self, parts: &mut Value) {
+        if let Some(parts) = parts.as_array_mut() {
+            parts.retain(|part| self.may(part));
+        }
+    }
+
+    /// The screen without the forms and row buttons this role may not use.
+    fn trim(&self, screen: &Value) -> Value {
+        let mut screen = screen.clone();
+        if let Some(forms) = screen.get_mut("forms") {
+            self.keep(forms);
+        }
+        for load in screen
+            .get_mut("loads")
+            .and_then(Value::as_array_mut)
+            .into_iter()
+            .flatten()
+        {
+            if let Some(actions) = load.get_mut("row_actions") {
+                self.keep(actions);
+            }
+        }
+        screen
+    }
+}
+
+fn visible_screens(allowed: &HashSet<&str>, viewer: &Viewer) -> Vec<Value> {
     all_screens()
         .iter()
-        .filter(|screen| allowed.contains(screen_feature(screen)))
-        .cloned()
+        .filter(|screen| allowed.contains(screen_feature(screen)) && viewer.sees(screen))
+        .map(|screen| viewer.trim(screen))
         .collect()
 }
 
 pub struct FeatureSpec {
     key: &'static str,
     label: &'static str,
+    /// Any one of these must be installed; empty means the feature belongs to the core.
     modules: &'static [&'static str],
     capabilities: &'static [&'static str],
 }
@@ -84,39 +143,39 @@ pub struct FeatureSpec {
 const FEATURES: &[FeatureSpec] = &[
     FeatureSpec {
         key: "absen",
-        label: "Presensi GPS",
+        label: "Presensi",
         modules: &["attendance"],
-        capabilities: &["location", "camera"],
+        capabilities: &["location"],
     },
     FeatureSpec {
-        key: "expenses",
-        label: "Klaim nota",
-        modules: &["expenses"],
-        capabilities: &["camera"],
-    },
-    FeatureSpec {
-        key: "approvals",
-        label: "Persetujuan",
-        modules: &["approvals"],
+        key: "my_attendance",
+        label: "Kehadiran",
+        modules: &["attendance"],
         capabilities: &[],
     },
     FeatureSpec {
-        key: "sign",
-        label: "Tanda tangan dokumen",
-        modules: &["sign"],
+        key: "my_invoices",
+        label: "Tagihan",
+        modules: &["invoicing"],
         capabilities: &[],
     },
     FeatureSpec {
-        key: "ecard",
-        label: "Kartu digital",
-        modules: &["id_cards"],
+        key: "schedules",
+        label: "Jadwal pelajaran",
+        modules: &["academic"],
         capabilities: &[],
     },
     FeatureSpec {
-        key: "ecard.tap",
-        label: "Tap kartu (NFC)",
-        modules: &["id_cards"],
-        capabilities: &["nfc"],
+        key: "grades",
+        label: "Nilai",
+        modules: &["academic"],
+        capabilities: &[],
+    },
+    FeatureSpec {
+        key: "discipline",
+        label: "Poin pelanggaran",
+        modules: &["discipline"],
+        capabilities: &[],
     },
     FeatureSpec {
         key: "wallet",
@@ -125,16 +184,70 @@ const FEATURES: &[FeatureSpec] = &[
         capabilities: &[],
     },
     FeatureSpec {
-        key: "my_invoices",
-        label: "Tagihan Anak",
-        modules: &["invoicing"],
+        key: "ecard",
+        label: "Kartu identitas",
+        modules: &["id_cards"],
+        capabilities: &[],
+    },
+    FeatureSpec {
+        key: "approvals",
+        label: "Persetujuan",
+        modules: &["approvals"],
+        capabilities: &[],
+    },
+    FeatureSpec {
+        key: "expenses",
+        label: "Klaim nota",
+        modules: &["expenses"],
+        capabilities: &["camera"],
+    },
+    FeatureSpec {
+        key: "time_off",
+        label: "Cuti dan izin",
+        modules: &["time_off"],
+        capabilities: &[],
+    },
+    FeatureSpec {
+        key: "payslips",
+        label: "Slip gaji",
+        modules: &["payroll"],
+        capabilities: &[],
+    },
+    FeatureSpec {
+        key: "sign",
+        label: "Dokumen resmi",
+        modules: &["sign"],
         capabilities: &[],
     },
     FeatureSpec {
         key: "operasional",
-        label: "Operasional batch",
-        modules: &["payroll", "accounting", "pddikti_connector"],
+        label: "Penggajian",
+        modules: &["payroll"],
         capabilities: &[],
+    },
+    FeatureSpec {
+        key: "journals",
+        label: "Jurnal",
+        modules: &["accounting"],
+        capabilities: &[],
+    },
+    FeatureSpec {
+        key: "feeder",
+        label: "Antrean feeder",
+        modules: &["pddikti_connector"],
+        capabilities: &[],
+    },
+    FeatureSpec {
+        key: "notifications",
+        label: "Pemberitahuan",
+        modules: &[],
+        capabilities: &[],
+    },
+    FeatureSpec {
+        key: "ecard.tap",
+        label: "Tap kartu (NFC)",
+        modules: &["id_cards"],
+        capabilities: &["nfc"],
     },
 ];
 
@@ -238,10 +351,11 @@ pub fn decide_feature(
         reason: None,
         message: None,
     };
-    if !feature
-        .modules
-        .iter()
-        .any(|module| installed.contains(*module))
+    if !feature.modules.is_empty()
+        && !feature
+            .modules
+            .iter()
+            .any(|module| installed.contains(*module))
     {
         decision.allowed = false;
         decision.reason = Some("MODULE_NOT_INSTALLED");
@@ -650,7 +764,12 @@ pub async fn bootstrap(
         .map(|decision| decision.key)
         .collect();
 
-    let manifest_screens: Vec<Value> = visible_screens(&allowed);
+    let viewer = Viewer {
+        portal: is_portal_context(&auth),
+        institution: auth.institution_id.is_some(),
+        grants: &|permission| auth.is_superadmin || auth_grants(&auth, permission),
+    };
+    let manifest_screens: Vec<Value> = visible_screens(&allowed, &viewer);
     let screens: Vec<ScreenDto> = manifest_screens
         .iter()
         .map(|screen| ScreenDto {
@@ -667,7 +786,7 @@ pub async fn bootstrap(
         .collect();
     let hidden_screens: Vec<HiddenScreenDto> = all_screens()
         .iter()
-        .filter(|screen| !allowed.contains(screen_feature(screen)))
+        .filter(|screen| !allowed.contains(screen_feature(screen)) && viewer.sees(screen))
         .filter_map(|screen| {
             let feature = screen_feature(screen);
             let decision = decisions.iter().find(|decision| decision.key == feature)?;
@@ -1471,7 +1590,32 @@ mod tests {
             .collect();
         assert_eq!(keys.len(), screens.len(), "kunci layar unik");
         assert!(keys.contains("my_invoices"));
+        let known = |part: &Value| {
+            part.get("needs")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .all(|code| {
+                    code.as_str()
+                        .is_some_and(|c| c.parse::<Permission>().is_ok())
+                })
+        };
         for screen in screens {
+            assert!(
+                ["ALL", "STAFF", "INSTITUTION_STAFF", "PORTAL"]
+                    .contains(&screen_str(screen, "audience")),
+                "audience {}",
+                screen["key"]
+            );
+            assert!(known(screen), "izin layar {}", screen["key"]);
+            for form in screen["forms"].as_array().into_iter().flatten() {
+                assert!(known(form), "izin formulir {}", form["id"]);
+            }
+            for load in screen["loads"].as_array().into_iter().flatten() {
+                for action in load["row_actions"].as_array().into_iter().flatten() {
+                    assert!(known(action), "izin tombol {}", action["label"]);
+                }
+            }
             let feature = screen_feature(screen);
             assert!(
                 FEATURES.iter().any(|item| item.key == feature),
@@ -1516,16 +1660,70 @@ mod tests {
         );
     }
 
-    #[test]
-    fn manifest_memfilter_layar_berdasarkan_fitur() {
-        let allowed: HashSet<&str> = ["my_invoices"].into_iter().collect();
-        let screens = visible_screens(&allowed);
-        let keys: Vec<&str> = screens
+    fn screens_of(role: &str, portal: bool) -> Vec<Value> {
+        let allowed: HashSet<&str> = FEATURES.iter().map(|feature| feature.key).collect();
+        let grants = |permission| crate::permissions::role_grants(Some(role), permission);
+        visible_screens(
+            &allowed,
+            &Viewer {
+                portal,
+                institution: role != "FOUNDATION_ADMIN",
+                grants: &grants,
+            },
+        )
+    }
+
+    fn keys(screens: &[Value]) -> Vec<&str> {
+        screens
             .iter()
             .map(|screen| screen_str(screen, "key"))
-            .collect();
-        assert_eq!(keys, vec!["my_invoices"]);
-        assert!(visible_screens(&HashSet::new()).is_empty());
+            .collect()
+    }
+
+    #[test]
+    fn manifest_memfilter_layar_berdasarkan_fitur() {
+        let everyone = Viewer {
+            portal: true,
+            institution: true,
+            grants: &|_| true,
+        };
+        let allowed: HashSet<&str> = ["my_invoices"].into_iter().collect();
+        assert_eq!(
+            keys(&visible_screens(&allowed, &everyone)),
+            vec!["my_invoices"]
+        );
+        assert!(visible_screens(&HashSet::new(), &everyone).is_empty());
+    }
+
+    #[test]
+    fn each_role_only_gets_screens_it_can_open() {
+        let guardian = screens_of("GUARDIAN", true);
+        assert!(keys(&guardian).contains(&"my_invoices"));
+        assert!(keys(&guardian).contains(&"wallet"));
+        for staff_only in ["absen", "approvals", "expenses", "sign", "wallet_topup"] {
+            assert!(!keys(&guardian).contains(&staff_only), "{staff_only}");
+        }
+
+        let teacher = screens_of("TEACHER", false);
+        assert!(keys(&teacher).contains(&"absen"));
+        assert!(keys(&teacher).contains(&"expenses"));
+        for other in ["wallet", "sign", "wallet_topup", "operasional", "feeder"] {
+            assert!(!keys(&teacher).contains(&other), "{other}");
+        }
+
+        assert!(!keys(&screens_of("FOUNDATION_ADMIN", false)).contains(&"absen"));
+
+        // A head reads payroll but may not open a new period.
+        let form_count = |screens: &[Value]| {
+            screens
+                .iter()
+                .find(|screen| screen["key"] == "operasional")
+                .expect("layar penggajian")["forms"]
+                .as_array()
+                .map_or(0, Vec::len)
+        };
+        assert_eq!(form_count(&screens_of("PRINCIPAL", false)), 0);
+        assert_eq!(form_count(&screens_of("TREASURER", false)), 1);
     }
 
     #[test]

@@ -100,6 +100,10 @@
   },
   "permissions": [
     {
+      "key": "approvals.approve",
+      "description": "Memutuskan permintaan persetujuan."
+    },
+    {
       "key": "approvals.manage",
       "description": "Mengelola konfigurasi, pengguna, dan modul."
     },
@@ -130,7 +134,8 @@
             "id": "Kotak masuk"
           },
           "route": "/modules/approvals/inbox",
-          "order": 1
+          "order": 1,
+          "permission": "approvals.approve"
         },
         {
           "id": "permintaan",
@@ -156,7 +161,8 @@
           "id": "kotak-masuk",
           "type": "list",
           "route": "/modules/approvals/inbox",
-          "entity": "mod_approval_requests"
+          "entity": "mod_approval_requests",
+          "permission": "approvals.approve"
         },
         {
           "id": "permintaan",

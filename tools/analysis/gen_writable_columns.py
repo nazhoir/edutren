@@ -29,6 +29,10 @@ DENY_NAMES = {
     'source_ref',
     # Subject catalog link and distribution; only set by the catalog and distribution endpoints.
     'catalog_key', 'shown_in', 'grade_hours',
+    # Webhook signing secret; only set by its own endpoints.
+    'secret_sealed',
+    # Account behind an application and the student it became; only set by the admission endpoints.
+    'applicant_user_id', 'enrolled_student_id',
     # Which billing item and period a bill came from; only set when bills are issued.
     'billing_item_id', 'billing_period',
 }

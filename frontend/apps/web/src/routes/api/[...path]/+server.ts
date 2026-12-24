@@ -1,4 +1,5 @@
 import { safeClientAddress } from "../../../lib/server/client-address";
+import { isNativeApp } from "../../../lib/server/native-client";
 import type { RequestHandler } from "./$types";
 
 // Proxy /api/v1/* to the internal API so the browser can just use the same origin
@@ -16,6 +17,9 @@ const apiRoot = apiBase.endsWith("/api/v1")
 // Tokens only live in the HttpOnly cookie; JavaScript never receives them.
 const ACCESS_COOKIE = "edutren_access_token";
 const REFRESH_COOKIE = "edutren_refresh_token";
+// The workspace that is open. A renewed session has to stay in it: otherwise the next save of
+// someone with two institutions would land in the other one.
+const WORKSPACE_COOKIE = "edutren_workspace";
 
 const skipRequest = new Set([
 	"host",
@@ -67,8 +71,9 @@ export const fallback: RequestHandler = async ({
 		// MFA verification also issues a session.
 		"v1/auth/mfa/verify",
 	].includes(path);
-	const isRefresh = path === "v1/auth/refresh";
-	const isLogout = path === "v1/auth/logout";
+	const native = isNativeApp(request.headers);
+	const isRefresh = path === "v1/auth/refresh" && !native;
+	const isLogout = path === "v1/auth/logout" && !native;
 
 	// Session cookies are sent automatically; cross-origin requests must be rejected (CSRF).
 	if (request.method !== "GET" && request.method !== "HEAD") {
@@ -90,7 +95,10 @@ export const fallback: RequestHandler = async ({
 	request.headers.forEach((value, name) => {
 		if (!skipRequest.has(name)) headers.set(name, value);
 	});
-	if (!headers.has("authorization")) {
+	if (native) {
+		// The app proves itself with its own token, never with a cookie its HTTP client kept.
+		headers.delete("cookie");
+	} else if (!headers.has("authorization")) {
 		const access = cookies.get(ACCESS_COOKIE);
 		if (access) headers.set("authorization", `Bearer ${access}`);
 	}
@@ -106,7 +114,11 @@ export const fallback: RequestHandler = async ({
 	let body: BodyInit | undefined;
 	if (isRefresh) {
 		// The refresh token is taken from the HttpOnly cookie, not from JavaScript.
-		body = JSON.stringify({ refresh_token: cookies.get(REFRESH_COOKIE) ?? "" });
+		const workspace = cookies.get(WORKSPACE_COOKIE) ?? "";
+		body = JSON.stringify({
+			refresh_token: cookies.get(REFRESH_COOKIE) ?? "",
+			membership_id: /^[0-9a-f-]{36}$/i.test(workspace) ? workspace : null,
+		});
 		headers.set("content-type", "application/json");
 	} else if (request.method !== "GET" && request.method !== "HEAD") {
 		body = request.body ?? undefined;
@@ -117,6 +129,9 @@ export const fallback: RequestHandler = async ({
 		headers,
 		body,
 		duplex: "half",
+		// The browser has to follow a redirect itself; the return address of a sign-in provider
+		// ends in one, and followed here the user would stay on that address.
+		redirect: "manual",
 	} as RequestInit);
 
 	const out = new Headers();
@@ -130,13 +145,14 @@ export const fallback: RequestHandler = async ({
 		const domain = await cookieDomain(url.hostname);
 		cookies.delete(ACCESS_COOKIE, { path: "/", domain });
 		cookies.delete(REFRESH_COOKIE, { path: "/", domain });
+		cookies.delete(WORKSPACE_COOKIE, { path: "/", domain });
 		return new Response(response.body, {
 			status: response.status,
 			headers: out,
 		});
 	}
 
-	if (issuesToken && response.ok) {
+	if (issuesToken && response.ok && !native) {
 		const domain = await cookieDomain(url.hostname);
 		const scope = {
 			path: "/",
@@ -146,7 +162,11 @@ export const fallback: RequestHandler = async ({
 			domain,
 		};
 		const payload = (await response.json()) as {
-			data?: { access_token?: string; refresh_token?: string };
+			data?: {
+				access_token?: string;
+				refresh_token?: string;
+				active_context?: { id?: string } | null;
+			};
 		};
 		const data = payload.data;
 		if (data?.access_token) {
@@ -157,6 +177,12 @@ export const fallback: RequestHandler = async ({
 		}
 		if (data?.refresh_token) {
 			cookies.set(REFRESH_COOKIE, data.refresh_token, {
+				...scope,
+				maxAge: 30 * 24 * 60 * 60,
+			});
+		}
+		if (data?.access_token && data.active_context?.id) {
+			cookies.set(WORKSPACE_COOKIE, data.active_context.id, {
 				...scope,
 				maxAge: 30 * 24 * 60 * 60,
 			});

@@ -492,6 +492,14 @@ pub async fn install_group(
         ));
     }
 
+    let target_refs: Vec<&str> = targets.iter().map(String::as_str).collect();
+    let foundation = (scope_type == ScopeType::Institution)
+        .then_some(auth.foundation_id)
+        .flatten()
+        .map(|foundation_id| (ScopeType::Foundation, foundation_id));
+    crate::license::ensure_purchased(&state, scope_type, scope_id, &target_refs, foundation)
+        .await?;
+
     let mut conn = state.pool.acquire().await?;
     if !lock_workspace(&mut conn, scope_id).await? {
         return Err(AppError::conflict(
@@ -501,11 +509,6 @@ pub async fn install_group(
         ));
     }
 
-    let target_refs: Vec<&str> = targets.iter().map(String::as_str).collect();
-    let foundation = (scope_type == ScopeType::Institution)
-        .then_some(auth.foundation_id)
-        .flatten()
-        .map(|foundation_id| (ScopeType::Foundation, foundation_id));
     let result = state
         .modules
         .install_many(scope_type, scope_id, &target_refs, auth.user_id, foundation)

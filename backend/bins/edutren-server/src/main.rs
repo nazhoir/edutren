@@ -330,6 +330,12 @@ fn module_route(state: &AppState, code: ModuleCode, router: Router<AppState>) ->
 async fn main() -> anyhow::Result<()> {
     match std::env::args().nth(1).as_deref() {
         Some("install") => return installer::run(),
+        Some("sso-key") => {
+            let (key, kid) = edutren_core::sso::generate_signing_key()
+                .map_err(|error| anyhow::anyhow!("kunci tidak dapat dibuat: {error}"))?;
+            println!("EDUTREN_SSO_SIGNING_KEY={key}\nEDUTREN_SSO_KEY_ID={kid}");
+            return Ok(());
+        }
         Some(command @ ("upgrade" | "rollback" | "uninstall")) => {
             return lifecycle::run(command);
         }
@@ -338,8 +344,10 @@ async fn main() -> anyhow::Result<()> {
 
     tracing_subscriber::registry()
         .with(
-            EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "edutren_server=info,edutren_core=info,tower_http=info".into()),
+            // `warn` for the rest: `edutren_shared` writes the cause of every 500 answer.
+            EnvFilter::try_from_default_env().unwrap_or_else(|_| {
+                "warn,edutren_server=info,edutren_core=info,tower_http=info".into()
+            }),
         )
         .with(tracing_subscriber::fmt::layer())
         .init();
@@ -459,6 +467,8 @@ async fn main() -> anyhow::Result<()> {
     // The outbox consumer runs in the gateway (not in module processes).
     #[cfg(feature = "embedded")]
     outbox::spawn(state.clone());
+    #[cfg(feature = "embedded")]
+    outbox::spawn_webhooks(state.clone());
 
     #[cfg(not(feature = "embedded"))]
     if config.modules_mode == ModulesMode::Embedded {
@@ -494,6 +504,7 @@ async fn main() -> anyhow::Result<()> {
             .merge(mod_website::public_router())
             .merge(mod_repository::public_router())
             .merge(mod_invoicing::public_router())
+            .merge(mod_students::public_router())
             // QR dokumen bertanda tangan menunjuk `/verify/{id}` atau `/verify/token/{token}` (edutren-shared pdf_qr).
             .merge(mod_sign::public_router())
             // QR kartu identitas menunjuk `/verify/card/{token}`.

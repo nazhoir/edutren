@@ -904,7 +904,26 @@ describe("aplikasi mobile", () => {
 			expect(config).toContain("mobileCapabilities");
 			expect(config).toContain("codeSigningCertificate");
 			expect(portal).toContain("loadBootstrap");
-			expect(portal).toContain("bootstrap?.features");
+			expect(portal).toContain("manifestData?.screens");
+		},
+	);
+
+	const manifest = JSON.parse(
+		read("../../../../backend/crates/edutren-core/src/mobile_manifest.json"),
+	) as { screens: { feature: string }[] };
+
+	test("setiap layar aplikasi dapat diatur dari halaman admin", () => {
+		const page = read("routes/mobile/+page.svelte");
+		for (const { feature } of manifest.screens)
+			expect(page).toContain(`["${feature}", `);
+	});
+
+	test.skipIf(!hasMobileRepo)(
+		"salinan manifest di repo aplikasi sama dengan yang dikirim server",
+		() => {
+			expect(
+				JSON.parse(read(`${mobileRoot}/lib/fixtures/mobile_manifest.json`)),
+			).toEqual(manifest);
 		},
 	);
 });

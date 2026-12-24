@@ -489,16 +489,72 @@ pub async fn run(pool: &PgPool) -> anyhow::Result<()> {
     .await?;
 
     // 7. Employees & Students across SMA
-    let emp_teacher = u(601);
-    sqlx::query(
-        "INSERT INTO m_employees.mod_employees (id, scope_type, scope_id, nik, full_name, birth_date, education, position, status)
-         VALUES ($1, 'INSTITUTION', $2, '3273011003900004', 'Ahmad Fauzi, S.Pd.', '1990-03-10', 'S1 Pendidikan Matematika', 'Guru Matematika', 'ACTIVE')
-         ON CONFLICT (scope_id, nik) DO NOTHING",
-    )
-    .bind(emp_teacher)
-    .bind(sma_id)
-    .execute(pool)
-    .await?;
+    // The person behind each staff account, so leave, attendance, and payslips work for them.
+    for (eid, nik, name, birth_date, education, position) in [
+        (
+            601,
+            "3273011003900004",
+            "Ahmad Fauzi, S.Pd.",
+            "1990-03-10",
+            "S1 Pendidikan Matematika",
+            "Guru Matematika",
+        ),
+        (
+            602,
+            "3273014102880002",
+            "Siti Rahmawati, S.Pd.",
+            "1988-02-01",
+            "S1 Administrasi Pendidikan",
+            "Admin Sekolah",
+        ),
+        (
+            603,
+            "3273010505800003",
+            "Drs. H. Ahmad Hidayat",
+            "1980-05-05",
+            "S1 Pendidikan Agama Islam",
+            "Kepala Sekolah",
+        ),
+        (
+            604,
+            "3273015204920005",
+            "Nur Hidayah, S.A.P.",
+            "1992-04-12",
+            "S1 Administrasi Publik",
+            "Staf Tata Usaha",
+        ),
+        (
+            605,
+            "3273014807910006",
+            "Rina Kartika, S.E.",
+            "1991-07-08",
+            "S1 Akuntansi",
+            "Bendahara",
+        ),
+        (
+            606,
+            "3273016009950007",
+            "Yuni Safitri",
+            "1995-09-20",
+            "D3 Manajemen Ritel",
+            "Kasir",
+        ),
+    ] {
+        sqlx::query(
+            "INSERT INTO m_employees.mod_employees (id, scope_type, scope_id, nik, full_name, birth_date, education, position, status)
+             VALUES ($1, 'INSTITUTION', $2, $3, $4, $5::date, $6, $7, 'ACTIVE')
+             ON CONFLICT (scope_id, nik) DO NOTHING",
+        )
+        .bind(u(eid))
+        .bind(sma_id)
+        .bind(nik)
+        .bind(name)
+        .bind(birth_date)
+        .bind(education)
+        .bind(position)
+        .execute(pool)
+        .await?;
+    }
 
     let sample_students = vec![
         (
@@ -537,6 +593,38 @@ pub async fn run(pool: &PgPool) -> anyhow::Result<()> {
         .bind(name)
         .bind(bdate)
         .bind(grade)
+        .execute(pool)
+        .await?;
+    }
+
+    // The guardian account is the father of the student account, with a bill to look at.
+    sqlx::query(
+        "INSERT INTO core_guardianships (guardian_person_id, student_person_id)
+         VALUES ($1, $2) ON CONFLICT DO NOTHING",
+    )
+    .bind(u(109))
+    .bind(u(108))
+    .execute(pool)
+    .await?;
+    let invoice = sqlx::query(
+        "INSERT INTO m_invoicing.mod_invoices
+            (id, scope_type, scope_id, invoice_number, student_id, total_minor, title)
+         SELECT $1, 'INSTITUTION', $2, 'CONTOH-001', s.id, 25000000, 'SPP bulan ini'
+         FROM m_students.mod_students s WHERE s.id = $3
+         ON CONFLICT DO NOTHING",
+    )
+    .bind(u(751))
+    .bind(sma_id)
+    .bind(u(701))
+    .execute(pool)
+    .await?;
+    if invoice.rows_affected() == 1 {
+        sqlx::query(
+            "INSERT INTO m_invoicing.mod_invoice_ledgers (id, invoice_id, label, amount_minor)
+             VALUES ($1, $2, 'SPP', 25000000) ON CONFLICT DO NOTHING",
+        )
+        .bind(u(752))
+        .bind(u(751))
         .execute(pool)
         .await?;
     }

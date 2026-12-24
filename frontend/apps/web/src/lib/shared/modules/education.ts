@@ -410,7 +410,21 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 				search: ["registration_number", "full_name", "nik"],
 				filters: ["status", "wave_id"],
 				...ACADEMIC,
-				fields: { gender: { kind: "radio", options: GENDER } },
+				fields: {
+					gender: { kind: "radio", options: GENDER },
+					// "Terdaftar" is reached with the button that also creates the student.
+					status: {
+						kind: "select",
+						options: [
+							{ value: "SUBMITTED", label: "Terkirim" },
+							{ value: "VERIFIED", label: "Data diperiksa" },
+							{ value: "TESTED", label: "Sudah tes" },
+							{ value: "ACCEPTED", label: "Diterima" },
+							{ value: "REJECTED", label: "Ditolak" },
+						],
+						hint: "Pendaftar yang punya akun dikabari setiap status berubah.",
+					},
+				},
 			},
 		],
 	},

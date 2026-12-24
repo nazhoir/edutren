@@ -10,17 +10,21 @@ use edutren_core::{
     db::begin_tenant_tx,
     input::optional_text,
     middleware::AuthContext,
+    notifications,
     permissions::{Permission, require_permission},
     refs::{ensure_reference, reference_in_scope},
+    registry::ScopeType,
     state::AppState,
 };
-use edutren_shared::{ApiResponse, AppError, FieldError, SequenceNumberEngine};
+use edutren_shared::{
+    ApiResponse, AppError, AuditEntry, AuditRecorder, FieldError, SequenceNumberEngine,
+};
 use edutren_shared::{KeysetQuery, PaginatedResponse};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
 
-use crate::some_or_null;
+use crate::{StudentInput, some_or_null};
 
 #[derive(Debug, Serialize, FromRow)]
 pub struct PpdbWaveRow {
@@ -60,9 +64,11 @@ pub struct PpdbApplicationRow {
     pub test_score: Option<f64>,
     pub note: Option<String>,
     pub status: String,
+    /// Set once the applicant was turned into a student.
+    pub enrolled_student_id: Option<Uuid>,
 }
 
-const APPLICATION_STATUSES: &[&str] = &[
+pub(crate) const APPLICATION_STATUSES: &[&str] = &[
     "SUBMITTED",
     "VERIFIED",
     "TESTED",
@@ -73,7 +79,7 @@ const APPLICATION_STATUSES: &[&str] = &[
 
 const APPLICATION_COLUMNS: &str = "id, wave_id, registration_number, nik, full_name, birth_date, \
      gender, origin_school, guardian_name, guardian_phone, study_program_id, \
-     test_score::float8 AS test_score, note, status";
+     test_score::float8 AS test_score, note, status, enrolled_student_id";
 
 #[derive(Debug, Deserialize)]
 pub struct CreateApplicationRequest {
@@ -153,8 +159,10 @@ pub struct UpdateStatusRequest {
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/ppdb-waves", get(list_waves).post(create_wave))
+        .route("/ppdb-waves/{id}/status", post(set_wave_status))
         .route("/ppdb-applications", get(list_apps).post(create_app))
         .route("/ppdb-applications/{id}", patch(update_app))
+        .route("/ppdb-applications/{id}/enroll", post(enroll_app))
         .route("/transfers", get(list_transfers).post(create_transfer))
         .route("/transfers/{id}/status", post(update_transfer_status))
 }
@@ -214,6 +222,62 @@ async fn create_wave(
     .await?;
     tx.commit().await?;
     Ok(Json(ApiResponse::new(row)))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct WaveStatusRequest {
+    pub status: String,
+}
+
+/// `POST /ppdb-waves/{id}/status`: applicants only see waves that are `OPEN`.
+async fn set_wave_status(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(id): Path<Uuid>,
+    Json(req): Json<WaveStatusRequest>,
+) -> Result<Json<ApiResponse<serde_json::Value>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
+    let status = edutren_core::input::one_of(&req.status, "status", &["OPEN", "CLOSED"])?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let closes_on: NaiveDate = sqlx::query_scalar(
+        "UPDATE m_students.ppdb_waves SET status = $4, updated_at = NOW()
+         WHERE id = $1 AND scope_type = $2 AND scope_id = $3
+         RETURNING closes_on",
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(status)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or_else(|| AppError::not_found("NOT_FOUND", "Gelombang tidak ditemukan."))?;
+    if status == "OPEN" && closes_on < edutren_core::input::today() {
+        return Err(AppError::conflict(
+            "WAVE_ENDED",
+            None,
+            "Tanggal tutup gelombang ini sudah lewat. Ubah tanggalnya dulu, lalu buka lagi.",
+        ));
+    }
+    AuditRecorder::record(
+        &mut tx,
+        AuditEntry {
+            actor_user_id: Some(auth.user_id),
+            foundation_id: auth.foundation_id,
+            institution_id: auth.institution_id,
+            entity_table: "ppdb_waves",
+            entity_id: id,
+            action: "WAVE_STATUS_CHANGED",
+            before_state: None,
+            after_state: Some(serde_json::json!({ "status": status })),
+            ip_address: auth.client_ip.as_deref(),
+        },
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(Json(ApiResponse::new(
+        serde_json::json!({ "id": id, "status": status }),
+    )))
 }
 
 async fn list_apps(
@@ -329,7 +393,7 @@ async fn create_app(
     Ok(Json(ApiResponse::new(row)))
 }
 
-fn invalid_application(field: &str, message: &str) -> AppError {
+pub(crate) fn invalid_application(field: &str, message: &str) -> AppError {
     AppError::validation(
         "APPLICATION_INVALID",
         None,
@@ -394,15 +458,26 @@ async fn update_app(
             "Pilih laki-laki atau perempuan.",
         ));
     }
-    let status = req
-        .status
-        .map_or(old.status, |status| status.trim().to_ascii_uppercase());
+    let status = req.status.map_or(old.status.clone(), |status| {
+        status.trim().to_ascii_uppercase()
+    });
     if !APPLICATION_STATUSES.contains(&status.as_str()) {
         return Err(invalid_application(
             "status",
             "Status pendaftaran tidak dikenal.",
         ));
     }
+    if status != old.status && (status == "ENROLLED" || old.enrolled_student_id.is_some()) {
+        return Err(invalid_application(
+            "status",
+            if old.enrolled_student_id.is_some() {
+                "Pendaftar ini sudah menjadi peserta didik."
+            } else {
+                "Pakai tombol Jadikan peserta didik, supaya datanya ikut tercatat di buku induk."
+            },
+        ));
+    }
+    let status_changed = status != old.status;
     // Only a changed relation is checked, so old rows stay editable.
     let wave_id = req.wave_id.unwrap_or(old.wave_id);
     if wave_id != old.wave_id {
@@ -468,8 +543,214 @@ async fn update_app(
     .bind(status)
     .fetch_one(&mut *tx)
     .await?;
+    if status_changed {
+        tell_applicant(&state, &mut tx, scope_type, scope_id, &row).await?;
+    }
     tx.commit().await?;
     Ok(Json(ApiResponse::new(row)))
+}
+
+/// Applications the committee typed in have no account, so there is nobody to tell.
+async fn tell_applicant(
+    state: &AppState,
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    scope_type: ScopeType,
+    scope_id: Uuid,
+    row: &PpdbApplicationRow,
+) -> Result<(), AppError> {
+    let applicant: Option<Uuid> = sqlx::query_scalar(
+        "SELECT applicant_user_id FROM m_students.ppdb_applications
+         WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+    )
+    .bind(row.id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_one(&mut **tx)
+    .await?;
+    let Some(user_id) = applicant else {
+        return Ok(());
+    };
+    let (status, next) = crate::admission::status_text(&row.status);
+    let mut vars = serde_json::Map::new();
+    for (key, value) in [
+        ("status", status),
+        ("next", next),
+        ("number", row.registration_number.as_str()),
+        ("name", row.full_name.as_str()),
+    ] {
+        vars.insert(key.to_string(), serde_json::json!(value));
+    }
+    notifications::publish(
+        state,
+        tx,
+        notifications::NotifyEvent {
+            scope_type,
+            scope_id,
+            user_id: Some(user_id),
+            role_code: None,
+            audience: "siswa",
+            kind: "INFO",
+            event_code: "admission.status.changed",
+            link: Some("/admission/status"),
+            dedupe_key: None,
+            vars,
+        },
+    )
+    .await?;
+    Ok(())
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub struct EnrollRequest {
+    pub grade: Option<String>,
+    pub study_group_id: Option<Uuid>,
+    pub nis: Option<String>,
+    pub nisn: Option<String>,
+}
+
+/// `POST /ppdb-applications/{id}/enroll`: enter an accepted applicant in the student register.
+/// The applicant's account, when there is one, becomes the student's account.
+async fn enroll_app(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(id): Path<Uuid>,
+    Json(req): Json<EnrollRequest>,
+) -> Result<Json<ApiResponse<PpdbApplicationRow>>, AppError> {
+    require_permission(&auth, Permission::AcademicWrite)?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let old = sqlx::query_as::<_, PpdbApplicationRow>(&format!(
+        "SELECT {APPLICATION_COLUMNS} FROM m_students.ppdb_applications
+         WHERE id = $1 AND scope_type = $2 AND scope_id = $3 FOR UPDATE"
+    ))
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or_else(|| AppError::not_found("NOT_FOUND", "Pendaftaran PPDB tidak ditemukan."))?;
+    // An application marked ENROLLED before this button existed has no student yet.
+    let ready = old.status == "ACCEPTED" || old.status == "ENROLLED";
+    if !ready || old.enrolled_student_id.is_some() {
+        return Err(AppError::conflict(
+            "APPLICATION_NOT_ACCEPTED",
+            None,
+            if old.enrolled_student_id.is_some() {
+                "Pendaftar ini sudah menjadi peserta didik."
+            } else {
+                "Ubah statusnya menjadi diterima dulu, baru jadikan peserta didik."
+            },
+        ));
+    }
+    let student = StudentInput {
+        nik: old.nik.clone(),
+        full_name: old.full_name.clone(),
+        birth_date: old.birth_date.to_string(),
+        grade: req.grade,
+        nis: req.nis,
+        nisn: req.nisn,
+        gender: old.gender.clone(),
+        birth_place: None,
+        religion: None,
+        address: None,
+        study_group_id: req.study_group_id,
+        enrolled_on: Some(edutren_core::input::today().to_string()),
+        boarding_status: None,
+        study_program_id: old.study_program_id,
+        entry_year: None,
+        advisor_employee_id: None,
+    };
+    let birth_date = crate::validate(&student)?;
+    let student_id = crate::insert_student(
+        &mut tx,
+        &auth,
+        Uuid::now_v7(),
+        &student,
+        &old.full_name,
+        birth_date,
+    )
+    .await?
+    .ok_or_else(crate::nik_already_used)?;
+    let row = sqlx::query_as::<_, PpdbApplicationRow>(&format!(
+        "UPDATE m_students.ppdb_applications
+         SET status = 'ENROLLED', enrolled_student_id = $4, updated_at = NOW()
+         WHERE id = $1 AND scope_type = $2 AND scope_id = $3
+         RETURNING {APPLICATION_COLUMNS}"
+    ))
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(student_id)
+    .fetch_one(&mut *tx)
+    .await?;
+    open_student_account(&mut tx, &auth, id, student_id).await?;
+    AuditRecorder::record(
+        &mut tx,
+        AuditEntry {
+            actor_user_id: Some(auth.user_id),
+            foundation_id: auth.foundation_id,
+            institution_id: auth.institution_id,
+            entity_table: "ppdb_applications",
+            entity_id: id,
+            action: "APPLICANT_ENROLLED",
+            before_state: Some(serde_json::json!({ "status": old.status })),
+            after_state: Some(
+                serde_json::json!({ "status": "ENROLLED", "student_id": student_id }),
+            ),
+            ip_address: auth.client_ip.as_deref(),
+        },
+    )
+    .await?;
+    tell_applicant(&state, &mut tx, scope_type, scope_id, &row).await?;
+    tx.commit().await?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+/// The account that applied gets the student's identity and role. An account that already
+/// belongs to someone keeps its identity, and the admin links it by hand.
+async fn open_student_account(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    auth: &AuthContext,
+    application_id: Uuid,
+    student_id: Uuid,
+) -> Result<(), AppError> {
+    let (Some(institution_id), Some((user_id, person_id))) = (
+        auth.institution_id,
+        sqlx::query_as::<_, (Uuid, Uuid)>(
+            "SELECT a.applicant_user_id, s.person_id
+             FROM m_students.ppdb_applications a
+             JOIN m_students.mod_students s ON s.id = $2
+             WHERE a.id = $1 AND a.applicant_user_id IS NOT NULL AND s.person_id IS NOT NULL
+               AND a.scope_type = 'INSTITUTION' AND a.scope_id = $3 AND s.scope_id = $3",
+        )
+        .bind(application_id)
+        .bind(student_id)
+        .bind(auth.institution_id)
+        .fetch_optional(&mut **tx)
+        .await?,
+    ) else {
+        return Ok(());
+    };
+    let linked = sqlx::query(
+        "UPDATE core_users SET person_id = $2
+         WHERE id = $1 AND (person_id IS NULL OR person_id = $2)",
+    )
+    .bind(user_id)
+    .bind(person_id)
+    .execute(&mut **tx)
+    .await?
+    .rows_affected();
+    if linked == 1 {
+        sqlx::query(
+            "UPDATE core_context_memberships SET role_code = 'STUDENT', updated_at = NOW()
+             WHERE user_id = $1 AND institution_id = $2 AND role_code = 'PPDB_APPLICANT'",
+        )
+        .bind(user_id)
+        .bind(institution_id)
+        .execute(&mut **tx)
+        .await?;
+    }
+    Ok(())
 }
 
 async fn list_transfers(

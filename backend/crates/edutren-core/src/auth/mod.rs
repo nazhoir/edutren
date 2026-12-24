@@ -105,6 +105,10 @@ async fn revoke_all_after_reuse(
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct RefreshRequest {
     pub refresh_token: String,
+    /// Workspace the session was in. Without it, or when the membership is gone, the first
+    /// workspace of the account is opened.
+    #[serde(default)]
+    pub membership_id: Option<Uuid>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -1817,7 +1821,11 @@ pub async fn refresh_token(
     .await?;
 
     let contexts = fetch_user_contexts(&state, user_id).await?;
-    let active = contexts.first().cloned();
+    let active = contexts
+        .iter()
+        .find(|context| Some(context.id) == req.membership_id)
+        .or_else(|| contexts.first())
+        .cloned();
     let access_token = sign_access_token(
         &state,
         user_id,

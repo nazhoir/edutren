@@ -45,6 +45,10 @@
       {
         "prefix": "students",
         "guard": "students"
+      },
+      {
+        "prefix": "ppdb",
+        "public": true
       }
     ],
     "isolation": "none",

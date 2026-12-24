@@ -492,7 +492,20 @@ pub async fn host_context(
     let Some(binding) = resolve(&state, &host, &path).await? else {
         let mut sys_tx = crate::db::begin_system_tx(&state.pool).await?;
         unresolvable.data.brand = crate::branding::sole_workspace_brand(&mut sys_tx).await?;
+        let sole = crate::branding::sole_workspace(&mut sys_tx).await?;
         sys_tx.commit().await?;
+        // A school without its own domain still takes applications at the installation's address.
+        if let Some((scope_type @ ScopeType::Institution, scope_id)) = sole {
+            let tenant = crate::public_site::PublicTenant {
+                scope_type,
+                scope_id,
+            };
+            let modules = crate::public_site::public_modules(&state, tenant).await?;
+            unresolvable.data.admission_institution_id = modules
+                .iter()
+                .any(|code| code == "students")
+                .then_some(scope_id);
+        }
         return Ok(Json(unresolvable));
     };
     let modules = host_modules(&state.pool, &binding).await?;

@@ -418,7 +418,32 @@ async fn login_upstream_google_dan_tukar_tiket() {
 
     let (status, list) = call(&app, Some(&fx.token), "GET", "/upstreams", None).await;
     assert_eq!(status, StatusCode::OK, "daftar kebijakan: {list}");
-    assert_eq!(list["data"].as_array().map(Vec::len), Some(1));
+    // Every provider is offered; only the one that was saved is on.
+    let listed: Vec<(&str, bool, bool)> = list["data"]
+        .as_array()
+        .expect("daftar penyedia")
+        .iter()
+        .map(|item| {
+            (
+                item["provider"].as_str().unwrap_or_default(),
+                item["is_enabled"].as_bool().unwrap_or_default(),
+                item["configured"].as_bool().unwrap_or_default(),
+            )
+        })
+        .collect();
+    assert_eq!(listed.len(), 3);
+    assert!(listed.contains(&("GOOGLE", true, true)));
+    assert!(listed.contains(&("MICROSOFT", false, false)));
+
+    let (status, edutren) = call(
+        &app,
+        Some(&fx.token),
+        "PUT",
+        "/upstreams/EDUTREN",
+        Some(json!({ "is_enabled": true })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "nyalakan akun Edutren: {edutren}");
 
     // The login button only appears when the provider is active + credentials are set.
     let (status, providers) = call(

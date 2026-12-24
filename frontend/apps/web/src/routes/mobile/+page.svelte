@@ -36,14 +36,23 @@ type Channel = {
 };
 
 const FEATURES: [string, string][] = [
-	["absen", "Presensi GPS"],
-	["expenses", "Klaim nota"],
-	["approvals", "Persetujuan"],
-	["sign", "Tanda tangan dokumen"],
-	["ecard", "Kartu digital"],
-	["ecard.tap", "Tap kartu (NFC)"],
+	["absen", "Presensi pegawai"],
+	["my_attendance", "Kehadiran siswa"],
+	["my_invoices", "Tagihan"],
+	["schedules", "Jadwal pelajaran"],
+	["grades", "Nilai"],
+	["discipline", "Poin pelanggaran"],
 	["wallet", "Dompet"],
-	["operasional", "Operasional massal"],
+	["ecard", "Kartu identitas"],
+	["approvals", "Persetujuan"],
+	["expenses", "Klaim nota"],
+	["time_off", "Cuti dan izin"],
+	["payslips", "Slip gaji"],
+	["sign", "Dokumen resmi"],
+	["operasional", "Penggajian"],
+	["journals", "Jurnal"],
+	["feeder", "Antrean feeder"],
+	["notifications", "Pemberitahuan"],
 ];
 
 let policies = $state<Policy[]>([]);

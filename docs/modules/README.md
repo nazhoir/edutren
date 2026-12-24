@@ -73,7 +73,7 @@ Urutan: Modul Inti lalu Plugin, per kategori (sama dengan katalog aplikasi).
 | 25 | Rekrutmen | `recruitment` | Plugin | SDM | 4 | 1 | ya | [recruitment.md](./recruitment.md) |
 | 26 | Kartu Identitas | `id_cards` | Plugin | Tata Kelola | 19 | 3 | ya | [id_cards.md](./id_cards.md) |
 | 27 | Persuratan & Perizinan | `letters` | Plugin | Tata Kelola | 45 | 9 | ya | [letters.md](./letters.md) |
-| 28 | Tanda Tangan Elektronik | `sign` | Plugin | Tata Kelola | 12 | 2 | ya | [sign.md](./sign.md) |
+| 28 | Tanda Tangan Elektronik | `sign` | Plugin | Tata Kelola | 14 | 2 | ya | [sign.md](./sign.md) |
 | 29 | Bank Soal & Konten Belajar | `question_bank` | Plugin | Web & Pembelajaran | 4 | 0 | ya | [question_bank.md](./question_bank.md) |
 | 30 | Blog | `blog` | Plugin | Web & Pembelajaran | 5 | 2 | ya | [blog.md](./blog.md) |
 | 31 | LMS | `elearning` | Plugin | Web & Pembelajaran | 16 | 7 | ya | [elearning.md](./elearning.md) |
@@ -90,10 +90,10 @@ Urutan: Modul Inti lalu Plugin, per kategori (sama dengan katalog aplikasi).
 | 42 | Kesiswaan | `student_affairs` | Plugin | Pendidikan | 4 | 2 | ya | [student_affairs.md](./student_affairs.md) |
 | 43 | Kursus/LKP | `courses` | Plugin | Pendidikan | 24 | 10 | ya | [courses.md](./courses.md) |
 | 44 | Modul Ajar & AI | `teaching_modules` | Plugin | Pendidikan | 7 | 1 | ya | [teaching_modules.md](./teaching_modules.md) |
-| 45 | PPDB & PMB Online | `admissions` | Plugin | Pendidikan | 5 | 0 | ya | [admissions.md](./admissions.md) |
+| 45 | PPDB & PMB Online | `admissions` | Plugin | Pendidikan | 7 | 0 | ya | [admissions.md](./admissions.md) |
 | 46 | Perizinan & Kunjungan | `permits` | Plugin | Pendidikan | 7 | 0 | ya | [permits.md](./permits.md) |
 | 47 | Poin Pelanggaran & Pengasuhan | `discipline` | Plugin | Pendidikan | 7 | 2 | ya | [discipline.md](./discipline.md) |
-| 48 | Presensi | `attendance` | Plugin | Pendidikan | 4 | 1 | ya | [attendance.md](./attendance.md) |
+| 48 | Presensi | `attendance` | Plugin | Pendidikan | 7 | 1 | ya | [attendance.md](./attendance.md) |
 | 49 | Rapor | `report_cards` | Plugin | Pendidikan | 26 | 0 | ya | [report_cards.md](./report_cards.md) |
 | 50 | Tahfidz & Hafalan | `tahfidz` | Plugin | Pendidikan | 17 | 0 | ya | [tahfidz.md](./tahfidz.md) |
 | 51 | BKD Dosen | `lecturer_workload` | Plugin | Perguruan Tinggi | 2 | 0 | ya | [lecturer_workload.md](./lecturer_workload.md) |
@@ -105,7 +105,7 @@ Urutan: Modul Inti lalu Plugin, per kategori (sama dengan katalog aplikasi).
 | 57 | Repositori | `repository` | Plugin | Perguruan Tinggi | 9 | 2 | ya | [repository.md](./repository.md) |
 | 58 | SPMI & Akreditasi | `quality_assurance` | Plugin | Perguruan Tinggi | 17 | 7 | ya | [quality_assurance.md](./quality_assurance.md) |
 | 59 | Tugas Akhir & Wisuda | `thesis` | Plugin | Perguruan Tinggi | 7 | 0 | ya | [thesis.md](./thesis.md) |
-| 60 | API & Webhook | `open_api` | Plugin | Integration | 5 | 2 | ya | [open_api.md](./open_api.md) |
+| 60 | API & Webhook | `open_api` | Plugin | Integration | 6 | 2 | ya | [open_api.md](./open_api.md) |
 | 61 | Asisten AI | `ai_assistant` | Plugin | Integration | 4 | 1 | ya | [ai_assistant.md](./ai_assistant.md) |
 | 62 | Google Workspace | `google_workspace` | Plugin | Integration | 35 | 7 | ya | [google_workspace.md](./google_workspace.md) |
 | 63 | Konektor Dapodik & EMIS | `dapodik_emis` | Plugin | Integration | 4 | 1 | ya | [dapodik_emis.md](./dapodik_emis.md) |

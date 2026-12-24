@@ -11,13 +11,13 @@ const STEPS = [
 	},
 	{
 		icon: "clipboard-check",
-		title: "Tunggu verifikasi",
-		body: "Panitia memeriksa data Anda dan menghubungi lewat email.",
+		title: "Isi formulir",
+		body: "Pilih gelombang dan lengkapi data calon peserta didik.",
 	},
 	{
 		icon: "check-circle",
 		title: "Pantau status",
-		body: "Masuk kapan saja untuk melihat status pendaftaran.",
+		body: "Masuk kapan saja untuk melihat tahap pendaftaran. Kabar dari panitia juga dikirim lewat email.",
 	},
 ];
 </script>

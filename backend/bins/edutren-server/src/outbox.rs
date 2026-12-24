@@ -29,6 +29,21 @@ pub fn spawn(state: AppState) {
     });
 }
 
+/// Webhooks have their own queue: a slow or broken receiver must not hold up emails and
+/// approvals.
+pub fn spawn_webhooks(state: AppState) {
+    tokio::spawn(async move {
+        loop {
+            match mod_services::open_api::deliver_due(&state).await {
+                Ok(tried) if tried > 0 => continue,
+                Ok(_) => {}
+                Err(error) => tracing::error!(%error, "webhook: siklus pengiriman gagal"),
+            }
+            tokio::time::sleep(POLL_INTERVAL).await;
+        }
+    });
+}
+
 async fn dispatch(state: &AppState, job: OutboxJob) -> Result<(), AppError> {
     if job.target == "notifications" {
         return crate::notifications::deliver(state, job.payload).await;

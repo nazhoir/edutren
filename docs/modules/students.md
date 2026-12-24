@@ -495,6 +495,8 @@ Unik: `UNIQUE (scope_id, nik)`
 | `note` | `TEXT` | tidak | — | — | — |
 | `created_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
 | `updated_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
+| `applicant_user_id` | `UUID` | tidak | — | — | `core_users` |
+| `enrolled_student_id` | `UUID` | tidak | — | — | `mod_students` |
 
 Unik: `UNIQUE (scope_id, registration_number)`
 
@@ -546,6 +548,8 @@ Unik: `UNIQUE (scope_id, registration_number)`
 | `mod_students.enrollment_verified_by` | `core_users` | `core` | tidak |
 | `mod_students.advisor_employee_id` | `mod_employees` | `employees` | ya |
 | `ppdb_applications.wave_id` | `ppdb_waves` | `students` | tidak |
+| `ppdb_applications.applicant_user_id` | `core_users` | `core` | tidak |
+| `ppdb_applications.enrolled_student_id` | `mod_students` | `students` | tidak |
 | `stu_transfers.student_id` | `mod_students` | `students` | tidak |
 | `stu_transfers.from_unit_id` | `core_institutions` | `core` | tidak |
 | `stu_transfers.to_unit_id` | `core_institutions` | `core` | tidak |

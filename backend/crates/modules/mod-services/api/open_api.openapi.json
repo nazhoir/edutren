@@ -114,6 +114,36 @@
         ]
       }
     },
+    "/api/v1/open_api/webhooks/{id}/secret": {
+      "post": {
+        "operationId": "post_open_api_renew_webhook_secret",
+        "summary": "renew webhook secret",
+        "tags": [
+          "open_api"
+        ],
+        "x-edutren-module": "open_api",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "open_api.manage",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/open_api/webhooks/{id}/status": {
       "post": {
         "operationId": "post_open_api_set_webhook_status",

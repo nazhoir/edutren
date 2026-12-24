@@ -167,7 +167,13 @@ jobs:
           cd "dist/release/${GITHUB_REF_NAME}"
           mv SHA256SUMS "SHA256SUMS-${ARCH}"
           files=(./edutren-*-"${ARCH}"-linux.tar.gz "SHA256SUMS-${ARCH}" modules/*)
-          if [ "${UPLOAD_WEB}" = "true" ]; then files+=(./edutren-web-*.tar.gz install.sh update.sh); fi
+          if [ "${UPLOAD_WEB}" = "true" ]; then
+            files+=(./edutren-web-*.tar.gz install.sh update.sh)
+          else
+            # The web package comes from the x86_64 build; a checksum of the one built here
+            # would make install.sh and update.sh refuse it on this architecture.
+            sed -i '/ edutren-web-/d' "SHA256SUMS-${ARCH}"
+          fi
           gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1 \
             || gh release create "${GITHUB_REF_NAME}" --title "${GITHUB_REF_NAME}" --notes "Edutren ${GITHUB_REF_NAME}" \
             || gh release view "${GITHUB_REF_NAME}" >/dev/null

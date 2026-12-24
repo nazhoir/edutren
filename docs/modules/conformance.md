@@ -8,13 +8,13 @@ Ringkasan: **64/64 modul lulus**.
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | [academic](./academic.md) | 48 | 81 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [accounting](./accounting.md) | 6 | 10 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
-| [admissions](./admissions.md) | 0 | 5 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
+| [admissions](./admissions.md) | 0 | 7 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [ai_assistant](./ai_assistant.md) | 1 | 4 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [alumni](./alumni.md) | 2 | 6 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [appraisals](./appraisals.md) | 2 | 5 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [approvals](./approvals.md) | 4 | 8 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [assets](./assets.md) | 4 | 6 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
-| [attendance](./attendance.md) | 1 | 4 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
+| [attendance](./attendance.md) | 1 | 7 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [blog](./blog.md) | 2 | 5 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [boarding](./boarding.md) | 13 | 20 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [cashless_card](./cashless_card.md) | 0 | 2 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
@@ -45,7 +45,7 @@ Ringkasan: **64/64 modul lulus**.
 | [library](./library.md) | 5 | 11 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [lppm_activities](./lppm_activities.md) | 4 | 8 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [obe](./obe.md) | 3 | 7 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
-| [open_api](./open_api.md) | 2 | 5 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
+| [open_api](./open_api.md) | 2 | 6 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [parent_shop](./parent_shop.md) | 3 | 9 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [payments](./payments.md) | 0 | 2 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [payroll](./payroll.md) | 4 | 13 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
@@ -57,7 +57,7 @@ Ringkasan: **64/64 modul lulus**.
 | [recruitment](./recruitment.md) | 1 | 4 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [report_cards](./report_cards.md) | 0 | 26 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [repository](./repository.md) | 2 | 9 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
-| [sign](./sign.md) | 2 | 12 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
+| [sign](./sign.md) | 2 | 14 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [student_affairs](./student_affairs.md) | 2 | 4 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [students](./students.md) | 4 | 13 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [tahfidz](./tahfidz.md) | 0 | 17 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |

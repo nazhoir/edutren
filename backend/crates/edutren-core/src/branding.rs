@@ -454,6 +454,17 @@ pub async fn workspace_brand(
 pub async fn sole_workspace_brand(
     tx: &mut PgConnection,
 ) -> Result<Option<WorkspaceBrand>, sqlx::Error> {
+    match sole_workspace(tx).await? {
+        Some((scope_type, id)) => workspace_brand(tx, scope_type, id, None).await,
+        None => Ok(None),
+    }
+}
+
+/// The workspace of an installation that holds only one (K-67): the foundation, or else its
+/// only institution. `None` on a demo server, where an address says nothing about it.
+pub async fn sole_workspace(
+    tx: &mut PgConnection,
+) -> Result<Option<(ScopeType, Uuid)>, sqlx::Error> {
     let roots: Vec<(String, Uuid)> = sqlx::query_as(
         "SELECT 'FOUNDATION', id FROM core_foundations WHERE deleted_at IS NULL
          UNION ALL
@@ -471,7 +482,7 @@ pub async fn sole_workspace_brand(
     } else {
         ScopeType::Institution
     };
-    workspace_brand(tx, scope_type, *id, None).await
+    Ok(Some((scope_type, *id)))
 }
 
 /// Slug of the Play Store app that may open the workspace, its own or its Foundation's.

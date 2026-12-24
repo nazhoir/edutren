@@ -1982,6 +1982,10 @@
     },
     "permissions": [
       {
+        "key": "approvals.approve",
+        "description": "Memutuskan permintaan persetujuan."
+      },
+      {
         "key": "approvals.manage",
         "description": "Mengelola konfigurasi, pengguna, dan modul."
       },
@@ -2012,7 +2016,8 @@
               "id": "Kotak masuk"
             },
             "route": "/modules/approvals/inbox",
-            "order": 1
+            "order": 1,
+            "permission": "approvals.approve"
           },
           {
             "id": "permintaan",
@@ -2038,7 +2043,8 @@
             "id": "kotak-masuk",
             "type": "list",
             "route": "/modules/approvals/inbox",
-            "entity": "mod_approval_requests"
+            "entity": "mod_approval_requests",
+            "permission": "approvals.approve"
           },
           {
             "id": "permintaan",
@@ -2333,6 +2339,10 @@
       {
         "key": "attendance.read",
         "description": "Membaca data akademik modul."
+      },
+      {
+        "key": "attendance.self_service",
+        "description": "Aksi swalayan staf/portal atas identitas token."
       },
       {
         "key": "attendance.write",
@@ -10723,6 +10733,10 @@
         {
           "prefix": "students",
           "guard": "students"
+        },
+        {
+          "prefix": "ppdb",
+          "public": true
         }
       ],
       "isolation": "none",

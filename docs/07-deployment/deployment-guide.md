@@ -347,7 +347,7 @@ Daftar ini berisi **nama** variabel yang dibaca `backend/crates/edutren-core/src
 | `SMTP_USERNAME` | Pengguna SMTP; rahasia bila diisi | — |
 | `SMTP_PASSWORD` | Sandi SMTP; rahasia | — |
 | `SMTP_FROM` | Alamat pengirim email | Edutren <no-reply@edutren.local> |
-| `FCM_SERVER_KEY` | Kunci server push notifikasi; rahasia | — |
+| `EXPO_ACCESS_TOKEN` | Opsional; hanya bila proyek Expo mewajibkan token untuk mengirim push; rahasia | — |
 | `EDUTREN_AGENT_SOCKET` | Soket Unix `edutren-agent`; bila diisi, operasi sidecar lewat agen | — |
 | `EDUTREN_MODULES` | Mode modul pada instalasi (ditulis installer; biner dengan modul embedded tidak dipakai untuk sidecar) | — |
 | `EDUTREN_MODULES_DIR` | Direktori paket modul yang dipasang | /var/lib/edutren/modules |
@@ -372,9 +372,9 @@ Daftar ini berisi **nama** variabel yang dibaca `backend/crates/edutren-core/src
 | `EDUTREN_LICENSE_DASHBOARD_URL` | Dashboard Edutren untuk tautan "Dapatkan token"; sebaiknya lewat `dashboard_url` di berkas konfigurasi | berkas konfigurasi |
 | `EDUTREN_INSTALLATION_ID` | ID instalasi untuk aktivasi lisensi console (8–128 karakter); sebaiknya lewat `installation_id` di berkas konfigurasi | dibuat sekali, disimpan di basis data |
 | `EDUTREN_SSO_ISSUER` | Penerbit OIDC instalasi; bila kosong memakai `PUBLIC_APP_URL` | PUBLIC_APP_URL |
-| `EDUTREN_SSO_SIGNING_KEY` | Kunci penandatangan token OIDC; rahasia | — |
+| `EDUTREN_SSO_SIGNING_KEY` | Kunci penanda tangan token OIDC dan layar aplikasi HP (Ed25519 PKCS#8, hex); rahasia. Buat dengan `edutren-server sso-key`, atau `openssl genpkey -algorithm ed25519 -outform DER \| xxd -p -c 256`. Pemasang mengisinya sendiri. Kosong = layar HP dikirim tanpa tanda tangan dan instalasi ini tidak dapat menjadi penyedia SSO; nilai salah = server menolak start | — |
 | `EDUTREN_SSO_KEY_ID` | Penanda kunci (`kid`) untuk JWKS | — |
-| `EDUTREN_SSO_UPSTREAM_BASE_URL` | Basis URL IdP eksternal (upstream) | — |
+| `EDUTREN_SSO_UPSTREAM_BASE_URL` | Hanya untuk pengujian: mengganti alamat semua penyedia (Edutren, Google, Microsoft) dengan satu server uji | — |
 | `EDUTREN_SSO_GOOGLE_CLIENT_ID` | ID klien Google (konfigurasi provider, bukan rahasia) | — |
 | `EDUTREN_SSO_GOOGLE_CLIENT_SECRET` | Rahasia klien Google; rahasia | — |
 | `EDUTREN_SSO_MICROSOFT_CLIENT_ID` | ID klien Microsoft | — |

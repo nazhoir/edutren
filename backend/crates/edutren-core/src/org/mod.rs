@@ -12,6 +12,7 @@ use uuid::Uuid;
 use crate::{
     db::{begin_system_tx, begin_tenant_tx},
     middleware::{ADMIN_ROLES, AuthContext, require_roles},
+    permissions::{Permission, auth_grants},
     state::AppState,
 };
 
@@ -96,9 +97,9 @@ pub struct PersonLookupDto {
     pub id: Uuid,
     pub nik: String,
     pub full_name: String,
-    pub birth_place: String,
+    pub birth_place: Option<String>,
     pub birth_date: chrono::NaiveDate,
-    pub gender: String,
+    pub gender: Option<String>,
 }
 
 /// Advisory lock that serializes installation-level workspace creation.
@@ -469,6 +470,7 @@ pub fn router() -> Router<AppState> {
         )
         .route("/institutions", post(create_institution))
         .route("/persons/lookup-nik", get(lookup_nik))
+        .route("/persons/me", get(own_person))
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -1458,30 +1460,69 @@ pub async fn lookup_nik(
     auth: AuthContext,
     Query(query): Query<LookupNikQuery>,
 ) -> Result<Json<ApiResponse<Option<PersonLookupDto>>>, AppError> {
+    // Whoever enters people may look anyone up; others only find themselves.
+    let enters_people = auth.is_superadmin
+        || [
+            Permission::Manage,
+            Permission::HrWrite,
+            Permission::AcademicWrite,
+        ]
+        .into_iter()
+        .any(|permission| auth_grants(&auth, permission));
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let row = sqlx::query(
         r#"
         SELECT id, nik, full_name, birth_place, birth_date, gender
-        FROM core_persons
+        FROM core_persons p
         WHERE nik = $1 AND deleted_at IS NULL
+          AND ($2 OR EXISTS (SELECT 1 FROM core_users u WHERE u.id = $3 AND u.person_id = p.id))
         LIMIT 1
         "#,
     )
     .bind(query.nik.trim())
+    .bind(enters_people)
+    .bind(auth.user_id)
     .fetch_optional(&mut *tx)
     .await?;
     tx.commit().await?;
 
-    let result = row.map(|r| PersonLookupDto {
+    Ok(Json(ApiResponse::new(row.map(person_dto))))
+}
+
+/// The person this account belongs to; `null` when the admin has not linked one yet.
+#[utoipa::path(
+    get,
+    path = "/api/v1/persons/me",
+    tag = "Organizations",
+    security(("bearer_auth" = [])),
+    responses((status = 200, body = ApiResponse<Option<PersonLookupDto>>))
+)]
+pub async fn own_person(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Option<PersonLookupDto>>>, AppError> {
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let row = sqlx::query(
+        "SELECT p.id, p.nik, p.full_name, p.birth_place, p.birth_date, p.gender
+         FROM core_users u JOIN core_persons p ON p.id = u.person_id AND p.deleted_at IS NULL
+         WHERE u.id = $1",
+    )
+    .bind(auth.user_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(Json(ApiResponse::new(row.map(person_dto))))
+}
+
+fn person_dto(r: sqlx::postgres::PgRow) -> PersonLookupDto {
+    PersonLookupDto {
         id: r.get("id"),
         nik: r.get("nik"),
         full_name: r.get("full_name"),
         birth_place: r.get("birth_place"),
         birth_date: r.get("birth_date"),
         gender: r.get("gender"),
-    });
-
-    Ok(Json(ApiResponse::new(result)))
+    }
 }
 
 #[derive(Debug, Serialize, sqlx::FromRow, ToSchema)]

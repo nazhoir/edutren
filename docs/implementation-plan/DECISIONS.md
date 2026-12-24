@@ -95,6 +95,11 @@ Prinsip pemilihan, berurutan:
 | K-87 | Google Workspace per yayasan dan per lembaga | BERLAKU (permintaan pemilik; rincian dari pelaksana) | F4.12 |
 | K-88 | Daftar modul aplikasi dan situs sama, dijaga uji | BERLAKU (permintaan pemilik; rincian dari pelaksana) | F0.10 |
 | K-89 | Cadangan ruang kerja memuat semua modul, dijaga uji | BERLAKU (permintaan pemilik; rincian dari pelaksana) | F0.10 |
+| K-90 | Push ke HP lewat Expo; menu HP ditentukan server per peran | BERLAKU (permintaan pemilik; rincian dari pelaksana) | F4.12, F5.04 |
+| K-91 | Presensi mandiri pegawai wajib di sekitar lembaga | BERLAKU (permintaan pemilik; rincian dari pelaksana) | F4.12 |
+| K-92 | Modul berbayar dan aplikasi mitra dari situs ditegakkan di instalasi | BERLAKU (permintaan pemilik; rincian dari pelaksana) | F0.10 |
+| K-93 | Pendaftar daring menjadi siswa lewat satu alur; webhook benar-benar dikirim | BERLAKU (permintaan pemilik; rincian dari pelaksana) | F4.12 |
+| K-94 | Demo hanya dijanjikan bila server demo ada | BERLAKU (permintaan pemilik; rincian dari pelaksana) | F0.10 |
 | K-42 | Nilai akhir dari kebijakan remedial; sumber CBT/LMS lewat port academic | DITERAPKAN | F4.03 |
 | K-19 | Akses kasus BK | DITERAPKAN (delegasi) | F4.04 |
 | K-62 | Form pegawai membedakan Guru/Tendik; detail persetujuan terbaca | DITERAPKAN | F4.06, F4.08 |
@@ -984,6 +989,52 @@ Prinsip pemilihan, berurutan:
   5. **Batas 250 MB dihitung dari ukuran ZIP**, bukan data mentah.
 - **Celah yang diterima**: belum ada pemulihan dari ZIP ini lewat aplikasi. Pemulihan penuh server memakai `pg_dump` sesuai [runbook](../07-deployment/backup-restore-runbook.md).
 - **Rujukan**: `edutren-core/src/backups.rs`, `tests/tenant/tests/backups.rs`, [1798062513](../1798062513_KUITANSI_JADWAL_SANDI_GOOGLE_WORKSPACE.md).
+
+### K-90 — Push dan menu aplikasi HP
+- **Status**: BERLAKU (2026-12-24). Pemilik meminta aplikasi HP benar-benar tersambung; rincian di bawah dipilih pelaksana.
+- **Isi**:
+  1. **Push lewat Expo Push Service**, karena aplikasi HP mendaftarkan token Expo. `FCM_SERVER_KEY` dihapus. Instalasi tidak butuh kunci; `EXPO_ACCESS_TOKEN` hanya bila proyek Expo mewajibkannya.
+  2. **Pemberitahuan untuk satu peran** sampai ke HP semua pemegang peran itu di ruang kerja tersebut, kecuali yang mematikan push.
+  3. **Satu HP satu pemilik.** Token berpindah ke akun yang masuk terakhir, dihapus saat keluar, dan dihapus bila Expo menjawab `DeviceNotRegistered`.
+  4. **Server memilih layar** menurut peran dan modul yang aktif (`audience` dan `needs` di `mobile_manifest.json`). Aplikasi tidak menebak dari nama peran.
+  5. **Kunci manifes dibuat otomatis** oleh pemasang (`EDUTREN_SSO_SIGNING_KEY`). Kunci yang salah format menghentikan start, bukan diam-diam mematikan tanda tangan.
+- **Celah yang diterima**: push ke HP asli butuh `google-services.json` dan kredensial push di EAS milik pemilik. Baru diuji dengan penerima tiruan.
+- **Rujukan**: `bins/edutren-server/src/notifications.rs`, `edutren-core/src/{notifications,mobile}.rs`, [mobile-ota-pipeline.md](../07-deployment/mobile-ota-pipeline.md), [1798084800](../1798084800_KETERHUBUNGAN_TIGA_APLIKASI.md).
+
+### K-91 — Presensi mandiri
+- **Status**: BERLAKU (2026-12-24). Pemilik menyetujui pemeriksaan jarak dari lokasi lembaga; rincian di bawah dipilih pelaksana.
+- **Isi**:
+  1. **Hanya pegawai** yang mencatat presensinya sendiri dari HP. Siswa tetap dicatat guru atau perangkat.
+  2. **Lokasi lembaga wajib diatur** admin lebih dulu di Pengaturan. Di luar radius ditolak dengan menyebut jaraknya.
+  3. **Lokasi tiruan ditolak** bila sistem HP melaporkannya.
+- **Celah yang diterima**: HP yang sudah dimodifikasi tetap bisa menyembunyikan lokasi tiruan.
+- **Rujukan**: `mod-attendance/src/self_service.rs`, [1798084800](../1798084800_KETERHUBUNGAN_TIGA_APLIKASI.md).
+
+### K-92 — Modul berbayar dan aplikasi mitra
+- **Status**: BERLAKU (2026-12-24). Pemilik meminta penjualan di situs berpengaruh di aplikasi; rincian di bawah dipilih pelaksana.
+- **Isi**:
+  1. **Situs mengirim `paid_modules`**, yaitu modul yang sedang dijual terpisah. Modul di luar daftar itu tetap gratis (K-67).
+  2. **Yang ditolak hanya pemasangan baru.** Modul yang sudah terpasang tidak pernah dimatikan karena tagihan. Bila izinnya belum ada, instalasi bertanya sekali lagi ke situs sebelum menolak, sehingga modul yang baru dibayar langsung bisa dipasang.
+  3. **Aplikasi mitra hanya membaca** lewat `/api/v1/partner/*`, sebatas lembaga dan jenis data yang diizinkan pemilik di situs. NIK tidak ikut.
+  4. **Token yayasan membawa izin mitra lembaganya** (`institution_code`), karena lembaga di bawah yayasan tidak punya token sendiri.
+- **Rujukan**: `edutren-core/src/{license,partner_api}.rs`, `docs/LICENSE-API.md` di edutren-website, [1798084800](../1798084800_KETERHUBUNGAN_TIGA_APLIKASI.md).
+
+### K-93 — Pendaftar daring dan webhook
+- **Status**: BERLAKU (2026-12-24). Pemilik meminta alurnya tersambung; rincian di bawah dipilih pelaksana.
+- **Isi**:
+  1. **Pendaftar yang diterima dijadikan siswa dengan satu tombol**, memakai data formulirnya. Pendaftar menerima kabar tiap perubahan status dan dapat membukanya di halaman publik.
+  2. **Gelombang dibuka dan ditutup** lewat tombol status; hanya gelombang terbuka yang tampil ke publik.
+  3. **Webhook dipicu di basis data** (siswa, tagihan, presensi, izin), sehingga semua jalur perubahan ikut. Kiriman ditandatangani HMAC, hanya ke HTTPS publik, dan diulang bila gagal.
+  4. **Webhook lama harus dibuatkan rahasia baru**, karena dulu hanya hash-nya yang disimpan.
+- **Rujukan**: `mod-students/src/{admission,ppdb}.rs`, `mod-services/src/open_api.rs`, migrasi `20261224000152` dan `20261224000153`, [1798084800](../1798084800_KETERHUBUNGAN_TIGA_APLIKASI.md).
+
+### K-94 — Demo dari situs
+- **Status**: BERLAKU (2026-12-24). Pemilik meminta demo benar-benar berfungsi; rincian di bawah dipilih pelaksana.
+- **Isi**:
+  1. **Tanpa server demo, permintaan hanya dicatat** dan admin diberi tahu. Situs tidak lagi mengirim alamat atau kata sandi rekaan.
+  2. **Dengan server demo, ruang kerja diisi data contoh** sesuai jenis lembaga dan terhapus sendiri saat masanya habis.
+- **Celah yang diterima**: server demo, DNS, dan `DEMO_SANDBOX_*` harus disiapkan pemilik.
+- **Rujukan**: `edutren-core/src/{email_bridge,dev_seed}.rs`, `apps/api/src/routes/info.rs` di edutren-website, [1798084800](../1798084800_KETERHUBUNGAN_TIGA_APLIKASI.md).
 
 ## Riwayat konsolidasi
 

@@ -770,6 +770,14 @@ async fn insert_adjustment(
         amount_minor,
     )
     .await?;
+    let title = match amount_minor {
+        Some(amount) => format!(
+            "Potongan tagihan {}: {reason}",
+            mod_approvals::rupiah(amount)
+        ),
+        None => format!("Pembatalan tagihan: {reason}"),
+    };
+    mod_approvals::describe_request(state, auth, approval_id, &title).await?;
     sqlx::query("UPDATE m_invoicing.mod_invoice_adjustments SET approval_id = $1 WHERE id = $2")
         .bind(approval_id)
         .bind(id)

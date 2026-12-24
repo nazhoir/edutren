@@ -46,11 +46,14 @@ tidak dilaporkan; aplikasi menampilkan pesan alasannya.
   yang lolos kebijakan/rollout/kapabilitas. Menambah layar baru (mis.
   `my_invoices` daftar tagihan anak) cukup menambah entri di berkas itu —
   aplikasi merender dari manifest tanpa rilis toko.
+- **Siapa melihat apa**: tiap layar punya `audience` (`ALL`, `STAFF`,
+  `INSTITUTION_STAFF`, `PORTAL`) dan bila perlu `needs` (izin peran). Server hanya
+  mengirim layar yang cocok dengan peran dan yang modulnya aktif di ruang kerja itu
+  (K-90).
 - **Renderer SDUI v1**: `components/SduiScreen.tsx` di repositori privat `edutren-mobile`
   merangkai komponen tetap di biner untuk layar `list`, `detail`, `form`,
-  `dashboard`, `approval`, dan `scan` native. `approvals`, `expenses`, `wallet`,
-  dan `operasional` memakai SDUI; `absen` (GPS/selfie) dan `ecard` tetap native
-  dengan deklarasi `capabilities` di manifest. Klien mengirim
+  `dashboard`, `approval`, dan `scan` native. Semua layar data memakai SDUI; `absen`
+  (lokasi), `ecard` (kartu QR), dan `sign` tetap native dengan deklarasi `capabilities` di manifest. Klien mengirim
   `renderer_version=1`; server menolak versi lain (`RENDERER_UNSUPPORTED`) dan
   klien menolak manifest dengan `renderer_version` yang tidak dikenal.
 - **Tanda tangan JWS**: manifest ditandatangani EdDSA dengan kunci SSO
@@ -107,3 +110,12 @@ tidak dilaporkan; aplikasi menampilkan pesan alasannya.
 3. Uji bootstrap di perangkat: fitur yang dimatikan kebijakan merek hilang pada
    sinkron berikutnya; perangkat tanpa NFC tidak melihat fitur NFC dan menerima
    pesan; versi di bawah `min_app_version` menerima `update.required = true`.
+
+## Pemberitahuan push
+
+Aplikasi mendaftarkan token Expo ke `POST /api/v1/notifications/push-tokens` setelah
+masuk dan menghapusnya saat keluar. Server mengirim lewat outbox ke Expo Push Service
+(`EDUTREN_PUSH_URL` untuk mengganti alamatnya, `EXPO_ACCESS_TOKEN` bila proyek Expo
+mewajibkannya). Agar pesan sampai ke HP Android, build membutuhkan
+`google-services.json` (secret `GOOGLE_SERVICES_JSON`) dan kredensial FCM V1 di EAS; iOS
+membutuhkan kunci APNs di EAS.

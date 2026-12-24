@@ -636,6 +636,11 @@ pub async fn request_void(
             return Err(error);
         }
     };
+    let title = format!(
+        "Pembatalan penjualan {}: {reason}",
+        mod_approvals::rupiah(total_minor)
+    );
+    mod_approvals::describe_request(&state, &auth, approval_id, &title).await?;
     sqlx::query(
         "UPDATE m_pos.mod_pos_void_requests SET approval_id = $1
          WHERE id = $2 AND scope_type = $3 AND scope_id = $4",

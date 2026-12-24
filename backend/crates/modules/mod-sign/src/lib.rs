@@ -9,6 +9,7 @@ use axum::{
 use edutren_core::permissions::{Permission, require_read_permission};
 use edutren_core::{
     db::begin_tenant_tx,
+    files,
     middleware::{ADMIN_ROLES, AuthContext, HR_ROLES, require_roles},
     ports::SignedDocumentOutcome,
     state::AppState,
@@ -46,6 +47,7 @@ pub fn router() -> Router<AppState> {
         .route("/", get(list).post(create))
         .route("/upload-pdf", post(upload_external_pdf))
         .route("/{id}/pdf", get(pdf))
+        .route("/{id}/pdf-link", post(pdf_link))
         .route("/{id}/revoke", post(revoke))
         .route("/{id}/signers", get(list_signers).post(add_signer))
         .route("/{id}/sign", post(co_sign))
@@ -437,6 +439,7 @@ pub fn public_router() -> Router<AppState> {
             "/verify/token/{token}/check-file",
             post(public_check_file_by_token),
         )
+        .route("/verify/pdf/{token}", get(pdf_by_link))
 }
 
 /// Options passed when sealing a letter or structured document with custom PDF bytes,
@@ -656,6 +659,97 @@ pub async fn pdf(
     Ok(Response::builder()
         .status(StatusCode::OK)
         .header(CONTENT_TYPE, "application/pdf")
+        .body(Body::from(bytes))
+        .expect("PDF response is valid"))
+}
+
+/// Key of PDF links, apart from the links of private files.
+fn pdf_link_secret(state: &AppState) -> String {
+    format!("sign-pdf:{}", state.config.jwt_access_secret)
+}
+
+/// A link of at most 10 minutes that opens the PDF without a session header, so the phone can
+/// hand it to the system browser.
+pub async fn pdf_link(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(id): Path<Uuid>,
+) -> Result<Json<ApiResponse<serde_json::Value>>, AppError> {
+    require_read_permission(&auth, &[Permission::HrRead, Permission::LetterProcess])?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let exists: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM m_sign.mod_sign_documents
+          WHERE id = $1 AND scope_type = $2 AND scope_id = $3)",
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_one(&mut *tx)
+    .await?;
+    if !exists {
+        return Err(AppError::not_found(
+            "DOCUMENT_NOT_FOUND",
+            "Dokumen tidak ditemukan.",
+        ));
+    }
+    let expires_at = chrono::Utc::now() + chrono::Duration::seconds(files::LINK_TTL_SECS);
+    let token = files::sign_link(
+        &pdf_link_secret(&state),
+        id,
+        auth.user_id,
+        expires_at.timestamp(),
+    );
+    AuditRecorder::record(
+        &mut tx,
+        AuditEntry {
+            actor_user_id: Some(auth.user_id),
+            foundation_id: auth.foundation_id,
+            institution_id: auth.institution_id,
+            entity_table: "mod_sign_documents",
+            entity_id: id,
+            action: "PDF_LINK_ISSUED",
+            before_state: None,
+            after_state: Some(serde_json::json!({ "expires_at": expires_at })),
+            ip_address: auth.client_ip.as_deref(),
+        },
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(Json(ApiResponse::new(serde_json::json!({
+        "url": format!("/api/v1/public/verify/pdf/{token}"),
+        "expires_at": expires_at,
+    }))))
+}
+
+pub async fn pdf_by_link(
+    State(state): State<AppState>,
+    Path(token): Path<String>,
+) -> Result<Response, AppError> {
+    let files::LinkCheck::Valid { file_id, .. } = files::verify_link(
+        &pdf_link_secret(&state),
+        &token,
+        chrono::Utc::now().timestamp(),
+    ) else {
+        return Err(AppError::forbidden(
+            "FILE_LINK_EXPIRED",
+            None,
+            "Tautan dokumen sudah kedaluwarsa. Buka lagi dari aplikasi.",
+        ));
+    };
+    let mut tx = edutren_core::db::begin_system_tx(&state.pool).await?;
+    // scope-lint: allow — the signed link was issued after the workspace check in `pdf_link`.
+    let bytes: Vec<u8> =
+        sqlx::query_scalar("SELECT pdf_bytes FROM m_sign.mod_sign_documents WHERE id = $1")
+            .bind(file_id)
+            .fetch_optional(&mut *tx)
+            .await?
+            .ok_or_else(|| AppError::not_found("DOCUMENT_NOT_FOUND", "Dokumen tidak ditemukan."))?;
+    Ok(Response::builder()
+        .status(StatusCode::OK)
+        .header(CONTENT_TYPE, "application/pdf")
+        .header("content-disposition", "inline; filename=\"dokumen.pdf\"")
+        .header("cache-control", "no-store")
         .body(Body::from(bytes))
         .expect("PDF response is valid"))
 }

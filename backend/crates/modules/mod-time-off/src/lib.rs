@@ -297,6 +297,16 @@ pub async fn create_request(
         &state, &auth, "time_off", id, "LEAVE", None, None,
     )
     .await?;
+    let mut kind = leave_type.to_lowercase().replace('_', " ");
+    if let Some(first) = kind.get_mut(..1) {
+        first.make_ascii_uppercase();
+    }
+    let title = format!(
+        "{kind} {} sampai {} ({days} hari)",
+        start.format("%d/%m/%Y"),
+        end.format("%d/%m/%Y"),
+    );
+    mod_approvals::describe_request(&state, &auth, approval_id, &title).await?;
     sqlx::query(
         "UPDATE m_time_off.mod_leave_requests SET approval_id = $1
          WHERE id = $2 AND scope_type = $3 AND scope_id = $4",

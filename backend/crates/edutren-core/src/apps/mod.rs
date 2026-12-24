@@ -407,6 +407,7 @@ pub async fn install_app(
         .then_some(auth.foundation_id)
         .flatten()
         .map(|foundation_id| (ScopeType::Foundation, foundation_id));
+    crate::license::ensure_purchased(&state, scope_type, scope_id, &[&code], foundation).await?;
     let installed = state
         .modules
         .install_module(scope_type, scope_id, &code, auth.user_id, foundation)
@@ -835,6 +836,13 @@ pub async fn install_bundle(
     let mut installed = Vec::new();
     let mut skipped = Vec::new();
     for module in bundle.modules {
+        let bought =
+            crate::license::ensure_purchased(&state, scope_type, scope_id, &[module], foundation)
+                .await;
+        if let Err(err) = bought {
+            skipped.push(format!("{module}: {err}"));
+            continue;
+        }
         match state
             .modules
             .install_module(scope_type, scope_id, module, auth.user_id, foundation)

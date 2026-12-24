@@ -1,0 +1,625 @@
+//! Flows that cross a boundary (phone, public site, dashboard, other apps) and once looked
+//! finished in the code while the two sides did not meet. Real database; skipped when
+//! `DATABASE_URL` is unset.
+
+mod common;
+
+use axum::{
+    Router,
+    body::Body,
+    http::{Request, StatusCode},
+    middleware::from_fn_with_state,
+};
+use edutren_core::{
+    config::AppConfig,
+    db::create_pg_pool,
+    middleware::{JwtClaims, tenant_scope},
+    state::AppState,
+    tenant::{self, TenantContext},
+};
+use jsonwebtoken::{EncodingKey, Header, encode};
+use serde_json::{Value, json};
+use tower::ServiceExt;
+use uuid::Uuid;
+
+struct World {
+    app: Router,
+    state: AppState,
+    foundation: Uuid,
+    school: Uuid,
+    /// Admin, teacher with an employee record, applicant, another teacher.
+    users: [Uuid; 4],
+    employee: Uuid,
+    tail: String,
+}
+
+const ROLES: [&str; 4] = ["INSTITUTION_ADMIN", "TEACHER", "PPDB_APPLICANT", "TEACHER"];
+
+impl World {
+    async fn new() -> Option<Self> {
+        let _ = dotenvy::from_filename("../../.env");
+        let Ok(url) = std::env::var("DATABASE_URL") else {
+            eprintln!("uji alur tersambung dilewati: DATABASE_URL tidak di-set");
+            return None;
+        };
+        let pool = create_pg_pool(&url, 5).await.expect("koneksi database uji");
+        common::migrate(&url).await;
+        let mut config = AppConfig::from_env().expect("konfigurasi uji");
+        config.module_identity_public_key = None;
+        config.revalidate_sessions = false;
+        let state = AppState::new(pool, config);
+        let app = Router::new()
+            .merge(edutren_core::api_v1_router())
+            .nest("/students", mod_students::router())
+            .nest("/portal/attendance", mod_attendance::portal_router())
+            .nest("/approvals", mod_approvals::router())
+            .nest("/expenses", mod_expenses::router())
+            .nest("/open_api", mod_services::open_api_router())
+            .nest("/public", mod_students::public_router())
+            .layer(from_fn_with_state(state.clone(), tenant_scope))
+            .with_state(state.clone());
+        let [foundation, school, employee] = [(); 3].map(|()| Uuid::now_v7());
+        let users = [(); 4].map(|()| Uuid::now_v7());
+        let tail = school.simple().to_string()[20..].to_string();
+        let world = World {
+            app,
+            state,
+            foundation,
+            school,
+            users,
+            employee,
+            tail: tail.clone(),
+        };
+        let person = Uuid::now_v7();
+        world
+            .run(&format!(
+                "INSERT INTO core_foundations (id, code, name, edutren_license_token)
+                 VALUES ('{foundation}', 'Y{tail}', 'Yayasan Alur', 'token-{tail}')"
+            ))
+            .await;
+        world
+            .run(&format!(
+                "INSERT INTO core_institutions
+                     (id, foundation_id, governance_mode, category, code, name)
+                 VALUES ('{school}', '{foundation}', 'MANAGED', 'FORMAL', 'K{tail}', 'SMA Alur')"
+            ))
+            .await;
+        for module in ["students", "attendance", "employees", "invoicing"] {
+            world
+                .run(&format!(
+                    "INSERT INTO core_workspace_modules
+                         (id, scope_type, scope_id, module_code, is_enabled)
+                     VALUES (gen_random_uuid(), 'INSTITUTION', '{school}', '{module}', TRUE)"
+                ))
+                .await;
+        }
+        world
+            .run(&format!(
+                "INSERT INTO core_persons (id, owner_foundation_id, owner_institution_id, nik, full_name, birth_date)
+                 VALUES ('{person}', '{foundation}', '{school}', 'G{tail}', 'Guru Alur', '1990-01-01')"
+            ))
+            .await;
+        for (index, user) in users.iter().enumerate() {
+            let linked = if index == 1 {
+                format!("'{person}'")
+            } else {
+                "NULL".into()
+            };
+            world
+                .run(&format!(
+                    "INSERT INTO core_users (id, email, nik, full_name, password_hash, person_id)
+                     VALUES ('{user}', 'a{index}-{tail}@uji.test', '{}',
+                             'Akun {index}', 'x', {linked})",
+                    digits(16)
+                ))
+                .await;
+            world
+                .run(&format!(
+                    "INSERT INTO core_context_memberships
+                         (id, user_id, scope_type, institution_id, role_code)
+                     VALUES (gen_random_uuid(), '{user}', 'INSTITUTION', '{school}', '{}')",
+                    ROLES[index]
+                ))
+                .await;
+        }
+        world
+            .run(&format!(
+                "INSERT INTO m_employees.mod_employees
+                     (id, scope_type, scope_id, nik, full_name, birth_date, person_id)
+                 VALUES ('{employee}', 'INSTITUTION', '{school}', 'G{tail}', 'Guru Alur',
+                         '1990-01-01', '{person}')"
+            ))
+            .await;
+        Some(world)
+    }
+
+    async fn run(&self, sql: &str) {
+        tenant::scope(bypass(), async {
+            sqlx::query(sql)
+                .execute(&self.state.pool)
+                .await
+                .unwrap_or_else(|error| panic!("{sql}: {error}"));
+        })
+        .await;
+    }
+
+    async fn one(&self, sql: &str) -> Option<String> {
+        tenant::scope(bypass(), async {
+            sqlx::query_scalar::<_, Option<String>>(sql)
+                .fetch_optional(&self.state.pool)
+                .await
+                .unwrap_or_else(|error| panic!("{sql}: {error}"))
+                .flatten()
+        })
+        .await
+    }
+
+    fn token(&self, user: usize) -> String {
+        let claims = JwtClaims {
+            sub: self.users[user],
+            ctx_type: None,
+            ctx_id: None,
+            foundation_id: Some(self.foundation),
+            institution_id: Some(self.school),
+            role_code: Some(ROLES[user].into()),
+            is_superadmin: false,
+            token_version: 0,
+            permissions: None,
+            exp: 4_000_000_000,
+            iat: 0,
+        };
+        encode(
+            &Header::default(),
+            &claims,
+            &EncodingKey::from_secret(self.state.config.jwt_access_secret.as_bytes()),
+        )
+        .unwrap()
+    }
+
+    async fn call(&self, token: &str, method: &str, uri: &str, body: Value) -> (StatusCode, Value) {
+        let mut request = Request::builder()
+            .method(method)
+            .uri(uri)
+            .header("content-type", "application/json");
+        if !token.is_empty() {
+            request = request.header("authorization", format!("Bearer {token}"));
+        }
+        let body = if body.is_null() {
+            Body::empty()
+        } else {
+            Body::from(body.to_string())
+        };
+        let response = self
+            .app
+            .clone()
+            .oneshot(request.body(body).unwrap())
+            .await
+            .unwrap();
+        let status = response.status();
+        let bytes = axum::body::to_bytes(response.into_body(), 1 << 20)
+            .await
+            .unwrap();
+        (
+            status,
+            serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        )
+    }
+
+    async fn as_user(
+        &self,
+        user: usize,
+        method: &str,
+        uri: &str,
+        body: Value,
+    ) -> (StatusCode, Value) {
+        self.call(&self.token(user), method, uri, body).await
+    }
+}
+
+fn bypass() -> TenantContext {
+    TenantContext {
+        bypass: true,
+        ..TenantContext::default()
+    }
+}
+
+/// Random number of `length` digits that does not start with zero.
+fn digits(length: usize) -> String {
+    let number = Uuid::new_v4().as_u128().to_string();
+    format!("3{}", &number[number.len() - length + 1..])
+}
+
+fn code(body: &Value) -> &str {
+    body["error"]["code"].as_str().unwrap_or_default()
+}
+
+#[tokio::test]
+async fn employees_check_in_from_the_phone_near_the_school() {
+    let Some(world) = World::new().await else {
+        return;
+    };
+    let near = json!({ "latitude": -6.9001, "longitude": 107.6001 });
+    let (status, body) = world
+        .as_user(1, "POST", "/portal/attendance/check-in", near.clone())
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(code(&body), "LOCATION_NOT_SET");
+
+    let place = json!({ "latitude": -6.9, "longitude": 107.6, "radius_m": 100 });
+    let (status, _) = world
+        .as_user(1, "PUT", "/settings/attendance-location", place.clone())
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "guru tidak mengatur lokasi");
+    let (status, body) = world
+        .as_user(0, "PUT", "/settings/attendance-location", place)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    let far = json!({ "latitude": -6.95, "longitude": 107.6 });
+    let (_, body) = world
+        .as_user(1, "POST", "/portal/attendance/check-in", far)
+        .await;
+    assert_eq!(code(&body), "OUTSIDE_GEOFENCE");
+    let (_, body) = world
+        .as_user(1, "POST", "/portal/attendance/check-out", near.clone())
+        .await;
+    assert_eq!(code(&body), "CHECK_IN_FIRST");
+    let (status, body) = world
+        .as_user(1, "POST", "/portal/attendance/check-in", near.clone())
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (_, body) = world
+        .as_user(1, "POST", "/portal/attendance/check-in", near.clone())
+        .await;
+    assert_eq!(code(&body), "ALREADY_RECORDED");
+    let (status, _) = world
+        .as_user(1, "POST", "/portal/attendance/check-out", near.clone())
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, today) = world
+        .as_user(1, "GET", "/portal/attendance/today", Value::Null)
+        .await;
+    assert_eq!(today["data"]["can_check_in"], false);
+    assert_eq!(today["data"]["can_check_out"], false);
+    // The record is of the caller's own employee row, whatever the phone sends.
+    let owner = world
+        .one(&format!(
+            "SELECT person_id::text FROM m_attendance.mod_attendance WHERE scope_id = '{}'",
+            world.school
+        ))
+        .await;
+    assert_eq!(owner, Some(world.employee.to_string()));
+    let (_, body) = world
+        .as_user(3, "POST", "/portal/attendance/check-in", near)
+        .await;
+    assert_eq!(code(&body), "PERSON_NOT_LINKED");
+}
+
+#[tokio::test]
+async fn an_online_applicant_becomes_a_student() {
+    let Some(world) = World::new().await else {
+        return;
+    };
+    let wave = json!({ "name": "Gelombang 1", "track": "REGULER", "opens_on": "2020-01-01",
+                       "closes_on": "2099-12-31", "quota": 10 });
+    let (_, body) = world.as_user(0, "POST", "/students/ppdb-waves", wave).await;
+    let wave = body["data"]["id"].as_str().expect("gelombang").to_string();
+    let open = format!("/public/ppdb/waves?institution_id={}", world.school);
+    let (_, body) = world.call("", "GET", &open, Value::Null).await;
+    assert_eq!(
+        body["data"]["waves"],
+        json!([]),
+        "draf tidak terlihat publik"
+    );
+    let (status, body) = world
+        .as_user(
+            0,
+            "POST",
+            &format!("/students/ppdb-waves/{wave}/status"),
+            json!({ "status": "OPEN" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (_, body) = world.call("", "GET", &open, Value::Null).await;
+    assert_eq!(body["data"]["waves"][0]["id"], wave.as_str());
+
+    let form = json!({ "wave_id": wave, "birth_date": "2011-02-03", "gender": "P",
+                       "guardian_name": "Ibu", "guardian_phone": "08123456789" });
+    let (status, _) = world
+        .as_user(1, "PUT", "/public/ppdb/application", form.clone())
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "hanya akun pendaftar");
+    let (status, sent) = world
+        .as_user(2, "PUT", "/public/ppdb/application", form.clone())
+        .await;
+    assert_eq!(status, StatusCode::OK, "{sent}");
+    assert_eq!(sent["data"]["full_name"], "Akun 2");
+    // Sending again corrects the same application.
+    let (_, again) = world
+        .as_user(2, "PUT", "/public/ppdb/application", form.clone())
+        .await;
+    assert_eq!(again["data"]["id"], sent["data"]["id"]);
+
+    let (_, list) = world
+        .as_user(0, "GET", "/students/ppdb-applications", Value::Null)
+        .await;
+    assert_eq!(list["data"].as_array().map(Vec::len), Some(1));
+    let uri = format!(
+        "/students/ppdb-applications/{}",
+        sent["data"]["id"].as_str().unwrap()
+    );
+    let enroll = format!("{uri}/enroll");
+    let (status, _) = world.as_user(0, "POST", &enroll, json!({})).await;
+    assert_eq!(status, StatusCode::CONFLICT, "belum diterima");
+    let (status, _) = world
+        .as_user(0, "PATCH", &uri, json!({ "status": "ENROLLED" }))
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    let (status, body) = world
+        .as_user(0, "PATCH", &uri, json!({ "status": "ACCEPTED" }))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let told = world
+        .one(&format!(
+            "SELECT title FROM core_notifications WHERE user_id = '{}'",
+            world.users[2]
+        ))
+        .await;
+    assert_eq!(told.as_deref(), Some("Status pendaftaran: diterima"));
+    let (_, body) = world
+        .as_user(2, "PUT", "/public/ppdb/application", form)
+        .await;
+    assert_eq!(code(&body), "APPLICATION_LOCKED");
+
+    let (status, body) = world.as_user(0, "POST", &enroll, json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["data"]["status"], "ENROLLED");
+    let role = world
+        .one(&format!(
+            "SELECT m.role_code FROM core_context_memberships m
+             JOIN core_users u ON u.id = m.user_id
+             JOIN m_students.mod_students s ON s.person_id = u.person_id
+             WHERE u.id = '{}' AND s.id = '{}'",
+            world.users[2],
+            body["data"]["enrolled_student_id"].as_str().unwrap()
+        ))
+        .await;
+    assert_eq!(role.as_deref(), Some("STUDENT"));
+    let (status, _) = world.as_user(0, "POST", &enroll, json!({})).await;
+    assert_eq!(status, StatusCode::CONFLICT, "tidak dua kali");
+}
+
+#[tokio::test]
+async fn approvals_say_what_is_asked_only_to_who_may_know() {
+    let Some(world) = World::new().await else {
+        return;
+    };
+    let claim = json!({ "amount_minor": 15_000_000, "receipt_key": "NOTA-1", "note": "Kertas" });
+    let (status, body) = world.as_user(1, "POST", "/expenses", claim).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (_, admin) = world
+        .as_user(0, "GET", "/approvals?mine=true", Value::Null)
+        .await;
+    let row = &admin["data"][0];
+    assert_eq!(row["title"], "Klaim nota Rp150.000: Kertas");
+    assert_eq!(row["requester_name"], "Akun 1");
+    assert_eq!(row["can_decide"], true);
+    let (_, own) = world
+        .as_user(1, "GET", "/approvals?mine=true", Value::Null)
+        .await;
+    assert_eq!(own["data"][0]["can_decide"], false);
+    assert_eq!(own["data"][0]["title"], row["title"]);
+    // A colleague is neither asked nor told the amount.
+    let (_, mine) = world
+        .as_user(3, "GET", "/approvals?mine=true", Value::Null)
+        .await;
+    assert_eq!(mine["data"], json!([]));
+    let (_, all) = world.as_user(3, "GET", "/approvals", Value::Null).await;
+    assert_eq!(all["data"][0]["title"], Value::Null);
+    let detail = format!("/approvals/{}", row["id"].as_str().unwrap());
+    let (_, detail) = world.as_user(3, "GET", &detail, Value::Null).await;
+    assert_eq!(detail["data"]["title"], Value::Null);
+}
+
+#[tokio::test]
+async fn a_renewed_session_stays_in_its_workspace() {
+    let Some(world) = World::new().await else {
+        return;
+    };
+    let second = Uuid::now_v7();
+    let user = world.users[1];
+    world
+        .run(&format!(
+            "INSERT INTO core_context_memberships
+                 (id, user_id, scope_type, institution_id, role_code, created_at)
+             VALUES ('{second}', '{user}', 'INSTITUTION', '{}', 'STAFF', NOW() + INTERVAL '1 hour')",
+            world.school
+        ))
+        .await;
+    let login = edutren_core::auth::issue_session(&world.state, &Default::default(), user)
+        .await
+        .expect("sesi");
+    let renew = |token: String, membership: Option<Uuid>| {
+        let body = json!({ "refresh_token": token, "membership_id": membership });
+        async { world.call("", "POST", "/auth/refresh", body).await.1 }
+    };
+    let kept = renew(login.refresh_token, Some(second)).await;
+    assert_eq!(kept["data"]["active_context"]["id"], second.to_string());
+    // A membership of somebody else opens nothing new.
+    let next = kept["data"]["refresh_token"].as_str().unwrap().to_string();
+    let other = renew(next, Some(Uuid::now_v7())).await;
+    assert_ne!(other["data"]["active_context"]["id"], second.to_string());
+    assert_eq!(other["data"]["active_context"]["role_code"], "TEACHER");
+}
+
+#[tokio::test]
+async fn people_are_looked_up_by_nik_only_by_who_enters_them() {
+    let Some(world) = World::new().await else {
+        return;
+    };
+    let uri = format!("/persons/lookup-nik?nik=G{}", world.tail);
+    let (_, admin) = world.as_user(0, "GET", &uri, Value::Null).await;
+    assert_eq!(admin["data"]["full_name"], "Guru Alur");
+    let (status, applicant) = world.as_user(2, "GET", &uri, Value::Null).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(applicant["data"], Value::Null);
+    let (_, me) = world.as_user(1, "GET", "/persons/me", Value::Null).await;
+    assert_eq!(me["data"]["full_name"], "Guru Alur");
+}
+
+#[tokio::test]
+async fn a_partner_key_opens_only_the_granted_data() {
+    let Some(world) = World::new().await else {
+        return;
+    };
+    let hash = edutren_core::license::token_hash(&format!("token-{}", world.tail));
+    let key = format!("etm_{}", world.tail);
+    let entitlements = json!({ "partner_permissions": [{
+        "permission_id": "p1", "app": "Kantin", "scope": ["student_data"],
+        "key_sha256": edutren_core::license::token_hash(&key),
+        "institution_code": format!("K{}", world.tail),
+    }]});
+    world
+        .run(&format!(
+            "INSERT INTO core_license_status (id, token_hash, status, entitlements)
+             VALUES (gen_random_uuid(), '{hash}', 'VALID', '{entitlements}')"
+        ))
+        .await;
+    world
+        .run(&format!(
+            "INSERT INTO m_students.mod_students (id, scope_type, scope_id, nik, full_name, birth_date)
+             VALUES (gen_random_uuid(), 'INSTITUTION', '{}', 'S{}', 'Siswa Mitra', '2011-01-01')",
+            world.school, world.tail
+        ))
+        .await;
+    let (status, body) = world
+        .call(&key, "GET", "/partner/students", Value::Null)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["data"][0]["full_name"], "Siswa Mitra");
+    assert!(
+        body["data"][0].get("nik").is_none(),
+        "NIK tidak pernah keluar"
+    );
+    let (_, body) = world
+        .call(&key, "GET", "/partner/employees", Value::Null)
+        .await;
+    assert_eq!(code(&body), "PARTNER_SCOPE_MISSING");
+    let (status, _) = world
+        .call("etm_salah", "GET", "/partner/students", Value::Null)
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    // A revoked license closes the door for its partners too.
+    world
+        .run(&format!(
+            "UPDATE core_license_status SET status = 'REVOKED' WHERE token_hash = '{hash}'"
+        ))
+        .await;
+    let (status, _) = world
+        .call(&key, "GET", "/partner/students", Value::Null)
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn data_changes_queue_the_subscribed_webhooks() {
+    let Some(world) = World::new().await else {
+        return;
+    };
+    let hook = json!({ "name": "Kantin", "target_url": "https://hook.invalid/edutren",
+                       "events": ["student.created"] });
+    let (status, body) = world.as_user(0, "POST", "/open_api/webhooks", hook).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body["data"]["webhook"].get("secret_sealed").is_none());
+    let id = body["data"]["webhook"]["id"].as_str().unwrap().to_string();
+    let student =
+        json!({ "nik": digits(16), "full_name": "Siswa Baru", "birth_date": "2011-01-01" });
+    let (status, body) = world.as_user(0, "POST", "/students", student).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let queued = world
+        .one(&format!(
+            "SELECT payload #>> '{{data,full_name}}' FROM m_open_api.oapi_deliveries
+             WHERE webhook_id = '{id}' AND event = 'student.created' AND status = 'QUEUED'"
+        ))
+        .await;
+    assert_eq!(queued.as_deref(), Some("Siswa Baru"));
+
+    // The receiver does not exist: the attempt is counted, explained, and tried again later.
+    let mut state = None;
+    for _ in 0..20 {
+        mod_services::open_api::deliver_due(&world.state)
+            .await
+            .expect("pengiriman");
+        state = world
+            .one(&format!(
+                "SELECT status || ':' || attempts || ':' || (last_error IS NOT NULL)
+                        || ':' || (next_attempt_at > NOW())
+                 FROM m_open_api.oapi_deliveries WHERE webhook_id = '{id}'"
+            ))
+            .await;
+        if state.as_deref() != Some("QUEUED:0:false:false") {
+            break;
+        }
+    }
+    assert_eq!(state.as_deref(), Some("QUEUED:1:true:true"));
+}
+
+#[tokio::test]
+async fn a_phone_that_changes_hands_only_gets_the_new_owners_messages() {
+    let Some(world) = World::new().await else {
+        return;
+    };
+    let token = format!("ExponentPushToken[{}]", world.tail);
+    let body = json!({ "token": token, "platform": "ANDROID" });
+    for user in [1, 3] {
+        let (status, answer) = world
+            .as_user(user, "POST", "/notifications/push-tokens", body.clone())
+            .await;
+        assert_eq!(status, StatusCode::OK, "{answer}");
+    }
+    let owner = format!("SELECT user_id::text FROM core_push_tokens WHERE token = '{token}'");
+    assert_eq!(world.one(&owner).await, Some(world.users[3].to_string()));
+    let remove = json!({ "token": token });
+    world
+        .as_user(1, "DELETE", "/notifications/push-tokens", remove.clone())
+        .await;
+    assert!(world.one(&owner).await.is_some(), "bukan miliknya");
+    world
+        .as_user(3, "DELETE", "/notifications/push-tokens", remove)
+        .await;
+    assert!(world.one(&owner).await.is_none());
+}
+
+#[tokio::test]
+async fn sample_data_fits_every_kind_of_institution() {
+    let Some(world) = World::new().await else {
+        return;
+    };
+    for category in ["FORMAL", "PESANTREN", "DINIYAH", "NON_FORMAL", "HIGHER_ED"] {
+        let id = Uuid::now_v7();
+        world
+            .run(&format!(
+                "INSERT INTO core_institutions (id, governance_mode, category, code, name)
+                 VALUES ('{id}', 'STANDALONE', '{category}', 'D{}', 'Demo {category}')",
+                &id.simple().to_string()[20..]
+            ))
+            .await;
+        let summary = edutren_core::dev_seed::seed_workspace(
+            &world.state,
+            edutren_core::registry::ScopeType::Institution,
+            id,
+            Some(category),
+            world.users[0],
+        )
+        .await
+        .unwrap_or_else(|error| panic!("{category}: {error}"));
+        assert!(summary.modules_enabled >= 5, "{category}: {summary:?}");
+        assert_eq!(summary.students, 3, "{category}");
+        let bills = world
+            .one(&format!(
+                "SELECT count(*)::text FROM m_invoicing.mod_invoices WHERE scope_id = '{id}'"
+            ))
+            .await;
+        assert_eq!(bills.as_deref(), Some("3"), "{category}");
+    }
+}

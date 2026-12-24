@@ -10,7 +10,7 @@ import { enumLabel } from "../shared/core/index";
 import { NOT_SCHEDULERS } from "../shared/core/timetableRoles";
 import type { ViewConfig } from "../shared/modules/index";
 import { readEndpointForTable } from "./adapter";
-import { routeAllows } from "./capabilities";
+import { routeAllows, routePermissions } from "./capabilities";
 import { cellText } from "./import/values";
 import { readCsv } from "./import/xlsx";
 import {
@@ -1828,6 +1828,49 @@ const ACTIONS: Record<string, RowAction[]> = {
 			],
 		},
 	],
+	ppdb_waves: [
+		{
+			table: "ppdb_waves",
+			key: "status",
+			label: "Buka atau tutup pendaftaran",
+			statusAction: true,
+			tone: "primary",
+			statusColumn: "status",
+			successMessage: "Status gelombang diubah.",
+			fields: [
+				statusFieldOf("status", "Status", ["OPEN", "CLOSED"], (row) =>
+					row.status === "OPEN" ? "CLOSED" : "OPEN",
+				),
+			],
+		},
+	],
+	ppdb_applications: [
+		{
+			table: "ppdb_applications",
+			key: "enroll",
+			label: "Jadikan peserta didik",
+			statusAction: true,
+			tone: "primary",
+			from: ["ACCEPTED", "ENROLLED"],
+			statusColumn: "status",
+			hideWhen: (row) => Boolean(row.enrolled_student_id),
+			confirm:
+				"Pendaftar masuk ke data peserta didik. Bila ia mendaftar lewat web, akunnya menjadi akun peserta didik.",
+			successMessage: "Pendaftar sudah tercatat sebagai peserta didik.",
+			fields: [
+				{
+					name: "study_group_id",
+					label: "Kelas (opsional)",
+					kind: "entity",
+					ref: "edu_study_groups",
+					required: false,
+					hint: "Bisa diisi nanti di data peserta didik.",
+				},
+				{ name: "nis", label: "NIS (opsional)", kind: "text", required: false },
+				{ name: "nisn", label: "NISN (opsional)", kind: "text", required: false },
+			],
+		},
+	],
 	mod_students: [
 		{
 			table: "mod_students",
@@ -2607,7 +2650,19 @@ const ACTIONS: Record<string, RowAction[]> = {
 			statusAction: false,
 			tone: "neutral",
 			from: ["ACTIVE"],
-			confirm: "Kiriman uji masuk antrean pengiriman.",
+			confirm:
+				"Kiriman uji dikirim dalam beberapa detik. Hasilnya tampil di daftar Kiriman.",
+			statusColumn: "status",
+			fields: [],
+		},
+		{
+			table: "oapi_webhooks",
+			key: "secret",
+			label: "Ganti kunci tanda tangan",
+			statusAction: false,
+			tone: "neutral",
+			confirm:
+				"Kunci lama langsung tidak berlaku. Pasang kunci baru di aplikasi penerima, kalau tidak kirimannya akan ditolak.",
 			statusColumn: "status",
 			fields: [],
 		},
@@ -2688,18 +2743,19 @@ export function actionsFor(
 		if (!base && !action.request) return false;
 		if (action.schedulerOnly && NOT_SCHEDULERS.has(role?.role_code ?? ""))
 			return false;
-		if (
-			rights &&
-			!(
-				holds(rights, action.permission) &&
-				installed(rights, action.writes ?? table)
-			)
-		)
-			return false;
 		const { method, path } = action.request ?? {
 			method: "post",
 			path: `${base}/{id}/${action.key}`,
 		};
+		if (
+			rights &&
+			!(
+				holds(rights, action.permission) &&
+				holds(rights, routePermissions(path, method)) &&
+				installed(rights, action.writes ?? table)
+			)
+		)
+			return false;
 		return (
 			routeAllows(path, method) && mayWrite(role, moduleCode, method, path)
 		);

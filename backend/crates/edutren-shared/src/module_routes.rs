@@ -227,6 +227,7 @@ pub const MODULE_ROUTES: &[ModuleRoute] = &[
     public("journals", "mod-journal"),
     // Payment provider webhook and receipt verification from QR codes.
     public("payments", "mod-invoicing"),
+    public("ppdb", "mod-students"),
 ];
 
 /// Modules served by a service (one binary can hold several modules).

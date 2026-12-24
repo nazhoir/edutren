@@ -175,9 +175,11 @@ async function checkNik() {
 		if (person?.full_name) {
 			fullName = person.full_name;
 			lookupHint = `Data orang ditemukan: ${person.full_name}.`;
+		} else {
+			lookupHint = "NIK ini belum terdaftar. Isi nama lengkapnya.";
 		}
 	} catch {
-		// keep manual input when the NIK is new
+		lookupHint = "NIK tidak dapat dicek sekarang. Isi nama lengkapnya sendiri.";
 	}
 }
 

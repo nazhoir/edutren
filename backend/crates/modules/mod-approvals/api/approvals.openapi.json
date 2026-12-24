@@ -48,7 +48,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-edutren-permission": "approvals.self_service",
+        "x-edutren-permission": "approvals.approve",
         "security": [
           {
             "bearer_auth": []
@@ -164,7 +164,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-edutren-permission": "approvals.self_service",
+        "x-edutren-permission": "approvals.approve",
         "security": [
           {
             "bearer_auth": []

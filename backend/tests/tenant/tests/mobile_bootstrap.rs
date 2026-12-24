@@ -301,7 +301,9 @@ async fn bootstrap_memfilter_fitur_dan_kebijakan_merek() {
     .await;
     assert!(!feature(&disabled, "wallet")["enabled"].as_bool().unwrap());
     assert_eq!(feature(&disabled, "wallet")["reason"], "FEATURE_DISABLED");
-    assert!(hidden(&disabled, "wallet").is_some());
+    // The admin sees the staff screen of the feature; families have their own.
+    assert!(hidden(&disabled, "wallet_topup").is_some());
+    assert!(hidden(&disabled, "wallet").is_none());
 
     // Other brands in the same institution are not affected.
     let (_, other) = call(
@@ -521,23 +523,28 @@ async fn manifest_ditandatangani_bila_kunci_tersedia() {
     let expected = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(payload);
     assert_eq!(jws.split('.').nth(1), Some(expected.as_str()));
 
-    // The manifest holds SDUI screen definitions, including the new
-    // `my_invoices` screen that only appears because it was added to the server manifest.
+    // The manifest holds SDUI screen definitions that only appear because they were added to the
+    // server manifest, and only those this role can open.
     let parsed: Value = serde_json::from_str(payload).expect("payload manifest JSON");
     assert_eq!(parsed["renderer_version"], 1);
     assert_eq!(parsed["ttl_seconds"], 300);
     let screens = parsed["screens"].as_array().expect("layar manifest");
-    let invoices = screens
+    let topup = screens
         .iter()
-        .find(|screen| screen["key"] == "my_invoices")
-        .expect("layar my_invoices");
-    assert_eq!(invoices["renderer"], "sdui");
-    assert_eq!(invoices["loads"][0]["path"], "/portal/invoicing");
-    assert!(
-        screens
-            .iter()
-            .any(|screen| screen["key"] == "wallet" && screen["renderer"] == "sdui")
+        .find(|screen| screen["key"] == "wallet_topup")
+        .expect("layar wallet_topup");
+    assert_eq!(topup["renderer"], "sdui");
+    assert_eq!(topup["loads"][0]["path"], "/wallet");
+    assert_eq!(
+        topup["loads"][0]["row_actions"].as_array().map(Vec::len),
+        Some(1)
     );
+    for family_only in ["my_invoices", "wallet", "grades"] {
+        assert!(
+            screens.iter().all(|screen| screen["key"] != family_only),
+            "{family_only} bukan untuk admin"
+        );
+    }
     assert!(
         screens
             .iter()

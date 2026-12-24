@@ -37,7 +37,8 @@ sakit, alpa, cuti), rekap harian/bulanan, presensi per rombel/jadwal, koreksi ol
 | F-03 | Geofence GPS | GPS wajib lat/long dan berada dalam radius lembaga (`core_institutions.geofence_radius_m`). | Ada | BR-ATT-01 |
 | F-04 | Sidik jari perangkat | Presensi dari perangkat (wajib `device_id`). | Ada | — |
 | F-05 | Status kehadiran | Hadir, terlambat, izin, sakit, alpa, cuti; jam batas terlambat per lembaga. | Sebagian (kolom `status` default `PRESENT`, tanpa aturan) | — |
-| F-06 | Presensi pulang | Jam pulang + durasi. | Belum | — |
+| F-06 | Presensi pulang | Jam pulang lewat presensi mandiri dari HP; durasi belum dihitung. | Sebagian | — |
+| F-12 | Presensi mandiri dari HP | Pegawai mencatat jam masuk dan pulang sendiri. Pegawai, tanggal, dan jam diambil dari server; HP hanya mengirim posisi. Ditolak bila lokasi lembaga belum diatur (Pengaturan > Lokasi presensi), posisi palsu, atau di luar radius. Siswa dan wali hanya melihat riwayat. | Ada | BR-ATT-01 |
 | F-07 | Presensi per rombel/mapel | Wali kelas/guru mencentang siswa per sesi. | Belum | — |
 | F-08 | Rekap | Rekap harian/bulanan per orang, rombel, unit; ekspor. | Belum | — |
 | F-09 | Koreksi presensi | Admin mengoreksi dengan alasan (diaudit). | Belum | — |
@@ -91,7 +92,10 @@ orang (UUID), jenis, tanggal, metode, check-in.
 | A-04 | Koreksi | `Manage` | target, belum ada di kode: `PATCH /attendance/{id}` | Belum |
 | A-05 | Simpan lembar kelas | `AcademicWrite` | target, belum ada di kode: `POST /attendance/bulk` | Belum |
 | A-06 | Ekspor rekap | `AcademicRead` | target, belum ada di kode: `GET /attendance/export` | Belum |
-| A-07 | Portal siswa/pegawai: presensi sendiri | `PortalSelf` / `SelfService` | `GET /portal/attendance` | API Ada |
+| A-07 | Portal siswa/pegawai: presensi sendiri | `PortalSelf` / `SelfService` | `GET /portal/attendance` | Ada |
+| A-08 | Keadaan presensi hari ini | `PortalSelf` / `SelfService` | `GET /portal/attendance/today` | Ada |
+| A-09 | Catat jam masuk sendiri | akun yang terhubung ke data pegawai | `POST /portal/attendance/check-in` | Ada |
+| A-10 | Catat jam pulang sendiri | akun yang terhubung ke data pegawai | `POST /portal/attendance/check-out` | Ada |
 
 ## 8. Operasi Massal
 
@@ -163,7 +167,7 @@ endpoint ber-`AcademicWrite`).
 | Peran terkait | — |
 | UI web generik `/modules/attendance` | ya |
 | Halaman/layar lain yang memanggil API | — |
-| Jumlah endpoint / tabel | 4 / 1 |
+| Jumlah endpoint / tabel | 7 / 1 |
 
 ### A.2 Endpoint
 
@@ -173,6 +177,9 @@ endpoint ber-`AcademicWrite`).
 | POST | `/attendance` | `create` | staff | AcademicWrite | CreateRequest | `AttendanceRow` | gateway | wajib |
 | POST | `/attendance/fingerprint` | `fingerprint` | staff | AcademicWrite | FingerprintRequest | `AttendanceRow` | gateway | — |
 | GET | `/portal/attendance` | `portal_attendance` | portal | terautentikasi (tanpa izin khusus) | KeysetQuery | Response | — | — |
+| GET | `/portal/attendance/today` | `today` | portal | terautentikasi (tanpa izin khusus) | — | `TodayDto` | — | — |
+| POST | `/portal/attendance/check-in` | `check_in` | portal | SelfService | PositionRequest | `TodayRow` | domain + gateway | — |
+| POST | `/portal/attendance/check-out` | `check_out` | portal | SelfService | PositionRequest | `TodayRow` | domain + gateway | — |
 
 ### A.3 DTO request
 
@@ -212,9 +219,19 @@ endpoint ber-`AcademicWrite`).
 | `cursor` | `Option<Uuid>` | tidak | — |
 | `limit` | `Option<i64>` | tidak | — |
 
+**`PositionRequest`** — dipakai `POST /portal/attendance/check-in`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `latitude` | `f64` | ya | — |
+| `longitude` | `f64` | ya | — |
+| `mocked` | `bool` | tidak | Android reports positions that come from a mock location app. |
+
 ### A.4 DTO response
 
 - **`AttendanceRow`**: `id`, `person_id`, `person_name`?, `person_type`, `attendance_date`, `method`, `check_in`, `check_out`?, `latitude`?, `longitude`?, `status`, `note`?
+- **`TodayDto`**: `date`, `timezone`, `employee_id`?, `radius_m`?, `record`?, `can_check_in`, `can_check_out`, `message`?
+- **`TodayRow`**: `id`, `attendance_date`, `status`, `method`, `check_in`, `check_out`?
 
 ### A.5 Tabel dan kolom
 
@@ -250,15 +267,22 @@ Unik: `UNIQUE (scope_id, person_id, attendance_date)`
 
 | Kode | Aturan | Pesan | Endpoint |
 |---|---|---|---|
-| `ALREADY_RECORDED` | — | Presensi untuk orang dan tanggal ini sudah ada. | POST /attendance; POST /attendance/fingerprint |
+| `ALREADY_RECORDED` | — | Presensi untuk orang dan tanggal ini sudah ada. | POST /attendance; POST /attendance/fingerprint; POST /portal/attendance/check-in |
+| `CHECK_IN_FIRST` | — | Catat kehadiran masuk dulu sebelum mencatat jam pulang. | POST /portal/attendance/check-out |
+| `CHECK_OUT_CLOSED` | — | Jam pulang hari ini sudah tercatat atau Anda sedang cuti. | POST /portal/attendance/check-out |
 | `DEVICE_REQUIRED` | — | device_id wajib diisi. | POST /attendance/fingerprint |
+| `GPS_INVALID` | — | Lokasi dari perangkat tidak valid. Coba lagi. | POST /portal/attendance/check-in; POST /portal/attendance/check-out |
 | `GPS_REQUIRED` | — | Presensi GPS memerlukan garis lintang dan garis bujur. | POST /attendance; POST /attendance/fingerprint |
+| `INSTITUTION_NOT_FOUND` | — | Lembaga tidak ditemukan. | GET /portal/attendance/today; POST /portal/attendance/check-in; POST /portal/attendance/check-out |
+| `INSTITUTION_REQUIRED` | — | Presensi mandiri hanya tersedia di lembaga, bukan di yayasan. | GET /portal/attendance/today; POST /portal/attendance/check-in; POST /portal/attendance/check-out |
 | `INVALID_CHECK_IN` | — | Jam masuk tidak valid. | POST /attendance; POST /attendance/fingerprint |
 | `INVALID_DATE` | — | Tanggal tidak valid. | GET /attendance; POST /attendance; POST /attendance/fingerprint |
 | `INVALID_METHOD` | — | Metode harus MANUAL, QR, RFID, GPS, atau FINGERPRINT. | POST /attendance; POST /attendance/fingerprint |
 | `INVALID_PERSON_TYPE` | — | Jenis orang harus GTK atau STUDENT. | POST /attendance; POST /attendance/fingerprint |
 | `INVALID_STATUS` | — | Status harus hadir, cuti resmi, atau alpa. | POST /attendance; POST /attendance/fingerprint |
-| `OUTSIDE_GEOFENCE` | BR-ATT-01 | Lokasi Anda {:.0} m dari lembaga, batas {radius} m. | POST /attendance; POST /attendance/fingerprint |
+| `LOCATION_MOCKED` | BR-ATT-01 | Lokasi berasal dari aplikasi lokasi palsu. Matikan aplikasi itu, lalu coba lagi. | POST /portal/attendance/check-in; POST /portal/attendance/check-out |
+| `LOCATION_NOT_SET` | — | — | POST /portal/attendance/check-in; POST /portal/attendance/check-out |
+| `OUTSIDE_GEOFENCE` | BR-ATT-01 | Lokasi Anda {:.0} m dari lembaga, batas {radius} m. | POST /attendance; POST /attendance/fingerprint; POST /portal/attendance/check-in; POST /portal/attendance/check-out |
 
 ### A.8 Konfigurasi UI web generik
 

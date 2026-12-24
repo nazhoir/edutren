@@ -50,6 +50,7 @@ pub mod org_join;
 pub mod org_units;
 pub mod outbound;
 pub mod outbox;
+pub mod partner_api;
 pub mod paseto_v4;
 pub mod people;
 pub mod permissions;
@@ -134,6 +135,7 @@ impl Modify for BearerSecurityAddon {
         org::create_institution,
         org::list_foundation_institutions,
         org::lookup_nik,
+        org::own_person,
         apps::list_apps,
         apps::list_module_ui,
         apps::install_app,
@@ -242,6 +244,7 @@ pub fn api_v1_router() -> Router<AppState> {
         .merge(domains::router())
         .nest("/email-domains", email_bridge::domain_router())
         .nest("/mobile", mobile::router())
+        .nest("/partner", partner_api::router())
         .merge(service_accounts::router())
         .nest("/sharing", sharing::router())
         .nest("/shared", sharing::gateway_router())

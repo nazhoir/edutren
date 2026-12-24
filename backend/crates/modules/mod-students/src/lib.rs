@@ -1,4 +1,7 @@
+pub mod admission;
 pub mod ppdb;
+
+pub use admission::public_router;
 
 use axum::{
     Json, Router,

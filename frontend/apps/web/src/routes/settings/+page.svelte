@@ -23,7 +23,9 @@ import {
 	type SettingDefaults,
 	settingDefaults,
 } from "../../lib/app/settings";
+import AttendanceLocationCard from "../../lib/app/AttendanceLocationCard.svelte";
 import BrandCard from "../../lib/app/BrandCard.svelte";
+import SignInProvidersCard from "../../lib/app/SignInProvidersCard.svelte";
 import BackupScheduleCard from "../../lib/app/BackupScheduleCard.svelte";
 import EmailDomainsCard from "../../lib/app/EmailDomainsCard.svelte";
 import Banner from "../../lib/shared/ui/Banner.svelte";
@@ -369,6 +371,10 @@ onMount(() => {
 			{/each}
 		</section>
 
+		{#if session.activeContext?.scope_type === "INSTITUTION" && session.enabledModules.includes("attendance")}
+			{#key session.activeContext.id}<AttendanceLocationCard />{/key}
+		{/if}
+
 		<section class="rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm">
 			<p class="font-semibold text-slate-900">Pengaturan lain ada di halaman masing-masing</p>
 			<p class="mt-1 text-xs text-slate-600">
@@ -526,6 +532,10 @@ onMount(() => {
 					{/each}
 				</ul>
 			</section>
+		{/if}
+
+		{#if session.permissions.includes("MANAGE") || session.isSuperadmin}
+			{#key session.activeContext?.id}<SignInProvidersCard />{/key}
 		{/if}
 	</div>
 {/if}

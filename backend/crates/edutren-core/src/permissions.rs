@@ -338,7 +338,7 @@ pub const ROLE_GRANTS: &[(&str, &[Permission])] = &[
     ),
 ];
 
-fn is_portal_context(auth: &AuthContext) -> bool {
+pub fn is_portal_context(auth: &AuthContext) -> bool {
     matches!(
         auth.ctx_type,
         Some(ContextScopeType::Guardian | ContextScopeType::Student)

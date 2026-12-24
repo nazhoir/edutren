@@ -61,7 +61,10 @@ pub fn notifications_router() -> Router<AppState> {
         .route("/read-all", post(mark_all_read))
         .route("/{id}/read", post(mark_read))
         .route("/preferences", get(list_preferences).put(put_preference))
-        .route("/push-tokens", post(register_push_token))
+        .route(
+            "/push-tokens",
+            post(register_push_token).delete(remove_push_token),
+        )
 }
 
 pub fn announcements_router() -> Router<AppState> {
@@ -471,30 +474,52 @@ pub async fn publish(
                 .await?;
             }
         }
-        if channels.contains(&Channel::Push) {
-            let tokens: Vec<String> = sqlx::query_scalar(
-                "SELECT token FROM core_push_tokens WHERE user_id = $1 AND scope_id = $2",
-            )
-            .bind(user_id)
-            .bind(event.scope_id)
-            .fetch_all(&mut *conn)
-            .await?;
-            for token in tokens {
-                enqueue_channel(
-                    conn,
-                    id,
-                    Channel::Push,
-                    &token,
-                    &title,
-                    &body,
-                    event.link,
-                    event.event_code,
-                )
-                .await?;
-            }
-        }
+    }
+    for token in push_tokens(&mut *conn, &event).await? {
+        enqueue_channel(
+            conn,
+            id,
+            Channel::Push,
+            &token,
+            &title,
+            &body,
+            event.link,
+            event.event_code,
+        )
+        .await?;
     }
     Ok(Some(id))
+}
+
+/// Phones of the recipient, or of everyone who holds the role a message is meant for.
+/// People who turned push off are left out.
+async fn push_tokens(
+    conn: &mut PgConnection,
+    event: &NotifyEvent<'_>,
+) -> Result<Vec<String>, AppError> {
+    if event.user_id.is_none() && event.role_code.is_none() {
+        return Ok(Vec::new());
+    }
+    Ok(sqlx::query_scalar(
+        "SELECT t.token FROM core_push_tokens t
+         WHERE t.scope_type = $1 AND t.scope_id = $2
+           AND CASE WHEN $3::uuid IS NOT NULL THEN t.user_id = $3
+                    ELSE EXISTS (
+                        SELECT 1 FROM core_context_memberships m
+                        WHERE m.user_id = t.user_id AND m.is_active AND m.role_code = $4
+                          AND COALESCE(m.institution_id, m.foundation_id) = $2)
+               END
+           AND NOT EXISTS (
+                SELECT 1 FROM core_notification_preferences p
+                WHERE p.user_id = t.user_id AND p.scope_id = $2
+                  AND p.channel = 'PUSH' AND NOT p.enabled)",
+    )
+    .bind(event.scope_type.as_str())
+    .bind(event.scope_id)
+    .bind(event.user_id)
+    .bind(event.role_code)
+    .fetch_all(conn)
+    .await?)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -656,7 +681,9 @@ async fn register_push_token(
         ));
     }
     let (scope_type, scope_id) = auth.active_module_scope()?;
-    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    // The phone may have been registered by another person or workspace before, a row the
+    // tenant transaction cannot see.
+    let mut tx = crate::db::begin_system_tx(&state.pool).await?;
     sqlx::query(
         "INSERT INTO core_push_tokens (id, user_id, scope_type, scope_id, platform, token)
          VALUES ($1, $2, $3, $4, $5, $6)
@@ -684,6 +711,47 @@ async fn register_push_token(
             action: "REGISTER_PUSH_TOKEN",
             before_state: None,
             after_state: Some(serde_json::json!({ "platform": platform })),
+            ip_address: None,
+        },
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(Json(ApiResponse::new(serde_json::json!({ "ok": true }))))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct RemovePushTokenRequest {
+    pub token: String,
+}
+
+/// Signing out on a phone: the next person on that phone must not get these messages.
+async fn remove_push_token(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Json(req): Json<RemovePushTokenRequest>,
+) -> Result<Json<ApiResponse<Value>>, AppError> {
+    require_permission(&auth, Permission::SelfService)?;
+    auth.active_module_scope()?;
+    // The phone may have been registered by another person or workspace before, a row the
+    // tenant transaction cannot see.
+    let mut tx = crate::db::begin_system_tx(&state.pool).await?;
+    let removed = sqlx::query("DELETE FROM core_push_tokens WHERE token = $1 AND user_id = $2")
+        .bind(req.token.trim())
+        .bind(auth.user_id)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+    AuditRecorder::record(
+        &mut tx,
+        AuditEntry {
+            actor_user_id: Some(auth.user_id),
+            foundation_id: auth.foundation_id,
+            institution_id: auth.institution_id,
+            entity_table: "core_push_tokens",
+            entity_id: auth.user_id,
+            action: "REMOVE_PUSH_TOKEN",
+            before_state: None,
+            after_state: Some(serde_json::json!({ "removed": removed })),
             ip_address: None,
         },
     )

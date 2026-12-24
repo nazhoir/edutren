@@ -27,6 +27,13 @@ const roleCode = $derived(
 		(session.isSuperadmin ? "FOUNDATION_ADMIN" : "STAFF"),
 );
 const role = $derived(roleByCode(roleCode));
+/** Same roles as `GET /persons/{id}/documents`. */
+const mayReadFiles = $derived(
+	session.isSuperadmin ||
+		["MANAGE", "HR_READ", "ACADEMIC_READ", "APPROVE"].some((one) =>
+			session.permissions.includes(one),
+		),
+);
 
 onMount(async () => {
 	if (!session.hasSession()) {
@@ -34,23 +41,12 @@ onMount(async () => {
 		return;
 	}
 	phone = session.userPhone ?? "";
-	// When the admin has access to the user list, fetch the NIK and then resolve person_id for the personal files widget.
 	try {
-		const users = await session.client.listUsers();
-		const mine = users.find(
-			(u) =>
-				u.user_id === session.userId ||
-				(session.userEmail && u.email === session.userEmail),
-		);
-		if (mine?.nik) {
-			nik = mine.nik;
-			const person = await session.client
-				.personLookupByNik(mine.nik)
-				.catch(() => null);
-			personId = person?.id ?? null;
-		}
+		const person = await session.client.ownPerson();
+		nik = person?.nik ?? null;
+		personId = person?.id ?? null;
 	} catch {
-		// Non-admin roles do not read the user list; still show the active session profile.
+		// Without it the page still shows the account and its assignments.
 	}
 });
 
@@ -151,7 +147,7 @@ async function handleLogout() {
 	{#key session.activeContext?.id}<div class="mt-4"><GoogleAccountsCard /></div>{/key}
 {/if}
 
-{#if personId}
+{#if personId && mayReadFiles}
 	<div class="mt-4">
 		<PersonDocumentsCard {personId} canVerify={session.isSuperadmin || roleCode.includes("ADMIN")} onPhotoChange={(url) => (photoUrl = url)} />
 	</div>

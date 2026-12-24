@@ -668,7 +668,7 @@ mod unix_install {
         origin: &str,
         keys: &KeySettings,
     ) -> anyhow::Result<()> {
-        let content = env_file_content(
+        let mut content = env_file_content(
             app_password,
             migration_password,
             origin,
@@ -677,12 +677,22 @@ mod unix_install {
             &random_hex(32),
             &random_hex(32),
         );
+        content.push_str(&format!(
+            "# Penanda tangan layar aplikasi HP dan masuk SSO dari instalasi ini.\nEDUTREN_SSO_SIGNING_KEY={}\n",
+            sso_signing_key()?
+        ));
         fs::write(ENV_FILE, content)?;
         fs::set_permissions(ENV_FILE, fs::Permissions::from_mode(0o640))?;
         let _ = Command::new("chown")
             .args(["root:edutren", ENV_FILE])
             .status();
         Ok(())
+    }
+
+    fn sso_signing_key() -> anyhow::Result<String> {
+        edutren_core::sso::generate_signing_key()
+            .map(|(key, _)| key)
+            .map_err(|error| anyhow::anyhow!("kunci SSO tidak dapat dibuat: {error}"))
     }
 
     fn env_file_content(

@@ -103,6 +103,12 @@ openssl rand -hex 24   # POSTGRES_PASSWORD, EDUTREN_APP_PASSWORD, EDUTREN_MIGRAT
 openssl rand -hex 32   # JWT_ACCESS_SECRET, JWT_REFRESH_SECRET, EDUTREN_MODULE_DB_SECRET
 ```
 
+Setelah semua nilai wajib terisi, buat juga kunci penanda tangan untuk aplikasi HP dan SSO, lalu salin barisnya ke `.env`:
+
+```bash
+docker compose run --rm --no-deps api sso-key   # EDUTREN_SSO_SIGNING_KEY
+```
+
 Ketiga rahasia aplikasi wajib minimal 32 karakter. Jangan memakai nilai yang sama untuk dua variabel.
 
 Gunakan karakter heksadesimal/alfanumerik saja untuk sandi database (hindari `@`, `/`, `:`, `#`, `%`, `?`) karena nilainya disisipkan langsung ke `DATABASE_URL` dan `MIGRATION_DATABASE_URL`. Layanan `db-init` menyelaraskan sandi peran `edutren_app` dan `edutren_migrator` dari env setiap kali dijalankan; untuk `POSTGRES_PASSWORD` (superuser), nilainya hanya dipakai saat volume `postgres_data` pertama kali dibuat.
@@ -343,7 +349,7 @@ Untuk variabel lain di luar daftar tersebut, buat `infra/docker-compose.override
 services:
   api:
     environment:
-      FCM_SERVER_KEY: ${FCM_SERVER_KEY:-}
+      EXPO_ACCESS_TOKEN: ${EXPO_ACCESS_TOKEN:-}
 ```
 
 Isi nilainya di `.env`, lalu sertakan berkas override pada setiap perintah:

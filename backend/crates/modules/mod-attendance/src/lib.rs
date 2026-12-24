@@ -16,6 +16,8 @@ use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
 
+mod self_service;
+
 /// Read port: the employee already has attendance in the date range. For `GTK` rows,
 /// `mod_attendance.person_id` holds the employee id.
 pub async fn has_attendance_between<'e, E>(
@@ -159,7 +161,11 @@ pub fn router() -> Router<AppState> {
 
 /// Portal route: own attendance (teacher) or a child's (guardian), identified from the token.
 pub fn portal_router() -> Router<AppState> {
-    Router::new().route("/", get(portal_attendance))
+    Router::new()
+        .route("/", get(portal_attendance))
+        .route("/today", get(self_service::today))
+        .route("/check-in", post(self_service::check_in))
+        .route("/check-out", post(self_service::check_out))
 }
 
 pub async fn portal_attendance(

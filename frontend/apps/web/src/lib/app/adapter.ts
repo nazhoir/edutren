@@ -610,15 +610,20 @@ export const httpApiAdapter: DataAdapter = {
 	},
 	async getRow(table, id, view) {
 		const base = rowEndpointForTable(table);
-		if (base) {
+		const mayAsk =
+			!base?.startsWith(GENERIC_ROWS) ||
+			session.isSuperadmin ||
+			session.permissions.length === 0 ||
+			session.permissions.includes("MANAGE");
+		if (base && mayAsk) {
 			try {
 				const body = await rethrowApi(() =>
 					session.client.apiGet<{ data?: Row }>(base, id),
 				);
 				return body.data as Row;
 			} catch (e) {
-				// The generic path is for managers and leaves out rows inherited from the
-				// foundation; the list still holds both.
+				// The generic path leaves out rows inherited from the foundation; the list
+				// still holds them.
 				const status = (e as { status?: number }).status;
 				if (
 					!base.startsWith(GENERIC_ROWS) ||
@@ -699,6 +704,11 @@ export const httpApiAdapter: DataAdapter = {
 					"Aksi diajukan untuk persetujuan.",
 				),
 				pending: true,
+			};
+		const secret = (data as Row | null)?.signing_secret;
+		if (typeof secret === "string")
+			return {
+				message: `Kunci tanda tangan baru, hanya tampil sekali ini: ${secret}`,
 			};
 		return { row: data as Row, message: "Aksi berhasil." };
 	},

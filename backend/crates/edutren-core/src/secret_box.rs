@@ -17,7 +17,7 @@ use crate::{
 pub const KEY_ENV: &str = "EDUTREN_MODULE_SECRET_KEY";
 
 /// Services that store credentials; other module processes get no key.
-pub const SEALING_SERVICES: &[&str] = &["mod-google-workspace"];
+pub const SEALING_SERVICES: &[&str] = &["mod-google-workspace", "mod-services"];
 
 /// The key of one module service.
 pub fn module_key(config: &AppConfig, service: &str) -> String {

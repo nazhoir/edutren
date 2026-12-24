@@ -47,10 +47,117 @@ pub struct UpsertSettingRequest {
 }
 
 pub fn settings_router() -> Router<AppState> {
-    Router::new().route("/", get(list_settings)).route(
-        "/{key}",
-        get(get_setting).put(put_setting).delete(delete_setting),
+    Router::new()
+        .route("/", get(list_settings))
+        .route(
+            "/attendance-location",
+            get(get_attendance_location).put(put_attendance_location),
+        )
+        .route(
+            "/{key}",
+            get(get_setting).put(put_setting).delete(delete_setting),
+        )
+}
+
+/// Point and radius that phone attendance is measured against (`mod-attendance`).
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+pub struct AttendanceLocation {
+    pub latitude: Option<f64>,
+    pub longitude: Option<f64>,
+    pub radius_m: i32,
+}
+
+impl AttendanceLocation {
+    fn validate(&self) -> Result<(), AppError> {
+        let in_range = |value: Option<f64>, limit: f64| {
+            value.is_none_or(|value| (-limit..=limit).contains(&value))
+        };
+        if self.latitude.is_some() != self.longitude.is_some()
+            || !in_range(self.latitude, 90.0)
+            || !in_range(self.longitude, 180.0)
+        {
+            return Err(AppError::bad_request(
+                "LOCATION_INVALID",
+                "Isi garis lintang (-90 sampai 90) dan garis bujur (-180 sampai 180), atau kosongkan keduanya.",
+            ));
+        }
+        if !(20..=5000).contains(&self.radius_m) {
+            return Err(AppError::bad_request(
+                "LOCATION_RADIUS_INVALID",
+                "Jarak harus antara 20 dan 5000 meter.",
+            ));
+        }
+        Ok(())
+    }
+}
+
+fn location_institution(auth: &AuthContext) -> Result<Uuid, AppError> {
+    require_permission(auth, Permission::Manage)?;
+    auth.institution_id.ok_or_else(|| {
+        AppError::bad_request(
+            "INSTITUTION_REQUIRED",
+            "Lokasi presensi diatur per lembaga. Pilih ruang kerja lembaga dulu.",
+        )
+    })
+}
+
+const LOCATION_SQL: &str = "SELECT latitude::float8 AS latitude, longitude::float8 AS longitude,
+        geofence_radius_m AS radius_m FROM core_institutions WHERE id = $1";
+
+async fn get_attendance_location(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<AttendanceLocation>>, AppError> {
+    let institution_id = location_institution(&auth)?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let row = sqlx::query_as(LOCATION_SQL)
+        .bind(institution_id)
+        .fetch_one(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+async fn put_attendance_location(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Json(req): Json<AttendanceLocation>,
+) -> Result<Json<ApiResponse<AttendanceLocation>>, AppError> {
+    let institution_id = location_institution(&auth)?;
+    req.validate()?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let before: AttendanceLocation = sqlx::query_as(LOCATION_SQL)
+        .bind(institution_id)
+        .fetch_one(&mut *tx)
+        .await?;
+    sqlx::query(
+        "UPDATE core_institutions
+         SET latitude = $2::float8, longitude = $3::float8, geofence_radius_m = $4
+         WHERE id = $1",
     )
+    .bind(institution_id)
+    .bind(req.latitude)
+    .bind(req.longitude)
+    .bind(req.radius_m)
+    .execute(&mut *tx)
+    .await?;
+    AuditRecorder::record(
+        &mut tx,
+        AuditEntry {
+            actor_user_id: Some(auth.user_id),
+            foundation_id: auth.foundation_id,
+            institution_id: auth.institution_id,
+            entity_table: "core_institutions",
+            entity_id: institution_id,
+            action: "ATTENDANCE_LOCATION_UPDATED",
+            before_state: AuditRecorder::to_json_opt(Some(&before)),
+            after_state: AuditRecorder::to_json_opt(Some(&req)),
+            ip_address: auth.client_ip.as_deref(),
+        },
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(Json(ApiResponse::new(req)))
 }
 
 /// Metadata of one allowed setting key.
@@ -355,6 +462,20 @@ mod tests {
                 "kunci mati {removed} masih diizinkan"
             );
         }
+    }
+
+    #[test]
+    fn attendance_location_needs_both_coordinates() {
+        let at = |latitude, longitude, radius_m| AttendanceLocation {
+            latitude,
+            longitude,
+            radius_m,
+        };
+        assert!(at(Some(-6.2), Some(106.8), 100).validate().is_ok());
+        assert!(at(None, None, 100).validate().is_ok());
+        assert!(at(Some(-6.2), None, 100).validate().is_err());
+        assert!(at(Some(-96.2), Some(106.8), 100).validate().is_err());
+        assert!(at(Some(-6.2), Some(106.8), 5).validate().is_err());
     }
 
     #[test]

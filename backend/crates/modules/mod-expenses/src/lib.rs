@@ -294,6 +294,12 @@ pub async fn create_claim(
     .execute(&mut *tx)
     .await?;
     let approval_id = mod_approvals::issue_request(&state, &auth, "expenses", id, "REVIEW").await?;
+    let amount = mod_approvals::rupiah(req.amount_minor);
+    let title = match req.note.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        Some(note) => format!("Klaim nota {amount}: {note}"),
+        None => format!("Klaim nota {amount}"),
+    };
+    mod_approvals::describe_request(&state, &auth, approval_id, &title).await?;
     sqlx::query("UPDATE m_expenses.mod_expense_claims SET approval_id = $1 WHERE id = $2 AND scope_type = $3 AND scope_id = $4")
         .bind(approval_id)
         .bind(id)

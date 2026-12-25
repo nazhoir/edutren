@@ -633,7 +633,7 @@ fn validate_file(
             }],
         ));
     }
-    let declared = size_bytes.unwrap_or_else(|| (file_key.len() as i64 * 3) / 4);
+    let declared = size_bytes.unwrap_or((file_key.len() as i64 * 3) / 4);
     if declared <= 0 || declared > MAX_FILE_BYTES {
         return Err(AppError::validation(
             "FILE_TOO_LARGE",

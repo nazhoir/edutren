@@ -1,131 +1,136 @@
-# Self-hosted Docker Compose bundle (Coolify, Dokploy, Portainer, and Docker Compose v2).
+# Edutren with Docker Compose: Dokploy, Portainer, or a plain server.
 #
-# Ready to paste directly into Coolify/Dokploy (no host bind mounts, no fixed subnet/IPs,
-# no hardcoded host ports, no source build context required).
+# The only value to fill in is the public address:
 #
-#   Coolify / Dokploy:
-#     1. Paste this file (or point to infra/docker-compose.selfhosted.yml).
-#     2. Set the required environment variables (see infra/.env.selfhosted.example).
-#     3. Attach your HTTPS domain to service `web` on container port 3000 (NOT `api`).
-#        `web` proxies `/api/v1/*` to `http://api:8080/api/v1` over the internal network.
+#   PUBLIC_APP_URL=https://erp.sekolah.sch.id
 #
-#   Standalone VPS with host reverse proxy (Caddy/Nginx/Cloudflare Tunnel):
-#     cd infra && docker compose -f docker-compose.selfhosted.yml -f docker-compose.host-ports.yml --env-file .env up -d
+# Everything else is created on the first start, like the binary installer does, and kept in the
+# `app_config` volume. Route the HTTPS domain to service `web`, port 3000 (not `api`).
 #
-#   Build images from source instead of pulling ghcr.io:
-#     cd infra && docker compose -f docker-compose.selfhosted.yml -f docker-compose.host-ports.yml -f docker-compose.build.yml --env-file .env up -d --build
+# Coolify:      use infra/coolify/docker-compose.yml, which also takes the address from the domain.
+# Plain server: add `-f docker-compose.host-ports.yml` to open the ports on 127.0.0.1.
+# Guides:       docs/07-deployment/dokploy-coolify.md, docs/07-deployment/docker-compose.md
 
 services:
   db:
     image: pgvector/pgvector:pg17
-    environment:
-      POSTGRES_USER: ${POSTGRES_USER:-edutren}
-      # Use hex/alphanumeric characters only (e.g. `openssl rand -hex 24`).
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD wajib diisi}
-      POSTGRES_DB: ${POSTGRES_DB:-edutren}
+    env_file: [{ path: .env, required: false }, { path: stack.env, required: false }]
+    entrypoint: ["sh", "-ec"]
+    # Nobody needs the superuser password: db-init uses the socket. The image still wants one.
+    command:
+      - |
+        export POSTGRES_USER="$${POSTGRES_USER:-edutren}" POSTGRES_DB="$${POSTGRES_DB:-edutren}"
+        export POSTGRES_PASSWORD="$${POSTGRES_PASSWORD:-$$(od -An -v -N32 -tx1 /dev/urandom | tr -d ' \n')}"
+        exec docker-entrypoint.sh postgres
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      - db_socket:/var/run/postgresql
     expose:
       - "5432"
     healthcheck:
-      # Check TCP 127.0.0.1 so Postgres is not marked healthy during temporary socket-only initdb.
-      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 5432 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      # Over TCP, because the temporary server of the first start only listens on the socket.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$${POSTGRES_USER:-edutren}\" -d \"$${POSTGRES_DB:-edutren}\""]
       interval: 5s
       timeout: 5s
       start_period: 15s
       retries: 12
     restart: unless-stopped
 
-  # Self-contained role/extension bootstrap (replaces host bind-mount ./postgres/init-rls-roles.sh).
-  # Safe to run on every deploy: creates missing roles/extensions and syncs role passwords from env.
+  # Runs once per deploy, then stops: creates the missing secrets, database roles, and extensions.
+  # Exited (0) is the normal state.
   db-init:
     image: pgvector/pgvector:pg17
     depends_on:
       db:
         condition: service_healthy
-    environment:
-      PGHOST: db
-      PGPORT: "5432"
-      PGUSER: ${POSTGRES_USER:-edutren}
-      PGPASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD wajib diisi}
-      PGDATABASE: ${POSTGRES_DB:-edutren}
-      EDUTREN_APP_PASSWORD: ${EDUTREN_APP_PASSWORD:?EDUTREN_APP_PASSWORD wajib diisi}
-      EDUTREN_MIGRATOR_PASSWORD: ${EDUTREN_MIGRATOR_PASSWORD:?EDUTREN_MIGRATOR_PASSWORD wajib diisi}
-    entrypoint: ["sh", "-eu", "-c"]
+    env_file: [{ path: .env, required: false }, { path: stack.env, required: false }]
+    volumes:
+      - db_socket:/var/run/postgresql
+      - app_config:/config
+    entrypoint: ["sh", "-euc"]
     command:
       - |
-        i=1
-        while [ "$$i" -le 10 ]; do
-          if psql -v ON_ERROR_STOP=1 \
-            -v app_pw="$$EDUTREN_APP_PASSWORD" \
-            -v mig_pw="$$EDUTREN_MIGRATOR_PASSWORD" \
-            -v target_db="$$PGDATABASE" <<'EOSQL'
-        SELECT format(
-          CASE WHEN EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'edutren_app')
-            THEN 'ALTER ROLE edutren_app WITH LOGIN NOINHERIT NOBYPASSRLS PASSWORD %L'
-            ELSE 'CREATE ROLE edutren_app LOGIN NOINHERIT NOBYPASSRLS PASSWORD %L'
-          END,
-          :'app_pw'
-        ) \gexec
+        export PGHOST=/var/run/postgresql PGUSER="$${POSTGRES_USER:-edutren}" PGDATABASE="$${POSTGRES_DB:-edutren}"
+        file=/config/.env
+        random() { od -An -v -N32 -tx1 /dev/urandom | tr -d ' \n'; }
+        saved() { [ ! -f "$$file" ] || sed -n "s/^$$1='\(.*\)'$$/\1/p" "$$file"; }
 
-        SELECT format(
-          CASE WHEN EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'edutren_migrator')
-            THEN 'ALTER ROLE edutren_migrator WITH LOGIN NOINHERIT PASSWORD %L'
-            ELSE 'CREATE ROLE edutren_migrator LOGIN NOINHERIT PASSWORD %L'
-          END,
-          :'mig_pw'
-        ) \gexec
+        # Stored credentials are encrypted with these secrets, so never replace lost ones silently.
+        if [ ! -s "$$file" ] && [ -z "$${JWT_ACCESS_SECRET:-}" ] &&
+          [ "$$(psql -tAc "SELECT 1 FROM pg_roles WHERE rolname = 'edutren_app'")" = 1 ]; then
+          echo "db-init GAGAL: database sudah berisi data, tetapi rahasianya tidak ditemukan." >&2
+          echo "Isi lagi JWT_ACCESS_SECRET, JWT_REFRESH_SECRET, dan EDUTREN_MODULE_DB_SECRET yang lama di environment, atau pulihkan volume app_config." >&2
+          exit 1
+        fi
 
-        SELECT format('ALTER DATABASE %I OWNER TO edutren_migrator', :'target_db') \gexec
+        # Order: environment, then the saved file, then a new random value.
+        : > "$$file.new"
+        for key in EDUTREN_APP_PASSWORD EDUTREN_MIGRATOR_PASSWORD JWT_ACCESS_SECRET JWT_REFRESH_SECRET \
+          EDUTREN_MODULE_DB_SECRET EDUTREN_MODULE_ARTIFACT_PUBLIC_KEY EDUTREN_SSO_SIGNING_KEY; do
+          eval "value=\$${$$key:-}"
+          case "$$value" in *"wajib diisi"*)
+            # Coolify saved the hint of older compose files as the value, which anyone can read.
+            echo "$$key berisi teks petunjuk, bukan rahasia; diganti otomatis." >&2
+            value= ;;
+          esac
+          [ -n "$$value" ] || value=$$(saved "$$key")
+          if [ -z "$$value" ]; then
+            value=$$(random)
+            # An Ed25519 private key: the fixed PKCS#8 header, then 32 random bytes.
+            [ "$$key" != EDUTREN_SSO_SIGNING_KEY ] || value=302e020100300506032b657004220420$$value
+          fi
+          export "$$key=$$value"
+          # A value with a quote cannot be saved; the API then reads it from its environment.
+          case "$$value" in *\'*) ;; *) echo "$$key='$$value'" >> "$$file.new" ;; esac
+        done
+        echo "DATABASE_URL='postgres://edutren_app:$$EDUTREN_APP_PASSWORD@db:5432/$$PGDATABASE'" >> "$$file.new"
+        echo "MIGRATION_DATABASE_URL='postgres://edutren_migrator:$$EDUTREN_MIGRATOR_PASSWORD@db:5432/$$PGDATABASE'" >> "$$file.new"
+        # Readable by the unprivileged API user; only db-init and api mount this volume.
+        chmod 444 "$$file.new"
+        mv "$$file.new" "$$file"
+
+        case "$${POSTGRES_PASSWORD:-}" in *"wajib diisi"*)
+          echo "ALTER ROLE CURRENT_USER PASSWORD '$$(random)'" | psql -q -v ON_ERROR_STOP=1 ;;
+        esac
+        psql -q -v ON_ERROR_STOP=1 -v app_pw="$$EDUTREN_APP_PASSWORD" \
+          -v mig_pw="$$EDUTREN_MIGRATOR_PASSWORD" -v target_db="$$PGDATABASE" <<'EOSQL'
+        SELECT 'CREATE ROLE edutren_app' WHERE NOT EXISTS
+          (SELECT 1 FROM pg_roles WHERE rolname = 'edutren_app') \gexec
+        SELECT 'CREATE ROLE edutren_migrator' WHERE NOT EXISTS
+          (SELECT 1 FROM pg_roles WHERE rolname = 'edutren_migrator') \gexec
+        ALTER ROLE edutren_app WITH LOGIN NOINHERIT NOBYPASSRLS PASSWORD :'app_pw';
+        ALTER ROLE edutren_migrator WITH LOGIN NOINHERIT PASSWORD :'mig_pw';
+
+        ALTER DATABASE :"target_db" OWNER TO edutren_migrator;
         ALTER SCHEMA public OWNER TO edutren_migrator;
         GRANT ALL ON SCHEMA public TO edutren_migrator;
 
+        SET client_min_messages = warning;
         CREATE EXTENSION IF NOT EXISTS pgcrypto;
         CREATE EXTENSION IF NOT EXISTS citext;
         CREATE EXTENSION IF NOT EXISTS btree_gist;
         EOSQL
-          then
-            exit 0
-          fi
-          echo "db-init attempt $$i failed; retrying in 2s..." >&2
-          i=$$((i + 1))
-          sleep 2
-        done
-        exit 1
+        echo "Database dan rahasia siap."
     restart: "no"
 
   api:
-    image: ${EDUTREN_IMAGE_REGISTRY:-ghcr.io/nazhoir}/edutren-api:${EDUTREN_VERSION:-main}
+    image: ghcr.io/nazhoir/edutren-api:${EDUTREN_VERSION:-latest}
+    # Optional settings (SMTP_HOST, EXPO_ACCESS_TOKEN, and so on) reach the server from here.
+    env_file: [{ path: .env, required: false }, { path: stack.env, required: false }]
     environment:
       APP_ENV: production
-      APP_MODE: all
       APP_HOST: "0.0.0.0"
       APP_PORT: "8080"
-      # Passwords must be URL-safe (generate with `openssl rand -hex 24`).
-      DATABASE_URL: postgres://edutren_app:${EDUTREN_APP_PASSWORD}@db:5432/${POSTGRES_DB:-edutren}
-      MIGRATION_DATABASE_URL: postgres://edutren_migrator:${EDUTREN_MIGRATOR_PASSWORD}@db:5432/${POSTGRES_DB:-edutren}
-      DATABASE_MAX_CONNECTIONS: ${DATABASE_MAX_CONNECTIONS:-20}
-      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?JWT_ACCESS_SECRET wajib diisi (minimal 32 karakter)}
-      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?JWT_REFRESH_SECRET wajib diisi (minimal 32 karakter)}
-      EDUTREN_MODULE_DB_SECRET: ${EDUTREN_MODULE_DB_SECRET:?EDUTREN_MODULE_DB_SECRET wajib diisi (minimal 32 karakter)}
-      EDUTREN_SSO_SIGNING_KEY: ${EDUTREN_SSO_SIGNING_KEY:-}
-      PUBLIC_APP_URL: ${PUBLIC_APP_URL:?PUBLIC_APP_URL wajib diisi (contoh https://erp.sekolah.sch.id)}
-      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-${PUBLIC_APP_URL}}
-      EDUTREN_LICENSE_PUBLIC_KEY: ${EDUTREN_LICENSE_PUBLIC_KEY:?EDUTREN_LICENSE_PUBLIC_KEY wajib diisi}
-      EDUTREN_MODULE_ARTIFACT_PUBLIC_KEY: ${EDUTREN_MODULE_ARTIFACT_PUBLIC_KEY:?EDUTREN_MODULE_ARTIFACT_PUBLIC_KEY wajib diisi}
-      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-127.0.0.1,::1}
-      # Optional integrations (empty strings are ignored by the server).
-      SMTP_HOST: ${SMTP_HOST:-}
-      SMTP_PORT: ${SMTP_PORT:-587}
-      SMTP_USERNAME: ${SMTP_USERNAME:-}
-      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
-      SMTP_FROM: ${SMTP_FROM:-Edutren <no-reply@edutren.local>}
-      EDUTREN_LICENSE_ACTIVATE_URL: ${EDUTREN_LICENSE_ACTIVATE_URL:-}
-      EDUTREN_LICENSE_DASHBOARD_URL: ${EDUTREN_LICENSE_DASHBOARD_URL:-}
-      EDUTREN_INSTALLATION_ID: ${EDUTREN_INSTALLATION_ID:-}
-      EDUTREN_DEMO_SANDBOX_SECRET: ${EDUTREN_DEMO_SANDBOX_SECRET:-}
+      PUBLIC_APP_URL: ${PUBLIC_APP_URL:?}
+      CORS_ALLOWED_ORIGINS: ${PUBLIC_APP_URL:?}
+      # Public key of the official license service (https://api.edutren.com/v1/licenses/public-key).
+      EDUTREN_LICENSE_PUBLIC_KEY: k4.public.vqKq9F8XM1FnmBT2kZH-o1PWOD4aeE65hDuNIdR8v_s
+      # `web` passes on the visitor's IP from the Docker network, whose range differs per server.
+      TRUSTED_PROXIES: 127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7
+    entrypoint: ["sh", "-ec", "set -a; . /app/.env; exec edutren-server"]
     volumes:
       - private_files:/var/lib/edutren/private
+      - app_config:/app:ro
     depends_on:
       db:
         condition: service_healthy
@@ -142,20 +147,12 @@ services:
     restart: unless-stopped
 
   web:
-    image: ${EDUTREN_IMAGE_REGISTRY:-ghcr.io/nazhoir}/edutren-web:${EDUTREN_VERSION:-main}
+    image: ghcr.io/nazhoir/edutren-web:${EDUTREN_VERSION:-latest}
     environment:
-      PORT: "3000"
-      HOST: "0.0.0.0"
-      PUBLIC_API_BASE_URL_INTERNAL: http://api:8080/api/v1
+      ORIGIN: ${PUBLIC_APP_URL:?}
       PUBLIC_API_BASE_URL: /api/v1
-      # Must match the exact public browser URL (no trailing slash) to pass CSRF checks.
-      ORIGIN: ${PUBLIC_ORIGIN:-${PUBLIC_APP_URL}}
-      PROTOCOL_HEADER: x-forwarded-proto
-      HOST_HEADER: x-forwarded-host
-      # Leave empty (WEB_ADDRESS_HEADER=) if clients can reach port 3000 without a reverse proxy.
-      ADDRESS_HEADER: ${WEB_ADDRESS_HEADER-x-forwarded-for}
-      XFF_DEPTH: ${WEB_XFF_DEPTH:-1}
-      BODY_SIZE_LIMIT: ${WEB_BODY_SIZE_LIMIT:-8M}
+      PUBLIC_API_BASE_URL_INTERNAL: http://api:8080/api/v1
+      ADDRESS_HEADER: x-forwarded-for
     depends_on:
       api:
         condition: service_healthy
@@ -178,3 +175,5 @@ services:
 volumes:
   postgres_data:
   private_files:
+  app_config:
+  db_socket:

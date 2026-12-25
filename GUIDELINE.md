@@ -217,7 +217,7 @@ Pelanggaran berikut **diketahui** dan dijadwalkan. Perbaiki lewat tugasnya, buka
 | §8.3 proses modul | sidecar belum memakai role DB per modul dan env bersih penuh | — | F3.05 |
 | §8.4 masking | sudah ditutup: helper terpusat `edutren-shared/src/pii.rs` | `pii_log_lint.py` | F1.06 (DONE) |
 | K-67 butir 8 | copot modul belum memeriksa data (snapshot 2026-12-19; cek PROGRESS) | — | F2.01 |
-| K-67 butir 6 | image Docker belum memuat sidecar dan node modul | — | F6.02 |
+| K-67 butir 6 | image node modul belum ada; modul di server lain memakai paket biner (K-96) | — | F6.02 |
 | §13 gate | `cargo test --workspace` hijau di F0.11 (status 2026-12-19; cek PROGRESS) | — | F0.11 (DONE) |
 
 Rincian dan bukti: `docs/system-analysis/05-gap-and-recommendations.md` dan `07-endpoint-inventory.md` (keduanya ditulis ulang di F0.06).

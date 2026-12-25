@@ -67,7 +67,7 @@ Sumber: manifest `backend/crates/modules/*/<kode>.module.json` (64 modul aplikas
 - [test-plan.md](./06-testing/test-plan.md), [test-cases.md](./06-testing/test-cases.md).
 
 ### Deployment dan operasi (`07-deployment`) — ditulis ulang di F0.08
-- [infrastructure.md](./07-deployment/infrastructure.md), [deployment-guide.md](./07-deployment/deployment-guide.md), [ci-cd-pipeline.md](./07-deployment/ci-cd-pipeline.md), [backup-restore-runbook.md](./07-deployment/backup-restore-runbook.md), [mobile-ota-pipeline.md](./07-deployment/mobile-ota-pipeline.md), [mobile-security-review.md](./07-deployment/mobile-security-review.md).
+- [infrastructure.md](./07-deployment/infrastructure.md), [deployment-guide.md](./07-deployment/deployment-guide.md), [docker-compose.md](./07-deployment/docker-compose.md), [dokploy-coolify.md](./07-deployment/dokploy-coolify.md), [ci-cd-pipeline.md](./07-deployment/ci-cd-pipeline.md), [backup-restore-runbook.md](./07-deployment/backup-restore-runbook.md), [mobile-ota-pipeline.md](./07-deployment/mobile-ota-pipeline.md), [mobile-security-review.md](./07-deployment/mobile-security-review.md).
 
 ### Spesifikasi modul (`modules`)
 - [modules/README.md](./modules/README.md): indeks 64 spesifikasi modul, [standar UI & CRUD](./modules/00-standar-ui-crud.md), [konvensi API/event/DB](./modules/01-konvensi-api-event-db.md). Lampiran A tiap modul dibangkitkan `tools/analysis/gen_module_specs.py`.

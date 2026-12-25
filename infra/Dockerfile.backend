@@ -14,10 +14,9 @@ COPY backend/migrations migrations
 # Workspace members (tests/authz, tests/tenant) must exist so the workspace manifest is valid.
 COPY backend/tests tests
 
-# The gateway (default feature: embedded modules) and the sidecar module binaries (`edutren-mod-*`).
-# Sidecar binaries are used when EDUTREN_MODULES=sidecar; they live in EDUTREN_MODULES_DIR.
-RUN cargo build --locked --release --bin edutren-server \
-    && cargo build --locked --release -p edutren-module-host --bins
+# Every module runs inside the gateway (default feature: embedded). The separate module binaries
+# are 4.7 GB and unused here; servers that run modules on their own get them from the binary release.
+RUN cargo build --locked --release --bin edutren-server
 
 FROM debian:bookworm-slim
 RUN apt-get update \
@@ -27,7 +26,6 @@ RUN apt-get update \
 
 WORKDIR /app
 COPY --from=build /src/target/release/edutren-server /usr/local/bin/edutren-server
-# Sidecar module binaries: `edutren-mod-<code>` and `edutren-module-unit`.
 RUN mkdir -p /opt/edutren/modules
 # Private file storage (EDUTREN_PRIVATE_STORAGE_DIR default). Owned by the app user so a named
 # volume mounted here starts out writable.
@@ -35,8 +33,6 @@ RUN mkdir -p /var/lib/edutren/private && chown edutren:edutren /var/lib/edutren/
 # License service URLs and the installation id (EDUTREN_CONFIG_FILE default). Mount another
 # file at this path to change them.
 COPY --from=build /src/crates/edutren-core/config/edutren.toml /etc/edutren/edutren.toml
-COPY --from=build /src/target/release/edutren-mod-* /opt/edutren/modules/
-COPY --from=build /src/target/release/edutren-module-unit /opt/edutren/modules/
 
 ENV APP_HOST=0.0.0.0 APP_PORT=8080 EDUTREN_MODULES_DIR=/opt/edutren/modules
 EXPOSE 8080

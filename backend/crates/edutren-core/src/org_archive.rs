@@ -540,46 +540,6 @@ async fn export_handler(
     Ok(response)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn verify_rejects_tampered_and_accepts_original() {
-        let rng = ring::rand::SystemRandom::new();
-        let pkcs8 = Ed25519KeyPair::generate_pkcs8(&rng).unwrap();
-        let signer = Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).unwrap();
-        let sections = vec![
-            Section {
-                name: "core:core_settings".into(),
-                rows: vec![json!({"setting_key": "zona_waktu", "value": "WIB"})],
-            },
-            Section {
-                name: "private_file_blobs".into(),
-                rows: vec![],
-            },
-        ];
-        let institution = Uuid::now_v7();
-        let archive = build_archive(institution, &sections, &signer).unwrap();
-        let public = signer.public_key().as_ref();
-
-        let (manifest, parsed) = verify_archive(&archive.ndjson, public).expect("arsip asli lulus");
-        assert_eq!(manifest.institution_id, institution);
-        assert_eq!(parsed.len(), 2);
-        assert_eq!(parsed[0].rows[0]["value"], "WIB");
-
-        let tampered = archive.ndjson.replace("\"WIB\"", "\"UTC\"");
-        let err = verify_archive(&tampered, public).unwrap_err();
-        assert_eq!(err.status_and_code().1, "ARCHIVE_SIGNATURE_INVALID");
-
-        let other =
-            Ed25519KeyPair::from_pkcs8(Ed25519KeyPair::generate_pkcs8(&rng).unwrap().as_ref())
-                .unwrap();
-        let err = verify_archive(&archive.ndjson, other.public_key().as_ref()).unwrap_err();
-        assert_eq!(err.status_and_code().1, "ARCHIVE_SIGNATURE_INVALID");
-    }
-}
-
 /// Writes private files from the archive after the database is committed. The storage key
 /// is the same as in the archive; content is verified with SHA-256 before writing.
 pub(crate) fn write_private_blobs(
@@ -769,4 +729,44 @@ pub async fn import_archive(
         sections: report,
         private_files_written: written,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn verify_rejects_tampered_and_accepts_original() {
+        let rng = ring::rand::SystemRandom::new();
+        let pkcs8 = Ed25519KeyPair::generate_pkcs8(&rng).unwrap();
+        let signer = Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).unwrap();
+        let sections = vec![
+            Section {
+                name: "core:core_settings".into(),
+                rows: vec![json!({"setting_key": "zona_waktu", "value": "WIB"})],
+            },
+            Section {
+                name: "private_file_blobs".into(),
+                rows: vec![],
+            },
+        ];
+        let institution = Uuid::now_v7();
+        let archive = build_archive(institution, &sections, &signer).unwrap();
+        let public = signer.public_key().as_ref();
+
+        let (manifest, parsed) = verify_archive(&archive.ndjson, public).expect("arsip asli lulus");
+        assert_eq!(manifest.institution_id, institution);
+        assert_eq!(parsed.len(), 2);
+        assert_eq!(parsed[0].rows[0]["value"], "WIB");
+
+        let tampered = archive.ndjson.replace("\"WIB\"", "\"UTC\"");
+        let err = verify_archive(&tampered, public).unwrap_err();
+        assert_eq!(err.status_and_code().1, "ARCHIVE_SIGNATURE_INVALID");
+
+        let other =
+            Ed25519KeyPair::from_pkcs8(Ed25519KeyPair::generate_pkcs8(&rng).unwrap().as_ref())
+                .unwrap();
+        let err = verify_archive(&archive.ndjson, other.public_key().as_ref()).unwrap_err();
+        assert_eq!(err.status_and_code().1, "ARCHIVE_SIGNATURE_INVALID");
+    }
 }

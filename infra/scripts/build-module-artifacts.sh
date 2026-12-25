@@ -24,6 +24,8 @@ mkdir -p "$out"
 cargo build --locked --release -p edutren-module-host --bins
 
 for bin in target/release/edutren-mod-*; do
+    # Cargo writes a dependency list (`<name>.d`) next to each binary.
+    [[ "$bin" == *.d ]] && continue
     name="$(basename "$bin")"
     artifact="$out/${name}-${arch}-linux"
     cp "$bin" "$artifact"

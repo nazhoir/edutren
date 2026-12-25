@@ -443,6 +443,38 @@ async fn delete_setting(
     }))))
 }
 
+/// `GET /api/v1/system/status` — public status (no authentication) read by
+/// clients when a page loads: the maintenance banner from the `maintenance_banner` key
+/// (the newest entry with a non-empty text value; this key is instance-level).
+#[derive(Debug, Serialize)]
+pub struct SystemStatusDto {
+    pub maintenance_banner: Option<String>,
+}
+
+pub async fn system_status(
+    State(state): State<AppState>,
+) -> Result<Json<ApiResponse<SystemStatusDto>>, AppError> {
+    let mut tx = crate::db::begin_system_tx(&state.pool).await?;
+    let banner: Option<String> = sqlx::query_scalar(
+        "SELECT value #>> '{}' FROM core_settings
+         WHERE setting_key = 'maintenance_banner'
+           AND jsonb_typeof(value) = 'string'
+           AND value #>> '{}' <> ''
+         ORDER BY updated_at DESC
+         LIMIT 1",
+    )
+    .fetch_optional(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(Json(ApiResponse::new(SystemStatusDto {
+        maintenance_banner: banner,
+    })))
+}
+
+pub fn status_router() -> Router<AppState> {
+    Router::new().route("/status", get(system_status))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -495,36 +527,4 @@ mod tests {
         assert!(validate_setting_value(banner, &json!("x".repeat(501))).is_err());
         assert!(validate_setting_value(banner, &json!(12)).is_err());
     }
-}
-
-/// `GET /api/v1/system/status` — public status (no authentication) read by
-/// clients when a page loads: the maintenance banner from the `maintenance_banner` key
-/// (the newest entry with a non-empty text value; this key is instance-level).
-#[derive(Debug, Serialize)]
-pub struct SystemStatusDto {
-    pub maintenance_banner: Option<String>,
-}
-
-pub async fn system_status(
-    State(state): State<AppState>,
-) -> Result<Json<ApiResponse<SystemStatusDto>>, AppError> {
-    let mut tx = crate::db::begin_system_tx(&state.pool).await?;
-    let banner: Option<String> = sqlx::query_scalar(
-        "SELECT value #>> '{}' FROM core_settings
-         WHERE setting_key = 'maintenance_banner'
-           AND jsonb_typeof(value) = 'string'
-           AND value #>> '{}' <> ''
-         ORDER BY updated_at DESC
-         LIMIT 1",
-    )
-    .fetch_optional(&mut *tx)
-    .await?;
-    tx.commit().await?;
-    Ok(Json(ApiResponse::new(SystemStatusDto {
-        maintenance_banner: banner,
-    })))
-}
-
-pub fn status_router() -> Router<AppState> {
-    Router::new().route("/status", get(system_status))
 }

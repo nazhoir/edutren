@@ -9,6 +9,5 @@ name = "edutren-license"
 path = "src/main.rs"
 
 [dependencies]
-anyhow.workspace = true
 chrono.workspace = true
 edutren-core = { path = "../../crates/edutren-core" }

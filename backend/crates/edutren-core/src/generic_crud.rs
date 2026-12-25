@@ -1553,15 +1553,6 @@ pub fn supported_tables() -> Vec<(&'static str, &'static str)> {
     UPDATABLE_TABLES.to_vec()
 }
 
-/// Module -> table map, for checking duplicates at startup.
-pub fn by_module() -> BTreeMap<&'static str, Vec<&'static str>> {
-    let mut out: BTreeMap<&'static str, Vec<&'static str>> = BTreeMap::new();
-    for (module, table) in UPDATABLE_TABLES {
-        out.entry(module).or_default().push(table);
-    }
-    out
-}
-
 /// Approval policy key for one generic table (`module/table`), the same as the
 /// `feature_key` used by the seed (`students/mod_students`).
 pub fn feature_key(module: &str, table: &str) -> String {

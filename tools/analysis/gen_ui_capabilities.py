@@ -1,8 +1,7 @@
 """Bangkitkan peta kapabilitas rute untuk UI nyata.
 
 Sumber: literal rute backend (modul + inti) beserta metode HTTP-nya, dibaca dengan
-parser berimbang yang sama seperti `real_routes.py`. UI memakai peta ini untuk
-menyembunyikan tombol yang endpoint-nya belum ada, bukan menampilkannya lalu 404.
+parser berimbang. UI memakai peta ini untuk menyembunyikan tombol yang endpoint-nya belum ada, bukan menampilkannya lalu 404.
 
 Keluaran: frontend/apps/web/src/lib/app/capabilities.ts
 """

@@ -6,8 +6,6 @@ pub mod reports;
 use axum::{
     Json, Router,
     extract::{Path, State},
-    http::StatusCode,
-    response::{IntoResponse, Response},
     routing::{get, patch, post},
 };
 use edutren_core::permissions::{
@@ -1745,69 +1743,6 @@ pub async fn change_status(
     .await?;
     tx.commit().await?;
     Ok(Json(ApiResponse::new(after)))
-}
-
-pub async fn create_sk(
-    State(state): State<AppState>,
-    auth: AuthContext,
-    Path(id): Path<Uuid>,
-) -> Result<Response, AppError> {
-    require_permission(&auth, Permission::HrWrite)?;
-    let (scope_type, scope_id) = auth.active_module_scope()?;
-    let employee: EmployeeRow = sqlx::query_as(
-        r#"
-        SELECT id, nik, full_name, birth_date, education, position, employment_type,
-               member_number, gender, gtk_type, employee_class, workforce_category,
-               employment_status, functional_role, data_verification_status,
-               status, created_at, nidn, functional_position
-        FROM m_employees.mod_employees WHERE id = $1 AND scope_type = $2 AND scope_id = $3
-        "#,
-    )
-    .bind(id)
-    .bind(scope_type.as_str())
-    .bind(scope_id)
-    .fetch_optional(&state.pool)
-    .await?
-    .ok_or_else(|| AppError::not_found("EMPLOYEE_NOT_FOUND", "Pegawai tidak ditemukan."))?;
-
-    let governance_mode = active_governance_mode(&state, &auth).await?;
-    if requires_sk_approval(governance_mode.as_deref()) {
-        let approval_id =
-            mod_approvals::issue_request(&state, &auth, "employees", employee.id, "SK_REVIEW")
-                .await?;
-        // Match the reply shape of the generic `202` path: the client uses
-        // `request.approver_roles` to name the approval target.
-        let approver_roles = mod_approvals::approver_roles(&state, &auth, approval_id).await?;
-        let body = ApiResponse::new(serde_json::json!({
-            "pending": true,
-            "message": "Perubahan diajukan dan menunggu persetujuan.",
-            "request": {
-                "id": approval_id,
-                "module_code": "employees",
-                "entity_id": employee.id,
-                "action": "sk",
-                "stage": "SK_REVIEW",
-                "status": "PENDING",
-                "approver_roles": approver_roles,
-            },
-        }));
-        return Ok((StatusCode::ACCEPTED, Json(body)).into_response());
-    }
-
-    let title = format!("Surat Keterangan Kerja {}", employee.full_name);
-    let body = format!(
-        "Dengan ini dinyatakan bahwa {} dengan NIK {} bertugas sebagai {} pada ruang kerja ini.",
-        employee.full_name,
-        employee.nik,
-        employee.position.as_deref().unwrap_or("staf")
-    );
-    let letter_id =
-        mod_letters::issue_letter_kind(&state, &auth, &title, &body, Some("SK")).await?;
-    Ok(Json(ApiResponse::new(serde_json::json!({
-        "letter_id": letter_id,
-        "employee_id": id
-    })))
-    .into_response())
 }
 
 /// BR-HR-02: a final SK_REVIEW decision issues the SK and then

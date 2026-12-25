@@ -97,11 +97,3 @@ export const updateDomainSchema = z.object({
 		)
 		.optional(),
 });
-
-export type LoginInput = z.infer<typeof loginSchema>;
-export type RegisterInput = z.infer<typeof setupSchema>;
-export type SetupInput = z.infer<typeof setupSchema>;
-export type ActivationInput = z.infer<typeof activationSchema>;
-export type InviteUserInput = z.infer<typeof inviteUserSchema>;
-export type CreateFoundationInput = z.infer<typeof createFoundationSchema>;
-export type CreateInstitutionInput = z.infer<typeof createInstitutionSchema>;

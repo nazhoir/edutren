@@ -315,25 +315,3 @@ export function listColumns(view: ViewConfig): FieldDef[] {
 		.filter((c): c is SchemaColumn => !!c)
 		.map((c) => fieldFor(view, c));
 }
-
-export function filterFields(view: ViewConfig): FieldDef[] {
-	const table = SCHEMA[view.table];
-	if (!table) return [];
-	const names =
-		view.filters ??
-		table.columns.filter((c) => c.kind === "enum").map((c) => c.name);
-	return names
-		.map((n) => table.columns.find((c) => c.name === n))
-		.filter((c): c is SchemaColumn => !!c)
-		.map((c) => fieldFor(view, c));
-}
-
-export function searchFieldNames(view: ViewConfig): string[] {
-	if (view.search) return view.search;
-	const table = SCHEMA[view.table];
-	return (table?.columns ?? [])
-		.filter((c) =>
-			["full_name", "name", "title", "code", "label"].includes(c.name),
-		)
-		.map((c) => c.name);
-}

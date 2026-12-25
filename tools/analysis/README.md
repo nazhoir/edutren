@@ -7,7 +7,6 @@ Alat audit statis yang menghasilkan angka di `docs/system-analysis/`. Jalankan d
 | `inventory.py` | Parse router Axum semua crate; hitung endpoint, endpoint tulis, guard peran, audit, endpoint tanpa scope (per handler, bukan per query) | `out/endpoints.json` |
 | `gen_inventory_md.py` | Bangun tabel `docs/system-analysis/07-endpoint-inventory.md` dari `out/endpoints.json` | Markdown |
 | `fkscan.py` | Daftar FK lintas modul dan pembacaan SQL tabel modul lain dari migrasi dan kode | `out/fk_cross.json` |
-| `gen_drawio.py` | Bangkitkan diagram: `python tools/analysis/gen_drawio.py docs/system-analysis/SYSTEM_WORKFLOW.drawio` | `.drawio` |
 | `check_plan.py` | Periksa setiap T-xxx terjadwal tepat sekali, dependensi tidak mundur milestone, setiap WP ada di PROGRESS | kode keluar 0/1 |
 | `check_endpoint_guards.py` | Bandingkan endpoint tulis dengan baseline `endpoint_guards.json`; gagal bila ada endpoint tulis baru tanpa baris harapan atau guard hilang | kode keluar 0/1 |
 | `db_lint.py` | Lint modularitas DB: tabel tanpa pemilik, RLS/FORCE hilang, FK dan SQL lintas modul di luar daftar beku, kolom uang pecahan, migrasi campur modul | kode keluar 0/1 |

@@ -30,6 +30,19 @@ archive_mode = on
 archive_command = 'test ! -f /var/lib/postgresql/wal-arsip/%f && cp %p /var/lib/postgresql/wal-arsip/%f'
 ```
 
+### Skrip bantu
+
+`infra/scripts/backup-restore.sh` membuat dump dengan checksum, menguji pemulihannya, dan menghapus dump lama:
+
+```bash
+export DATABASE_URL=postgres://...   # peran yang boleh membuat database, untuk verify
+infra/scripts/backup-restore.sh backup /var/backups/edutren
+infra/scripts/backup-restore.sh verify /var/backups/edutren/<berkas>.dump   # dipulihkan ke database sementara, lalu dihapus
+infra/scripts/backup-restore.sh prune /var/backups/edutren 14               # hapus dump yang lebih tua dari 14 hari
+```
+
+Skrip ini tidak mengenkripsi dump. Enkripsi seperti langkah 2 di atas sebelum menyalinnya ke luar server.
+
 ## 2. Uji pemulihan (bulanan, wajib)
 
 Dipulihkan ke **database uji terpisah**, bukan menimpa produksi. Langkah ini

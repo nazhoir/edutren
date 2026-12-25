@@ -41,6 +41,8 @@ sudo bash update.sh --version v0.3.0 --check-only
 
 `install.sh` lebih dulu memeriksa kesiapan server: dijalankan sebagai root, Linux dengan systemd, Ubuntu 24.04/26.04 atau Debian 13 (OS lain butuh `--force`), arsitektur x86_64/aarch64, memori dan ruang disk, perintah yang dibutuhkan, port 8080 dan 3000 masih kosong, Node.js 20+ (`--install-node` memasangnya; di Ubuntu 24.04 versi distribusi terlalu lama sehingga diambil dari repositori NodeSource), dan jaringan ke GitHub serta layanan lisensi. Bila semua lolos, ia mengunduh paket, mencocokkan `SHA256SUMS`, mengekstrak inti ke `/opt/edutren/releases/<versi>` dan web ke `/opt/edutren/web`, mengambil kunci publik lisensi dari layanan lisensi, membuat pasangan kunci penerbit modul di `/etc/edutren/module-publisher.pem` (bisa diganti `--license-public-key` dan `--module-public-key`), lalu menjalankan `edutren-server install` di bawah.
 
+Dijalankan dari terminal, `install.sh` bertanya tindakan bila Edutren sudah terpasang, pemasangan Node.js bila belum ada, dan alamat publik (isian bawaan: IP publik server). Bila kunci publik lisensi gagal diambil otomatis, skrip memintanya dan tidak melanjutkan tanpa kunci yang sah, karena API menolak berjalan tanpa kunci itu pada `APP_ENV=production`. Token lisensi diisi di `/setup`. Dengan `-y` tidak ada pertanyaan. Pemasangan ulang boleh dilakukan saat layanan sedang berjalan: biner baru disalin dulu, baru menggantikan yang lama.
+
 `update.sh` memeriksa server, membandingkan versi terpasang (`/opt/edutren/VERSION`) dengan versi tujuan, mencadangkan database dengan `pg_dump` dan folder web ke `/var/backups/edutren` (lewati dengan `--skip-backup`), mengunduh dan mencocokkan paket, lalu menjalankan `edutren-server upgrade`. Bila upgrade gagal, folder web lama dipulihkan dan skrip keluar dengan galat.
 
 **Berkas konfigurasi.** Alamat layanan lisensi dan ID instalasi ada di `/etc/edutren/edutren.toml`, bukan di `/etc/edutren/edutren.env`:
@@ -164,7 +166,7 @@ teks petunjuk `wajib diisi` dari berkas compose lama.
 
 Variabel opsional: [docker-compose.md §4](./docker-compose.md#opsional).
 
-Image rilis dibangun `.github/workflows/release.yml` dan dikirim ke GitHub Container Registry: `ghcr.io/nazhoir/edutren-api` dan `ghcr.io/nazhoir/edutren-web`, dengan tag `main` dan `sha-<commit>` untuk setiap merge ke `main`, serta `<versi>`, `<mayor>.<minor>`, dan `latest` untuk tag `v*` non-prerelease. Pilih versi lewat `EDUTREN_VERSION` di `infra/.env` (bawaan `latest`). Selama paket di ghcr masih privat, jalankan `docker login ghcr.io` dengan token GitHub ber-izin `read:packages` sebelum `pull`.
+Image rilis dibangun `.github/workflows/release.yml` dan dikirim ke GitHub Container Registry: `ghcr.io/nazhoir/edutren-api` dan `ghcr.io/nazhoir/edutren-web`, hanya saat rilis (tag `v*`), dengan tag `<versi>`, `<mayor>.<minor>`, `sha-<commit>`, dan `latest` untuk versi non-prarilis. Pilih versi lewat `EDUTREN_VERSION` di `infra/.env` (bawaan `latest`). Selama paket di ghcr masih privat, jalankan `docker login ghcr.io` dengan token GitHub ber-izin `read:packages` sebelum `pull`.
 
 ```bash
 cd infra

@@ -177,24 +177,6 @@ export interface FieldDef {
 
 export interface FieldOverride extends Partial<Omit<FieldDef, "name">> {}
 
-export type Scenario =
-	| "normal"
-	| "memuat"
-	| "kosong"
-	| "galat"
-	| "terlarang"
-	| "offline"
-	| "lambat"
-	| "nonaktif";
-
-export interface ApiErrorShape {
-	status: number;
-	code: string;
-	message: string;
-	ruleRef?: string;
-	fieldErrors?: Record<string, string>;
-}
-
 export interface Page<T> {
 	items: T[];
 	total: number;

@@ -26,7 +26,7 @@ edutren-platform/
 │   │   │                          journal, numbering, pdf_qr, tabular, http_helpers
 │   │   ├── module-host/           biner sidecar per layanan modul (src/bin/edutren-mod-*.rs, 36 biner + edutren-module-unit)
 │   │   └── modules/mod-*/         38 crate modul (63 ModuleCode, 67 manifest termasuk 4 platform)
-│   ├── services/                  layanan perangkat: pos-hardware-bridge, cbt-lan-node, face-recognition,
+│   ├── services/                  layanan perangkat: pos-hardware-bridge, cbt-lan-node,
 │   │                              neofeeder-bridge
 │   ├── migrations/                migrasi inti sqlx (143 berkas, terakhir 20261221000117_storage_email_version_demo.sql)
 │   └── tests/                     crate uji integrasi: authz/, tenant/ (butuh DB)

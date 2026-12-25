@@ -130,6 +130,8 @@ jobs:
         run: python tools/analysis/pii_log_lint.py
       - name: "Language gate: English routes, paths, and error codes (F2.07)"
         run: python tools/analysis/lang_gate.py
+      - name: Install and release script syntax
+        run: for file in infra/install/*.sh infra/scripts/*.sh tools/release/*.sh; do bash -n "$file"; done
       - name: Plan consistency
         run: python tools/analysis/check_plan.py
       - name: Manifest examples
@@ -149,7 +151,7 @@ jobs:
       - name: Module tooling self-tests
         run: |
           python tools/modules/edutren_pack.py self-test
-          python tools/modules/gen_module_migration.py --self-test
+          python tools/analysis/gen_module_migration.py --self-test
       - uses: actions/setup-node@v6
         with:
           node-version: "22"

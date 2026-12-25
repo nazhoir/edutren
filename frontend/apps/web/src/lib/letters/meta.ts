@@ -36,16 +36,3 @@ export function loadLetterMeta(workspace: string, letterId: string): LetterPrint
 		signerName: text(entry.signerName),
 	};
 }
-
-export function saveLetterMeta(workspace: string, letterId: string, meta: LetterPrintMeta): void {
-	const all = readAll(workspace);
-	delete all[letterId];
-	all[letterId] = meta;
-	const ids = Object.keys(all);
-	for (const old of ids.slice(0, Math.max(0, ids.length - MAX_ENTRIES))) delete all[old];
-	try {
-		localStorage.setItem(key(workspace), JSON.stringify(all));
-	} catch {
-		// Storage can be full or blocked; printing still works with the defaults.
-	}
-}

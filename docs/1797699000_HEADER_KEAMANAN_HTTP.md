@@ -102,7 +102,7 @@ Catatan "CSP web belum ada" di atas keliru: `frontend/apps/web/vite.config.ts` s
 
 ### Pemindaian OWASP ZAP baseline (`ghcr.io/zaproxy/zaproxy:stable`, `zap-baseline.py`, pasif)
 
-Laporan JSON: `docs/reports/zap-20261220/` (`web.json` akhir, `web-awal.json` sebelum COOP/CORP, `api.json`).
+Laporan JSON mentah tidak disimpan di repo (K-97; masih ada di riwayat Git: `web.json` akhir, `web-awal.json` sebelum COOP/CORP, `api.json`).
 
 | Target | FAIL | High | Medium | Low | Info |
 |---|---|---|---|---|---|

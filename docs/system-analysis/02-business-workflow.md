@@ -63,7 +63,7 @@ Catatan umum:
 Diagram: halaman *Approval and Rejection Flow*.
 
 1. **Aktor**: pengaju (pegawai, bendahara, admin, sistem), approver per tahap (sesuai kategori; default `INSTITUTION_ADMIN`).
-2. **Trigger** [AKTUAL]: `employees.create_sk` (institusi `MANAGED`), `expenses.create_claim`, dan `time_off.create_request`. Pengguna juga dapat membuat request manual lewat `POST /approvals`. `letters` dan `invoicing` **belum** memakai engine approvals.
+2. **Trigger** [AKTUAL]: `hr_admin::create_sk_document`/`issue_sk_document` (institusi `MANAGED`), `expenses.create_claim`, dan `time_off.create_request`. Pengguna juga dapat membuat request manual lewat `POST /approvals`. `letters` dan `invoicing` **belum** memakai engine approvals.
 3. **Input**: `module_code`, `entity_id` (UUID), `stage`, dan `category_code` opsional (`mod_approval_categories`, langkah di `mod_approval_steps` dengan `approver_role`). Tanpa `category_code`, sistem membuat kategori default per modul saat itu juga (`SK_REVIEW`, `EXPENSE_CLAIM`, `LEAVE`) dengan satu langkah `INSTITUTION_ADMIN` (T-032).
 4. **Tahapan**:
    - Pengaju membuat `mod_approval_requests` lewat `ApprovalBridge` (menulis juga `core_integration_outbox`). Event outbox membawa `foundation_id`/`institution_id` sumber.
@@ -117,7 +117,7 @@ Diagram: halaman *Approval and Rejection Flow*.
 1. **Aktor**: HR (`HR_ROLES`), pelamar, kepala unit.
 2. **Trigger**: lowongan dibuka dan pelamar masuk.
 3. **Input**: data pelamar (`mod_applicants`), ijazah, dokumen.
-4. **Tahapan** [AKTUAL]: pelamar bergerak melalui tahap (`move_stage`) → `convert` memakai `issue_employee` (validasi NIK 16 digit, ≥ 2 riwayat pendidikan, ijazah untuk SLTA+, pembuatan/penautan `core_persons` lewat `edutren_ensure_person`) dalam satu transaksi → pegawai `PENDING_SK` bila institusi `MANAGED`, selain itu `ACTIVE` → `create_sk`: pada institusi `MANAGED` dibuat approval `SK_REVIEW` (kategori default); pada `STANDALONE`/`AFFILIATED` surat terbit via `letters`.
+4. **Tahapan** [AKTUAL]: pelamar bergerak melalui tahap (`move_stage`) → `convert` memakai `issue_employee` (validasi NIK 16 digit, ≥ 2 riwayat pendidikan, ijazah untuk SLTA+, pembuatan/penautan `core_persons` lewat `edutren_ensure_person`) dalam satu transaksi → pegawai `PENDING_SK` bila institusi `MANAGED`, selain itu `ACTIVE` → SK dicatat di registri `hr_sk_documents`: pada institusi `MANAGED` dibuat approval `SK_REVIEW`; setelah SK terbit pegawai menjadi `ACTIVE`.
 5. **Keputusan**: NIK sudah terdaftar di scope? Mode tata kelola institusi (`MANAGED` atau bukan)?
 6. **Approval**: hanya `MANAGED`, kategori `SK_REVIEW` (langkah `INSTITUTION_ADMIN`). Keputusan final diantrekan ke outbox; worker menerbitkan SK via `mod_letters` lalu mengubah status pegawai `PENDING_SK` → `ACTIVE` (atau `REJECTED_SK`), sehingga pemohon tidak dapat menerbitkan SK sendiri (BR-HR-02).
 7. **Status** (CHECK constraint): pelamar `APPLIED → SCREENING → INTERVIEW → OFFER → HIRED` atau `REJECTED`; pegawai `PENDING_SK`/`ACTIVE`/`REJECTED_SK`; approval `PENDING/APPROVED/REJECTED/REVISION_REQUESTED/CANCELLED`.

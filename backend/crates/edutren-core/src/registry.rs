@@ -139,25 +139,6 @@ impl ModuleRegistry {
         Ok(set)
     }
 
-    /// K-51: whether the module applies to this workspace scale according to the manifest
-    /// (`applies_to.scopes`). Unknown module → `true` (left to other validation).
-    pub async fn module_applies_to_scope(
-        &self,
-        scope_type: ScopeType,
-        module_code: &str,
-    ) -> Result<bool, AppError> {
-        let catalog = self.catalog().await?;
-        let Some(manifest) = catalog.iter().find(|m| m.id == module_code) else {
-            return Ok(true);
-        };
-        let scope = match scope_type {
-            ScopeType::Foundation => "foundation",
-            ScopeType::Institution => "institution",
-        };
-        Ok(manifest.applies_to.scopes.is_empty()
-            || manifest.applies_to.scopes.iter().any(|s| s == scope))
-    }
-
     pub async fn get_enabled_modules(
         &self,
         scope_type: ScopeType,

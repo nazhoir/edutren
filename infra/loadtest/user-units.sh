@@ -30,7 +30,7 @@ PORT_BASE=${EDUTREN_MODULE_PORT_BASE:-8100}
 
 # Two groups: finance (9 modules) and the rest. The split follows the domain,
 # not the trust tier — `trust_tier` validation for combining does not exist yet
-# (see docs/1797357687_WP42_UNIT_GABUNGAN.md §3).
+# (see docs/system-analysis/11-module-runtime-analysis.md).
 GROUP_FINANCE="mod-accounting,mod-invoicing,mod-journal,mod-wallet,mod-pos,mod-inventory,mod-expenses,mod-payroll,mod-assets"
 GROUP_REST="mod-academic,mod-appraisals,mod-approvals,mod-attendance,mod-boarding,mod-courses,mod-cbt,mod-counseling,mod-elearning,mod-employees,mod-higher-ed,mod-id-cards,mod-industry,mod-letters,mod-library,mod-pddikti,mod-qa,mod-recruitment,mod-repository,mod-sign,mod-student-affairs,mod-students,mod-teaching-modules,mod-time-off,mod-website,mod-federation"
 FINANCE_PORT=${FINANCE_PORT:-8140}

@@ -573,10 +573,19 @@ gather_configuration() {
         if license_key="$(fetch_license_key)"; then
             echo "Kunci publik lisensi diambil otomatis dari layanan Edutren."
         elif is_interactive; then
+            # APP_ENV=production refuses to start without this key, so it is required.
             echo "PERINGATAN: Kunci publik lisensi gagal diambil otomatis dari $LICENSE_SERVICE."
-            echo "Kosongkan bila ingin diisi nanti (pembuatan ruang kerja di /setup butuh kunci ini)."
-            read -r -p "Kunci publik lisensi (opsional): " license_key
-            license_key="${license_key// /}"
+            echo "API Edutren tidak bisa berjalan tanpa kunci ini. Salin kunci publik (k4.public....)"
+            echo "dari dashboard Edutren atau dari $LICENSE_SERVICE/v1/licenses/public-key."
+            while :; do
+                read -r -p "Kunci publik lisensi: " license_key \
+                    || die "kunci publik lisensi belum diisi; pakai --license-public-key"
+                license_key="${license_key// /}"
+                if [[ "$license_key" =~ ^(k4\.public\.)?[A-Za-z0-9_-]{43}$ ]] || [[ "$license_key" =~ ^[0-9a-fA-F]{64}$ ]]; then
+                    break
+                fi
+                echo "  Kunci harus berbentuk k4.public.… (atau base64url/hex 32 byte), tanpa spasi."
+            done
         else
             die "kunci publik lisensi tidak bisa diambil dari $LICENSE_SERVICE; isi --license-public-key"
         fi

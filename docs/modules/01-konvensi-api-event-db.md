@@ -76,7 +76,7 @@ Bentuk galat seragam (`edutren_shared::ErrorBody`):
 - FK lintas modul hanya ke tabel yang dipublikasikan penerbit
   (`data.public_tables`); selebihnya lewat port/API, bukan FK langsung.
 - Migrasi baru maju-saja dan tidak boleh mengubah berkas lama. Untuk tabel baru
-  pakai generator: `python tools/modules/gen_module_migration.py <modul>`.
+  pakai generator: `python tools/analysis/gen_module_migration.py <modul>`.
 - Tabel ledger/keuangan masuk `data.uninstall.protected_tables` (arsip, bukan
   purge).
 
@@ -96,5 +96,5 @@ python tools/analysis/gen_event_catalog.py --check
 python tools/analysis/check_event_contracts.py
 python tools/analysis/check_module_conformance.py
 python tools/modules/edutren_pack.py self-test
-python tools/modules/gen_module_migration.py --self-test
+python tools/analysis/gen_module_migration.py --self-test
 ```

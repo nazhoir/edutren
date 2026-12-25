@@ -60,7 +60,7 @@ Browser / Expo ─► edutren-server (gerbang)
 |---|---|---|
 | Inti (`edutren-core`) | identitas, ruang kerja, registri, domain, izin, audit, outbox, idempotensi, arsip | Tidak |
 | Modul resmi | 63 kode modul (`mod-*`, 38 crate) | Ya, bila belum berdata |
-| Konektor dan layanan | `services/` (pos-hardware-bridge, cbt-lan-node, face-recognition, neofeeder-bridge) berisi logika library, belum binary | Bukan modul; status K-11 |
+| Konektor dan layanan | `services/` (pos-hardware-bridge, cbt-lan-node, neofeeder-bridge) berisi logika library, belum binary | Bukan modul; status K-11 |
 
 ### 2.2 Model eksekusi
 

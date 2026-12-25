@@ -45,7 +45,6 @@ members = [
     "crates/modules/mod-google-workspace",
     "services/pos-hardware-bridge",
     "services/cbt-lan-node",
-    "services/face-recognition",
     "services/neofeeder-bridge",
     "bins/edutren-server",
     "bins/edutren-agent",
@@ -55,7 +54,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.1.4"
+version = "0.1.5"
 edition = "2024"
 license = "Apache-2.0"
 

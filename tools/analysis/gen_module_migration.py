@@ -2,6 +2,7 @@
 """Generator potongan migrasi tenancy modul.
 
 Pemakaian:
+  python tools/analysis/gen_module_migration.py <module_id>            # semua tabel di manifest
   python tools/analysis/gen_module_migration.py <module_id> --table <nama_tabel> [--allow-new]
   python tools/analysis/gen_module_migration.py --self-test
 
@@ -76,20 +77,23 @@ def main(argv):
     if "--self-test" in argv:
         self_test()
         return 0
-    if not argv or argv[0].startswith("-") or "--table" not in argv:
+    if not argv or argv[0].startswith("-"):
         print(__doc__)
         return 2
     module_id = argv[0]
+    path, manifest = find_module(module_id)
+    if manifest is None:
+        print(f"GAGAL: manifest modul '{module_id}' tidak ditemukan")
+        return 1
+    declared = [t["name"] for t in manifest.get("data", {}).get("tables", [])]
+    if "--table" not in argv:
+        print("\n".join(render(table, module_id) for table in declared))
+        return 0
     table_index = argv.index("--table") + 1
     if table_index >= len(argv):
         print(__doc__)
         return 2
     table = argv[table_index]
-    path, manifest = find_module(module_id)
-    if manifest is None:
-        print(f"GAGAL: manifest modul '{module_id}' tidak ditemukan")
-        return 1
-    declared = {t["name"] for t in manifest.get("data", {}).get("tables", [])}
     if table not in declared and "--allow-new" not in argv:
         print(f"GAGAL: '{table}' tidak ada di data.tables {path.name}; pakai --allow-new bila memang tabel baru")
         return 1

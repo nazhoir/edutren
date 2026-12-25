@@ -11,9 +11,6 @@ migrations_changed=false
 frontend=false
 analysis=false
 supply_chain=false
-release_scripts=false
-image_api=false
-image_web=false
 declare -A pkg_set=()
 
 select_all() {
@@ -23,9 +20,6 @@ select_all() {
   frontend=true
   analysis=true
   supply_chain=true
-  release_scripts=true
-  image_api=true
-  image_web=true
 }
 
 crate_name_for() {
@@ -42,16 +36,13 @@ while IFS= read -r file; do
       select_all ;;
     backend/Cargo.toml | backend/Cargo.lock | backend/deny.toml)
       backend_full=true
-      supply_chain=true
-      image_api=true ;;
+      supply_chain=true ;;
     backend/migrations/*)
       backend_full=true
-      migrations_changed=true
-      image_api=true ;;
+      migrations_changed=true ;;
     backend/crates/edutren-core/* | backend/crates/edutren-shared/* | backend/crates/module-host/* | backend/bins/* | backend/tests/*)
       backend_full=true
-      analysis=true
-      image_api=true ;;
+      analysis=true ;;
     backend/crates/modules/*/* | backend/services/*/*)
       # Resolve the enclosing crate so only changed module(s) get compiled/tested.
       dir=$(echo "$file" | awk -F/ '{print $1"/"$2"/"$3"/"$4}')
@@ -64,34 +55,21 @@ while IFS= read -r file; do
       else
         backend_full=true
       fi
-      analysis=true
-      image_api=true ;;
+      analysis=true ;;
     backend/*)
-      backend_full=true
-      image_api=true ;;
+      backend_full=true ;;
     frontend/package.json | frontend/bun.lock | frontend/apps/*/package.json)
       frontend=true
-      supply_chain=true
-      image_web=true ;;
+      supply_chain=true ;;
     frontend/apps/web/src/lib/app/capabilities.ts)
       frontend=true
-      analysis=true
-      image_web=true ;;
+      analysis=true ;;
     frontend/*)
-      frontend=true
-      image_web=true ;;
+      frontend=true ;;
     tools/analysis/* | tools/modules/* | docs/system-analysis/* | docs/modules/*)
       analysis=true ;;
-    infra/Dockerfile.backend)
-      image_api=true ;;
-    infra/Dockerfile.web)
-      image_web=true ;;
-    infra/install/* | tools/release/*)
-      release_scripts=true ;;
-    .github/workflows/release.yml)
-      release_scripts=true
-      image_api=true
-      image_web=true ;;
+    infra/install/* | infra/scripts/* | tools/release/*)
+      analysis=true ;;
   esac
 done
 
@@ -111,21 +89,6 @@ if [ "$backend_full" = true ] || [ -n "$backend_packages" ]; then
   backend_any=true
 fi
 
-images_json="[]"
-imgs=()
-[ "$image_api" = true ] && imgs+=('{"name":"api","dockerfile":"infra/Dockerfile.backend"}')
-[ "$image_web" = true ] && imgs+=('{"name":"web","dockerfile":"infra/Dockerfile.web"}')
-if [ ${#imgs[@]} -gt 0 ]; then
-  images_json="[$(IFS=,; echo "${imgs[*]}")]"
-fi
-
-# Dual-arch binary packages rebuild core + sidecar + all 67 modules + web, so only run them
-# on full runs (release tags `v*`, manual dispatch) or when release/install tooling changes.
-build_binaries=false
-if [ "$full" = true ] || [ "$release_scripts" = true ]; then
-  build_binaries=true
-fi
-
 echo "full=$full"
 echo "backend_full=$backend_full"
 echo "backend_any=$backend_any"
@@ -135,8 +98,3 @@ echo "migrations_changed=$migrations_changed"
 echo "frontend=$frontend"
 echo "analysis=$analysis"
 echo "supply_chain=$supply_chain"
-echo "release_scripts=$release_scripts"
-echo "image_api=$image_api"
-echo "image_web=$image_web"
-echo "images=$images_json"
-echo "build_binaries=$build_binaries"

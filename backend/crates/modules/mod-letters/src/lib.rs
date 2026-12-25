@@ -252,16 +252,6 @@ pub async fn list(
     })))
 }
 
-/// Creates a numbered letter and returns its id. Reused by other modules for SK generation.
-pub async fn issue_letter(
-    state: &AppState,
-    auth: &AuthContext,
-    title: &str,
-    body: &str,
-) -> Result<Uuid, AppError> {
-    issue_letter_kind(state, auth, title, body, None).await
-}
-
 /// Issue a letter with a document type (K-51): `kind` picks the `(LETTER, kind)`
 /// format when it exists, then the `LETTER` subject default format, then the default pattern.
 pub async fn issue_letter_kind(

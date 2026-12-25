@@ -16,7 +16,7 @@
 | Rute web | `/modules/letters` (surat), `/modules/letters/{id}` (target), `/modules/letters/templates` (target) |
 | Menu | Plugin › Tata Kelola › Surat & Perizinan |
 | Prasyarat (informasi) | `sign` |
-| Dipakai oleh | `employees` (SK lewat `issue_letter`; `mod_employees.sk_letter_id`) |
+| Dipakai oleh | `employees` (SK lewat `issue_letter_kind`; `mod_employees.sk_letter_id`) |
 | Status implementasi | Backend: buat surat bernomor otomatis, tanda tangani (membuat dokumen `sign`). UI web: generik (buat + Tanda Tangani). Mobile: — |
 
 ## 2. Tujuan dan Ruang Lingkup
@@ -35,7 +35,7 @@ pencabutan, arsip surat masuk/keluar, permohonan izin (target).
 |---|---|---|---|---|
 | F-01 | Surat bernomor | Judul + isi; nomor unik per ruang kerja dari mesin nomor urut. | Ada | FR-GOV-03 |
 | F-02 | Tanda tangan elektronik | Membuat dokumen bersegel di `sign` dan menautkan `sign_document_id`; sekali saja. | Ada | FR-GOV-02 |
-| F-03 | Terbit dari modul lain | `issue_letter` dipakai `employees` untuk SK. | Ada | BR-HR-02 |
+| F-03 | Terbit dari modul lain | `issue_letter_kind` dipakai `employees` untuk SK. | Ada | BR-HR-02 |
 | F-04 | Templat surat | Jenis surat, kop, variabel (`{nama_penerima}`, `{nomor_surat}`, dll.), pola nomor per jenis, favorit/default. | Ada | — |
 | F-05 | Persetujuan sebelum tanda tangan | Kategori approval per jenis surat. | Ada (`ApprovalPort` mengirim permintaan `LETTER_APPROVAL` saat status beralih ke `PENDING` dan menyimpan `approval_request_id`) | catatan WP-2.1 |
 | F-06 | Surat masuk/keluar | Register surat masuk (pengirim, perihal, disposisi). | Ada (API & DB; UI register lanjutan) | — |

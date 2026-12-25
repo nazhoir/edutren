@@ -105,33 +105,6 @@ impl AuthContext {
         .await?)
     }
 
-    /// Whether student `student_id` is a child of the calling guardian.
-    pub async fn guardian_of(&self, pool: &PgPool, student_id: Uuid) -> Result<bool, AppError> {
-        let (scope_type, scope_id) = self.active_module_scope()?;
-        let target: Option<Option<Uuid>> = sqlx::query_scalar(
-            "SELECT person_id FROM m_students.mod_students
-             WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
-        )
-        .bind(student_id)
-        .bind(scope_type.as_str())
-        .bind(scope_id)
-        .fetch_optional(pool)
-        .await?;
-        let (Some(guardian), Some(student)) = (self.linked_person(pool).await?, target.flatten())
-        else {
-            return Ok(false);
-        };
-        let linked: Option<i32> = sqlx::query_scalar(
-            "SELECT 1 FROM core_guardianships
-             WHERE guardian_person_id = $1 AND student_person_id = $2",
-        )
-        .bind(guardian)
-        .bind(student)
-        .fetch_optional(pool)
-        .await?;
-        Ok(linked.is_some())
-    }
-
     /// The caller's `mod_students.id` in the active workspace, from the token only.
     /// `STUDENT_NOT_LINKED` when the account is not linked to any student record.
     pub async fn current_student(&self, pool: &PgPool) -> Result<Uuid, AppError> {

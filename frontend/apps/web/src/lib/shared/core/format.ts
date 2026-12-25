@@ -102,24 +102,6 @@ function islamic(value: unknown, opts: Intl.DateTimeFormatOptions): string {
 	}
 }
 
-/** Full Hijri date, e.g. "2 Rajab 1448 H" (for pondok/diniyah). */
-export function hijriDateId(
-	value: unknown,
-	style: "short" | "long" = "long",
-): string {
-	return islamic(value, { day: "numeric", month: style, year: "numeric" });
-}
-
-/** Short Hijri number for calendar cells: "2 Raj." */
-export function hijriDayId(value: unknown): string {
-	return islamic(value, { day: "numeric", month: "short" });
-}
-
-/** Hijri month & year for calendar titles: "Rajab 1448 H". */
-export function hijriMonthId(value: unknown): string {
-	return islamic(value, { month: "long", year: "numeric" });
-}
-
 export function dayDateId(value: unknown): string {
 	const date = toDate(value);
 	if (!date) return "—";
@@ -190,13 +172,6 @@ export function minutesToClock(value: unknown): string {
 	return `${String(Math.floor(n / 60)).padStart(2, "0")}.${String(n % 60).padStart(2, "0")}`;
 }
 
-export function daysBetween(a: unknown, b: unknown): number {
-	const da = toDate(a);
-	const db = toDate(b);
-	if (!da || !db) return 0;
-	return Math.round((db.getTime() - da.getTime()) / 86_400_000);
-}
-
 export function isoDate(date: Date): string {
 	const d = wib(date);
 	return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
@@ -225,10 +200,6 @@ export function initials(name: unknown): string {
 
 export function bool(value: unknown): string {
 	return value ? "Ya" : "Tidak";
-}
-
-export function plural(count: number, noun: string): string {
-	return `${numberFmt.format(count)} ${noun}`;
 }
 
 export function fileSize(bytes: number): string {

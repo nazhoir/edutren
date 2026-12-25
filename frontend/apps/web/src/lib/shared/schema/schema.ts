@@ -122,10 +122,6 @@ export function column(
 	return SCHEMA[tableName]?.columns.find((col) => col.name === name);
 }
 
-export function enumValues(tableName: string, name: string): string[] {
-	return column(tableName, name)?.enum ?? [];
-}
-
 /** Tabel yang merujuk ke `target` (anak untuk tab detail). */
 export function childTables(target: string): { table: string; fk: string }[] {
 	const out: { table: string; fk: string }[] = [];

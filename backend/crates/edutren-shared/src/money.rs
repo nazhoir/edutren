@@ -9,8 +9,6 @@ use utoipa::ToSchema;
 pub struct Money(pub i64);
 
 impl Money {
-    pub const ZERO: Self = Self(0);
-
     pub const fn from_idr(amount: i64) -> Self {
         Self(amount)
     }

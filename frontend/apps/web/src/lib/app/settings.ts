@@ -29,7 +29,6 @@ export const SETTING_SPECS = [
 ] as const;
 
 export type SettingKey = (typeof SETTING_SPECS)[number]["key"];
-export type SettingKind = (typeof SETTING_SPECS)[number]["kind"];
 
 export interface SettingDefaults {
 	notification_digest: boolean;
@@ -46,13 +45,6 @@ export const SETTING_DEFAULTS: SettingDefaults = {
 const SPEC_BY_KEY = new Map<string, (typeof SETTING_SPECS)[number]>(
 	SETTING_SPECS.map((spec) => [spec.key, spec]),
 );
-
-/** Unknown keys (e.g. the removed `identitas`, `penomoran`) → `null`. */
-export function settingSpec(
-	key: string,
-): (typeof SETTING_SPECS)[number] | null {
-	return SPEC_BY_KEY.get(key) ?? null;
-}
 
 /**
  * Validate a value per key type; error messages match the backend
@@ -147,7 +139,3 @@ export function formProblem(current: SettingDefaults): string | null {
 		current.maintenance_banner.trim(),
 	);
 }
-
-/** Built-in roles relevant to the MFA policy in the UI (display order). */
-export const MFA_POLICY_HINT =
-	"Peran yang dicentang wajib mendaftarkan aplikasi autentikator saat masuk pertama kali. Perubahan berlaku untuk semua pengguna ruang kerja ini.";

@@ -41,5 +41,9 @@ Aplikasi mobile resmi (gratis) dibangun manual dengan `eas build` / `eas submit`
 
 ## 4. `release.yml` (Image Container dan Paket Biner)
 
-1. **`images`** (matriks `api` dan `web`): Buildx membangun `infra/Dockerfile.backend` dan `infra/Dockerfile.web`. Pada `pull_request` image hanya dibangun. Pada `push` ke `main` image dikirim ke `ghcr.io/<pemilik>/edutren-api` dan `ghcr.io/<pemilik>/edutren-web` dengan tag `main` dan `sha-<commit>`; pada tag `v*` dengan tag versi, `<mayor>.<minor>`, dan `latest`. Digest dicetak di ringkasan job untuk ditandatangani offline (`tools/release/sign_image.sh`). Memakai `GITHUB_TOKEN` dengan izin `packages: write`; tidak ada rahasia tambahan.
-2. **`binaries`** (hanya tag `v*`): `tools/release/package-binaries.sh <tag>` membangun inti mode sidecar, `edutren-agent`, `edutren-license`, biner modul, dan web adapter-node, lalu mengunggahnya beserta `SHA256SUMS` ke GitHub Release. `index.json` modul ditandatangani offline (`tools/release/sign_release.sh`).
+Hanya berjalan untuk tag rilis `v*`. Pull request dan push ke `main` tidak membangun image maupun paket biner; perubahan kode tetap diperiksa `ci.yml`, termasuk sintaks skrip pemasang dan rilis (K-98).
+
+Run manual (tab Actions > Release > Run workflow) adalah bangun percobaan: image tidak dikirim ke ghcr.io, dan paket biner hanya disimpan sebagai artefak workflow selama 14 hari. Pakai ini setelah mengubah `infra/Dockerfile.*` atau `tools/release/`, sebelum membuat tag.
+
+1. **`images`** (matriks `api` dan `web`): Buildx membangun `infra/Dockerfile.backend` dan `infra/Dockerfile.web`, lalu mengirimnya ke `ghcr.io/<pemilik>/edutren-api` dan `ghcr.io/<pemilik>/edutren-web` dengan tag versi, `<mayor>.<minor>`, `sha-<commit>`, dan `latest` (`latest` tidak untuk versi prarilis). Digest dicetak di ringkasan job untuk ditandatangani offline (`tools/release/sign_image.sh`). Memakai `GITHUB_TOKEN` dengan izin `packages: write`; tidak ada rahasia tambahan.
+2. **`binaries`** (x86_64 dan aarch64): `tools/release/package-binaries.sh <tag>` membangun inti mode sidecar, `edutren-agent`, `edutren-license`, biner modul, dan web adapter-node, lalu mengunggahnya beserta `SHA256SUMS` ke GitHub Release. `index.json` modul ditandatangani offline (`tools/release/sign_release.sh`).

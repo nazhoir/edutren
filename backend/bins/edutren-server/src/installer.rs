@@ -387,9 +387,14 @@ mod unix_install {
             anyhow::bail!("Pemasang ini hanya untuk Linux (Ubuntu/Debian).");
         }
         require_root()?;
-        if cfg!(feature = "embedded") {
+        // Only an env file that asks for sidecar modules conflicts with an embedded
+        // binary; a fresh env file is written for the binary's own mode.
+        if cfg!(feature = "embedded")
+            && Path::new(ENV_FILE).exists()
+            && env_value(ENV_FILE, "EDUTREN_MODULES")? == "sidecar"
+        {
             println!(
-                "PERINGATAN: binary ini memuat modul embedded. Pemasangan sidecar memakai build --no-default-features; EDUTREN_MODULES=sidecar pada binary ini tidak akan menemukan kode modul."
+                "PERINGATAN: {ENV_FILE} memakai EDUTREN_MODULES=sidecar, tetapi binary ini memuat modul embedded. Ganti ke EDUTREN_MODULES=embedded, atau pasang build --no-default-features untuk mode sidecar."
             );
         }
         let exe = std::env::current_exe()?;
@@ -537,7 +542,11 @@ mod unix_install {
         // on a reinstall.
         // A unit that kept failing before this run (e.g. a broken configuration that this
         // run fixes) is held by systemd's start limit; clear it so the restart is attempted.
-        let _ = systemctl(&["reset-failed", "edutren", "edutren-web"]);
+        // Quiet: on a fresh install the units are not loaded yet and systemctl says so.
+        let _ = Command::new("systemctl")
+            .args(["reset-failed", "edutren", "edutren-web"])
+            .stderr(std::process::Stdio::null())
+            .status();
         systemctl(&["enable", "--now", "edutren"])?;
         systemctl(&["restart", "edutren"])?;
         if web_ready {
@@ -570,7 +579,7 @@ mod unix_install {
         );
         if fresh && keys.license_public_key.is_empty() {
             println!(
-                "- Lisensi  : EDUTREN_LICENSE_PUBLIC_KEY kosong; APP_ENV=production menolak pembuatan\n             ruang kerja sampai kunci diisi: edutren-server install --license-public-key KUNCI"
+                "- Lisensi  : EDUTREN_LICENSE_PUBLIC_KEY kosong; API tidak bisa berjalan pada\n             APP_ENV=production sampai kunci diisi: edutren-server install --license-public-key KUNCI"
             );
         }
         println!("- Restart  : setiap perubahan modul butuh `systemctl restart edutren`.");
@@ -589,8 +598,12 @@ mod unix_install {
     fn install_binary(exe: &Path) -> anyhow::Result<()> {
         let target = Path::new(BIN_PATH);
         if exe != target {
-            fs::copy(exe, target)?;
-            fs::set_permissions(target, fs::Permissions::from_mode(0o755))?;
+            // Copy next to the target, then rename: overwriting the file in place fails
+            // with "Text file busy" while the service still runs the old binary.
+            let staged = target.with_extension("new");
+            fs::copy(exe, &staged)?;
+            fs::set_permissions(&staged, fs::Permissions::from_mode(0o755))?;
+            fs::rename(&staged, target)?;
         }
         Ok(())
     }
@@ -602,17 +615,23 @@ mod unix_install {
         // Module upload files (ProtectSystem=strict makes /var read-only).
         fs::create_dir_all("/var/lib/edutren/storage")?;
         fs::create_dir_all("/run/edutren")?;
-        // Idempotent: useradd fails when the user already exists, and that is fine.
-        let _ = Command::new("useradd")
-            .args([
-                "--system",
-                "--home",
-                "/var/lib/edutren",
-                "--shell",
-                "/usr/sbin/nologin",
-                "edutren",
-            ])
-            .status();
+        // A reinstall finds the user already there; skip useradd so it prints nothing.
+        let user_exists = Command::new("id")
+            .args(["-u", "edutren"])
+            .output()
+            .is_ok_and(|output| output.status.success());
+        if !user_exists {
+            let _ = Command::new("useradd")
+                .args([
+                    "--system",
+                    "--home",
+                    "/var/lib/edutren",
+                    "--shell",
+                    "/usr/sbin/nologin",
+                    "edutren",
+                ])
+                .status();
+        }
         for path in ["/var/lib/edutren", MODULES_DIR, "/run/edutren"] {
             let _ = Command::new("chown")
                 .args(["-R", "edutren:edutren", path])

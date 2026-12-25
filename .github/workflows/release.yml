@@ -1,25 +1,15 @@
 name: Release
 
-# Selective builds on push to main / pull requests; FULL builds on release tags (`v*`)
-# or manual runs (`workflow_dispatch`).
+# Images and binary packages are built only for a release (tag `v*`): `api` and `web` are
+# pushed to ghcr.io, and the x86_64/aarch64 packages are uploaded to the GitHub Release.
+# Pull requests and pushes to main never run this workflow; ci.yml checks those.
 #
-# - pull_request: changed images are built (not pushed).
-# - push to main: only changed images are pushed (`main`, `sha-<commit>`); full dual-arch
-#   binary packages run only when release/install tooling changes.
-# - tag v* (or workflow_dispatch): ALL images (`api`, `web`) and ALL binary packages
-#   (x86_64, aarch64, web, scripts) are built and uploaded to the GitHub Release.
+# A manual run (workflow_dispatch) is a trial build: images are built but not pushed, and
+# the packages are kept as workflow artifacts.
 
 on:
   push:
-    branches: [main]
     tags: ["v*"]
-  pull_request:
-    paths:
-      - "infra/Dockerfile.*"
-      - ".github/workflows/release.yml"
-      - ".github/scripts/changed-targets.sh"
-      - "tools/release/**"
-      - "infra/install/**"
   workflow_dispatch:
 
 permissions:
@@ -27,42 +17,10 @@ permissions:
 
 concurrency:
   group: release-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: false
 
 jobs:
-  detect-changes:
-    name: Detect release targets
-    runs-on: ubuntu-latest
-    outputs:
-      images: ${{ steps.targets.outputs.images }}
-      build_binaries: ${{ steps.targets.outputs.build_binaries }}
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
-      - id: targets
-        env:
-          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          PUSH_BEFORE_SHA: ${{ github.event.before }}
-        run: |
-          if [[ "${GITHUB_REF}" == refs/tags/v* ]] || [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
-            echo "Release tag or manual run: building ALL images and binaries."
-            echo ALL > /tmp/changed.txt
-          elif [ "${GITHUB_EVENT_NAME}" = "pull_request" ]; then
-            git diff --name-only "$PR_BASE_SHA"...HEAD > /tmp/changed.txt || echo ALL > /tmp/changed.txt
-          else
-            if [ -z "$PUSH_BEFORE_SHA" ] || [ "$PUSH_BEFORE_SHA" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$PUSH_BEFORE_SHA^{commit}" 2>/dev/null; then
-              echo ALL > /tmp/changed.txt
-            else
-              git diff --name-only "$PUSH_BEFORE_SHA" HEAD > /tmp/changed.txt || echo ALL > /tmp/changed.txt
-            fi
-          fi
-          cat /tmp/changed.txt
-          bash .github/scripts/changed-targets.sh < /tmp/changed.txt | tee -a "$GITHUB_OUTPUT"
-
   images:
-    needs: detect-changes
-    if: needs.detect-changes.outputs.images != '[]' && needs.detect-changes.outputs.images != ''
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -70,12 +28,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.detect-changes.outputs.images) }}
+        include:
+          - name: api
+            dockerfile: infra/Dockerfile.backend
+          - name: web
+            dockerfile: infra/Dockerfile.web
     steps:
       - uses: actions/checkout@v6
       - uses: docker/setup-buildx-action@v3
       - name: Login ghcr.io
-        if: github.event_name != 'pull_request'
+        if: startsWith(github.ref, 'refs/tags/v')
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
@@ -91,7 +53,6 @@ jobs:
         with:
           images: ${{ steps.image.outputs.repo }}
           tags: |
-            type=ref,event=branch
             type=sha,format=short
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
@@ -103,18 +64,16 @@ jobs:
         with:
           context: .
           file: ${{ matrix.dockerfile }}
-          push: ${{ github.event_name != 'pull_request' }}
+          push: ${{ startsWith(github.ref, 'refs/tags/v') }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=${{ matrix.name }}
           cache-to: type=gha,mode=max,scope=${{ matrix.name }}
       - name: Digest
-        if: github.event_name != 'pull_request'
+        if: startsWith(github.ref, 'refs/tags/v')
         run: echo "${{ steps.image.outputs.repo }}@${{ steps.build.outputs.digest }}" >> "$GITHUB_STEP_SUMMARY"
 
   binaries:
-    needs: detect-changes
-    if: needs.detect-changes.outputs.build_binaries == 'true' || startsWith(github.ref, 'refs/tags/v')
     strategy:
       fail-fast: false
       matrix:
@@ -136,10 +95,10 @@ jobs:
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             echo "value=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
           else
-            echo "value=main-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+            echo "value=trial-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
           fi
       - name: Check install scripts
-        run: bash -n infra/install/install.sh infra/install/update.sh tools/release/package-binaries.sh
+        run: for file in infra/install/*.sh tools/release/*.sh; do bash -n "$file"; done
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:

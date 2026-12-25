@@ -103,6 +103,7 @@ Prinsip pemilihan, berurutan:
 | K-95 | Compose hanya meminta alamat situs | BERLAKU (permintaan pemilik; rincian dari pelaksana) | F6.02 |
 | K-96 | Image API tanpa biner modul terpisah | BERLAKU (disetujui pemilik) | F6.02 |
 | K-97 | Pembersihan berkas dan kode tak terpakai | BERLAKU (disetujui pemilik) | — |
+| K-98 | Image, biner, dan deploy hanya saat rilis | BERLAKU (perintah pemilik) | — |
 | K-42 | Nilai akhir dari kebijakan remedial; sumber CBT/LMS lewat port academic | DITERAPKAN | F4.03 |
 | K-19 | Akses kasus BK | DITERAPKAN (delegasi) | F4.04 |
 | K-62 | Form pegawai membedakan Guru/Tendik; detail persetujuan terbaca | DITERAPKAN | F4.06, F4.08 |
@@ -1063,6 +1064,14 @@ Prinsip pemilihan, berurutan:
   4. Generator potongan migrasi hanya satu: `tools/analysis/gen_module_migration.py`.
 - **Celah yang diterima**: berkas yang dihapus masih terbaca di riwayat Git.
 - **Rujukan**: [1798203345](../1798203345_PEMBERSIHAN_REPO.md).
+
+### K-98 — Image, biner, dan deploy hanya saat rilis
+- **Status**: BERLAKU (2026-12-25). Perintah pemilik.
+- **Isi**:
+  1. Image container dan paket biner `edutren` hanya dibangun dan diterbitkan untuk tag `v*`. Run manual hanya bangun percobaan dan tidak menerbitkan apa pun.
+  2. `edutren-website` di-deploy ke produksi hanya untuk tag `v*` atau run manual. Merge ke `main` tidak men-deploy.
+- **Celah yang diterima**: kesalahan Dockerfile baru terlihat saat run manual atau rilis. Tag image `main` di ghcr.io tidak diperbarui lagi; server yang memakainya harus pindah ke `latest` atau versi tertentu.
+- **Rujukan**: [1798206000](../1798206000_INSTALLER_DAN_RILIS.md).
 
 ## Riwayat konsolidasi
 

@@ -130,6 +130,8 @@ jobs:
         run: python tools/analysis/pii_log_lint.py
       - name: "Language gate: English routes, paths, and error codes (F2.07)"
         run: python tools/analysis/lang_gate.py
+      - name: Install and release script syntax
+        run: for file in infra/install/*.sh infra/scripts/*.sh tools/release/*.sh; do bash -n "$file"; done
       - name: Plan consistency
         run: python tools/analysis/check_plan.py
       - name: Manifest examples

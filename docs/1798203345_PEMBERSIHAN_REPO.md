@@ -18,7 +18,7 @@
 
 ## Catatan
 - `mod_employees::create_sk` hanya sisa kode lama. SK kini dicatat, disetujui, dan diterbitkan lewat `hr_admin.rs`, yang juga mengaktifkan pegawai `PENDING_SK`.
-- Cabang `feat/interactive-installer` (PR #20) disimpan. Perbaikannya belum ada di `main`: penggantian biner saat layanan berjalan, `useradd` yang diulang, dan peringatan sidecar yang tidak perlu.
+- Cabang `feat/interactive-installer` (PR #20): perbaikannya dibawa masuk lewat [1798206000](./1798206000_INSTALLER_DAN_RILIS.md).
 - Uji yang isinya tumpang tindih belum dibandingkan satu per satu.
 
 ## Gate
@@ -28,4 +28,4 @@
 | `cargo test --lib` untuk 8 crate yang tersentuh | 363 lulus, 0 gagal, 1 dilewati |
 | `bun run check-types`, `bun run test`, `bun run build` | OK; 473 uji lulus |
 | Gerbang `tools/analysis` | OK |
-| Uji database (`backend/tests/tenant`) | belum dijalankan di lokal; menunggu CI |
+| Uji database (`backend/tests/tenant`) | lulus di CI PR #32 |

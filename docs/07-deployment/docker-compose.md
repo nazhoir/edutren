@@ -98,7 +98,7 @@ Tambahkan ke `.env` hanya bila diperlukan. Contoh lengkapnya ada di `.env.selfho
 
 | Variabel | Bawaan | Fungsi |
 |---|---|---|
-| `EDUTREN_VERSION` | `latest` | Mengunci versi, misalnya `0.1.3`, agar server tidak berubah tanpa disengaja. `main` mengikuti cabang pengembangan; `sha-<commit>` satu commit tertentu. |
+| `EDUTREN_VERSION` | `latest` | Mengunci versi, misalnya `0.1.3`, agar server tidak berubah tanpa disengaja. Daftar versinya ada di halaman rilis GitHub. Jangan pakai `main`: image itu tidak diperbarui lagi (K-98). |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM` | kosong / `587` | Mengirim email lewat server SMTP sendiri. |
 | `WEB_PORT`, `WEB_BIND` | `3000`, `127.0.0.1` | Port web di server ini. Lihat §6 sebelum mengisi `WEB_BIND=0.0.0.0`. |
 | `WEB_ADDRESS_HEADER`, `WEB_XFF_DEPTH` | `x-forwarded-for`, `1` | Header dan jumlah lapis reverse proxy untuk membaca IP pengguna. Lihat §6. |

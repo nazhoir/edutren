@@ -150,52 +150,39 @@ Admin global juga bisa memicu restart dari banner di `/apps` (`POST /api/v1/syst
 
 ### 1.3 Jalur Image Docker (`infra/docker-compose.selfhosted.yml`)
 
-Panduan langkah demi langkah (isi `.env`, HTTPS, penyiapan pertama, pembaruan, cadangan, pemecahan masalah): [docker-compose.md](./docker-compose.md). Contoh `.env`: `infra/.env.selfhosted.example`.
+Panduan langkah demi langkah (isi `.env`, HTTPS, penyiapan pertama, pembaruan, cadangan, pemecahan masalah): [docker-compose.md](./docker-compose.md). Untuk **Dokploy atau Coolify**, ikuti [dokploy-coolify.md](./dokploy-coolify.md). Contoh `.env`: `infra/.env.selfhosted.example`.
 
-Bundel berisi tiga layanan: `db` (PostgreSQL 17 + pgvector), `api` (`infra/Dockerfile.backend`, modul `embedded`), dan `web` (`infra/Dockerfile.web`). Jalankan di Linux dengan Docker Engine atau Podman.
+Image hanya tersedia untuk x86_64. Bundel berisi tiga layanan dan satu job penyiapan database (`db-init`): `db` (PostgreSQL 17 + pgvector), `api` (`infra/Dockerfile.backend`, modul `embedded`), dan `web` (`infra/Dockerfile.web`). Jalankan di Linux dengan Docker Engine atau Podman.
 
-Variabel wajib di `infra/.env` (compose berhenti bila kosong):
+Satu-satunya variabel wajib di `infra/.env` adalah `PUBLIC_APP_URL=https://<domain publik>`. Sandi database, rahasia JWT, `EDUTREN_MODULE_DB_SECRET`, kunci SSO, dan kunci paket modul dibuat `db-init` saat pertama menyala dan disimpan di volume `app_config` (`/app/.env` di container `api`), setara `/etc/edutren/edutren.env` di jalur biner. Nilai yang diisi di `.env` menang atas nilai yang dibuat otomatis.
 
-```ini
-POSTGRES_PASSWORD=<sandi superuser PostgreSQL>
-EDUTREN_APP_PASSWORD=<sandi role aplikasi edutren_app>
-EDUTREN_MIGRATOR_PASSWORD=<sandi role migrasi edutren_migrator>
-JWT_ACCESS_SECRET=<rahasia acak 64 karakter>
-JWT_REFRESH_SECRET=<rahasia acak 64 karakter>
-EDUTREN_MODULE_DB_SECRET=<rahasia acak 64 karakter>
-PUBLIC_APP_URL=https://<domain publik>
-PUBLIC_ORIGIN=https://<domain publik web>
-CORS_ALLOWED_ORIGINS=https://<domain publik web>
-EDUTREN_LICENSE_PUBLIC_KEY=<kunci publik lisensi, seperti §1.2>
-EDUTREN_MODULE_ARTIFACT_PUBLIC_KEY=<kunci publik paket modul, seperti §1.2>
-```
-
-Alamat layanan lisensi ada di `/etc/edutren/edutren.toml` di dalam image API (lihat §1.2 dan [docker-compose.md §10](./docker-compose.md#berkas-konfigurasi-lisensi)).
+Alamat layanan lisensi ada di `/etc/edutren/edutren.toml` di dalam image API (lihat §1.2 dan [docker-compose.md §10](./docker-compose.md#10-berkas-konfigurasi-lisensi)).
 
 Sejak F1.01, layanan `api` (`APP_ENV=production`) juga menolak start bila `DATABASE_URL` memakai peran superuser atau
-ber-`BYPASSRLS`, origin CORS berupa localhost, atau rahasia JWT < 32 byte.
+ber-`BYPASSRLS`, origin CORS berupa localhost, `PUBLIC_APP_URL` tanpa `https://`/`http://`, rahasia JWT < 32 byte, atau nilai yang masih berisi
+teks petunjuk `wajib diisi` dari berkas compose lama.
 
-Opsional (ada bawaan): `POSTGRES_USER`, `POSTGRES_DB`, `POSTGRES_PORT`, `APP_PORT` (8080), `WEB_PORT` (3000), `PUBLIC_ORIGIN`, `CORS_ALLOWED_ORIGINS`, `DATABASE_MAX_CONNECTIONS`.
+Variabel opsional: [docker-compose.md §4](./docker-compose.md#opsional).
 
-Image rilis dibangun `.github/workflows/release.yml` dan dikirim ke GitHub Container Registry: `ghcr.io/nazhoir/edutren-api` dan `ghcr.io/nazhoir/edutren-web`, dengan tag `main` dan `sha-<commit>` untuk setiap merge ke `main`, serta `<versi>`, `<mayor>.<minor>`, dan `latest` untuk tag `v*` non-prerelease. Pilih versi lewat `EDUTREN_VERSION` di `infra/.env` (bawaan `main`), dan ganti registry lewat `EDUTREN_IMAGE_REGISTRY` bila memakai mirror sendiri. Selama paket di ghcr masih privat, jalankan `docker login ghcr.io` dengan token GitHub ber-izin `read:packages` sebelum `pull`.
+Image rilis dibangun `.github/workflows/release.yml` dan dikirim ke GitHub Container Registry: `ghcr.io/nazhoir/edutren-api` dan `ghcr.io/nazhoir/edutren-web`, dengan tag `main` dan `sha-<commit>` untuk setiap merge ke `main`, serta `<versi>`, `<mayor>.<minor>`, dan `latest` untuk tag `v*` non-prerelease. Pilih versi lewat `EDUTREN_VERSION` di `infra/.env` (bawaan `latest`). Selama paket di ghcr masih privat, jalankan `docker login ghcr.io` dengan token GitHub ber-izin `read:packages` sebelum `pull`.
 
 ```bash
 cd infra
 # Pakai image rilis dari ghcr.io (VPS mandiri dengan reverse proxy di host):
-docker compose -f docker-compose.selfhosted.yml -f docker-compose.host-ports.yml --env-file .env pull
-docker compose -f docker-compose.selfhosted.yml -f docker-compose.host-ports.yml --env-file .env up -d
+docker compose -f docker-compose.selfhosted.yml -f docker-compose.host-ports.yml pull
+docker compose -f docker-compose.selfhosted.yml -f docker-compose.host-ports.yml up -d
 # Atau bangun image dari kode sumber:
-docker compose -f docker-compose.selfhosted.yml -f docker-compose.host-ports.yml -f docker-compose.build.yml --env-file .env up -d --build
+docker compose -f docker-compose.selfhosted.yml -f docker-compose.host-ports.yml -f docker-compose.build.yml up -d --build
 ```
 
-Untuk **Coolify, Dokploy, atau Portainer**, cukup tempel isi `infra/docker-compose.selfhosted.yml` tanpa `-f docker-compose.host-ports.yml`, lalu arahkan domain HTTPS hanya ke layanan `web` port `3000`.
+Untuk **Coolify** pakai `infra/coolify/docker-compose.yml`, yang mengambil alamat situs dari domain. Berkas itu dibangkitkan dari `infra/docker-compose.selfhosted.yml` lewat `tools/analysis/gen_coolify_compose.py`. Untuk **Dokploy** dan **Portainer** pakai `infra/docker-compose.selfhosted.yml` langsung. Langkah dan tabel galatnya ada di [dokploy-coolify.md](./dokploy-coolify.md).
 
 Image dirujuk lewat digest saat ditandatangani (`tools/release/sign_image.sh`); digest setiap image tercatat di ringkasan job `images`.
 
 Buka Edutren lewat reverse proxy yang diarahkan ke `127.0.0.1:<WEB_PORT>` (bukan port API); web memproksikan `/api/v1/*` ke `api`, jadi browser memakai origin yang sama. Port web dan API bawaannya hanya terbuka di `127.0.0.1`; untuk membuka port web di jaringan tanpa proxy, isi `WEB_BIND=0.0.0.0` bersama `WEB_ADDRESS_HEADER=` (lihat [docker-compose.md §6](./docker-compose.md#6-pasang-https-di-depan-edutren)). Reverse proxy/TLS tidak termasuk bundel; pasang Caddy/Nginx di depannya (lihat konfigurasi Caddy di §1.5).
 
 **Catatan jalur Docker:**
-- Image API (`infra/Dockerfile.backend`) sudah memuat biner sidecar `edutren-mod-*` dan `edutren-module-unit` di `/opt/edutren/modules/`, tetapi pemisahan modul lintas server/container di compose masih mengacu pada F6.02.
+- Semua modul berjalan di dalam server (`embedded`). Image API tidak memuat biner modul terpisah (K-96), jadi `EDUTREN_MODULES=sidecar` tidak didukung di container. Untuk menjalankan modul di server lain, pakai paket biner di server itu (§1.2).
 
 ### 1.4 Akses Internal Lewat Tailscale (Tanpa Domain/TLS)
 
@@ -206,7 +193,7 @@ tailscale serve --bg <WEB_PORT>     # https://<nama-mesin>.<tailnet>.ts.net
 tailscale serve status
 ```
 
-Tailscale menyediakan sertifikat TLS otomatis dan akses hanya untuk anggota tailnet. Setel `ORIGIN`/`PUBLIC_ORIGIN` ke alamat itu agar `POST` tidak ditolak `403 CSRF_ORIGIN_MISMATCH`.
+Tailscale menyediakan sertifikat TLS otomatis dan akses hanya untuk anggota tailnet. Setel `ORIGIN` (biner) atau `PUBLIC_APP_URL` (Docker) ke alamat itu agar `POST` tidak ditolak `403 CSRF_ORIGIN_MISMATCH`.
 
 ### 1.5 Akun Pertama, Undangan, dan Aktivasi
 Pendaftaran mandiri **tidak** disediakan. Alurnya:
@@ -334,7 +321,7 @@ Daftar ini berisi **nama** variabel yang dibaca `backend/crates/edutren-core/src
 | `MIGRATION_DATABASE_URL` | URL basis data untuk migrasi (peran pemilik); memuat sandi | opsional |
 | `EDUTREN_NO_DOTENV` | Bila ada, berkas `.env` tidak dibaca | tidak ada |
 | `PUBLIC_APP_URL` | Origin publik aplikasi web (dipakai SSO dan tautan) | http://localhost:5173 |
-| `TRUSTED_PROXIES` | Alamat proksi tepercaya untuk membaca `X-Forwarded-For`, dipisah koma | 127.0.0.1,::1 |
+| `TRUSTED_PROXIES` | Alamat atau rentang CIDR proksi tepercaya untuk membaca `X-Forwarded-For`, dipisah koma | 127.0.0.1,::1 |
 | `EDUTREN_PROXY_SECRET` | Rahasia untuk callback TLS proksi (on-demand TLS); kosong berarti callback ditolak 403 | — |
 | `JWT_ACCESS_SECRET` | Kunci penanda access token; rahasia | — |
 | `JWT_REFRESH_SECRET` | Kunci penanda refresh token; rahasia | — |

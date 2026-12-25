@@ -100,6 +100,8 @@ Prinsip pemilihan, berurutan:
 | K-92 | Modul berbayar dan aplikasi mitra dari situs ditegakkan di instalasi | BERLAKU (permintaan pemilik; rincian dari pelaksana) | F0.10 |
 | K-93 | Pendaftar daring menjadi siswa lewat satu alur; webhook benar-benar dikirim | BERLAKU (permintaan pemilik; rincian dari pelaksana) | F4.12 |
 | K-94 | Demo hanya dijanjikan bila server demo ada | BERLAKU (permintaan pemilik; rincian dari pelaksana) | F0.10 |
+| K-95 | Compose hanya meminta alamat situs | BERLAKU (permintaan pemilik; rincian dari pelaksana) | F6.02 |
+| K-96 | Image API tanpa biner modul terpisah | BERLAKU (disetujui pemilik) | F6.02 |
 | K-42 | Nilai akhir dari kebijakan remedial; sumber CBT/LMS lewat port academic | DITERAPKAN | F4.03 |
 | K-19 | Akses kasus BK | DITERAPKAN (delegasi) | F4.04 |
 | K-62 | Form pegawai membedakan Guru/Tendik; detail persetujuan terbaca | DITERAPKAN | F4.06, F4.08 |
@@ -1035,6 +1037,21 @@ Prinsip pemilihan, berurutan:
   2. **Dengan server demo, ruang kerja diisi data contoh** sesuai jenis lembaga dan terhapus sendiri saat masanya habis.
 - **Celah yang diterima**: server demo, DNS, dan `DEMO_SANDBOX_*` harus disiapkan pemilik.
 - **Rujukan**: `edutren-core/src/{email_bridge,dev_seed}.rs`, `apps/api/src/routes/info.rs` di edutren-website, [1798084800](../1798084800_KETERHUBUNGAN_TIGA_APLIKASI.md).
+
+### K-95 — Isian compose
+- **Status**: BERLAKU (2026-12-25). Pemilik meminta compose hanya berisi yang benar-benar dibutuhkan, selebihnya ikut sendiri seperti pemasangan biner; rincian di bawah dipilih pelaksana.
+- **Isi**:
+  1. **Satu isian wajib**: `PUBLIC_APP_URL`. Di Coolify nilainya mengikuti domain. `EDUTREN_VERSION` satu-satunya isian opsional yang disebut di compose.
+  2. **Rahasia dibuat `db-init`** dan disimpan di volume `app_config`. Environment menang atas simpanan, sehingga pemasangan lama tidak berubah.
+  3. **Variabel baru harus punya bawaan di server** atau dibuat `db-init`; jangan menambah `${NAMA}` di compose. Penjaganya `tools/analysis/gen_coolify_compose.py --check`.
+- **Celah yang diterima**: rahasia tidak terlihat di layar panel; salinannya diambil dari `/app/.env` di container `api`.
+- **Rujukan**: `infra/docker-compose.selfhosted.yml`, `infra/coolify/docker-compose.yml`, [1798101499](../1798101499_PANDUAN_DOKPLOY_COOLIFY.md).
+
+### K-96 — Isi image API
+- **Status**: BERLAKU (2026-12-25). Usulan pelaksana, disetujui pemilik.
+- **Isi**: image `edutren-api` hanya memuat `edutren-server` dengan semua modul di dalamnya. Biner `edutren-mod-*` dan `edutren-module-unit` (4,7 GB dari 5,3 GB) tidak disertakan karena mode bawaan tidak memakainya.
+- **Celah yang diterima**: `EDUTREN_MODULES=sidecar` tidak didukung di container. Modul di server lain memakai paket biner sampai image node modul ada.
+- **Rujukan**: `infra/Dockerfile.backend`, [1798101499](../1798101499_PANDUAN_DOKPLOY_COOLIFY.md).
 
 ## Riwayat konsolidasi
 

@@ -1,8 +1,8 @@
-# Optional override for standalone VPS deployments with a reverse proxy (Caddy/Nginx/Cloudflare
-# Tunnel) running on the host. Do NOT include this file on Coolify or Dokploy, where the platform
-# proxy routes over the Docker network to `expose:` ports directly.
+# Optional override for a plain server with its own reverse proxy (Caddy, Nginx, Cloudflare Tunnel).
+# Do NOT include this file on Coolify or Dokploy, where the panel's proxy reaches the containers
+# directly.
 #
-#   cd infra && docker compose -f docker-compose.selfhosted.yml -f docker-compose.host-ports.yml --env-file .env up -d
+#   cd infra && docker compose -f docker-compose.selfhosted.yml -f docker-compose.host-ports.yml up -d
 
 services:
   db:
@@ -14,5 +14,9 @@ services:
       - "${API_BIND:-127.0.0.1}:${APP_PORT:-8080}:8080"
 
   web:
+    environment:
+      # Leave empty (WEB_ADDRESS_HEADER=) if visitors can reach the port without a reverse proxy.
+      ADDRESS_HEADER: ${WEB_ADDRESS_HEADER-x-forwarded-for}
+      XFF_DEPTH: ${WEB_XFF_DEPTH:-1}
     ports:
       - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-3000}:3000"

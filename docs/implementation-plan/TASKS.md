@@ -496,7 +496,7 @@ uji di Ubuntu 24.04 dan Debian 13.
 ### F6.02 — Image Docker resmi lengkap
 **Masalah.** `infra/Dockerfile.backend` hanya memuat `edutren-server` tanpa biner `module-host`; compose belum
 meneruskan kunci lisensi/modul.
-**Lingkup.** Image gateway (dengan biner modul), image web, image node modul; `docker-compose` produksi
+**Lingkup.** Image gateway (semua modul `embedded`, tanpa biner modul terpisah; K-96), image web, image node modul; `docker-compose` produksi
 (db, api, web, proxy) dengan semua env wajib; healthcheck; volume data.
 **Kriteria selesai.** `docker compose up` di mesin bersih menghasilkan instalasi yang lulus F5.02.
 

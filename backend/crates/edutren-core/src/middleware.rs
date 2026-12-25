@@ -189,7 +189,7 @@ pub fn client_ip(
     headers: &HeaderMap,
     peer: Option<std::net::SocketAddr>,
 ) -> Option<String> {
-    let trusted = peer.is_some_and(|addr| config.trusted_proxies.contains(&addr.ip()));
+    let trusted = peer.is_some_and(|addr| config.trusts_proxy(addr.ip()));
     if !trusted {
         return peer.map(|addr| addr.ip().to_string());
     }

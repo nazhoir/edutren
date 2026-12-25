@@ -533,6 +533,7 @@ dependencies = [
  "edutren-shared",
  "futures-util",
  "hex",
+ "ipnet",
  "jsonwebtoken",
  "lettre",
  "libc",

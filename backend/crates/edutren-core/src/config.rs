@@ -62,9 +62,10 @@ pub struct AppConfig {
     pub jwt_access_ttl_secs: i64,
     pub jwt_refresh_ttl_days: i64,
     pub cors_allowed_origins: Vec<String>,
-    /// Proxy addresses allowed to set `X-Forwarded-For`. Outside this
-    /// list, the client IP is taken from the socket address.
-    pub trusted_proxies: Vec<std::net::IpAddr>,
+    /// Proxies allowed to set `X-Forwarded-For`: addresses or CIDR ranges (a container network
+    /// hands out a new address on every deploy). Outside this list, the client IP is taken from
+    /// the socket address.
+    pub trusted_proxies: Vec<ipnet::IpNet>,
     pub modules_mode: ModulesMode,
     pub modules_dir: PathBuf,
     /// F1.06: private file directory (KTP, KK, diplomas, receipts). Must be outside the public
@@ -168,6 +169,11 @@ impl AppConfig {
         self.env.eq_ignore_ascii_case("production")
     }
 
+    /// Whether `X-Forwarded-For` from this peer may be believed (`TRUSTED_PROXIES`).
+    pub fn trusts_proxy(&self, peer: std::net::IpAddr) -> bool {
+        in_networks(&self.trusted_proxies, peer)
+    }
+
     pub fn from_env() -> Result<Self, String> {
         if env::var("EDUTREN_NO_DOTENV").is_err() {
             let _ = dotenvy::dotenv();
@@ -234,11 +240,9 @@ impl AppConfig {
             .collect();
 
         // Only these proxies may set the client IP through X-Forwarded-For.
-        let trusted_proxies = env::var("TRUSTED_PROXIES")
-            .unwrap_or_else(|_| "127.0.0.1,::1".to_string())
-            .split(',')
-            .filter_map(|value| value.trim().parse().ok())
-            .collect();
+        let trusted_proxies = parse_trusted_proxies(
+            &env::var("TRUSTED_PROXIES").unwrap_or_else(|_| "127.0.0.1,::1".to_string()),
+        );
 
         let module_port_base = env::var("EDUTREN_MODULE_PORT_BASE")
             .ok()
@@ -415,12 +419,49 @@ impl AppConfig {
     }
 }
 
+/// Reads `TRUSTED_PROXIES`: comma-separated addresses or CIDR ranges.
+fn parse_trusted_proxies(value: &str) -> Vec<ipnet::IpNet> {
+    value
+        .split(',')
+        .map(str::trim)
+        .filter_map(|entry| {
+            entry
+                .parse()
+                .ok()
+                .or_else(|| entry.parse::<std::net::IpAddr>().ok().map(Into::into))
+        })
+        .collect()
+}
+
+fn in_networks(networks: &[ipnet::IpNet], ip: std::net::IpAddr) -> bool {
+    let ip = ip.to_canonical();
+    networks.iter().any(|network| network.contains(&ip))
+}
+
 /// Checks configuration that must be correct when `APP_ENV=production` (F1.01).
 /// `get` returns the variable's value (already trimmed; empty counts as missing).
 /// Errors only name the variable, never its value.
 pub fn production_config_issues(get: impl Fn(&str) -> Option<String>) -> Vec<String> {
     const DEV_PREFIX: &str = "dev_only_";
+    // Older compose files wrote `${NAME:?NAME wajib diisi}`. Coolify saves that message as the
+    // value, which gives every such installation the same publicly known secret.
+    const HINT_TEXT: &str = "wajib diisi";
     let mut issues = Vec::new();
+
+    for key in [
+        "JWT_ACCESS_SECRET",
+        "JWT_REFRESH_SECRET",
+        "EDUTREN_MODULE_DB_SECRET",
+        "EDUTREN_LICENSE_PUBLIC_KEY",
+        "EDUTREN_MODULE_ARTIFACT_PUBLIC_KEY",
+        "PUBLIC_APP_URL",
+    ] {
+        if get(key).is_some_and(|value| value.contains(HINT_TEXT)) {
+            issues.push(format!(
+                "{key} masih berisi teks petunjuk, bukan nilai sebenarnya; isi dengan nilai asli."
+            ));
+        }
+    }
 
     for key in ["JWT_ACCESS_SECRET", "JWT_REFRESH_SECRET"] {
         match get(key) {
@@ -443,6 +484,12 @@ pub fn production_config_issues(get: impl Fn(&str) -> Option<String>) -> Vec<Str
         if get(key).is_none() {
             issues.push(format!("{key} wajib diisi pada APP_ENV=production."));
         }
+    }
+    if get("PUBLIC_APP_URL").is_some_and(|v| !v.contains(HINT_TEXT) && !is_http_address(&v)) {
+        issues.push(
+            "PUBLIC_APP_URL harus alamat lengkap yang diawali https:// (contoh https://erp.sekolah.sch.id)."
+                .to_string(),
+        );
     }
 
     // A test address would receive the tokens signed with the schools' Google keys.
@@ -485,6 +532,13 @@ pub fn production_config_issues(get: impl Fn(&str) -> Option<String>) -> Vec<Str
     issues
 }
 
+fn is_http_address(value: &str) -> bool {
+    value
+        .strip_prefix("https://")
+        .or_else(|| value.strip_prefix("http://"))
+        .is_some_and(|host| !host.is_empty() && !host.contains(char::is_whitespace))
+}
+
 fn optional_env(key: &str) -> Option<String> {
     env::var(key)
         .ok()
@@ -507,7 +561,7 @@ fn parse_module_nodes(raw: &str) -> std::collections::HashMap<String, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{parse_module_nodes, production_config_issues};
+    use super::{in_networks, parse_module_nodes, parse_trusted_proxies, production_config_issues};
     use std::collections::HashMap;
 
     const GOOD_SECRET: &str = "0123456789abcdef0123456789abcdef";
@@ -536,8 +590,62 @@ mod tests {
     }
 
     #[test]
+    fn trusted_proxies_accept_addresses_and_ranges() {
+        let trusted = |list: &str, ip: &str| {
+            in_networks(&parse_trusted_proxies(list), ip.parse().expect("ip uji"))
+        };
+        let docker = "127.0.0.1, ::1,172.16.0.0/12,bukan-alamat,fc00::/7";
+        for ip in [
+            "127.0.0.1",
+            "::1",
+            "172.18.0.4",
+            "::ffff:172.18.0.4",
+            "fd00::7",
+        ] {
+            assert!(trusted(docker, ip), "{ip}");
+        }
+        for ip in ["127.0.0.2", "172.32.0.1", "203.0.113.7", "2001:db8::1"] {
+            assert!(!trusted(docker, ip), "{ip}");
+        }
+        assert!(!trusted("", "127.0.0.1"));
+    }
+
+    #[test]
     fn production_accepts_complete_config() {
         assert!(production_config_issues(env_from(&good_env())).is_empty());
+    }
+
+    #[test]
+    fn production_rejects_hint_text_left_as_a_value() {
+        for key in [
+            "JWT_ACCESS_SECRET",
+            "JWT_REFRESH_SECRET",
+            "EDUTREN_LICENSE_PUBLIC_KEY",
+            "EDUTREN_MODULE_ARTIFACT_PUBLIC_KEY",
+            "PUBLIC_APP_URL",
+            "EDUTREN_MODULE_DB_SECRET",
+        ] {
+            let mut vars: Vec<_> = good_env().into_iter().filter(|(k, _)| *k != key).collect();
+            vars.push((key, format!("{key} wajib diisi (minimal 32 karakter)")));
+            let issues = production_config_issues(env_from(&vars));
+            assert_eq!(issues.len(), 1, "{key}: {issues:?}");
+            assert!(issues[0].starts_with(key), "{issues:?}");
+            assert!(issues[0].contains("teks petunjuk"), "{issues:?}");
+        }
+    }
+
+    #[test]
+    fn production_rejects_a_public_address_without_scheme() {
+        for value in ["erp.sekolah.sch.id", "https://", "https://erp sekolah"] {
+            let mut vars = good_env();
+            vars[4].1 = value.to_string();
+            let issues = production_config_issues(env_from(&vars));
+            assert_eq!(issues.len(), 1, "{value}: {issues:?}");
+            assert!(issues[0].starts_with("PUBLIC_APP_URL"), "{issues:?}");
+        }
+        let mut vars = good_env();
+        vars[4].1 = "http://192.168.1.10:3000/".to_string();
+        assert!(production_config_issues(env_from(&vars)).is_empty());
     }
 
     #[test]

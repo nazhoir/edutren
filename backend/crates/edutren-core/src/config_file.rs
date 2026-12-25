@@ -8,7 +8,7 @@
 //! comments. Unknown sections or keys are errors, so a typo stops the server instead of
 //! being ignored.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 /// Default location written by the installer and shipped in the API image.
 pub const DEFAULT_PATH: &str = "/etc/edutren/edutren.toml";
@@ -195,15 +195,6 @@ fn insert_before_trailing_blank(out: &mut Vec<String>, line: String) {
         at -= 1;
     }
     out.insert(at, line);
-}
-
-/// The path that `load` reads, for messages.
-pub fn effective_path() -> PathBuf {
-    std::env::var(PATH_ENV)
-        .ok()
-        .filter(|value| !value.trim().is_empty())
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(DEFAULT_PATH))
 }
 
 #[cfg(test)]

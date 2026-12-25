@@ -144,7 +144,7 @@ dipakai sebagai angka terkini sebelum `06` direvisi.
 | Mandat auto-debit wali | Endpoint `PUT /wallet/auto-debit-mandates` belum diverifikasi | F4.07 |
 | Single Invoice dan split ledger | Belum diverifikasi | F4.07 |
 | Verifikasi QR kartu publik | Belum diverifikasi | — |
-| Absensi wajah terhubung | Sidecar `face-recognition` berisi logika tanpa binary | F3.05 |
+| Absensi wajah terhubung | Ditunda (K-70); kerangkanya sudah dihapus (K-97) | F3.05 |
 | Portal wali dan siswa | Belum diverifikasi | F5.03 |
 
 ---

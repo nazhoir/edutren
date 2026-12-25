@@ -45,7 +45,6 @@ members = [
     "crates/modules/mod-google-workspace",
     "services/pos-hardware-bridge",
     "services/cbt-lan-node",
-    "services/face-recognition",
     "services/neofeeder-bridge",
     "bins/edutren-server",
     "bins/edutren-agent",

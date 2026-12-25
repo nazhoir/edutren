@@ -15,7 +15,7 @@
 | Crate | `mod-attendance` |
 | Rute web | `/modules/attendance` (harian), `/modules/attendance/rekap` (target); mobile `absen.tsx` |
 | Menu | Plugin › Pendidikan › Presensi |
-| Terkait | `time_off` (presensi `LEAVE`), `services/face-recognition` (wajah, target), `pos-hardware-bridge` (sidik jari/RFID) |
+| Terkait | `time_off` (presensi `LEAVE`), `pos-hardware-bridge` (sidik jari/RFID) |
 | Status implementasi | Backend: presensi harian GTK/siswa (manual, QR, RFID, GPS dengan geofence, sidik jari lewat perangkat), satu presensi per orang per hari. UI web: generik. Mobile: `absen.tsx`. |
 
 ## 2. Tujuan dan Ruang Lingkup
@@ -42,7 +42,7 @@ sakit, alpa, cuti), rekap harian/bulanan, presensi per rombel/jadwal, koreksi ol
 | F-07 | Presensi per rombel/mapel | Wali kelas/guru mencentang siswa per sesi. | Belum | — |
 | F-08 | Rekap | Rekap harian/bulanan per orang, rombel, unit; ekspor. | Belum | — |
 | F-09 | Koreksi presensi | Admin mengoreksi dengan alasan (diaudit). | Belum | — |
-| F-10 | Absensi wajah (foto kelompok) | Pengenalan wajah via layanan `face-recognition`. | Belum | 00 REFERENCE/03 |
+| F-10 | Absensi wajah (foto kelompok) | Ditunda (K-70); bila dilanjutkan, pencocokan di perangkat. | Belum | 00 REFERENCE/03 |
 | F-11 | Pemilih orang | Orang dipilih lewat NIK/nama atau kartu, bukan UUID. | Belum | §11 standar |
 
 ## 4. Entitas dan Relasi
@@ -135,7 +135,7 @@ endpoint ber-`AcademicWrite`).
 ## 13. Integrasi, Audit, dan Notifikasi
 
 `time_off` (presensi `LEAVE`), `payroll` (jam kerja, target), `academic` (presensi per jadwal, target),
-`face-recognition` (target). Audit gateway (koordinat tercatat). Notifikasi (target): wali — anak tidak hadir.
+Audit gateway (koordinat tercatat). Notifikasi (target): wali — anak tidak hadir.
 
 ## 14. Gap dan Prioritas
 

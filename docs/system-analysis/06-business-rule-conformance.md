@@ -61,7 +61,7 @@ Kekurangan terbesar ada di penegakan lapisan aplikasi: pengambilan keputusan app
 | IDN-02 Satu akun, banyak peran | Terpenuhi | `core_context_memberships`, `switch_context` | Warisan | — |
 | IDN-03 Pemilihan ruang kerja tergantung akses | Terpenuhi | `CONTEXT_NOT_ACCESSIBLE` dan pencocokan merek di `auth/mod.rs` | Ya | — |
 | HR-01 Biodata dan minimal dua pendidikan | Terpenuhi | `validate_hr_profile`: minimal dua riwayat, SD dan pendidikan akhir, ijazah wajib SLTA ke atas | Warisan | Unggahan scan hanya kunci (`diploma_key`) |
-| HR-02 SK `MANAGED` lewat approval | Sebagian | `create_sk` memanggil `issue_request(... "SK_REVIEW")` | Ya | Setelah disetujui, SK tidak otomatis terbit (C-03 di 05) |
+| HR-02 SK `MANAGED` lewat approval | Sebagian | `hr_admin.rs` memanggil `issue_request(... "SK_REVIEW")` | Ya | Setelah disetujui, SK tidak otomatis terbit (C-03 di 05) |
 | HR-03 Kuota cuti | Sebagian | Pemeriksaan kuota saat pengajuan dan keputusan | Warisan | Keputusan ganda dapat memotong dua kali |
 | HR-04 Cuti, presensi, payroll | Sebagian | Cuti disetujui menjadi presensi `LEAVE` | Warisan | Payroll belum menarik presensi |
 | EMP-01 NIK 16 digit dan nama wajib | Terpenuhi | `INVALID_NIK`, `NAME_REQUIRED` di `issue_employee` | Ya | — |
@@ -96,7 +96,7 @@ Kekurangan terbesar ada di penegakan lapisan aplikasi: pengambilan keputusan app
 |---|---|---|---|---|
 | CBT-01 Kerahasiaan paket soal | Sebagian | `list_questions` memerlukan `AcademicWrite`. Skor dihitung server dari `answers`. `start_attempt` masih menerima `student_id` dari body | Ya | C-05 di 05 (F4.03) |
 | ATT-01 Geofence absensi | Terpenuhi | `OUTSIDE_GEOFENCE` di `mod-attendance` | Ya | — |
-| ATT-FACE-01 Absensi wajah | Belum | Sidecar `face-recognition` berisi logika tanpa binary dan belum terhubung ke `attendance` | Ya | F3.05 (sidecar) |
+| ATT-FACE-01 Absensi wajah | Belum | Ditunda (K-70); kerangkanya sudah dihapus (K-97) | Ya | F3.05 (sidecar) |
 | VOTE-01 Rahasia dan satu suara | Sebagian | `has_voted` atomik. `student_id` dari body: siapa pun dapat memilih atas nama siswa | Warisan | F4.08 atau F1.02 |
 | BOS-01 SPJ BOS | Belum | Hanya disebut di katalog modul | Warisan | F4.07 |
 | LIB-01 Booking aset dan bebas pustaka | Belum | Tidak ada deteksi bentrok peminjaman ruang dan status bebas pustaka | Warisan | F4.02 atau F4.08 |

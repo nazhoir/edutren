@@ -77,7 +77,7 @@ Kolom `mod_students` yang wajib ditampilkan: `nik`, `full_name`, `birth_date`, `
 | Relasi | Kardinalitas | Ketentuan |
 |---|---|---|
 | `mod_students.person_id` → `core_persons.id` | banyak siswa (lintas lembaga) : satu orang | Diisi otomatis saat buat/impor. Wajib terisi untuk data baru. |
-| `core_guardianships` (wali → siswa) | banyak : banyak | Menentukan akses portal wali (`guardian_of`). |
+| `core_guardianships` (wali → siswa) | banyak : banyak | Menentukan akses portal wali. |
 | Masuk dari modul lain | satu siswa : banyak | `invoicing` (`mod_invoices`), `academic` (`edu_study_group_memberships`, `grd_scores`, `rpt_cards`), `elearning` (`lms_enrollments`), `cbt` (`cbt_student_attempts`), `counseling` (5 tabel `bk_*`), `student_affairs` (`saf_discipline_points`, `saf_warning_letters`, `saf_evote_voter_roll`), `industry` (`ind_pkl_placements`), `library` (`lib_circulations`, `lib_ebook_read_logs`), `boarding` (4 tabel `edu_*`). |
 
 Karena dirujuk 21 tabel, siswa **tidak boleh dihapus fisik**; gunakan status/arsip.

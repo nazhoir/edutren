@@ -101,15 +101,6 @@ pub async fn fail(pool: &PgPool, id: Uuid, attempts: i32, error: &str) -> Result
     Ok(())
 }
 
-/// Number of unfinished events, for the queue metrics log.
-pub async fn queue_depth(pool: &PgPool) -> Result<i64, AppError> {
-    let depth =
-        sqlx::query_scalar("SELECT count(*) FROM core_integration_outbox WHERE status = 'PENDING'")
-            .fetch_one(pool)
-            .await?;
-    Ok(depth)
-}
-
 /// Runs one cycle: claim and hand off to the dispatcher. `Ok(None)` when
 /// the queue is empty.
 pub async fn process_one<F, Fut>(pool: &PgPool, dispatch: F) -> Result<Option<Uuid>, AppError>

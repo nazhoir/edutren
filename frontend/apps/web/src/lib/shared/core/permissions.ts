@@ -423,9 +423,6 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
 	PAYROLL_POST: "Posting periode gaji",
 };
 
-/** Permissions that used to be proposals; all of them now exist in the backend. Kept empty so old imports stay safe. */
-export const TARGET_PERMISSIONS = new Set<Permission>([]);
-
 export const ALL_PERMISSIONS = Object.keys(PERMISSION_LABELS) as Permission[];
 
 function baseRole(code: string): RoleDef {
@@ -523,14 +520,4 @@ export function featureAllows(
 		case "delete":
 			return grant.can_delete;
 	}
-}
-
-export interface FeatureView {
-	module?: string;
-	key: string;
-	table?: string;
-	read?: Permission | Permission[];
-	write?: Permission;
-	readonly?: boolean;
-	create?: boolean;
 }

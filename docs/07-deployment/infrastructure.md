@@ -62,8 +62,7 @@ Aplikasi mobile resmi dari Play Store/App Store dapat diarahkan ke alamat instal
 | :--- | :---: | :---: | :---: | :---: | :--- |
 | **Kecil (beberapa modul)** | s/d 1.000 | 1-2 | **2 GB** | 40 GB | satu server: `edutren-server` + PostgreSQL + disk lokal |
 | **Menengah (ERP + pondok)** | 1.000 s/d 5.000 | 4 | 8 GB | 200 GB | sidecar modul; penyimpanan berkas lokal atau S3-compatible/R2 (`storage_bridge.rs`) |
-| **Besar (semua 63 kode modul)** | > 5.000 | 8 | 16 GB | 500 GB | `PgBouncer` (rancangan, belum ada di `infra/`); modul berat (CBT, presensi wajah) dipindah ke server modul |
-| **Sidecar opsional: Face AI (`face-recognition`)** | per lembaga aktif | +4 (atau GPU) | +4 GB | +10 GB | hanya bila absensi wajah dipakai; PostgreSQL memakai `pgvector` |
+| **Besar (semua 63 kode modul)** | > 5.000 | 8 | 16 GB | 500 GB | `PgBouncer` (rancangan, belum ada di `infra/`); modul berat (CBT) dipindah ke server modul |
 | **Node opsional: CBT LAN (`cbt-lan-node`)** | 100-500 peserta/lab | 2 | 2 GB | 20 GB | PC/mini-PC lab tanpa internet selama ujian, sinkron terenkripsi ke server pusat |
 
 Angka ini perkiraan rancangan, belum hasil ukur. Laporan benchmark lama sudah tidak ada di `docs/`; pengukuran ulang (RAM per unit sidecar, `infra/loadtest/`) belum ditugaskan.

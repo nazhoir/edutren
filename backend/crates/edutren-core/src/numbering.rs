@@ -12,7 +12,7 @@ use axum::{
     routing::{get, patch, post},
 };
 
-use edutren_shared::numbering::{self, PatternContext, SUBJECTS, normalize_kind, subject_for_key};
+use edutren_shared::numbering::{self, PatternContext, SUBJECTS, normalize_kind};
 use edutren_shared::{ApiResponse, AppError, AuditEntry, AuditRecorder};
 use serde::{Deserialize, Serialize};
 use sqlx::Row;
@@ -372,33 +372,6 @@ async fn preview_format(
         chrono::Utc::now(),
     );
     Ok(Json(ApiResponse::new(PreviewResponse { preview })))
-}
-
-/// Issue the next number for the subject (+ document type) in the active scope.
-/// Used by modules that need numbers outside `SequenceNumberEngine`.
-pub async fn issue_number(
-    tx: &mut sqlx::PgConnection,
-    scope_id: Uuid,
-    foundation_id: Option<Uuid>,
-    subject: &str,
-    kind: Option<&str>,
-) -> Result<String, AppError> {
-    let subject = subject.trim().to_ascii_uppercase();
-    let resolved_subject = if SUBJECTS.contains(&subject.as_str()) {
-        subject
-    } else {
-        subject_for_key(&subject.to_ascii_lowercase()).to_string()
-    };
-    let kind = normalize_kind(kind);
-    numbering::next_number_with_kind(
-        &mut *tx,
-        scope_id,
-        foundation_id,
-        &resolved_subject,
-        kind.as_deref(),
-        &PatternContext::default(),
-    )
-    .await
 }
 
 #[cfg(test)]

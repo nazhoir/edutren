@@ -86,29 +86,8 @@ export function viewForTable(
 	return fallback;
 }
 
-export function detailHref(table: string, id: unknown): string | null {
-	if (id === null || id === undefined || id === "") return null;
-	const target = viewForTable(table);
-	return target
-		? `/modules/${target.module.code}/${target.view.key}/${String(id)}`
-		: null;
-}
-
 export function viewHref(code: string, key: string): string {
 	return `/modules/${code}/${key}`;
-}
-
-/** Child tabs in the detail: explicit from the configuration or derived from FKs. */
-export function childrenOf(view: ViewConfig): ChildConfig[] {
-	if (view.children === false) return [];
-	if (view.children) return view.children;
-	return childTables(view.table)
-		.filter(({ table }) => SCHEMA[table]?.module === SCHEMA[view.table]?.module)
-		.map(({ table, fk }) => ({
-			table,
-			fk,
-			label: viewForTable(table)?.view.label ?? table,
-		}));
 }
 
 /** Menu groups per category for the admin sidebar. */
@@ -134,8 +113,6 @@ export function modulesByCategory(
 	}
 	return groups;
 }
-
-export const ALL_MODULE_CODES = MODULES.map((m) => m.code);
 
 /** Transitive prerequisites (informational) — all modules may be installed (owner decision 2026-12-11). */
 export function prerequisites(code: string): string[] {

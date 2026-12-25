@@ -169,7 +169,6 @@ const BASE = "/google_workspace";
 /** What the server takes in one call. */
 export const CREATE_BATCH = 20;
 export const LINK_BATCH = 50;
-export const MEMBER_BATCH = 50;
 
 export function gws(client: EdutrenClient) {
 	const get = async <T>(path: string, query: Record<string, string> = {}) =>
@@ -300,8 +299,6 @@ export function gws(client: EdutrenClient) {
 			send("POST", `/portal${BASE}/requests/${id}/cancel`),
 	};
 }
-
-export type GoogleWorkspaceApi = ReturnType<typeof gws>;
 
 export const KIND_LABEL: Record<AccountKind, string> = {
 	STUDENT: "Siswa",

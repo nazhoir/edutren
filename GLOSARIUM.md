@@ -168,7 +168,7 @@ Aturan penambahan: tambahkan istilah baru saat muncul di kode/dokumen, satu bari
 | **Paket `.pmod`** | Paket modul bertanda tangan Ed25519 yang dipasang/dicopot superadmin tanpa restart (K-26). |
 | **Tingkat kepercayaan** | `trust_tier` 0/1/2 di manifest modul yang menentukan runner dan akses data yang diizinkan (K-43). |
 | **`edutren-agent`** | Agen root (soket Unix, 7 operasi tetap) yang memasang berkas dan unit modul atas permintaan gateway. |
-| **Layanan perangkat** | Proses pendamping di `backend/services/` untuk perangkat atau jaringan lokal: `pos-hardware-bridge` (berjalan), `cbt-lan-node`, `face-recognition`, `neofeeder-bridge` (kerangka). |
+| **Layanan perangkat** | Proses pendamping di `backend/services/` untuk perangkat atau jaringan lokal: `pos-hardware-bridge` (berjalan), `cbt-lan-node`, `neofeeder-bridge` (kerangka). |
 
 ## 6. Teknis Frontend
 

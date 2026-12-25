@@ -66,8 +66,8 @@ edutren-platform/
 │   │   ├── module-host/          host sidecar untuk modul PROCESS/CONTAINER
 │   │   └── modules/mod-*/        38 crate modul (63 kode modul; 10 crate multi-modul seperti
 │   │                             mod-services, mod-academic, mod-boarding, mod-qa, mod-website)
-│   ├── services/                 4 crate sidecar (pos-hardware-bridge, cbt-lan-node,
-│   │                             face-recognition, neofeeder-bridge): berisi logika, belum ada binary
+│   ├── services/                 3 crate sidecar (pos-hardware-bridge, cbt-lan-node,
+│   │                             neofeeder-bridge): berisi logika, belum ada binary
 │   ├── migrations/               migrasi inti (core_*) dan migrasi modul di core_module_migrations
 │   └── tests/                    tenant, authz
 ├── frontend/

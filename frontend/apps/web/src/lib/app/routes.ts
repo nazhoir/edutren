@@ -67,9 +67,6 @@ export function routeAccess(path: string): RouteAccess {
 	return "protected";
 }
 
-export const isGuestOnlyPath = (path: string) => routeAccess(path) === "guest";
-export const isPublicPath = (path: string) => routeAccess(path) === "public";
-
 /** Work area: decides the home page and the `next` boundary that may be targeted. */
 export type Area =
 	| "admin"

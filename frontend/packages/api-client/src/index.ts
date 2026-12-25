@@ -1808,18 +1808,6 @@ export interface MfaEnrollResult {
 	recovery_codes: string[];
 }
 
-/** One setting key specification for the UI (mirror of `settings::SETTING_KEYS`). */
-export interface SettingKeySpec {
-	key: SettingKey;
-	label: string;
-	kind: "BOOLEAN" | "INTEGER" | "TEXT";
-	min?: number;
-	max?: number;
-	max_len?: number;
-	reader: string;
-	hint: string;
-}
-
 /** Saved numbering format (`core_number_formats`, K-51/K-53). */
 export interface NumberFormat {
 	id: string;

@@ -109,12 +109,6 @@ fn dataset_of(id: &str) -> Option<&'static Dataset> {
     DATASETS.iter().find(|dataset| dataset.id == id)
 }
 
-/// Modes served for one dataset, used by the federation module so it does not
-/// grant a wider mode than the core gateway knows.
-pub fn dataset_modes(id: &str) -> Option<&'static [&'static str]> {
-    dataset_of(id).map(|dataset| dataset.modes)
-}
-
 fn mode_rank(mode: &str) -> Option<u8> {
     match mode {
         "AGGREGATE" => Some(1),

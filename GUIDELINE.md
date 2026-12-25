@@ -42,8 +42,8 @@ backend/                         Cargo workspace (edition 2024, resolver 2)
   crates/modules/mod-*/          38 crate modul, 63 ModuleCode (67 entri di module_manifests.json termasuk 4 platform);
                                  10 crate multi-modul (mis. mod-services: 11, mod-academic/mod-boarding: 4,
                                  mod-qa/mod-integrations: 3; mod-higher-ed memiliki manifest thesis)
-  services/                      4 layanan perangkat: pos-hardware-bridge (berjalan), cbt-lan-node,
-                                 face-recognition, neofeeder-bridge (kerangka)
+  services/                      3 layanan perangkat: pos-hardware-bridge (berjalan), cbt-lan-node,
+                                 neofeeder-bridge (kerangka)
   migrations/                    143 file SQL bernomor (terakhir: 20261221000117_storage_email_version_demo.sql)
 frontend/                        Bun workspace + Turborepo
   apps/web/                      SvelteKit 5 (adapter-node)

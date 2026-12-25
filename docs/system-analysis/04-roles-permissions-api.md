@@ -308,7 +308,7 @@ Dikonsumsi SSR `apps/web/src/routes/situs/[slug]/+page.server.ts` dan `lib/serve
 | PDDIKTI / Neo Feeder API | Partial | `mod-pddikti` (`reqwest`) | Pre-flight dan fallback Excel dalam dokumen |
 | Integrasi yayasan (token, verifikasi) | Partial | `edutren-core/src/org` | `YAYASAN_TOKEN_INVALID`, `YAYASAN_RESPONSE_INVALID` |
 | Unduh binary modul dengan checksum | Partial | `module_artifacts`, `module_placement` | `MODULE_CHECKSUM_FETCH_FAILED`, `MODULE_PLACEMENT_URL_INVALID` |
-| Sidecar (cbt-lan-node, face-recognition, neofeeder-bridge, pos-hardware-bridge) | Partial | `backend/services/` (508 baris total) | Kedalaman belum diverifikasi |
+| Sidecar (cbt-lan-node, neofeeder-bridge, pos-hardware-bridge) | Partial | `backend/services/` (508 baris total) | Kedalaman belum diverifikasi |
 | Payment gateway (VA/QRIS) | **Missing** | — | Hanya field `channel` |
 | Email / SMS / WhatsApp | **Missing** | — | |
 | Push (Expo) | Ada | `edutren-mobile/lib/push.ts` | `bins/edutren-server/src/notifications.rs` (K-90) |

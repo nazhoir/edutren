@@ -102,6 +102,7 @@ Prinsip pemilihan, berurutan:
 | K-94 | Demo hanya dijanjikan bila server demo ada | BERLAKU (permintaan pemilik; rincian dari pelaksana) | F0.10 |
 | K-95 | Compose hanya meminta alamat situs | BERLAKU (permintaan pemilik; rincian dari pelaksana) | F6.02 |
 | K-96 | Image API tanpa biner modul terpisah | BERLAKU (disetujui pemilik) | F6.02 |
+| K-97 | Pembersihan berkas dan kode tak terpakai | BERLAKU (disetujui pemilik) | — |
 | K-42 | Nilai akhir dari kebijakan remedial; sumber CBT/LMS lewat port academic | DITERAPKAN | F4.03 |
 | K-19 | Akses kasus BK | DITERAPKAN (delegasi) | F4.04 |
 | K-62 | Form pegawai membedakan Guru/Tendik; detail persetujuan terbaca | DITERAPKAN | F4.06, F4.08 |
@@ -745,8 +746,8 @@ Prinsip pemilihan, berurutan:
   2. Inferensi ONNX tidak ada di repo. Model dan lisensinya belum dipilih, dan belum ada DPIA untuk data biometrik.
   3. Bila kelak dilanjutkan, pencocokan wajah harus di perangkat seperti K-68. Server hanya menyimpan hasil kehadiran dan hash ID, bukan embedding.
 - **Alasan**: data wajah adalah data pribadi spesifik (UU 27/2022). Manfaatnya (absensi kelompok) bisa dicapai tanpa biometrik di server.
-- **Rujukan**: `backend/services/face-recognition/src/lib.rs` (4 uji), `docs/modules/attendance.md` F-10 (Belum).
-- **Celah yang diterima**: sidecar wajah sudah ada di repo tanpa jalur produksi. Harus dikeluarkan atau diubah sebelum dipasang.
+- **Rujukan**: `docs/modules/attendance.md` F-10 (Belum).
+- **Catatan**: kerangka `services/face-recognition` sudah dihapus (K-97).
 
 ### K-71 — CBT mode LAN: lanjut bertahap
 - **Status**: REKOMENDASI (perlu keputusan pemilik).
@@ -1052,6 +1053,16 @@ Prinsip pemilihan, berurutan:
 - **Isi**: image `edutren-api` hanya memuat `edutren-server` dengan semua modul di dalamnya. Biner `edutren-mod-*` dan `edutren-module-unit` (4,7 GB dari 5,3 GB) tidak disertakan karena mode bawaan tidak memakainya.
 - **Celah yang diterima**: `EDUTREN_MODULES=sidecar` tidak didukung di container. Modul di server lain memakai paket biner sampai image node modul ada.
 - **Rujukan**: `infra/Dockerfile.backend`, [1798101499](../1798101499_PANDUAN_DOKPLOY_COOLIFY.md).
+
+### K-97 — Pembersihan berkas dan kode tak terpakai
+- **Status**: BERLAKU (2026-12-25). Usulan pelaksana, disetujui pemilik.
+- **Isi**:
+  1. Kerangka `services/face-recognition` dihapus karena menyimpan data wajah di server, bertentangan dengan K-68. `cbt-lan-node` dan `neofeeder-bridge` tetap disimpan.
+  2. Rincian mesin dev pemilik dicatat di `AGENTS.local.md`, yang tidak masuk Git. Repo ini publik.
+  3. Laporan mentah pemindaian keamanan tidak disimpan di repo; cukup ringkasannya di task file.
+  4. Generator potongan migrasi hanya satu: `tools/analysis/gen_module_migration.py`.
+- **Celah yang diterima**: berkas yang dihapus masih terbaca di riwayat Git.
+- **Rujukan**: [1798203345](../1798203345_PEMBERSIHAN_REPO.md).
 
 ## Riwayat konsolidasi
 

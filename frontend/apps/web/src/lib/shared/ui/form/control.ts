@@ -5,9 +5,6 @@ export const controlClass =
 
 export const controlMonoClass = `${controlClass} font-mono`;
 
-export const controlSmClass =
-	"min-h-11 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900";
-
 export const searchClass =
 	"min-h-11 w-full rounded-md border border-slate-300 bg-white py-2 pr-3 pl-9 text-sm text-slate-900";
 

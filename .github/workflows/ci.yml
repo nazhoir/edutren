@@ -149,7 +149,7 @@ jobs:
       - name: Module tooling self-tests
         run: |
           python tools/modules/edutren_pack.py self-test
-          python tools/modules/gen_module_migration.py --self-test
+          python tools/analysis/gen_module_migration.py --self-test
       - uses: actions/setup-node@v6
         with:
           node-version: "22"

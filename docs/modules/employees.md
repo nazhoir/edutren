@@ -329,7 +329,7 @@ alasan, dan SK terkait; riwayat lama tidak diubah.
 ## 13. Integrasi, Audit, dan Notifikasi
 
 - **Approvals:** `issue_request("employees", id, "SK_REVIEW")` untuk SK `APPOINTMENT`/`TERMINATION`/`PROMOTION` di lembaga MANAGED; keputusan diterapkan worker outbox (`apply_sk_decision`).
-- **Letters/Sign:** `mod_letters::issue_letter` membuat surat SK; tanda tangan lewat `letters`/`sign`. `hr_sk_documents` tetap menyimpan nomor/tanggal dan tautan dokumen.
+- **Letters/Sign:** `mod_letters::issue_letter_kind` membuat surat SK; tanda tangan lewat `letters`/`sign`. `hr_sk_documents` tetap menyimpan nomor/tanggal dan tautan dokumen.
 - **Recruitment:** konversi pelamar `HIRED` menjadi pegawai (`mod_applicants.converted_employee_id`).
 - **Time Off, Payroll, Appraisals, Academic, Counseling, Student Affairs, Expenses:** merujuk `employee_id`.
 - **Unit kerja:** `core_org_units` (Tahap 5) memasok pilihan unit penugasan dan Satminkal; API `/api/v1/org-units` (`HrRead`/`Manage`).

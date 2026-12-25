@@ -63,8 +63,8 @@ diganti oleh temuan baru.
 6. **Runtime modul [F]**: empat penempatan `EMBEDDED`, `PROCESS`, `CONTAINER`, `REMOTE` (`module_placement.rs`).
    Driver `CONTAINER` dan node `REMOTE` belum teruji end-to-end (F3.07, F3.10). Agen lokal `edutren-agent`
    memiliki 7 operasi tetap.
-7. **Sidecar [F]**: empat crate di `backend/services/` (`pos-hardware-bridge`, `cbt-lan-node`,
-   `face-recognition`, `neofeeder-bridge`) berisi logika library tanpa binary.
+7. **Sidecar [F]**: tiga crate di `backend/services/` (`pos-hardware-bridge`, `cbt-lan-node`,
+   `neofeeder-bridge`) berisi logika library tanpa binary.
 8. **Model produk K-67 [F]**: `governance_mode` hanya `MANAGED` atau `STANDALONE`. Tabel
    `core_workspace_entitlements` dan `core_foundation_institution_links` sudah dihapus (migrasi `20261210000093`).
    Aplikasi mobile resmi tidak diperiksa langganannya; white-label dijaga oleh `BRAND_TENANT_MISMATCH`.
@@ -105,7 +105,7 @@ kelengkapan fungsional tiap modul (F4). Daftar kerja terperinci ada di [TASKS.md
 | Cache | moka: L1 TinyLFU, kapasitas 10.000, TTL 60 detik (`edutren-core/src/registry.rs`) |
 | Auth | JWT (`jsonwebtoken`), access + refresh token (`JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`) |
 | Sidecar | `module-host` menjalankan binary modul sebagai proses terpisah (`crates/module-host/src/bin/edutren-mod-*.rs`, 33 binary) |
-| Services | `backend/services/`: `cbt-lan-node`, `face-recognition`, `neofeeder-bridge`, `pos-hardware-bridge` (total 508 baris, lihat §5) |
+| Services | `backend/services/`: `cbt-lan-node`, `neofeeder-bridge`, `pos-hardware-bridge` (lihat §5) |
 | Allocator | mimalloc disebut di Task file dan dokumen katalog; **Perlu Klarifikasi** (tidak diverifikasi di `Cargo.toml` pada analisis ini) |
 
 ### 3.2 Frontend (`frontend/`)
@@ -190,9 +190,8 @@ edutren/
 │   ├── crates/edutren-shared/     engine lintas modul (1.571 baris)
 │   ├── crates/module-host/        supervisor sidecar + 33 binary modul
 │   ├── crates/modules/mod-*/      38 crate modul (63 kode modul; 26 berkas tunggal lib.rs, 12 dipecah)
-│   ├── services/                  4 sidecar (cbt-lan-node, face-recognition, neofeeder-bridge, pos-hardware-bridge), 508 baris total
-│   ├── migrations/                36 file SQL bernomor YYYYMMDDNNNNNN
-│   └── docs/openapi.rs            README + generator dokumen OpenAPI
+│   ├── services/                  3 sidecar (cbt-lan-node, neofeeder-bridge, pos-hardware-bridge)
+│   └── migrations/                file SQL bernomor YYYYMMDDNNNNNN
 ├── frontend/
 │   ├── apps/web/                  SvelteKit (14 route, ±2.900 baris Svelte/TS)
 │   ├── apps/mobile/               Expo (9 layar, 781 baris lib+app)

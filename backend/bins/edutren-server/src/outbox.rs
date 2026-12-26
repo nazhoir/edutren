@@ -1,12 +1,13 @@
 //! Gateway outbox worker.
 //!
 //! Claim/backoff/dead-letter lives in `edutren_core::outbox`; this file only
-//! routes events to module handlers: approval decisions to the source module, and
-//! Violation Point referrals to BK (counseling). Handlers run with the tenant context
-//! from the payload so RLS still applies.
+//! routes events to module handlers: approval decisions to the source module, Violation
+//! Point referrals to BK (counseling), and notices for guardians to their notifications.
+//! Handlers run with the tenant context from the payload so RLS still applies.
 
 use std::time::Duration;
 
+use edutren_core::notifications::{GUARDIAN_NOTICE_TARGET, GuardianNotice, tell_guardians};
 use edutren_core::outbox::{self, OutboxJob};
 use edutren_core::tenant::{self, TenantContext};
 use edutren_core::{middleware::AuthContext, state::AppState};
@@ -50,6 +51,12 @@ async fn dispatch(state: &AppState, job: OutboxJob) -> Result<(), AppError> {
     }
     if job.target == DISCIPLINE_REFERRAL_TARGET {
         return deliver_discipline_referral(state, job.payload).await;
+    }
+    if job.target == GUARDIAN_NOTICE_TARGET {
+        let notice: GuardianNotice = serde_json::from_value(job.payload).map_err(|error| {
+            AppError::Internal(format!("payload kabar wali tidak valid: {error}"))
+        })?;
+        return tell_guardians(state, &notice).await.map(|_| ());
     }
     if job.target != "approvals" {
         tracing::warn!(target = %job.target, "outbox: target tanpa handler");

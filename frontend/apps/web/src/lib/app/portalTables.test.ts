@@ -35,6 +35,19 @@ describe("daftar portal", () => {
 		}
 	});
 
+	test("rapor terbit bisa dicetak siswa dan wali", () => {
+		const open = PORTAL_TABLES["/api/v1/portal/academic/report-cards"].open;
+		expect(open?.label).toBe("Cetak rapor");
+		expect(open?.shown({ id: "1", status: "PUBLISHED" })).toBe(true);
+		const pages = lists.filter((page) =>
+			page.endpoint.endsWith("/portal/academic/report-cards"),
+		);
+		expect(pages.map((page) => page.home).sort()).toEqual([
+			"/guardian",
+			"/student",
+		]);
+	});
+
 	test("formulir pengajuan hanya mengirim isian yang diterima server", () => {
 		for (const { path, home, endpoint } of lists) {
 			const request = portalRequest(endpoint, home);

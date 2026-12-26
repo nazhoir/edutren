@@ -55,7 +55,7 @@ Ringkasan: **64/64 modul lulus**.
 | [quality_assurance](./quality_assurance.md) | 7 | 17 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [question_bank](./question_bank.md) | 0 | 4 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [recruitment](./recruitment.md) | 1 | 4 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
-| [report_cards](./report_cards.md) | 0 | 26 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
+| [report_cards](./report_cards.md) | 0 | 30 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [repository](./repository.md) | 2 | 9 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [sign](./sign.md) | 2 | 14 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [student_affairs](./student_affairs.md) | 2 | 4 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |

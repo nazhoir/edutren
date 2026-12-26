@@ -1262,6 +1262,10 @@ export const EDUCATION_MODULES: ModuleUi[] = [
 					},
 				],
 				readonly: true,
+				sheet: {
+					key: "academic/publish-report-cards",
+					label: "Terbitkan per kelas",
+				},
 			},
 			{
 				key: "templat-rapor",

@@ -17,7 +17,8 @@ Pelanggaran dicatat di dua tempat: `m_boarding.pst_violations` (pesantren, denga
 - [x] Aksi `POST /discipline/points/{id}/status` (penanganan + sanksi) dan `POST /discipline/points/{id}/refer` (rujuk ke BK)
 - [x] Hubungan ke BK lewat outbox: event `discipline.point.referred.v1` (skema di `mod-discipline/contracts`), worker gateway → `mod_counseling::apply_discipline_referral` → sesi BK `DISCIPLINE_ALERT`; migrasi `20261210000116` menambah `bk_sessions.source_ref` + indeks unik supaya event ulang tidak membuat sesi ganda; tidak ada query lintas skema
 - [x] Web: modul "Poin Pelanggaran & Pengasuhan" (Catatan poin, Surat peringatan, aksi Ubah penanganan dan Rujuk ke BK), menu pelanggaran pesantren dan menu poin di Kesiswaan dipindah ke modul ini, portal guru/siswa/wali memakai `/portal/discipline/points`, sesi BK menampilkan sumber rujukan
-- [ ] Ambang sanksi otomatis dan notifikasi wali (gap G-01, G-02 di `docs/modules/discipline.md`)
+- [x] Notifikasi wali ([1798299576](./1798299576_CETAK_RAPOR_PORTAL_DAN_KABAR_WALI.md))
+- [ ] Ambang sanksi otomatis (gap G-01 di `docs/modules/discipline.md`)
 
 ## Dihapus atau dipindah
 | Yang dihapus | Alasan | Pengganti |

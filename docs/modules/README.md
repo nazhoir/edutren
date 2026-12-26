@@ -94,7 +94,7 @@ Urutan: Modul Inti lalu Plugin, per kategori (sama dengan katalog aplikasi).
 | 46 | Perizinan & Kunjungan | `permits` | Plugin | Pendidikan | 7 | 0 | ya | [permits.md](./permits.md) |
 | 47 | Poin Pelanggaran & Pengasuhan | `discipline` | Plugin | Pendidikan | 7 | 2 | ya | [discipline.md](./discipline.md) |
 | 48 | Presensi | `attendance` | Plugin | Pendidikan | 7 | 1 | ya | [attendance.md](./attendance.md) |
-| 49 | Rapor | `report_cards` | Plugin | Pendidikan | 26 | 0 | ya | [report_cards.md](./report_cards.md) |
+| 49 | Rapor | `report_cards` | Plugin | Pendidikan | 30 | 0 | ya | [report_cards.md](./report_cards.md) |
 | 50 | Tahfidz & Hafalan | `tahfidz` | Plugin | Pendidikan | 17 | 0 | ya | [tahfidz.md](./tahfidz.md) |
 | 51 | BKD Dosen | `lecturer_workload` | Plugin | Perguruan Tinggi | 2 | 0 | ya | [lecturer_workload.md](./lecturer_workload.md) |
 | 52 | Konektor Neo Feeder | `pddikti_connector` | Plugin | Perguruan Tinggi | 9 | 3 | ya | [pddikti_connector.md](./pddikti_connector.md) |

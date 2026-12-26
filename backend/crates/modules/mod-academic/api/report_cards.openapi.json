@@ -518,6 +518,66 @@
         ]
       }
     },
+    "/api/v1/academic/report-cards/class": {
+      "get": {
+        "operationId": "get_report_cards_show_class_cards",
+        "summary": "show class cards",
+        "tags": [
+          "report_cards"
+        ],
+        "x-edutren-module": "report_cards",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "report_cards.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/academic/report-cards/publish": {
+      "post": {
+        "operationId": "post_report_cards_publish_class_cards",
+        "summary": "publish class cards",
+        "tags": [
+          "report_cards"
+        ],
+        "x-edutren-module": "report_cards",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "report_cards.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/academic/report-cards/{id}/dispensations": {
       "post": {
         "operationId": "post_report_cards_grant_dispensation",
@@ -571,6 +631,36 @@
           }
         },
         "x-edutren-permission": "report_cards.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/academic/report-cards/{id}/status": {
+      "post": {
+        "operationId": "post_report_cards_set_card_status",
+        "summary": "set card status",
+        "tags": [
+          "report_cards"
+        ],
+        "x-edutren-module": "report_cards",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "report_cards.write",
         "security": [
           {
             "bearer_auth": []
@@ -756,6 +846,36 @@
       "get": {
         "operationId": "get_report_cards_portal_report_cards",
         "summary": "portal report cards",
+        "tags": [
+          "report_cards"
+        ],
+        "x-edutren-module": "report_cards",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "report_cards.portal",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/portal/academic/report-cards/{id}/print": {
+      "get": {
+        "operationId": "get_report_cards_portal_report_card_print",
+        "summary": "portal report card print",
         "tags": [
           "report_cards"
         ],

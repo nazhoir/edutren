@@ -491,6 +491,114 @@ pub async fn publish(
     Ok(Some(id))
 }
 
+/// Outbox target of [`GuardianNotice`].
+pub const GUARDIAN_NOTICE_TARGET: &str = "guardian_notices";
+
+/// A message for the guardians of one student.
+///
+/// Modules only queue it: a module that runs on its own has no access to accounts and phones,
+/// so the gateway worker looks up the guardians in [`tell_guardians`].
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GuardianNotice {
+    pub foundation_id: Option<Uuid>,
+    pub institution_id: Option<Uuid>,
+    pub student_id: Uuid,
+    pub event_code: String,
+    pub link: String,
+    /// Names what happened, so each guardian is told once.
+    pub dedupe_key: String,
+    /// Values for the template; `student` is filled in with the student's name.
+    pub vars: serde_json::Map<String, Value>,
+}
+
+impl GuardianNotice {
+    /// Queue it in the transaction that writes what the message is about.
+    pub async fn enqueue(&self, conn: &mut PgConnection) -> Result<(), AppError> {
+        let payload = serde_json::to_value(self)
+            .map_err(|e| AppError::Internal(format!("guardian notice payload: {e}")))?;
+        sqlx::query(
+            "INSERT INTO core_integration_outbox (id, idempotency_key, target, payload)
+             VALUES ($1, $2, $3, $4)
+             ON CONFLICT (idempotency_key) DO NOTHING",
+        )
+        .bind(Uuid::now_v7())
+        .bind(format!("{GUARDIAN_NOTICE_TARGET}:{}", self.dedupe_key))
+        .bind(GUARDIAN_NOTICE_TARGET)
+        .bind(payload)
+        .execute(conn)
+        .await?;
+        Ok(())
+    }
+}
+
+/// Publish a notice to every guardian who has an active account in the student's workspace.
+/// Returns how many were told now; a repeated call tells nobody twice.
+pub async fn tell_guardians(state: &AppState, notice: &GuardianNotice) -> Result<usize, AppError> {
+    let (scope_type, scope_id) = match (notice.institution_id, notice.foundation_id) {
+        (Some(id), _) => (ScopeType::Institution, id),
+        (None, Some(id)) => (ScopeType::Foundation, id),
+        (None, None) => return Err(AppError::Internal("guardian notice without scope".into())),
+    };
+    let context = crate::tenant::TenantContext {
+        foundation_id: notice.foundation_id,
+        institution_id: notice.institution_id,
+        bypass: false,
+    };
+    crate::tenant::scope(context, async {
+        let mut tx =
+            begin_tenant_tx(&state.pool, notice.foundation_id, notice.institution_id).await?;
+        let Some(student) =
+            crate::people::student_name(&mut *tx, scope_type, scope_id, notice.student_id).await?
+        else {
+            // The student was removed while the notice waited.
+            return Ok(0);
+        };
+        let guardians: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT DISTINCT u.id
+             FROM m_students.mod_students s
+             JOIN core_guardianships g ON g.student_person_id = s.person_id
+             JOIN core_users u ON u.person_id = g.guardian_person_id AND u.is_active
+             WHERE s.id = $1 AND s.scope_type = $2 AND s.scope_id = $3
+               AND EXISTS (
+                    SELECT 1 FROM core_context_memberships m
+                    WHERE m.user_id = u.id AND m.is_active AND m.role_code = 'GUARDIAN'
+                      AND COALESCE(m.institution_id, m.foundation_id) = $3)",
+        )
+        .bind(notice.student_id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
+        .fetch_all(&mut *tx)
+        .await?;
+        let mut vars = notice.vars.clone();
+        vars.insert("student".into(), Value::String(student));
+        let mut told = 0;
+        for user_id in guardians {
+            let dedupe_key = format!("{}:{user_id}", notice.dedupe_key);
+            let published = publish(
+                state,
+                &mut tx,
+                NotifyEvent {
+                    scope_type,
+                    scope_id,
+                    user_id: Some(user_id),
+                    role_code: None,
+                    audience: "wali",
+                    kind: "INFO",
+                    event_code: &notice.event_code,
+                    link: Some(&notice.link),
+                    dedupe_key: Some(&dedupe_key),
+                    vars: vars.clone(),
+                },
+            )
+            .await?;
+            told += usize::from(published.is_some());
+        }
+        tx.commit().await?;
+        Ok(told)
+    })
+    .await
+}
+
 /// Phones of the recipient, or of everyone who holds the role a message is meant for.
 /// People who turned push off are left out.
 async fn push_tokens(

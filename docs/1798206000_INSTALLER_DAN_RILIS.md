@@ -17,6 +17,7 @@
 - [x] `release.yml` hanya untuk tag `v*`; run manual menjadi bangun percobaan tanpa kirim
 - [x] `ci.yml` memeriksa sintaks setiap skrip pemasang dan rilis. Pemeriksaan lama hanya membaca berkas pertama
 - [x] `edutren-website`: deploy produksi hanya untuk tag `v*` atau run manual
+- [x] Berkas dependensi Cargo (`edutren-mod-*.d`) tidak lagi ikut terbit di halaman rilis; ditemukan pada v0.1.5
 
 ## Catatan
 - Pemasangan di server sungguhan belum diuji; yang diperiksa adalah kompilasi, uji unit, dan sintaks skrip.

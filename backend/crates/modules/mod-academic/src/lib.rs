@@ -1,6 +1,7 @@
 mod class_members;
 mod group_roster;
 pub mod report_extras;
+pub mod report_publish;
 pub mod setup;
 pub mod subject_catalog;
 pub mod timetable;
@@ -192,6 +193,7 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .merge(setup::router())
         .merge(report_extras::router())
+        .merge(report_publish::router())
         .merge(subject_catalog::router())
         .merge(timetable::router())
         .route("/periods", get(list_periods).post(create_period))
@@ -281,6 +283,7 @@ pub fn portal_router() -> Router<AppState> {
         .route("/classes", get(portal_classes))
         .route("/krs", get(portal_krs))
         .route("/report-cards", get(portal_report_cards))
+        .route("/report-cards/{id}/print", get(portal_report_card_print))
 }
 
 /// Lesson schedule of the class the student/child is enrolled in (supports per-subject group splits
@@ -3844,6 +3847,26 @@ pub async fn report_card_print(
     Path(id): Path<Uuid>,
 ) -> Result<Json<ApiResponse<Value>>, AppError> {
     require_read_permission(&auth, &[Permission::AcademicRead])?;
+    report_card_data(&state, &auth, id, None).await
+}
+
+/// The same print data for the student or their guardian: published cards of their own only.
+pub async fn portal_report_card_print(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(id): Path<Uuid>,
+) -> Result<Json<ApiResponse<Value>>, AppError> {
+    let actor = edutren_core::portal_self::actor(&state, &auth).await?;
+    report_card_data(&state, &auth, id, Some(actor.person_id)).await
+}
+
+/// `reader` is the portal account's person; staff pass `None`.
+async fn report_card_data(
+    state: &AppState,
+    auth: &AuthContext,
+    id: Uuid,
+    reader: Option<Uuid>,
+) -> Result<Json<ApiResponse<Value>>, AppError> {
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let scope = scope_type.as_str();
 
@@ -3853,15 +3876,23 @@ pub async fn report_card_print(
                p.name AS period_name, t.name AS template_name, t.format AS template_format
         FROM m_academic.rpt_cards c
         JOIN m_academic.edu_academic_periods p
-          ON p.id = c.period_id AND p.scope_type = c.scope_type AND p.scope_id = c.scope_id
+          ON p.id = c.period_id
+         AND ((p.scope_type = c.scope_type AND p.scope_id = c.scope_id)
+              OR (p.scope_type = 'FOUNDATION' AND p.scope_id = $5))
         JOIN m_academic.rpt_templates t
           ON t.id = c.template_id AND t.scope_type = c.scope_type AND t.scope_id = c.scope_id
         WHERE c.id = $1 AND c.scope_type = $2 AND c.scope_id = $3
+          AND ($4::uuid IS NULL OR (c.status = 'PUBLISHED' AND (c.person_id = $4
+               OR c.person_id IN (
+                    SELECT student_person_id FROM core_guardianships
+                    WHERE guardian_person_id = $4))))
         "#,
     )
     .bind(id)
     .bind(scope)
     .bind(scope_id)
+    .bind(reader)
+    .bind(auth.foundation_id)
     .fetch_optional(&state.pool)
     .await?
     .ok_or_else(|| {

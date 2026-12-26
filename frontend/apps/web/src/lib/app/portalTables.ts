@@ -20,6 +20,7 @@ interface PortalTable {
 /** What one row of a portal list opens. */
 export interface PortalOpen {
 	label: string;
+	icon: string;
 	shown: (row: Row) => boolean;
 	dialog: () => Promise<{
 		default: Component<{ row: Row; onClose: () => void; base?: string }>;
@@ -223,6 +224,12 @@ export const PORTAL_TABLES: Record<string, PortalTable> = {
 	[`${P}/academic/report-cards`]: {
 		table: "rpt_cards",
 		columns: [name("period_name", "Semester"), "published_at", "status"],
+		open: {
+			label: "Cetak rapor",
+			icon: "printer",
+			shown: () => true,
+			dialog: () => import("../report-cards/ReportCardDialog.svelte"),
+		},
 	},
 	[`${P}/academic/krs`]: {
 		table: "pt_krs_entries",
@@ -303,6 +310,7 @@ export const PORTAL_TABLES: Record<string, PortalTable> = {
 		],
 		open: {
 			label: "Unduh kuitansi",
+			icon: "download",
 			shown: (row) => Number(row.paid_minor) > 0 || row.status === "CREDITED",
 			dialog: () => import("./screens/invoicing/PaymentReceipt.svelte"),
 		},

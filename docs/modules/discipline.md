@@ -37,6 +37,7 @@ Sejak versi 2 modul ini **berdiri sendiri** untuk semua jenis lembaga (sekolah, 
 | F-03 | Poin saya | Siswa/wali melihat poin dari portal. | Ada |
 | F-04 | Status penanganan | `OPEN` → `PROCESSED` → `CLOSED`, sanksi dapat dilengkapi saat diproses. | Ada |
 | F-05 | Rujuk ke BK | Satu catatan dirujuk sekali; BK menerima sesi bersumber `DISCIPLINE_ALERT`. | Ada |
+| F-07 | Kabar untuk wali | Wali dengan akun aktif diberi tahu sekali per catatan baru; uraian catatan tidak ikut dikirim. | Ada |
 | F-06 | Ambang sanksi otomatis | SP terbit saat poin melewati batas. | Belum |
 
 ## 4. Entitas dan Relasi
@@ -107,6 +108,8 @@ Izin yang dipakai: `AcademicRead`, `AcademicWrite`. Semua data dibatasi cakupan 
 
 Memakai data siswa dari `students`. Audit gateway mencatat setiap endpoint tulis.
 
+**Notifikasi wali.** `POST /discipline/points` mengantrekan `GuardianNotice` (target outbox `guardian_notices`, templat `discipline.point.recorded`); worker gateway mengirimnya ke wali siswa itu (K-99).
+
 **Hubungan dengan BK (`counseling`).** Kedua modul terpisah dan bisa diaktifkan sendiri-sendiri. `POST /discipline/points/{id}/refer` menandai `referred_at`, menaikkan status ke `PROCESSED`, dan mengantrekan event `discipline.point.referred.v1` (skema `crates/modules/mod-discipline/contracts/discipline-referral.v1.schema.json`) di `core_integration_outbox` dengan target `counseling`. Worker gateway meneruskannya ke `mod_counseling::apply_discipline_referral`, yang membuat sesi BK bersumber `DISCIPLINE_ALERT` dengan `source_ref` = id catatan; event yang terkirim ulang tidak membuat sesi ganda. Bila BK dinonaktifkan sebelum event diproses, worker mengembalikan `BK_MODULE_DISABLED` sehingga outbox mencoba ulang lalu menyimpannya sebagai dead-letter, bukan menandainya selesai tanpa sesi. Tidak ada query lintas skema. BK membaca poin satu siswa dengan `GET /discipline/points?student_id=`.
 
 ## 14. Gap dan Prioritas
@@ -114,7 +117,6 @@ Memakai data siswa dari `students`. Audit gateway mencatat setiap endpoint tulis
 | ID | Gap | Dampak | Prioritas |
 |---|---|---|---|
 | G-01 | Ambang sanksi otomatis belum ada. | SP diterbitkan manual. | P2 |
-| G-02 | Notifikasi wali saat catatan baru belum ada. | Wali melihat lewat portal. | P2 |
 
 ## Lampiran A — Kondisi Kode (otomatis)
 

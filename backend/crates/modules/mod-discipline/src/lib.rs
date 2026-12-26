@@ -8,6 +8,7 @@
 //! through referrals: `POST /points/{id}/refer` queues the
 //! `discipline.point.referred.v1` event in the outbox, then BK creates a session with source
 //! `DISCIPLINE_ALERT`. BK reads points per student with `?student_id=`.
+//! A new record is also queued as a notice for the student's guardians.
 
 use axum::{
     Json, Router,
@@ -17,7 +18,8 @@ use axum::{
 use chrono::{DateTime, NaiveDate, Utc};
 use edutren_core::permissions::{Permission, require_permission, require_read_permission};
 use edutren_core::{
-    db::begin_tenant_tx, middleware::AuthContext, registry::ScopeType, state::AppState,
+    db::begin_tenant_tx, middleware::AuthContext, notifications::GuardianNotice,
+    registry::ScopeType, state::AppState,
 };
 use edutren_shared::http_helpers::{allowed, clean_text, invalid};
 use edutren_shared::{ApiResponse, AppError, DISCIPLINE_REFERRAL_EVENT, DisciplineReferral};
@@ -203,6 +205,7 @@ pub async fn create_points(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     require_student(&state, req.student_id, scope_type, scope_id).await?;
     let id = Uuid::now_v7();
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     sqlx::query(
         r#"
         INSERT INTO m_discipline.saf_discipline_points
@@ -219,7 +222,7 @@ pub async fn create_points(
     .bind(req.note.as_deref().map(str::trim).filter(|s| !s.is_empty()))
     .bind(recorded_on)
     .bind(clean_text(req.sanction.as_deref().unwrap_or(""), 500))
-    .execute(&state.pool)
+    .execute(&mut *tx)
     .await?;
     let row = sqlx::query_as::<_, PointsRow>(
         r#"
@@ -230,8 +233,31 @@ pub async fn create_points(
     .bind(id)
     .bind(scope_type.as_str())
     .bind(scope_id)
-    .fetch_one(&state.pool)
+    .fetch_one(&mut *tx)
     .await?;
+    // The note stays in the portal: emails and lock screens are read by others too.
+    GuardianNotice {
+        foundation_id: auth.foundation_id,
+        institution_id: auth.institution_id,
+        student_id: row.student_id,
+        event_code: "discipline.point.recorded".to_string(),
+        link: "/guardian/student-affairs".to_string(),
+        dedupe_key: format!("discipline-point:{}", row.id),
+        vars: [
+            ("category", serde_json::json!(row.category)),
+            ("points", serde_json::json!(row.points)),
+            (
+                "date",
+                serde_json::json!(row.recorded_on.format("%d-%m-%Y").to_string()),
+            ),
+        ]
+        .into_iter()
+        .map(|(name, value)| (name.to_string(), value))
+        .collect(),
+    }
+    .enqueue(&mut tx)
+    .await?;
+    tx.commit().await?;
     Ok(Json(ApiResponse::new(row)))
 }
 

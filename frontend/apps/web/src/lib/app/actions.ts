@@ -749,6 +749,41 @@ const ACTIONS: Record<string, RowAction[]> = {
 	rpt_cards: [
 		{
 			table: "rpt_cards",
+			key: "publish",
+			label: "Terbitkan",
+			statusAction: true,
+			tone: "primary",
+			confirm: "Siswa dan walinya bisa melihat dan mencetak rapor ini dari portal.",
+			successMessage: "Rapor terbit.",
+			statusColumn: "status",
+			from: ["DRAFT"],
+			fields: [],
+			toBody: () => ({ body: { status: "PUBLISHED" } }),
+			request: {
+				method: "post",
+				path: "/api/v1/academic/report-cards/{id}/status",
+			},
+		},
+		{
+			table: "rpt_cards",
+			key: "withdraw",
+			label: "Tarik kembali",
+			statusAction: true,
+			tone: "danger",
+			confirm:
+				"Rapor kembali menjadi draf dan hilang dari portal sampai diterbitkan lagi.",
+			successMessage: "Rapor ditarik kembali.",
+			statusColumn: "status",
+			from: ["PUBLISHED"],
+			fields: [],
+			toBody: () => ({ body: { status: "DRAFT" } }),
+			request: {
+				method: "post",
+				path: "/api/v1/academic/report-cards/{id}/status",
+			},
+		},
+		{
+			table: "rpt_cards",
 			key: "dispensations",
 			label: "Beri dispensasi",
 			statusAction: false,

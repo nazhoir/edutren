@@ -50,7 +50,7 @@ ujian (`cbt`), sinkron PDDIKTI (`pddikti_connector`).
 | F-08 | Komponen nilai | Bobot (%), KKTP, kebijakan remedial (tertinggi, dibatasi KKM, rata-rata). | Ada (API) | FR-EDU-06 |
 | F-09 | Nilai & remedial | Nilai 0–100 + huruf + narasi; nilai akhir dihitung menurut `remedial_policy` (tertinggi, dibatasi KKTP, rata-rata); setiap nilai asli (manual, CBT, tugas LMS) tercatat di log remedial. | Ada (API) | FR-EDU-06 |
 | F-10 | Templat rapor | Format: akademik, P5, tahfidz, PAUD naratif, progres kursus, KHS PT; tata letak JSON. | Ada (API) | FR-EDU-07 |
-| F-11 | Rapor & dispensasi | Rapor per siswa per periode per templat; dispensasi (mis. tunggakan) agar rapor tetap dapat diterbitkan. | Sebagian (buat + dispensasi; terbitkan Belum) | FR-EDU-07, BR-ACA |
+| F-11 | Rapor & dispensasi | Rapor per siswa per periode per templat; dispensasi (mis. tunggakan) agar rapor tetap dapat diterbitkan. | Ada (terbitkan per kelas atau satu per satu) | FR-EDU-07, BR-ACA |
 | F-12 | Fakultas, prodi, konsentrasi | Struktur PT dengan jenjang (D3–S3, profesi, Ma'had Aly), akreditasi, dekan/kaprodi. | Ada (API) | FR-EDU-11 |
 | F-13 | KRS | Rencana studi per semester (total SKS) dengan status persetujuan PA. | Sebagian (status tanpa aturan transisi; tanpa rincian mata kuliah) | FR-EDU-11 |
 | F-14 | BAP perkuliahan | Berita acara per jadwal per tanggal (topik, rekap hadir, dokumen bertanda tangan). | Ada (API) | FR-EDU-11 |
@@ -60,7 +60,7 @@ ujian (`cbt`), sinkron PDDIKTI (`pddikti_connector`).
 | F-18 | KKN | Angkatan, kelompok per desa + DPL, log harian (foto, koordinat). | Ada (API) | FR-EDU-11 |
 | F-19 | Ubah/arsip data struktur | Ubah nama/kuota/wali kelas, pindah anggota rombel, hapus jadwal, arsip periode. | Belum | — |
 | F-20 | Buku nilai (grid) | Input nilai massal per komponen × siswa, kunci nilai FINAL. | Belum | — |
-| F-21 | Terbitkan & cetak rapor | Status `PUBLISHED`, PDF bersegel, portal wali. | Belum | `sign`, T-112 |
+| F-21 | Terbitkan & cetak rapor | Status `PUBLISHED`, portal siswa dan wali; PDF bersegel belum ada. | Sebagian | `sign`, T-112 |
 | F-22 | Kenaikan kelas | Salin rombel ke periode baru + pindah anggota massal. | Belum | — |
 | F-23 | Portal siswa/wali | Jadwal, nilai, rapor, KRS (mahasiswa mengisi KRS sendiri). | Belum | T-112 |
 
@@ -304,7 +304,7 @@ Siswa*, Nilai* 0–100 (`ACADEMIC_SCORE_INVALID`), Huruf (`ACADEMIC_LETTER_INVAL
 | A-30 | Tambah/keluarkan satu anggota | H-05 | `AcademicWrite` | `GET /academic/study-groups/{id}/members`, `POST /academic/study-groups/{id}/members`, `DELETE /academic/study-groups/{id}/members/{student_id}` | — | API Ada |
 | A-31 | Hapus jadwal | H-06 | `AcademicWrite` | target, belum ada di kode: `DELETE /academic/schedules/{id}` | — | Belum |
 | A-32 | Kunci nilai (FINAL) | H-07 | `TeachingWrite` | target, belum ada di kode: `POST /academic/grade-components/{id}/finalize` | nilai FINAL tidak dapat diubah tanpa remedial resmi | Belum |
-| A-33 | Terbitkan rapor | H-08 | `AcademicWrite` (wali kelas/kepala) | target, belum ada di kode: `POST /academic/report-cards/{id}/publish` | `PUBLISHED`, PDF bersegel, tampil di portal | Belum |
+| A-33 | Terbitkan rapor | H-08 | `AcademicWrite` (wali kelas/kepala) | `POST /academic/report-cards/publish` (per kelas), `POST /academic/report-cards/{id}/status` | `PUBLISHED`, tampil dan bisa dicetak di portal; PDF bersegel Belum | Ada |
 | A-34 | Daftar/detail periode rapor | H-08 | `AcademicRead` | `GET /academic/report-periods`, `GET /academic/report-periods/{id}` | filter `ReportPeriodFilter` | API Ada |
 | A-35 | Buat/ubah/hapus periode rapor | H-08 | `AcademicWrite` | `POST /academic/report-periods`, `PATCH /academic/report-periods/{id}`, `DELETE /academic/report-periods/{id}` | tolak hapus bila sudah punya rapor | API Ada |
 | A-36 | Cetak rekap periode rapor | H-08 | `AcademicRead` | `GET /academic/report-periods/{id}/pdf` | PDF mentah (`Response`) | API Ada |
@@ -359,7 +359,7 @@ Endpoint berikut dipasang lewat `.merge(...)` di router modul dan baru terdata s
 | B-03 | Impor jadwal | CSV (rombel, mapel, guru NIK, hari, jam, ruang) dengan pratinjau bentrok. | Belum |
 | B-04 | Simpan nilai massal | Buku nilai mengirim banyak sel; target, belum ada di kode: `POST /academic/grade-components/{id}/scores/bulk`. | Belum |
 | B-05 | Impor nilai | CSV (NIK/NIS, nilai) per komponen. | Belum |
-| B-06 | Buat & terbitkan rapor massal | Per rombel: buat rapor semua siswa dari templat, terbitkan sekaligus (kecuali tanpa dispensasi bila ada tunggakan). | Belum |
+| B-06 | Buat & terbitkan rapor massal | Per rombel: buat rapor semua siswa dari templat, terbitkan sekaligus. Pemeriksaan tunggakan dan dispensasi belum ada. | Sebagian |
 | B-07 | Cetak rapor massal | PDF gabungan per rombel. | Belum |
 | B-08 | Setujui KRS massal | Dosen PA menyetujui KRS bimbingan terpilih. | Belum |
 | B-09 | Ekspor | Rombel + anggota, jadwal, nilai, rekap yudisium. | Belum |
@@ -464,7 +464,7 @@ status apa pun tanpa memeriksa status asal (G-03).
 | G-02 | Semua `GET` hanya butuh login; guru dapat membaca nilai semua rombel. | Kebocoran nilai. | P1 | F4.02 (prosedur audit F4) |
 | G-03 | KRS dan tahap TA tanpa aturan transisi; nilai FINAL tidak terkunci. | Status akademik dapat dimanipulasi. | P1 | F4.09 (KRS/TA); F4.02 (kunci nilai) |
 | G-04 | Tidak ada ubah/hapus/arsip untuk 25 entitas. | Salah input tidak dapat diperbaiki. | P1 | F4.02 |
-| G-05 | Terbitkan rapor + PDF + portal belum ada. | Rapor tidak sampai ke wali. | P1 | F4.02 (rapor PDF); F5.03 (portal wali) |
+| G-05 | PDF rapor bersegel belum ada; rapor terbit dicetak dari browser. | Keaslian cetakan tidak bisa diperiksa. | P2 | F4.02 (rapor PDF); F5.03 (portal wali) |
 | G-06 | Buku nilai massal dan kenaikan kelas belum ada. | Input nilai per sel lewat API. | P1 | F4.02 |
 | G-07 | KRS tanpa rincian mata kuliah. | KRS belum memenuhi kebutuhan PDDIKTI. | P2 | F4.09 |
 | G-08 | `student_id` pada tabel `pt_*` tanpa FK ke `mod_students`. | Integritas data PT lemah. | P2 | F4.09 |
@@ -2057,6 +2057,7 @@ Judul: **SIAKAD** — layar `/academic/<key>` dirender `DynamicModuleView`.
 | `academic/extracurricular` | Isi per kelas | `` | ya |
 | `periode-rapor` | Periode rapor | `rpt_report_periods` | tidak (tab anak/tautan) |
 | `rapor` | Rapor | `rpt_cards` | ya |
+| `academic/publish-report-cards` | Terbitkan per kelas | `` | ya |
 | `templat-rapor` | Templat rapor | `rpt_templates` | ya |
 | `dispensasi` | Dispensasi rapor | `rpt_dispensations` | tidak (tab anak/tautan) |
 | `kenaikan` | Kenaikan kelas & kelulusan | `edu_promotion_batches` | ya |

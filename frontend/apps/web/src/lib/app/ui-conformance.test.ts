@@ -775,10 +775,9 @@ describe("modul prioritas", () => {
 		"mod_billing_runs",
 	]);
 	// Statuses set by special server flows, not list forms/actions:
-	// report cards are issued by the report period process, CBT is graded/timed out on the server,
+	// CBT is graded/timed out on the server,
 	// LMS submissions are graded through `PATCH /submissions/{id}/grade`.
 	const SERVER_STATUS = new Set([
-		"rpt_cards",
 		"cbt_student_attempts",
 		"lms_submissions",
 	]);

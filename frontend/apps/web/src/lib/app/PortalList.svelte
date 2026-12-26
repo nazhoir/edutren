@@ -229,7 +229,7 @@ $effect(() => {
 						</dl>
 						{#if opener?.shown(row)}
 							<div class="mt-3">
-								<Button icon="download" onclick={() => (opened = row)}>{opener.label}</Button>
+								<Button icon={opener.icon} onclick={() => (opened = row)}>{opener.label}</Button>
 							</div>
 						{/if}
 					</li>
@@ -254,7 +254,7 @@ $effect(() => {
 								{#if openable}
 									<td class="px-4 py-1.5 text-right">
 										{#if opener?.shown(row)}
-											<Button size="sm" variant="ghost" icon="download" onclick={() => (opened = row)}>{opener.label}</Button>
+											<Button size="sm" variant="ghost" icon={opener.icon} onclick={() => (opened = row)}>{opener.label}</Button>
 										{/if}
 									</td>
 								{/if}

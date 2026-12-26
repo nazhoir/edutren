@@ -1073,6 +1073,15 @@ Prinsip pemilihan, berurutan:
 - **Celah yang diterima**: kesalahan Dockerfile baru terlihat saat run manual atau rilis. Tag image `main` di ghcr.io tidak diperbarui lagi; server yang memakainya harus pindah ke `latest` atau versi tertentu.
 - **Rujukan**: [1798206000](../1798206000_INSTALLER_DAN_RILIS.md).
 
+### K-99 — Rapor terbit per kelas dan kabar untuk wali
+- **Status**: BERLAKU (2026-12-26). Permintaan pemilik.
+- **Isi**:
+  1. Rapor terbit lewat layar Rapor, satu kelas sekaligus atau satu per satu, dengan izin `AcademicWrite`. Rapor yang ditarik kembali menjadi draf dan hilang dari portal.
+  2. Modul tidak mengirim notifikasi wali sendiri. Modul menaruh `GuardianNotice` di outbox (target `guardian_notices`); worker gateway mencari wali yang punya akun dan peran `GUARDIAN` aktif di lembaga itu.
+  3. Notifikasi memuat nama siswa, kategori, poin, dan tanggal. Uraian catatan hanya ada di portal.
+- **Celah yang diterima**: nilai rapor dihitung saat dibuka, belum dibekukan saat terbit.
+- **Rujukan**: [1798299576](../1798299576_CETAK_RAPOR_PORTAL_DAN_KABAR_WALI.md).
+
 ## Riwayat konsolidasi
 
 ### 2026-12-19 — F0.03

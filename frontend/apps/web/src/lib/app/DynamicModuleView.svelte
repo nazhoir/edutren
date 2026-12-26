@@ -278,9 +278,19 @@ const canDelete = $derived(
 			featureDelete !== false,
 	),
 );
+/** Rows that nobody types one by one are still made through the dialog of a whole class. */
+const canFillReadonly = $derived(
+	Boolean(
+		activeView?.readonly &&
+			postBase &&
+			maySave(session, table, postBase) &&
+			!genericReadOnly &&
+			featureCreate !== false,
+	),
+);
 /** The dialog that fills a whole class at once, for views that have one. */
 const sheet = $derived(
-	canCreate && !portal && activeView?.sheet
+	!portal && activeView?.sheet && (canCreate || canFillReadonly)
 		? { ...activeView.sheet, load: SHEETS[activeView.sheet.key] }
 		: null,
 );

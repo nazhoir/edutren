@@ -155,6 +155,8 @@ export const SHEETS: Record<
 		import("./screens/marks/CocurricularSheet.svelte"),
 	"academic/extracurricular": () =>
 		import("./screens/marks/ExtracurricularSheet.svelte"),
+	"academic/publish-report-cards": () =>
+		import("../report-cards/PublishCardsDialog.svelte"),
 };
 
 export function customScreen(key: string | undefined) {

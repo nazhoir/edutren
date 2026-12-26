@@ -383,7 +383,15 @@
     "role": "ROLE",
     "audit": true
   },
+  "POST /academic/report-cards/publish": {
+    "role": "ROLE",
+    "audit": true
+  },
   "POST /academic/report-cards/{id}/dispensations": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /academic/report-cards/{id}/status": {
     "role": "ROLE",
     "audit": true
   },

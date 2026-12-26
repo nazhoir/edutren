@@ -30,7 +30,7 @@
 - [x] Data orang lintas modul dibaca lewat port `edutren_core::people` (`student_report_identity`, `employee_name`, `card_holder_labels`, `extracurricular_names`), bukan SQL langsung ke tabel modul lain (lolos `db_lint`)
 - [x] Teks panduan otomatis untuk layar tanpa deskripsi: menyebut hanya tombol yang memang tersedia bagi peran itu
 - [ ] Unggah foto pemegang kartu ke kotak foto (kotak foto masih tempat tempel)
-- [ ] Cetak dari portal siswa/wali (rapor milik sendiri)
+- [x] Cetak dari portal siswa/wali (rapor milik sendiri), lihat [1798299576](./1798299576_CETAK_RAPOR_PORTAL_DAN_KABAR_WALI.md)
 - [ ] 35 layar kustom lain (mis. buku nilai, kasir POS, laporan akuntansi) masih memakai daftar baca saja; lihat rekap di laporan PR
 
 ## Solusi & Rencana

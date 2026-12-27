@@ -7,8 +7,8 @@ import type { Row } from "../../../../shared/core/types";
 import { controlClass } from "../../../../shared/ui/form/control";
 import MoneyInput from "../../../../shared/ui/form/MoneyInput.svelte";
 import { Banner, Button, Dialog } from "../../../../shared/ui/index";
-import { attemptKeys } from "../../../../app/attempt";
-import EntityPicker from "../../../../app/EntityPicker.svelte";
+import { attemptKeys } from "../../../../app/data/attempt";
+import EntityPicker from "../../../../app/data/EntityPicker.svelte";
 
 const {
 	onClose,

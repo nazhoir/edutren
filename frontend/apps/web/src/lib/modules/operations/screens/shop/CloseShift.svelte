@@ -7,7 +7,7 @@ import { controlClass } from "../../../../shared/ui/form/control";
 import MoneyInput from "../../../../shared/ui/form/MoneyInput.svelte";
 import { Banner, Button, Dialog } from "../../../../shared/ui/index";
 import type { ActionPanelProps } from "../../../../app/actions";
-import { countResult, drawer, type Shift } from "../../../../app/shopShift";
+import { countResult, drawer, type Shift } from "../../shopShift";
 
 const { row, onClose, onDone }: ActionPanelProps = $props();
 

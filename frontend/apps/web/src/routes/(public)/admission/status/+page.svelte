@@ -4,7 +4,7 @@
 import type { AdmissionWave, OwnApplication } from "@edutren/api-client";
 import { session } from "#lib";
 import { goto } from "$app/navigation";
-import AdmissionForm from "../../../../lib/app/AdmissionForm.svelte";
+import AdmissionForm from "../../../../lib/modules/education/AdmissionForm.svelte";
 import { dateId } from "../../../../lib/shared/core/format";
 import Icon from "../../../../lib/shared/ui/Icon.svelte";
 

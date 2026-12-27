@@ -6,7 +6,7 @@
 import { onMount } from "svelte";
 import { session } from "#lib";
 import { page } from "$app/state";
-import BrandedPage from "../../../lib/app/BrandedPage.svelte";
+import BrandedPage from "../../../lib/app/shell/BrandedPage.svelte";
 
 let message = $state("Menghubungkan ke aplikasi…");
 let failed = $state(false);

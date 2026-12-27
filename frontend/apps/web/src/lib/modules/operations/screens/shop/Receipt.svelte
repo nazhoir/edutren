@@ -12,7 +12,7 @@ import {
 	receiptText,
 	rollFrom,
 	type SaleDetail,
-} from "../../../../app/receipt";
+} from "../../../finance/receipt";
 
 const { row, onClose }: ActionPanelProps = $props();
 

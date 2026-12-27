@@ -6,7 +6,7 @@ import { dateTimeShortId } from "../../../shared/core/format";
 import type { Row } from "../../../shared/core/index";
 import { Button } from "../../../shared/ui/index";
 import QrCode from "../../../shared/ui/QrCode.svelte";
-import { relationLabel } from "../../../app/relationLabels.svelte";
+import { relationLabel } from "../../../app/data/relationLabels.svelte";
 import { viewHref } from "../../../app/viewSlugs";
 
 const { code, viewKey, row }: { code: string; viewKey: string; row: Row } =

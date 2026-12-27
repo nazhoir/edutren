@@ -12,11 +12,11 @@ import { onMount } from "svelte";
 import { session } from "#lib";
 import { goto } from "$app/navigation";
 import { page } from "$app/state";
-import { CAPABILITY_OPTIONS } from "../../lib/app/institutionCapabilities";
-import { moduleAllowedInContext } from "../../lib/app/liveNav";
+import { CAPABILITY_OPTIONS } from "../../lib/app/settings/institutionCapabilities";
+import { moduleAllowedInContext } from "../../lib/app/shell/liveNav";
 // Module catalog of the real app.
-import { gotoLogin } from "../../lib/app/navigation";
-import SetupSteps from "../../lib/app/SetupSteps.svelte";
+import { gotoLogin } from "../../lib/app/shell/navigation";
+import SetupSteps from "../../lib/app/settings/SetupSteps.svelte";
 import { dateTimeShortId } from "../../lib/shared/core/format";
 import { auditActionLabel, enumLabel } from "../../lib/shared/core/labels";
 import {

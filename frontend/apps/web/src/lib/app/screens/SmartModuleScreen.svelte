@@ -3,7 +3,7 @@
 // Reads real backend rows via `httpApiAdapter.listRows`, supports live search, filtering,
 // CSV export, print, and a working tab to the underlying `DynamicModuleView` CRUD form.
 import { session } from "#lib";
-import { homeCrumb } from "../sessionNav";
+import { homeCrumb } from "../shell/sessionNav";
 import { autoDateId, enumLabel, rupiah } from "../../shared/core/format";
 import { columnLabel as sharedColumnLabel } from "../../shared/core/labels";
 import type { ColumnDef, Row } from "../../shared/core/index";
@@ -21,13 +21,13 @@ import {
 } from "../../shared/ui/index";
 import { controlClass, searchClass } from "../../shared/ui/form/control";
 import { httpApiAdapter, staffReadEndpointForTable } from "../adapter";
-import { cellText, rowMatches } from "../cellText";
+import { cellText, rowMatches } from "../data/cellText";
 import { fallbackView, isSummaryScreen } from "../customScreens";
-import DynamicModuleView from "../DynamicModuleView.svelte";
-import { liveColumns, type TypedField, typedField } from "../form";
-import { viewAllowedInContext } from "../liveNav";
-import { DEEP_ROWS, everyPage } from "../pages";
-import { relationLabel } from "../relationLabels.svelte";
+import DynamicModuleView from "../data/DynamicModuleView.svelte";
+import { liveColumns, type TypedField, typedField } from "../data/form";
+import { viewAllowedInContext } from "../shell/liveNav";
+import { DEEP_ROWS, everyPage } from "../shell/pages";
+import { relationLabel } from "../data/relationLabels.svelte";
 import { viewHref } from "../viewSlugs";
 import { SMART_SCREEN_SPECS } from "./screenSpecs";
 

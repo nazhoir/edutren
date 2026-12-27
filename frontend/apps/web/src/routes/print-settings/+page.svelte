@@ -4,7 +4,7 @@
 // per-document overrides. Saved through `PUT /api/v1/settings/print_profile`.
 import { onMount } from "svelte";
 import { session } from "#lib";
-import { gotoLogin } from "../../lib/app/navigation";
+import { gotoLogin } from "../../lib/app/shell/navigation";
 import { rememberPrintProfile, loadEditableProfile } from "../../lib/print/loadProfile";
 import PrintSheet from "../../lib/print/PrintSheet.svelte";
 import {

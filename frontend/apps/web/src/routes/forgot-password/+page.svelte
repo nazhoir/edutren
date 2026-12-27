@@ -4,7 +4,7 @@ import { EdutrenApiError } from "@edutren/api-client";
 import { onMount } from "svelte";
 import { session } from "#lib";
 import { page } from "$app/state";
-import AuthPage from "../../lib/app/AuthPage.svelte";
+import AuthPage from "../../lib/app/shell/AuthPage.svelte";
 import Banner from "../../lib/shared/ui/Banner.svelte";
 import Button from "../../lib/shared/ui/Button.svelte";
 import { controlClass } from "../../lib/shared/ui/form/control";

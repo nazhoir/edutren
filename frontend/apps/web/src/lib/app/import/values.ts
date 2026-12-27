@@ -1,6 +1,6 @@
 // One spreadsheet cell → the value the API expects, or a message the user can act on.
 
-import { coerceValue } from "../form";
+import { coerceValue } from "../data/form";
 import type { ImportColumn } from "./columns";
 import { normalizeText, type ReferenceMatch } from "./references";
 import type { ReadCell } from "./xlsx";

@@ -14,7 +14,7 @@ import {
 	Tabs,
 } from "../../../shared/ui/index";
 import { controlClass } from "../../../shared/ui/form/control";
-import { relationLabel } from "../../../app/relationLabels.svelte";
+import { relationLabel } from "../../../app/data/relationLabels.svelte";
 import { viewHref } from "../../../app/viewSlugs";
 
 interface ApprovalItem {

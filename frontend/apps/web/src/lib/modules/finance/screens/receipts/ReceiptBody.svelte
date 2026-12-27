@@ -7,7 +7,7 @@ import {
 	type PaymentReceipt,
 	paymentReceiptText,
 	type ReceiptPaper,
-} from "../../../../app/invoiceReceipt";
+} from "../../invoiceReceipt";
 
 const {
 	receipt,

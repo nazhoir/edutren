@@ -9,7 +9,7 @@ import {
 	getTerminology,
 	type TerminologyDictionary,
 } from "@edutren/i18n-terms";
-import { signalApiError } from "../app/moduleSignals";
+import { signalApiError } from "../app/shell/moduleSignals";
 import { timetableReadOnly } from "../shared/core/timetableRoles";
 import {
 	mayWrite,
@@ -241,7 +241,7 @@ class SessionStore {
 	async switchContext(membershipId: string) {
 		// The proxy issues new cookies from the switch-context response.
 		await this.client.switchContext(membershipId);
-		const { invalidateRelationLabels } = await import("../app/relationLabels.svelte");
+		const { invalidateRelationLabels } = await import("../app/data/relationLabels.svelte");
 		invalidateRelationLabels();
 		await this.hydrate();
 	}
@@ -251,7 +251,7 @@ class SessionStore {
 		// there really is a session; prevents repeated calls when the session is already dead.
 		// Wait for this promise before moving to `/login`: the server guard redirects
 		// users whose cookie is still valid.
-		void import("../app/relationLabels.svelte").then((m) => m.invalidateRelationLabels());
+		void import("../app/data/relationLabels.svelte").then((m) => m.invalidateRelationLabels());
 		this.hydrateToken += 1;
 		const hadSession = this.authenticated;
 		this.authenticated = false;

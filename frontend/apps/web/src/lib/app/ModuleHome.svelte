@@ -2,18 +2,18 @@
 // Module home: a module summary + a card for every screen, grouped by submenu.
 
 import { session } from "#lib";
-import { homeCrumb, managesWorkspace, sessionNavInput } from "./sessionNav";
+import { homeCrumb, managesWorkspace, sessionNavInput } from "./shell/sessionNav";
 import type { ViewConfig } from "../modules/index";
 import { moduleByCode } from "../modules/index";
 import { Button, EmptyState, Icon, PageHeader } from "../shared/ui/index";
 import { readEndpointForTable } from "./adapter";
 import { routeAllows } from "./capabilities";
 import { isSummaryScreen } from "./customScreens";
-import { liveViewLabel, openViews } from "./liveNav";
-import ServerModuleView from "./ServerModuleView.svelte";
+import { liveViewLabel, openViews } from "./shell/liveNav";
+import ServerModuleView from "./data/ServerModuleView.svelte";
 import { viewHref } from "./viewSlugs";
-import WorkflowGuide from "./WorkflowGuide.svelte";
-import { guidesForModule } from "./workflows";
+import WorkflowGuide from "./shell/WorkflowGuide.svelte";
+import { guidesForModule } from "./shell/workflows";
 
 let { code }: { code: string } = $props();
 

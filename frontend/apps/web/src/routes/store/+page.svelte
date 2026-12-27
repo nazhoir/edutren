@@ -2,17 +2,17 @@
 // Shop home: the way to the cashier screen first, then what was sold today and what runs out.
 import { ErrorState, LoadingState } from "@edutren/ui";
 import { session } from "#lib";
-import { buildStoreNav, menuHrefs } from "../../lib/app/liveNav";
-import { everyPage } from "../../lib/app/pages";
-import { sessionNavInput } from "../../lib/app/sessionNav";
+import { buildStoreNav, menuHrefs } from "../../lib/app/shell/liveNav";
+import { everyPage } from "../../lib/app/shell/pages";
+import { sessionNavInput } from "../../lib/app/shell/sessionNav";
 import {
 	type Product,
 	runningLow,
 	type Sale,
 	soldToday,
 	startOfDay,
-} from "../../lib/app/shopDay";
-import { awaitingCheck, type Shift } from "../../lib/app/shopShift";
+} from "../../lib/modules/operations/shopDay";
+import { awaitingCheck, type Shift } from "../../lib/modules/operations/shopShift";
 import { viewHref } from "../../lib/app/viewSlugs";
 import { dayDateId, num, rupiah, timeId } from "../../lib/shared/core/format";
 import { enumLabel } from "../../lib/shared/core/labels";

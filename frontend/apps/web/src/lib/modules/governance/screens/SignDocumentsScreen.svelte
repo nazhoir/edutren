@@ -8,7 +8,7 @@
 // - List, inspect, download, and revoke sealed documents
 import { onDestroy, onMount } from "svelte";
 import { session } from "#lib";
-import { homeCrumb } from "../../../app/sessionNav";
+import { homeCrumb } from "../../../app/shell/sessionNav";
 import { LoadingState } from "@edutren/ui";
 import { dateTimeShortId } from "../../../shared/core/format";
 import type { Row } from "../../../shared/core/index";

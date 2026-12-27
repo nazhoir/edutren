@@ -5,8 +5,8 @@ import { activationSchema } from "@edutren/schemas";
 import { onMount } from "svelte";
 import { session } from "#lib";
 import { page } from "$app/state";
-import AuthPage from "../../../lib/app/AuthPage.svelte";
-import NewPasswordFields from "../../../lib/app/NewPasswordFields.svelte";
+import AuthPage from "../../../lib/app/shell/AuthPage.svelte";
+import NewPasswordFields from "../../../lib/app/settings/NewPasswordFields.svelte";
 import Banner from "../../../lib/shared/ui/Banner.svelte";
 import Button from "../../../lib/shared/ui/Button.svelte";
 

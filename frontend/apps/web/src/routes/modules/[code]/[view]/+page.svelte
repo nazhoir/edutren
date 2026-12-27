@@ -2,7 +2,7 @@
 // Module submenu links in the sidebar (`/modules/<code>/<view>`) — picks the same view tab
 // as the one used by the parent page `/modules/<code>`.
 import { page } from "$app/state";
-import DynamicModuleView from "../../../../lib/app/DynamicModuleView.svelte";
+import DynamicModuleView from "../../../../lib/app/data/DynamicModuleView.svelte";
 import { resolveViewKey } from "../../../../lib/app/viewSlugs";
 
 const code = $derived(page.params.code ?? "");

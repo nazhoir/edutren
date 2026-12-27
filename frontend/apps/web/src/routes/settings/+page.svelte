@@ -15,19 +15,19 @@ import type {
 } from "@edutren/api-client";
 import { onMount } from "svelte";
 import { session } from "#lib";
-import { gotoLogin } from "../../lib/app/navigation";
+import { gotoLogin } from "../../lib/app/shell/navigation";
 import {
 	changedSettings,
 	formProblem,
 	SETTING_SPECS,
 	type SettingDefaults,
 	settingDefaults,
-} from "../../lib/app/settings";
-import AttendanceLocationCard from "../../lib/app/AttendanceLocationCard.svelte";
-import BrandCard from "../../lib/app/BrandCard.svelte";
-import SignInProvidersCard from "../../lib/app/SignInProvidersCard.svelte";
-import BackupScheduleCard from "../../lib/app/BackupScheduleCard.svelte";
-import EmailDomainsCard from "../../lib/app/EmailDomainsCard.svelte";
+} from "../../lib/app/settings/settings";
+import AttendanceLocationCard from "../../lib/app/settings/AttendanceLocationCard.svelte";
+import BrandCard from "../../lib/app/settings/BrandCard.svelte";
+import SignInProvidersCard from "../../lib/app/settings/SignInProvidersCard.svelte";
+import BackupScheduleCard from "../../lib/app/settings/BackupScheduleCard.svelte";
+import EmailDomainsCard from "../../lib/app/settings/EmailDomainsCard.svelte";
 import Banner from "../../lib/shared/ui/Banner.svelte";
 import Button from "../../lib/shared/ui/Button.svelte";
 import PageHeader from "../../lib/shared/ui/PageHeader.svelte";

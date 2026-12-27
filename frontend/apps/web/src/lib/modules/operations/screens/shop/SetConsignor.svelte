@@ -3,8 +3,8 @@
 import { session } from "#lib";
 import type { Row } from "../../../../shared/core/types";
 import { Banner, Button, Dialog } from "../../../../shared/ui/index";
-import type { SoldGoods } from "../../../../app/consignment";
-import EntityPicker from "../../../../app/EntityPicker.svelte";
+import type { SoldGoods } from "../../consignment";
+import EntityPicker from "../../../../app/data/EntityPicker.svelte";
 
 const {
 	item,

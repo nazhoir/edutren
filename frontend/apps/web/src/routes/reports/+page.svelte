@@ -3,9 +3,9 @@ import { EdutrenApiError } from "@edutren/api-client";
 import { ErrorState, LoadingState } from "@edutren/ui";
 import { onMount } from "svelte";
 import { session } from "#lib";
-import { homeCrumb } from "../../lib/app/sessionNav";
+import { homeCrumb } from "../../lib/app/shell/sessionNav";
 import { goto } from "$app/navigation";
-import { gotoLogin } from "../../lib/app/navigation";
+import { gotoLogin } from "../../lib/app/shell/navigation";
 import { dateId } from "../../lib/shared/core/format";
 import {
 	controlClass,

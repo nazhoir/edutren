@@ -13,7 +13,7 @@ import {
 	Dialog,
 	Icon,
 } from "../../../shared/ui/index";
-import { everyPage } from "../../../app/pages";
+import { everyPage } from "../../../app/shell/pages";
 import AnswerInput from "./AnswerInput.svelte";
 import { AnswerQueue, type SaveStatus } from "./answerQueue";
 import { answered, clock, type Question, type Room, timeWarning } from "./exam";

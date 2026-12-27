@@ -3,7 +3,7 @@
 import { ErrorState, LoadingState } from "@edutren/ui";
 import { SvelteSet } from "svelte/reactivity";
 import { session } from "#lib";
-import EntityPicker from "../../../app/EntityPicker.svelte";
+import EntityPicker from "../../../app/data/EntityPicker.svelte";
 import { controlClass, fieldLabelTextClass } from "../../../shared/ui/form/control";
 import {
 	Banner,

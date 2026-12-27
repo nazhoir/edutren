@@ -3,7 +3,7 @@
 import { ErrorState, LoadingState } from "@edutren/ui";
 import { onMount } from "svelte";
 import { session } from "#lib";
-import { homeCrumb } from "../../../../app/sessionNav";
+import { homeCrumb } from "../../../../app/shell/sessionNav";
 import { moduleByCode } from "../../../index";
 import { controlClass } from "../../../../shared/ui/form/control";
 import {

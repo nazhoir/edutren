@@ -3,10 +3,10 @@ import { goto } from "$app/navigation";
 import { page } from "$app/state";
 import "../app.css";
 import { session } from "#lib";
-import BrandedPage from "../lib/app/BrandedPage.svelte";
-import LiveShell from "../lib/app/LiveShell.svelte";
-import { buildStoreNav } from "../lib/app/liveNav";
-import { MODULE_NOT_ENABLED_EVENT } from "../lib/app/moduleSignals";
+import BrandedPage from "../lib/app/shell/BrandedPage.svelte";
+import LiveShell from "../lib/app/shell/LiveShell.svelte";
+import { buildStoreNav } from "../lib/app/shell/liveNav";
+import { MODULE_NOT_ENABLED_EVENT } from "../lib/app/shell/moduleSignals";
 import {
 	bypassGuestRedirect,
 	areaFor,
@@ -15,9 +15,9 @@ import {
 	nextAllowedFor,
 	redirectFor,
 	routeAccess,
-} from "../lib/app/routes";
-import { managesWorkspace, sessionNavInput } from "../lib/app/sessionNav";
-import { hasOwnShell, shellAllowsView, usesAdminShell } from "../lib/app/shell";
+} from "../lib/app/shell/routes";
+import { managesWorkspace, sessionNavInput } from "../lib/app/shell/sessionNav";
+import { hasOwnShell, shellAllowsView, usesAdminShell } from "../lib/app/shell/shell";
 import Logo from "../lib/shared/ui/Logo.svelte";
 import ConfirmHost from "../lib/shared/ui/ConfirmHost.svelte";
 

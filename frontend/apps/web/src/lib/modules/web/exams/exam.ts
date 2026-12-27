@@ -1,5 +1,5 @@
 // The exam of a student: what the server sends, and the small rules of the exam room.
-import { LETTERS } from "../../../app/question";
+import { LETTERS } from "../question";
 
 export type ExamState =
 	| "RUNNING"

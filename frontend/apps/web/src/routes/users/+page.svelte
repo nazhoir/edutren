@@ -7,7 +7,7 @@ import {
 } from "@edutren/api-client";
 import { inviteUserSchema } from "@edutren/schemas";
 import { session } from "#lib";
-import OneTimeLink from "../../lib/app/OneTimeLink.svelte";
+import OneTimeLink from "../../lib/app/data/OneTimeLink.svelte";
 import { maskNik } from "../../lib/shared/core/format";
 import { roleByCode } from "../../lib/shared/core/permissions";
 import Avatar from "../../lib/shared/ui/Avatar.svelte";

@@ -10,9 +10,9 @@ import {
 	PageHeader,
 } from "../../../../shared/ui/index";
 import { confirmDialog } from "../../../../shared/ui/confirm.svelte";
-import { type ConsignorDue, type DueLine, sortDues } from "../../../../app/consignment";
+import { type ConsignorDue, type DueLine, sortDues } from "../../consignment";
 import { viewHref } from "../../../../app/viewSlugs";
-import { holds } from "../../../../app/writeAccess";
+import { holds } from "../../../../app/data/writeAccess";
 import OlderDebt from "./OlderDebt.svelte";
 import PayConsignor from "./PayConsignor.svelte";
 import SetConsignor from "./SetConsignor.svelte";

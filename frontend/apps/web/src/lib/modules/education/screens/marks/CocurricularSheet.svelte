@@ -8,7 +8,7 @@ import {
 	controlClass,
 	fieldLabelTextClass,
 } from "../../../../shared/ui/form/control";
-import EntityPicker from "../../../../app/EntityPicker.svelte";
+import EntityPicker from "../../../../app/data/EntityPicker.svelte";
 import { LEVELS } from "./choices";
 import MarkSheet from "./MarkSheet.svelte";
 

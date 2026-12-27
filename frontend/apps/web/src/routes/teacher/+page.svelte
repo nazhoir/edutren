@@ -1,8 +1,8 @@
 <script lang="ts">
 import { session } from "#lib";
 import { goto } from "$app/navigation";
-import { gotoLogin } from "../../lib/app/navigation";
-import { portalLinkAvailable } from "../../lib/app/portalRoutes";
+import { gotoLogin } from "../../lib/app/shell/navigation";
+import { portalLinkAvailable } from "../../lib/app/shell/portalRoutes";
 import { dayDateId } from "../../lib/shared/core/format";
 import Banner from "../../lib/shared/ui/Banner.svelte";
 import Button from "../../lib/shared/ui/Button.svelte";

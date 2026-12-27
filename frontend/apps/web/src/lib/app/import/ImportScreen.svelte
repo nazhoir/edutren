@@ -16,8 +16,8 @@ import {
 	PageHeader,
 	Progress,
 } from "../../shared/ui/index";
-import { liveViewLabel } from "../liveNav";
-import { invalidateRelationLabels } from "../relationLabels.svelte";
+import { liveViewLabel } from "../shell/liveNav";
+import { invalidateRelationLabels } from "../data/relationLabels.svelte";
 import { viewHref } from "../viewSlugs";
 import { importBlocked } from "./access";
 import type { ReferenceList } from "./references";

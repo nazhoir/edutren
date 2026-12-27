@@ -8,7 +8,7 @@ import {
 
 import { onMount } from "svelte";
 import { session } from "#lib";
-import { gotoLogin } from "../../lib/app/navigation";
+import { gotoLogin } from "../../lib/app/shell/navigation";
 import {
 	formatLabel,
 	NUMBER_SUBJECTS,
@@ -17,7 +17,7 @@ import {
 	patternProblem,
 	renderNumberPattern,
 	subjectProblem,
-} from "../../lib/app/numbering";
+} from "../../lib/app/settings/numbering";
 import { enumLabel } from "../../lib/shared/core/labels";
 import Banner from "../../lib/shared/ui/Banner.svelte";
 import Button from "../../lib/shared/ui/Button.svelte";

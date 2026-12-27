@@ -12,7 +12,7 @@ import { setupSchema } from "@edutren/schemas";
 import { onDestroy, onMount } from "svelte";
 import { session } from "#lib";
 import { goto } from "$app/navigation";
-import SetupSteps from "../../lib/app/SetupSteps.svelte";
+import SetupSteps from "../../lib/app/settings/SetupSteps.svelte";
 import Banner from "../../lib/shared/ui/Banner.svelte";
 import Button from "../../lib/shared/ui/Button.svelte";
 import Icon from "../../lib/shared/ui/Icon.svelte";

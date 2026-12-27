@@ -147,7 +147,7 @@ Tulis `AcademicWrite`; terbit `ContentPublish`; OAI publik. Baca admin: kode han
 | Prasyarat (informasi, tidak ditegakkan) | `academic` |
 | Peran terkait | — |
 | UI web generik `/modules/repository` | ya |
-| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/app/PublicHome.svelte` |
+| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/app/shell/PublicHome.svelte` |
 | Jumlah endpoint / tabel | 9 / 2 |
 
 ### A.2 Endpoint

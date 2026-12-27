@@ -1,5 +1,5 @@
 <script lang="ts">
-import PublicShell from "../../../lib/app/PublicShell.svelte";
+import PublicShell from "../../../lib/app/shell/PublicShell.svelte";
 import { EMPTY_HOST_SITE } from "../../../lib/public";
 
 const { data, children } = $props();

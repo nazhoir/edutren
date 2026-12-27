@@ -50,7 +50,7 @@ flowchart TB
 | Jalur | Isi | Rincian |
 |---|---|---|
 | Biner (systemd) | `edutren-server install`: PostgreSQL dari apt, `edutren.service`, `edutren-web.service`, sidecar modul opsional | `deployment-guide.md` §1.2 |
-| Image Docker | `infra/docker-compose.selfhosted.yml`: `db`, `db-init`, `api`, `web` (plus override opsional `host-ports` & `build`) | `deployment-guide.md` §1.3; panduan lengkap di `docker-compose.md` |
+| Image Docker | `infra/compose/docker-compose.selfhosted.yml`: `db`, `db-init`, `api`, `web` (plus override opsional `host-ports` & `build`) | `deployment-guide.md` §1.3; panduan lengkap di `docker-compose.md` |
 
 Aplikasi mobile resmi dari Play Store/App Store dapat diarahkan ke alamat instalasi mana pun; aplikasi *white-label* dikunci ke merek ruang kerja pemesannya.
 

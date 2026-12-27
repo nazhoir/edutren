@@ -150,13 +150,13 @@ Admin global juga bisa memicu restart dari banner di `/apps` (`POST /api/v1/syst
 
 **Persiapan modul lintas server (bridge).** Penempatan modul sudah lewat satu titik: `ModuleTargets` (`edutren-module-gateway/src/module_host.rs`). Semua rute modul — ber-guard maupun publik — memakai basis URL dari peta itu, dan binary inti tidak pernah mengasumsikan modul ada di mesinnya; inti hanya menjalankan sidecar untuk layanan yang basisnya lokal. Peta diisi dari tabel `core_module_placements` yang diubah admin global di halaman **Server** (`/server`, `GET`/`PUT /api/v1/system/placements`), dengan `EDUTREN_MODULE_NODES` (`layanan=base_url`) sebagai cadangan bootstrap. Satu domain tetap hanya menunjuk hostname reverse proxy, jadi modul yang berada di server berbeda tetap bisa dilayani di bawah domain yang sama lewat proxy inti. Perubahan penempatan berlaku setelah `systemctl restart edutren` (sama seperti aktivasi modul); layanan yang bukan lokal dilewati unduhan binary-nya oleh inti. Nanti modul bridge yang menyiapkan node lewat SSH key cukup mengisi tabel/peta yang sama (ditambah registry node dan unggah binary), tanpa mengubah proxy, guard, path `/api/v1/...`, atau domain per modul. Saat ini belum ada pemasang node, health-check node, maupun unggah binary otomatis: node harus sudah menjalankan binary modul yang sama dan dijangkau via HTTPS. Pemasang node modul (biner dan image Docker) dikerjakan di F3.07.
 
-### 1.3 Jalur Image Docker (`infra/docker-compose.selfhosted.yml`)
+### 1.3 Jalur Image Docker (`infra/compose/docker-compose.selfhosted.yml`)
 
-Panduan langkah demi langkah (isi `.env`, HTTPS, penyiapan pertama, pembaruan, cadangan, pemecahan masalah): [docker-compose.md](./docker-compose.md). Untuk **Dokploy atau Coolify**, ikuti [dokploy-coolify.md](./dokploy-coolify.md). Contoh `.env`: `infra/.env.selfhosted.example`.
+Panduan langkah demi langkah (isi `.env`, HTTPS, penyiapan pertama, pembaruan, cadangan, pemecahan masalah): [docker-compose.md](./docker-compose.md). Untuk **Dokploy atau Coolify**, ikuti [dokploy-coolify.md](./dokploy-coolify.md). Contoh `.env`: `infra/compose/.env.selfhosted.example`.
 
 Image hanya tersedia untuk x86_64. Bundel berisi tiga layanan dan satu job penyiapan database (`db-init`): `db` (PostgreSQL 17 + pgvector), `api` (`infra/docker/Dockerfile.backend`, modul `embedded`), dan `web` (`infra/docker/Dockerfile.web`). Jalankan di Linux dengan Docker Engine atau Podman.
 
-Satu-satunya variabel wajib di `infra/.env` adalah `PUBLIC_APP_URL=https://<domain publik>`. Sandi database, rahasia JWT, `EDUTREN_MODULE_DB_SECRET`, kunci SSO, dan kunci paket modul dibuat `db-init` saat pertama menyala dan disimpan di volume `app_config` (`/app/.env` di container `api`), setara `/etc/edutren/edutren.env` di jalur biner. Nilai yang diisi di `.env` menang atas nilai yang dibuat otomatis.
+Satu-satunya variabel wajib di `infra/compose/.env` adalah `PUBLIC_APP_URL=https://<domain publik>`. Sandi database, rahasia JWT, `EDUTREN_MODULE_DB_SECRET`, kunci SSO, dan kunci paket modul dibuat `db-init` saat pertama menyala dan disimpan di volume `app_config` (`/app/.env` di container `api`), setara `/etc/edutren/edutren.env` di jalur biner. Nilai yang diisi di `.env` menang atas nilai yang dibuat otomatis.
 
 Alamat layanan lisensi ada di `/etc/edutren/edutren.toml` di dalam image API (lihat §1.2 dan [docker-compose.md §10](./docker-compose.md#10-berkas-konfigurasi-lisensi)).
 
@@ -166,10 +166,10 @@ teks petunjuk `wajib diisi` dari berkas compose lama.
 
 Variabel opsional: [docker-compose.md §4](./docker-compose.md#opsional).
 
-Image rilis dibangun `.github/workflows/release.yml` dan dikirim ke GitHub Container Registry: `ghcr.io/nazhoir/edutren-api` dan `ghcr.io/nazhoir/edutren-web`, hanya saat rilis (tag `v*`), dengan tag `<versi>`, `<mayor>.<minor>`, `sha-<commit>`, dan `latest` untuk versi non-prarilis. Pilih versi lewat `EDUTREN_VERSION` di `infra/.env` (bawaan `latest`). Selama paket di ghcr masih privat, jalankan `docker login ghcr.io` dengan token GitHub ber-izin `read:packages` sebelum `pull`.
+Image rilis dibangun `.github/workflows/release.yml` dan dikirim ke GitHub Container Registry: `ghcr.io/nazhoir/edutren-api` dan `ghcr.io/nazhoir/edutren-web`, hanya saat rilis (tag `v*`), dengan tag `<versi>`, `<mayor>.<minor>`, `sha-<commit>`, dan `latest` untuk versi non-prarilis. Pilih versi lewat `EDUTREN_VERSION` di `infra/compose/.env` (bawaan `latest`). Selama paket di ghcr masih privat, jalankan `docker login ghcr.io` dengan token GitHub ber-izin `read:packages` sebelum `pull`.
 
 ```bash
-cd infra
+cd infra/compose
 # Pakai image rilis dari ghcr.io (VPS mandiri dengan reverse proxy di host):
 docker compose -f docker-compose.selfhosted.yml -f docker-compose.host-ports.yml pull
 docker compose -f docker-compose.selfhosted.yml -f docker-compose.host-ports.yml up -d
@@ -177,7 +177,7 @@ docker compose -f docker-compose.selfhosted.yml -f docker-compose.host-ports.yml
 docker compose -f docker-compose.selfhosted.yml -f docker-compose.host-ports.yml -f docker-compose.build.yml up -d --build
 ```
 
-Untuk **Coolify** pakai `infra/coolify/docker-compose.yml`, yang mengambil alamat situs dari domain. Berkas itu dibangkitkan dari `infra/docker-compose.selfhosted.yml` lewat `tools/gen/gen_coolify_compose.py`. Untuk **Dokploy** dan **Portainer** pakai `infra/docker-compose.selfhosted.yml` langsung. Langkah dan tabel galatnya ada di [dokploy-coolify.md](./dokploy-coolify.md).
+Untuk **Coolify** pakai `infra/compose/docker-compose.coolify.yml`, yang mengambil alamat situs dari domain. Berkas itu dibangkitkan dari `infra/compose/docker-compose.selfhosted.yml` lewat `tools/gen/gen_coolify_compose.py`. Untuk **Dokploy** dan **Portainer** pakai `infra/compose/docker-compose.selfhosted.yml` langsung. Langkah dan tabel galatnya ada di [dokploy-coolify.md](./dokploy-coolify.md).
 
 Image dirujuk lewat digest saat ditandatangani (`tools/release/sign_image.sh`); digest setiap image tercatat di ringkasan job `images`.
 

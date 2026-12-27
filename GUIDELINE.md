@@ -63,7 +63,7 @@ Repo ini terhubung ke remote `origin` (`https://github.com/nazhoir/edutren.git`)
 ## 4. Platform Target dan Model Instalasi
 
 1. **Server produksi hanya Linux Ubuntu dan Debian** (D-11). Distro utama: Ubuntu 24.04 LTS, Ubuntu 26.04 LTS, Debian 13. Warisan: Ubuntu 22.04, Debian 12 (tanpa runner container).
-2. **Dua jalur pemasangan resmi yang setara (K-67)**: (a) **biner**: `edutren-server install` (systemd + PostgreSQL dari apt), kelak dibungkus paket `.deb` (F6.03); (b) **image Docker** (`infra/docker/Dockerfile.backend`, `infra/docker/Dockerfile.web`, `infra/docker-compose.selfhosted.yml`). Kelengkapan image (sidecar, node modul) dikerjakan F6.02.
+2. **Dua jalur pemasangan resmi yang setara (K-67)**: (a) **biner**: `edutren-server install` (systemd + PostgreSQL dari apt), kelak dibungkus paket `.deb` (F6.03); (b) **image Docker** (`infra/docker/Dockerfile.backend`, `infra/docker/Dockerfile.web`, `infra/compose/docker-compose.selfhosted.yml`). Kelengkapan image (sidecar, node modul) dikerjakan F6.02.
 3. **Satu instalasi = satu ruang kerja** (K-67): satu Yayasan atau satu lembaga mandiri. Lembaga di instalasi Yayasan selalu `MANAGED`; lembaga di instalasi sendiri `STANDALONE`. Modul tertentu dapat dipisah ke server lain (penempatan `REMOTE`, F3.07).
 4. Lingkungan pengembang: Debian 13 + Podman rootless; Rust lewat `infra/dev/rust.sh`, web lewat `infra/dev/web.sh`, DB lewat `infra/dev/db-podman.sh` (AGENTS.md §6).
 

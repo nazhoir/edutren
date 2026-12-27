@@ -12,7 +12,7 @@ Tujuan: setiap sesi baru dapat melanjutkan pekerjaan **tanpa ingatan sesi sebelu
 | Database dev | PostgreSQL 17 di container Podman `edutren-db`, port host **5434** (`infra/dev/db-podman.sh`); `backend/.env` dibuat `infra/dev/env-write.sh` |
 | Layanan dev | gateway `edutren.service` (:8080, `infra/dev/gateway-unit.sh`), web `edutren-web.service` (:3096, `infra/dev/web.sh up`), tunnel publik `edutren-tunnel.service` |
 | Git | Repository git lokal tanpa remote (F0.12). Jangan commit/push kecuali diminta |
-| Rahasia | `backend/.env`, `infra/.env`, `~/.config/edutren/*` berisi rahasia nyata. Tampilkan **nama key saja**, jangan pernah nilainya |
+| Rahasia | `backend/.env`, `infra/compose/.env` (dulu `infra/.env`), `~/.config/edutren/*` berisi rahasia nyata. Tampilkan **nama key saja**, jangan pernah nilainya |
 | Python | `python3` untuk `tools/analysis/`; validator manifest butuh paket `jsonschema` |
 
 ## 2. Memulai Sesi (urutan baca wajib)

@@ -56,8 +56,8 @@ edutren-platform/
 │   │                              gateway-unit, env-write), bootstrap-linux.sh, Containerfile.rust,
 │   │                              docker-compose.yml (PostgreSQL dev), cloudflared/ (tunnel dev)
 │   ├── docker/                    Dockerfile.backend, Dockerfile.web (image ghcr.io)
-│   ├── docker-compose.selfhosted.yml   jalur Docker resmi (Coolify/Dokploy/Compose); tetap di sini, lihat K-100 butir 3
-│   ├── docker-compose.host-ports.yml  docker-compose.build.yml             override opsional VPS mandiri / build sumber
+│   ├── compose/                   docker-compose.selfhosted.yml (jalur Docker resmi), .host-ports.yml, .build.yml,
+│   │                              .coolify.yml, .env.selfhosted.example; nama proyek dipatok `infra` (K-100 butir 3)
 │   ├── systemd/                   edutren-agent.service, edutren-module@.service, install-systemd.sh
 │   ├── postgres/                  init-rls-roles.sh (dev/Podman; self-hosted memakai layanan db-init), module-roles.sql,
 │   │                              module-db-roles.sh
@@ -108,7 +108,7 @@ Tugas lain tidak mengubah struktur folder. Bila sebuah tugas ternyata membutuhka
 
 ## 3. Yang Tidak Boleh Dipindah
 
-- Berkas pemasangan yang dirujuk dari luar repo: `infra/docker-compose*.yml`, `infra/coolify/docker-compose.yml`, `infra/Dockerfile.*`, `infra/install/*.sh` (panel Dokploy/Coolify dan salinan `/opt/edutren/infra/` di server menunjuk path ini), dan `docs/modules/catalog.json` (dibaca situs lewat raw URL). Lihat K-100.
+- Berkas pemasangan yang dirujuk dari luar repo: `infra/compose/*.yml`, `infra/docker/Dockerfile.*`, `infra/install/*.sh` (panel Dokploy/Coolify dan klon `/opt/edutren` di server menunjuk path ini; nama proyek compose dipatok `infra`), dan `docs/modules/catalog.json` (dibaca situs lewat raw URL). Lihat K-100.
 
 - Berkas migrasi yang sudah ada (`backend/migrations/*.sql`).
 - Prefix API `/api/v1/<prefix>` yang sudah dipakai web/mobile, kecuali lewat deprecation dua versi (`docs/05-development/git-workflow.md`).

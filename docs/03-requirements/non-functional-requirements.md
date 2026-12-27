@@ -101,7 +101,7 @@ Acuan tugas: F0.05 (dokumen ini), F1 (keamanan), F4 (kelengkapan), F5 (web dan m
   - Status: `DITEGAKKAN` sebagian. `utoipa` dipakai di backend dan paket `frontend/packages/api-client` ada. Keselarasan penuh antara spesifikasi dan klien belum diuji otomatis di CI.
   - Penegak: F7.01 (CI penuh).
 
-- **NFR-PORT-03 — Kebutuhan server self-hosted minimum.** Bundel `infra/docker-compose.selfhosted.yml` berjalan pada 2 vCPU dan 4 GB RAM untuk sekitar 1.000 peserta didik.
+- **NFR-PORT-03 — Kebutuhan server self-hosted minimum.** Bundel `infra/compose/docker-compose.selfhosted.yml` berjalan pada 2 vCPU dan 4 GB RAM untuk sekitar 1.000 peserta didik.
   - Ukur: uji instalasi bersih dengan pemantauan RSS dan CPU.
   - Status: `TARGET`.
   - Penegak: F6.02 (Docker), F6.06 (kapasitas).

@@ -1,6 +1,6 @@
 # Deploy Edutren dengan Docker Compose
 
-Panduan ini memasang Edutren di satu server Linux memakai image dari GitHub Container Registry (ghcr.io) dan berkas `infra/docker-compose.selfhosted.yml`. Hasil akhirnya: Edutren bisa dibuka di `https://<domain-anda>`, data tersimpan di volume Docker, dan pembaruan cukup dengan satu perintah.
+Panduan ini memasang Edutren di satu server Linux memakai image dari GitHub Container Registry (ghcr.io) dan berkas `infra/compose/docker-compose.selfhosted.yml`. Hasil akhirnya: Edutren bisa dibuka di `https://<domain-anda>`, data tersimpan di volume Docker, dan pembaruan cukup dengan satu perintah.
 
 > Memakai **Dokploy atau Coolify**? Ikuti [dokploy-coolify.md](./dokploy-coolify.md): langkahnya lebih pendek dan memuat cara mencari penyebab galat deploy.
 
@@ -68,10 +68,10 @@ peramban ──HTTPS──▶ reverse proxy (Caddy/Nginx/Cloudflare Tunnel)
 
 ```bash
 git clone https://github.com/nazhoir/edutren.git /opt/edutren
-cd /opt/edutren/infra
+cd /opt/edutren/infra/compose
 ```
 
-Semua perintah berikutnya dijalankan dari folder `infra`.
+Semua perintah berikutnya dijalankan dari folder `infra/compose`.
 
 ## 4. Isi `.env`
 
@@ -128,7 +128,7 @@ docker compose -f docker-compose.selfhosted.yml -f docker-compose.host-ports.yml
 Agar perintah lebih pendek, simpan alias di shell:
 
 ```bash
-alias edc='docker compose -f /opt/edutren/infra/docker-compose.selfhosted.yml -f /opt/edutren/infra/docker-compose.host-ports.yml'
+alias edc='docker compose -f /opt/edutren/infra/compose/docker-compose.selfhosted.yml -f /opt/edutren/infra/compose/docker-compose.host-ports.yml'
 ```
 
 Contoh selanjutnya memakai `edc`.
@@ -213,6 +213,20 @@ edc logs api --tail 20               # migrasi berjalan otomatis saat start
 ```
 
 Migrasi hanya menambah perubahan dan dijalankan oleh peran `edutren_migrator`. Bila API gagal start setelah pembaruan, kembalikan `EDUTREN_VERSION` ke versi sebelumnya dan pulihkan cadangan bila migrasi baru sudah berjalan.
+
+### Dari folder `infra` (sebelum Desember 2026)
+
+Berkas compose pindah dari `infra/` ke `infra/compose/`. Nama proyek tetap `infra` (baris `name:` di berkas compose), jadi volume lama (`infra_postgres_data`, `infra_app_config`, ...) tetap dipakai. Yang perlu dipindah hanya `.env`, sekali, sebelum perintah berikutnya:
+
+```bash
+cd /opt/edutren && git pull
+mv infra/.env infra/compose/.env       # juga stack.env atau docker-compose.override.yml bila ada
+alias edc='docker compose -f /opt/edutren/infra/compose/docker-compose.selfhosted.yml -f /opt/edutren/infra/compose/docker-compose.host-ports.yml'
+edc config --volumes                   # nama volume harus sama dengan `docker volume ls`
+edc up -d
+```
+
+Perbarui alias `edc` di `~/.bashrc`. Stack yang dulu berjalan dengan nama proyek lain (misalnya `edutren-selfhosted`) mengisi `COMPOSE_PROJECT_NAME=edutren-selfhosted` di `.env` agar tidak berpindah ke volume `infra_` yang kosong.
 
 ### Dari berkas compose lama
 

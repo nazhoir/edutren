@@ -109,6 +109,9 @@ jobs:
     runs-on: ubuntu-latest
     needs: detect-changes
     if: needs.detect-changes.outputs.analysis == 'true'
+    env:
+      # Use the interpreter set up below, with the dependencies installed by pip.
+      PYTHON: python
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
@@ -116,61 +119,18 @@ jobs:
           python-version: "3.12"
       - name: Install validator dependency
         run: pip install jsonschema cryptography
-      - name: Endpoint inventory and authorization baseline
-        run: |
-          python tools/analysis/inventory.py
-          python tools/analysis/check_endpoint_guards.py
-      - name: Cross-module FK scan
-        run: python tools/analysis/fkscan.py
-      - name: Modularity debt gate
-        run: python tools/analysis/db_lint.py
-      - name: Scoped-query gate
-        run: python tools/analysis/scope_lint.py
-      - name: Personal-data log gate (F1.06)
-        run: python tools/analysis/pii_log_lint.py
-      - name: "Language gate: English routes, paths, and error codes (F2.07)"
-        run: python tools/analysis/lang_gate.py
-      - name: Install and release script syntax
-        run: for file in infra/install/*.sh infra/scripts/*.sh tools/release/*.sh; do bash -n "$file"; done
-      - name: Plan consistency
-        run: python tools/analysis/check_plan.py
-      - name: Manifest examples
-        run: python docs/system-analysis/specs/validate_manifests.py
-      - name: Module manifests match code
-        run: |
-          python tools/analysis/gen_module_manifests.py --check
-          python docs/system-analysis/specs/validate_manifests.py backend/crates/modules
-      - name: Module OpenAPI matches code
-        run: python tools/analysis/gen_module_openapi.py --check
-      - name: Event catalog and contracts
-        run: |
-          python tools/analysis/gen_event_catalog.py --check
-          python tools/analysis/check_event_contracts.py
-      - name: Module conformance report
-        run: python tools/analysis/check_module_conformance.py
-      - name: Module tooling self-tests
-        run: |
-          python tools/modules/edutren_pack.py self-test
-          python tools/analysis/gen_module_migration.py --self-test
       - uses: actions/setup-node@v6
         with:
           node-version: "22"
-      - name: Module specifications (docs/modules)
-        run: python tools/analysis/gen_module_specs.py --check
-      - name: Module icons are up to date
-        run: python tools/analysis/gen_module_icons.py --check
-      - name: Module catalog shared with the site is up to date
-        run: python tools/analysis/gen_module_catalog.py --check
-      - name: Coolify compose file is up to date
-        run: python tools/analysis/gen_coolify_compose.py --check
-      - name: Generated UI artifacts are up to date
-        run: |
-          python tools/analysis/gen_writable_columns.py
-          python tools/analysis/gen_ui_capabilities.py
-          cargo fmt --manifest-path backend/Cargo.toml --all
-          git diff --exit-code -- \
-            frontend/apps/web/src/lib/app/capabilities.ts \
-            backend/crates/edutren-core/src/writable_columns.rs
+      # The gate lists live in the Makefile, so `make check` locally runs the same gates.
+      - name: Authorization, tenancy, personal data, and language gates
+        run: make check-security
+      - name: Module manifests, OpenAPI, events, conformance, specs, icons, catalog
+        run: make check-modules
+      - name: Plan consistency and shell script syntax
+        run: make check-plan
+      - name: Generated files are up to date
+        run: make check-generated
 
   backend:
     runs-on: ubuntu-latest

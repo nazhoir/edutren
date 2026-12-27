@@ -1,4 +1,4 @@
-# Dependency gate (F1.09). Run: infra/dev-rust.sh cargo deny check
+# Dependency gate (F1.09). Run: infra/dev/rust.sh cargo deny check
 # Only Linux production targets (D-11) are judged.
 
 [graph]

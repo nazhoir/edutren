@@ -51,7 +51,7 @@ frontend/                        Bun workspace + Turborepo
   (aplikasi mobile Expo berada di repo privat terpisah: ../edutren-mobile)
 infra/                           skrip dev (dev-*.sh), bootstrap-linux.sh, compose dev/self-hosted, Dockerfile.backend/web,
                                  systemd/, postgres/, cloudflared/, loadtest/, scripts/build-module-artifacts.sh
-docs/                            dokumen produk/teknis, task file <UNIX>_<NAMA>.md, system-analysis/, implementation-plan/, modules/
+docs/                            dokumen produk/teknis, tasks/ (task file <UNIX>_<NAMA>.md), system-analysis/, implementation-plan/, modules/
 tools/analysis/                  alat audit yang dapat diulang (inventaris endpoint, FK lintas modul, lint DB, generator)
 AGENTS.md CLAUDE.md DESIGN.md GLOSARIUM.md GUIDELINE.md   dokumen root
 ```
@@ -65,7 +65,7 @@ Repo ini terhubung ke remote `origin` (`https://github.com/nazhoir/edutren.git`)
 1. **Server produksi hanya Linux Ubuntu dan Debian** (D-11). Distro utama: Ubuntu 24.04 LTS, Ubuntu 26.04 LTS, Debian 13. Warisan: Ubuntu 22.04, Debian 12 (tanpa runner container).
 2. **Dua jalur pemasangan resmi yang setara (K-67)**: (a) **biner**: `edutren-server install` (systemd + PostgreSQL dari apt), kelak dibungkus paket `.deb` (F6.03); (b) **image Docker** (`infra/Dockerfile.backend`, `infra/Dockerfile.web`, `infra/docker-compose.selfhosted.yml`). Kelengkapan image (sidecar, node modul) dikerjakan F6.02.
 3. **Satu instalasi = satu ruang kerja** (K-67): satu Yayasan atau satu lembaga mandiri. Lembaga di instalasi Yayasan selalu `MANAGED`; lembaga di instalasi sendiri `STANDALONE`. Modul tertentu dapat dipisah ke server lain (penempatan `REMOTE`, F3.07).
-4. Lingkungan pengembang: Debian 13 + Podman rootless; Rust lewat `infra/dev-rust.sh`, web lewat `infra/dev-web.sh`, DB lewat `infra/dev-db-podman.sh` (AGENTS.md §6).
+4. Lingkungan pengembang: Debian 13 + Podman rootless; Rust lewat `infra/dev/rust.sh`, web lewat `infra/dev/web.sh`, DB lewat `infra/dev/db-podman.sh` (AGENTS.md §6).
 
 ## 5. Backend (Rust)
 
@@ -105,13 +105,13 @@ Setiap endpoint tulis mencatat `AuditRecorder::record` di transaksi yang sama (p
 1. Migrasi = file SQL di `backend/migrations/` dengan pola `YYYYMMDDNNNNNN_nama_singkat.sql`. Nomor tidak dipakai ulang. Migrasi baru memakai nomor berikutnya setelah berkas terakhir di folder itu (per 2026-12-21 terakhir `20261221000117_storage_email_version_demo.sql`). Migrasi milik modul yang dipasang sebagai paket berada di `<EDUTREN_MODULES_DIR>/migrations/<modul>/` (K-32).
 2. **Migrasi yang sudah ada tidak pernah diedit.** Perubahan = migrasi baru (expand → migrate → contract).
 3. Non-destruktif: jangan menghapus kolom/data tanpa tugas terpisah dan persetujuan.
-4. Migrasi berjalan otomatis saat start (`sqlx::migrate!`). Hanya migrasi: `APP_MODE=migrate cargo run --quiet --bin edutren-server` (host dev: `infra/dev-rust.sh env APP_MODE=migrate cargo run --quiet --bin edutren-server`).
+4. Migrasi berjalan otomatis saat start (`sqlx::migrate!`). Hanya migrasi: `APP_MODE=migrate cargo run --quiet --bin edutren-server` (host dev: `infra/dev/rust.sh env APP_MODE=migrate cargo run --quiet --bin edutren-server`).
 5. Tabel modul berada di skema PostgreSQL per modul `m_<modul>` (D-09); `public` hanya `core_*`. Prefiks tabel **aktual** di dalam skema: `mod_` (keuangan/SDM/tata kelola/operasional), `hr_` (kepegawaian: jabatan, penugasan, mutasi, SK; migrasi `000033`, `000091`), `edu_`, `cur_`, `grd_`, `rpt_` (akademik/asrama), `lms_`, `cbt_`, `bk_`, `saf_`, `ind_`, `lib_`, `pt_`, `pddikti_`, `repo_`, `jrn_`, `qa_`, `lppm_`, `cms_`. Prefiks `gov_`, `fin_`, `inv_`, `pos_` tidak dipakai. Tabel baru memakai prefiks modulnya yang sudah ada.
 6. Tabel ber-tenant: kolom `scope_type`, `scope_id`, `ENABLE` + kebijakan `edutren_scope_allowed` + `FORCE ROW LEVEL SECURITY`. Tabel ber-scope baru wajib mengikuti pola ini; `tools/analysis/db_lint.py` gagal bila RLS tidak dipasang.
 7. Invarian bersyarat ditegakkan di database (partial unique index, `EXCLUDE`, trigger). Saat mengubah beberapa baris yang tunduk pada index tersebut dalam satu transaksi, lakukan dua langkah (nonaktifkan semua → aktifkan target).
 8. Setelah menambah migrasi: pastikan `_sqlx_migrations` mencatat versi baru `success = true` dan uji endpoint terkait.
 9. Perubahan skema yang mengubah kontrak API wajib disertai update DTO, skema Zod (`@edutren/schemas`), klien (`@edutren/api-client`), dan OpenAPI.
-10. Lingkungan pengembang: PostgreSQL di container `edutren-db` (host `5434` → `5432`). `backend/.env` dibuat `infra/dev-env-write.sh`; jangan menyuntingnya manual.
+10. Lingkungan pengembang: PostgreSQL di container `edutren-db` (host `5434` → `5432`). `backend/.env` dibuat `infra/dev/env-write.sh`; jangan menyuntingnya manual.
 
 ## 7. API
 
@@ -174,9 +174,9 @@ Backend (sesuai `.github/workflows/ci.yml`):
 - `cargo test --workspace`
 - `APP_MODE=migrate cargo run --quiet --bin edutren-server`
 
-Frontend: `bun install --frozen-lockfile` (CI) / `bun install` (lokal); `bun run check-types`; `bun run test` (uji konformansi UI dan logika murni); `bun run build`; mobile §11.6. Di host dev tanpa Bun: `infra/dev-web.sh check` (check-types + test) dan `infra/dev-web.sh build`. Situs dokumentasi diperiksa di repositorinya sendiri (`edutren-docs`: `bun run types:check`, `bun run lint`, `bun run build`).
+Frontend: `bun install --frozen-lockfile` (CI) / `bun install` (lokal); `bun run check-types`; `bun run test` (uji konformansi UI dan logika murni); `bun run build`; mobile §11.6. Di host dev tanpa Bun: `infra/dev/web.sh check` (check-types + test) dan `infra/dev/web.sh build`. Situs dokumentasi diperiksa di repositorinya sendiri (`edutren-docs`: `bun run types:check`, `bun run lint`, `bun run build`).
 
-Di host dev perintah `cargo` dijalankan lewat `infra/dev-rust.sh` (AGENTS.md §6).
+Di host dev perintah `cargo` dijalankan lewat `infra/dev/rust.sh` (AGENTS.md §6).
 
 Audit ulang (wajib bila menyentuh endpoint/skema): `python3 tools/analysis/inventory.py`, `python3 tools/analysis/gen_inventory_md.py` (tanpa argumen; langsung menulis ulang `docs/system-analysis/07-endpoint-inventory.md`), `python3 tools/analysis/check_endpoint_guards.py`, `python3 tools/analysis/scope_lint.py`, `python3 tools/analysis/fkscan.py`, `python3 tools/analysis/db_lint.py`; artefak bangkitan: `gen_module_manifests.py --check`, `gen_module_openapi.py --check`, `gen_module_specs.py --check`; manifest: `python3 docs/system-analysis/specs/validate_manifests.py` (butuh `jsonschema`); rencana: `python3 tools/analysis/check_plan.py` (wajib bila menyentuh `docs/implementation-plan/`).
 
@@ -186,7 +186,7 @@ Aturan: jangan menulis "sudah diuji" bila perintah belum dijalankan; perbaikan b
 
 1. Ikuti [`03-AGENT-WORKFLOW.md`](./docs/implementation-plan/03-AGENT-WORKFLOW.md): baca konteks → pilih tugas → task file → implementasi → gate → catat → serah terima.
 2. Pilih tugas dari `docs/implementation-plan/PROGRESS.md` sesuai urutan fase dan dependensi di `TASKS.md`, atau kerjakan permintaan eksplisit pemilik.
-3. Task file: `docs/<UNIX_DETIK>_<NAMA_UPPER_SNAKE>.md`, unik, timestamp tidak diubah. Struktur wajib (templat lengkap di `03-AGENT-WORKFLOW.md` §7):
+3. Task file: `docs/tasks/<UNIX_DETIK>_<NAMA_UPPER_SNAKE>.md`, unik, timestamp tidak diubah. Struktur wajib (templat lengkap di `03-AGENT-WORKFLOW.md` §7):
    - **Informasi Task**: judul, tugas `F<fase>.<nomor>` (satu atau lebih) atau "permintaan pemilik", keputusan terkait (`K-xx`), status, waktu mulai.
    - **Deskripsi Permasalahan**, **Fitur/Target**, **Solusi & Rencana**.
    - **Progress**: Sudah Dikerjakan / Belum Dikerjakan.

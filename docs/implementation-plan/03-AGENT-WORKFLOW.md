@@ -6,11 +6,11 @@ Tujuan: setiap sesi baru dapat melanjutkan pekerjaan **tanpa ingatan sesi sebelu
 
 | Hal | Nilai |
 |---|---|
-| Mesin pengembangan | Debian 13 (trixie), bash, Podman rootless. Toolchain Rust dan Bun **tidak** dipasang di host: Rust lewat `infra/dev-rust.sh`, web lewat `infra/dev-web.sh` |
+| Mesin pengembangan | Debian 13 (trixie), bash, Podman rootless. Toolchain Rust dan Bun **tidak** dipasang di host: Rust lewat `infra/dev/rust.sh`, web lewat `infra/dev/web.sh` |
 | Artefak build Rust | volume Podman `edutren_target` (`~/.local/share/containers/storage/volumes/edutren_target/_data/`), **bukan** `backend/target/` |
 | Target produksi | Linux Ubuntu LTS / Debian stabil (D-11), dipasang lewat biner (systemd) atau image Docker (K-67) |
-| Database dev | PostgreSQL 17 di container Podman `edutren-db`, port host **5434** (`infra/dev-db-podman.sh`); `backend/.env` dibuat `infra/dev-env-write.sh` |
-| Layanan dev | gateway `edutren.service` (:8080, `infra/dev-gateway-unit.sh`), web `edutren-web.service` (:3096, `infra/dev-web.sh up`), tunnel publik `edutren-tunnel.service` |
+| Database dev | PostgreSQL 17 di container Podman `edutren-db`, port host **5434** (`infra/dev/db-podman.sh`); `backend/.env` dibuat `infra/dev/env-write.sh` |
+| Layanan dev | gateway `edutren.service` (:8080, `infra/dev/gateway-unit.sh`), web `edutren-web.service` (:3096, `infra/dev/web.sh up`), tunnel publik `edutren-tunnel.service` |
 | Git | Repository git lokal tanpa remote (F0.12). Jangan commit/push kecuali diminta |
 | Rahasia | `backend/.env`, `infra/.env`, `~/.config/edutren/*` berisi rahasia nyata. Tampilkan **nama key saja**, jangan pernah nilainya |
 | Python | `python3` untuk `tools/analysis/`; validator manifest butuh paket `jsonschema` |
@@ -20,7 +20,7 @@ Tujuan: setiap sesi baru dapat melanjutkan pekerjaan **tanpa ingatan sesi sebelu
 1. `AGENTS.md` (root) — konteks singkat dan aturan keras.
 2. `docs/implementation-plan/PROGRESS.md` — fase aktif, status tugas, catatan penghalang.
 3. Blok tugas `### F<x>.<yy>` di `TASKS.md` (lingkup dan kriteria selesai) dan kriteria keluar fasenya di `00-MASTER-PLAN.md`.
-4. Task file tugas itu bila sudah ada (`docs/<UNIX>_<NAMA>.md`): bagian Progress dan Riwayat.
+4. Task file tugas itu bila sudah ada (`docs/tasks/<UNIX>_<NAMA>.md`): bagian Progress dan Riwayat.
 5. Keputusan yang disebut tugas di `DECISIONS.md` (`K-xx`, `D-xx`).
 6. `GUIDELINE.md` + `02-ENGINEERING-STANDARDS.md` bagian yang relevan dengan berkas yang akan diubah.
 7. Dokumen rancangan (`docs/system-analysis/08…11`, `docs/modules/<modul>.md`) — **hanya bagian yang relevan**.
@@ -42,20 +42,20 @@ Dokumen dapat tertinggal dari kode. Sebelum mengubah:
 
 1. **Pilih**: tugas `TODO`/`SEBAGIAN` di fase aktif yang semua dependensinya `DONE`, mulai dari prioritas tertinggi (`P0` dulu). Permintaan eksplisit pemilik boleh mendahului; catat di task file dan Log Sesi. Jangan lompat fase tanpa catatan alasan.
 2. **Pecah tugas `XL`** menjadi beberapa tugas baru (nomor berikutnya di fase yang sama) sebelum mulai; perbarui `TASKS.md`, `PROGRESS.md`, lalu jalankan `check_plan.py`.
-3. **Task file**: buat `docs/<UNIX_DETIK>_<NAMA_UPPER_SNAKE>.md` (templat §7) atau lanjutkan yang ada. Ubah status tugas di PROGRESS menjadi `IN_PROGRESS`.
+3. **Task file**: buat `docs/tasks/<UNIX_DETIK>_<NAMA_UPPER_SNAKE>.md` (templat §7) atau lanjutkan yang ada. Ubah status tugas di PROGRESS menjadi `IN_PROGRESS`.
 4. **Implementasi kecil bertahap**: satu langkah koheren per iterasi; build hijau sebelum lanjut. Ikuti templat 02-ENGINEERING-STANDARDS.
 5. **Test dulu untuk perbaikan bug**: tulis test yang gagal, perbaiki, test lulus.
 6. **Gate** (GUIDELINE §13) — jalankan yang relevan, minimal:
    ```
-   infra/dev-rust.sh cargo fmt --all -- --check
-   infra/dev-rust.sh cargo clippy --workspace --all-targets -- -D warnings
-   infra/dev-rust.sh cargo test --workspace
-   infra/dev-web.sh check
+   infra/dev/rust.sh cargo fmt --all -- --check
+   infra/dev/rust.sh cargo clippy --workspace --all-targets -- -D warnings
+   infra/dev/rust.sh cargo test --workspace
+   infra/dev/web.sh check
    ```
-   Perubahan migrasi: `infra/dev-rust.sh env APP_MODE=migrate cargo run --quiet --bin edutren-server` (DB dev). Build web: `infra/dev-web.sh build`. Generator artefak dijalankan dengan `--check`; alat analisis diulang bila endpoint/skema berubah dan angka sesudahnya dicatat.
+   Perubahan migrasi: `infra/dev/rust.sh env APP_MODE=migrate cargo run --quiet --bin edutren-server` (DB dev). Build web: `infra/dev/web.sh build`. Generator artefak dijalankan dengan `--check`; alat analisis diulang bila endpoint/skema berubah dan angka sesudahnya dicatat.
 7. **Catat bukti**: perintah + ringkasan hasil (jumlah test lulus, angka sebelum/sesudah) di bagian Gate dan Riwayat task file.
 8. **Tutup**: semua kriteria selesai terbukti → status `DONE` di PROGRESS dengan tautan task file. Belum terpenuhi di akhir sesi → `SEBAGIAN` (atau `BLOCKED` beserta penghalangnya) dengan "Belum Dikerjakan" yang jelas. Jalankan `python3 tools/analysis/check_plan.py`.
-9. **Pasang ulang layanan dev** bila kode gateway/web berubah dan pemilik memakai lingkungan dev: biner dari volume `edutren_target` ke `~/.local/share/edutren/bin/` (simpan `.prev`), `infra/dev-gateway-unit.sh restart`, `infra/dev-web.sh build && infra/dev-web.sh up`, lalu periksa `/health/ready`.
+9. **Pasang ulang layanan dev** bila kode gateway/web berubah dan pemilik memakai lingkungan dev: biner dari volume `edutren_target` ke `~/.local/share/edutren/bin/` (simpan `.prev`), `infra/dev/gateway-unit.sh restart`, `infra/dev/web.sh build && infra/dev/web.sh up`, lalu periksa `/health/ready`.
 
 ## 5. Mengakhiri Sesi (selalu, juga bila terputus di tengah)
 
@@ -69,7 +69,7 @@ Dokumen dapat tertinggal dari kode. Sebelum mengubah:
 
 - Tugas membutuhkan keputusan berstatus `REKOMENDASI` yang belum dikonfirmasi pemilik dan hasilnya sulit dibalik.
 - Perubahan akan menghapus data, berkas di luar lingkup tugas, atau mengubah perilaku yang dipakai pengguna tanpa jalur kompatibilitas.
-- Perlu mengosongkan DB dev (`infra/dev-db-reset.sh`), rotasi rahasia, akses produksi, atau operasi git ke remote.
+- Perlu mengosongkan DB dev (`infra/dev/db-reset.sh`), rotasi rahasia, akses produksi, atau operasi git ke remote.
 - Temuan baru yang mengubah urutan fase: catat di task file, tambahkan tugas baru di `TASKS.md` bila perlu, dan tanyakan.
 
 ## 7. Templat Task File
@@ -102,7 +102,7 @@ Dokumen dapat tertinggal dari kode. Sebelum mengubah:
 ## Gate
 | Perintah | Hasil |
 |---|---|
-| `infra/dev-rust.sh cargo test --workspace` | N lulus, M gagal (sebutkan) |
+| `infra/dev/rust.sh cargo test --workspace` | N lulus, M gagal (sebutkan) |
 
 ## Riwayat Pengerjaan
 - <ISO 8601 +07:00> — <apa yang dilakukan>; bukti: `<perintah>` → <hasil>

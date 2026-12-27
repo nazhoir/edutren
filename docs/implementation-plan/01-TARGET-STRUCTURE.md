@@ -7,6 +7,8 @@ Aturan utama: **struktur hanya diubah oleh tugas yang menyebutnya**, satu langka
 ```
 edutren-platform/
 ├── AGENTS.md  CLAUDE.md           pintu masuk sesi kerja (CLAUDE.md mengimpor AGENTS.md)
+├── Makefile                       perintah harian; CI memanggil target yang sama (make check, make gen)
+├── .gitattributes                 berkas hasil generator ditandai linguist-generated
 ├── DESIGN.md  GLOSARIUM.md  GUIDELINE.md  README.md
 ├── .github/workflows/             ci.yml (gerbang backend + web), release.yml (biner + image ghcr)
 ├── backend/                       Cargo workspace (edition 2024)
@@ -35,15 +37,13 @@ edutren-platform/
 │   └── packages/                  api-client, schemas, i18n-terms, ui, config
 │   (aplikasi mobile Expo & workflow whitelabel-mobile-factory.yml berada di repo privat ../edutren-mobile)
 ├── infra/
-│   ├── dev-*.sh                   lingkungan dev Podman: db, rust, web, gateway-unit, env-write, db-reset
-│   ├── bootstrap-linux.sh         persiapan host Linux
+│   ├── dev/                       khusus pengembangan: *.sh (db-podman, db-test, db-reset, rust, test, web,
+│   │                              gateway-unit, env-write), bootstrap-linux.sh, Containerfile.rust,
+│   │                              docker-compose.yml (PostgreSQL dev), cloudflared/ (tunnel dev)
 │   ├── Dockerfile.backend  Dockerfile.web  docker-compose.selfhosted.yml   jalur Docker resmi (Coolify/Dokploy/Compose)
 │   ├── docker-compose.host-ports.yml  docker-compose.build.yml             override opsional VPS mandiri / build sumber
-│   ├── docker-compose.dev.yml     PostgreSQL dev saja
-│   ├── Containerfile.rust-dev     image toolchain Rust dev
 │   ├── systemd/                   edutren-agent.service, edutren-module@.service, install-systemd.sh
 │   ├── postgres/                  init-rls-roles.sh (dev/Podman; self-hosted memakai layanan db-init), module-roles.sql
-│   ├── cloudflared/               tunnel akses publik dev
 │   ├── loadtest/                  k6 dan benchmark runtime
 │   ├── scripts/                   build-module-artifacts.sh
 ├── tools/analysis/                gerbang dan generator (lihat 02-ENGINEERING-STANDARDS §8)
@@ -53,7 +53,7 @@ edutren-platform/
     ├── modules/                   spesifikasi per modul
     ├── 00 REFERENCE/              rujukan kebutuhan pemilik
     ├── 01-business … 07-deployment/   dokumen produk dan teknis
-    └── <UNIX>_<NAMA>.md           task file
+    └── tasks/<UNIX>_<NAMA>.md     task file
 ```
 
 Catatan realisasi yang sering ditanyakan:
@@ -86,6 +86,8 @@ Catatan realisasi yang sering ditanyakan:
 Tugas lain tidak mengubah struktur folder. Bila sebuah tugas ternyata membutuhkan folder atau crate baru, perbarui tabel ini dalam pekerjaan yang sama.
 
 ## 3. Yang Tidak Boleh Dipindah
+
+- Berkas pemasangan yang dirujuk dari luar repo: `infra/docker-compose*.yml`, `infra/coolify/docker-compose.yml`, `infra/Dockerfile.*`, `infra/install/*.sh` (panel Dokploy/Coolify dan salinan `/opt/edutren/infra/` di server menunjuk path ini), dan `docs/modules/catalog.json` (dibaca situs lewat raw URL). Lihat K-100.
 
 - Berkas migrasi yang sudah ada (`backend/migrations/*.sql`).
 - Prefix API `/api/v1/<prefix>` yang sudah dipakai web/mobile, kecuali lewat deprecation dua versi (`docs/05-development/git-workflow.md`).

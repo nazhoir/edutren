@@ -272,7 +272,7 @@ Prinsip pemilihan, berurutan:
   2. Deploy wajib memakai digest (`REPO@sha256:...`), bukan tag. Registry dibatasi aksesnya, dan image hanya di-push dari CI atau mesin rilis.
   3. Skema tanda tangan image diputuskan sebelum F6.02 dan F7.03: (a) cosign dengan kunci ECDSA P-256 terpisah (dua pasang kunci, alat standar), atau (b) Ed25519 yang sudah ada lewat `sign_release.sh` atas digest (satu kunci, skrip sendiri).
 - **Alasan**: belum ada deploy produksi dari image dan belum ada remote aktif (F0.12). K-26 mewajibkan tanda tangan untuk paket dan index, bukan image.
-- **Rujukan**: `tools/release/sign_image.sh`, `docs/07-deployment/kunci-penandatanganan-offline.md`, `docs/1797779806_TANDA_IMAGE_KUNCI_OFFLINE_F3_08.md`.
+- **Rujukan**: `tools/release/sign_image.sh`, `docs/07-deployment/kunci-penandatanganan-offline.md`, `docs/tasks/1797779806_TANDA_IMAGE_KUNCI_OFFLINE_F3_08.md`.
 - **Celah yang diterima**: tanda tangan image belum diverifikasi saat deploy. Bila registry atau akun CI diretas, image berbahaya tidak dapat dibedakan dari image sah (F3.08, F6.02, F7.03).
 
 ### K-27 — Kapabilitas platform dan cache registri modul
@@ -784,7 +784,7 @@ Prinsip pemilihan, berurutan:
   5. Aturan berlaku juga untuk pemilik instans selama peran aktifnya Admin Yayasan.
   6. Di bawah Yayasan berlisensi, lembaga dibuat dengan kode unik dari dashboard Edutren. Nama resmi, jenis, dan nomor induk diambil dari sana. Hanya Admin Yayasan di ruang kerja yayasan yang boleh membuatnya.
 - **Alasan**: data harian punya satu penanggung jawab, dan catatan rahasia siswa tidak terbuka untuk pengurus yayasan.
-- **Rujukan**: `backend/crates/edutren-core/src/foundation_policy.rs`, `backend/crates/edutren-core/src/org/mod.rs` (`registered_institution`), [1797952076](../1797952076_KODE_UNIK_ADMIN_YAYASAN_MEREK.md).
+- **Rujukan**: `backend/crates/edutren-core/src/foundation_policy.rs`, `backend/crates/edutren-core/src/org/mod.rs` (`registered_institution`), [1797952076](../tasks/1797952076_KODE_UNIK_ADMIN_YAYASAN_MEREK.md).
 - **Celah yang diterima**: pembuat lembaga tetap mendapat peran Admin Lembaga di lembaga itu, supaya lembaga baru bisa disiapkan. Peran itu bisa dicabut setelah admin lembaga ditunjuk.
 
 ### K-74 — Merek aplikasi diatur di dashboard dan diterima lewat lisensi
@@ -797,7 +797,7 @@ Prinsip pemilihan, berurutan:
   5. Lembaga `MANAGED` tanpa merek memakai merek Yayasan. Pesanan PWA dan aplikasi Play Store milik Yayasan berlaku untuk lembaga di bawahnya. Lembaga dengan merek sendiri tetap bisa dibuka aplikasi Yayasan.
   6. Gambar diunduh dari dashboard, dicocokkan dengan SHA-256, lalu disimpan di database instalasi (`core_brand_assets`).
 - **Alasan**: fitur berbayar tidak bisa dinyalakan sendiri dari server pelanggan, dan lembaga mendapat tampilan sendiri tanpa biaya build.
-- **Rujukan**: `backend/crates/edutren-core/src/branding.rs`, `edutren-website/docs/LICENSE-API.md` (Merek aplikasi), [1797959438](../1797959438_MEREK_APLIKASI.md).
+- **Rujukan**: `backend/crates/edutren-core/src/branding.rs`, `edutren-website/docs/LICENSE-API.md` (Merek aplikasi), [1797959438](../tasks/1797959438_MEREK_APLIKASI.md).
 - **Celah yang diterima**: pemilik server yang mengubah kode atau databasenya sendiri tetap bisa memalsukan merek; jawaban lisensi tidak ditandatangani per merek. Lisensi pengembangan tidak membawa merek. Lembaga di server terpisah tidak mewarisi merek Yayasan.
 
 ### K-75 — Katalog mapel per kurikulum
@@ -809,7 +809,7 @@ Prinsip pemilihan, berurutan:
   4. Lembaga yang sudah memakai mapel di penugasan atau jadwal tidak dapat dilepas dari mapel itu (`SUBJECT_IN_USE`).
   5. Mapel Yayasan yang dibuat sebelum keputusan ini tetap tampil di semua lembaga.
 - **Alasan**: daftar mapel resmi tidak perlu diketik ulang, dan tiap lembaga hanya melihat mapel jenjangnya.
-- **Rujukan**: `mod-academic/src/subject_catalog.rs`, `edutren-core/src/foundation_basic.rs`, [1797982728](../1797982728_KATALOG_MAPEL_DAN_ITEM_TAGIHAN.md).
+- **Rujukan**: `mod-academic/src/subject_catalog.rs`, `edutren-core/src/foundation_basic.rs`, [1797982728](../tasks/1797982728_KATALOG_MAPEL_DAN_ITEM_TAGIHAN.md).
 - **Celah yang diterima**: rumpun adalah pengelompokan Edutren, bukan istilah peraturan. PAUD, pendidikan khusus, dan K13 SMK kelompok C (kejuruan) belum ada di katalog; tambahkan manual.
 
 ### K-76 — Item tagihan
@@ -821,7 +821,7 @@ Prinsip pemilihan, berurutan:
   4. Satu tagihan per siswa per periode, dijaga indeks unik database. Penerima dihitung ulang tiap terbit, jadi siswa baru yang cocok ikut ditagih.
   5. Mengubah atau mengakhiri item tidak mengubah tagihan yang sudah terbit; koreksinya tetap lewat void atau credit note.
 - **Alasan**: tagihan rutin tidak perlu dibuat per siswa, dan penerbitan ganda tidak mungkin terjadi walau tombol ditekan dua kali.
-- **Rujukan**: `edutren-core/src/billing.rs`, `mod-invoicing/src/billing.rs`, [1797982728](../1797982728_KATALOG_MAPEL_DAN_ITEM_TAGIHAN.md).
+- **Rujukan**: `edutren-core/src/billing.rs`, `mod-invoicing/src/billing.rs`, [1797982728](../tasks/1797982728_KATALOG_MAPEL_DAN_ITEM_TAGIHAN.md).
 - **Celah yang diterima**: izinnya `FINANCE_WRITE`, jadi Admin Lembaga juga dapat membuat item. "Per semester" berarti tiap 6 bulan sejak tanggal pertama, bukan mengikuti semester akademik. Lembaga tanpa modul Tagihan aktif dilewati dan disebutkan.
 
 ### K-77 — Papan jadwal dan form dalam dialog
@@ -835,7 +835,7 @@ Prinsip pemilihan, berurutan:
   6. Form tidak menampilkan JSON. Isi berstruktur memakai isian `parts`, `pairs`, atau `answers`; kolom teknis disembunyikan.
   7. Form hanya mengirim kolom yang diterima server. Pada jalur generik, kolom yang ditolak disembunyikan saat menambah dan hanya baca saat mengubah.
 - **Alasan**: satu klik pada papan dapat mengosongkan jadwal satu sekolah, sedangkan `ACADEMIC_WRITE` diberikan ke guru untuk nilai dan presensi.
-- **Rujukan**: `mod-academic/src/timetable.rs`, `timetable_solver.rs`, `lib/app/screens/timetable/`, [1797991909](../1797991909_UI_UX_DAN_PAPAN_JADWAL.md).
+- **Rujukan**: `mod-academic/src/timetable.rs`, `timetable_solver.rs`, `lib/app/screens/timetable/`, [1797991909](../tasks/1797991909_UI_UX_DAN_PAPAN_JADWAL.md).
 - **Celah yang diterima**: ruang masih diketik, jadi "Lab 1" dan "Laboratorium 1" dianggap berbeda. Kolom yang masih terkunci setelah dibuat tercatat di K-78.
 
 ### K-78 — Kolom yang boleh diubah, satu catatan rombel, dan data milik sendiri
@@ -851,7 +851,7 @@ Prinsip pemilihan, berurutan:
   8. **SKPI** dibaca dari data akademik saat ini dan tidak menyimpan salinan; nama rombel unik per lembaga, bukan se-instalasi.
 - **Sengaja tetap terkunci**: nominal klaim, total SKS KRS, hitungan sif kasir, skor asesmen kursus, SKS BKD, waktu kirim, pengaju, `source_ref`, dan token bridge. Nilainya hasil hitungan, bukti, atau rahasia.
 - **Alasan**: dua catatan rombel yang tidak pernah disamakan membuat siswa yang diisi rombelnya di formulir tidak muncul di jadwal, nilai, dan tagihan. Presensi yang dicatat dari layar tidak ikut dihitung pada slip gaji.
-- **Rujukan**: `edutren-core/src/classes.rs`, `edutren-core/src/portal_self.rs`, `mod-academic/src/class_members.rs`, `mod-academic/src/group_roster.rs`, migrasi `…133` sampai `…138`, [1798022314](../1798022314_ISIAN_TERKUNCI_DAN_UJI_KLIK.md).
+- **Rujukan**: `edutren-core/src/classes.rs`, `edutren-core/src/portal_self.rs`, `mod-academic/src/class_members.rs`, `mod-academic/src/group_roster.rs`, migrasi `…133` sampai `…138`, [1798022314](../tasks/1798022314_ISIAN_TERKUNCI_DAN_UJI_KLIK.md).
 - **Celah yang diterima**: 15 tabel belum punya jalur tulis. Ditutup K-79.
 
 ### K-79 — Catatan petugas ditulis lewat endpoint modul
@@ -866,7 +866,7 @@ Prinsip pemilihan, berurutan:
   7. **Pemasok dan sesi kursus ikut dibuka**, karena tanpa keduanya petugas toko dan instruktur masih bergantung pada admin.
   8. **Satu baris untuk satu kejadian.** Indeks unik untuk nilai ekskul, kokurikuler, nomor syahadah, dan nomor pembelian. Bila data lama berisi nilai ganda, yang terbaru dipertahankan; nomor ganda diberi akhiran.
 - **Alasan**: data ini diisi harian oleh petugas, bukan admin. Memberi `Manage` kepada petugas membuka semua tabel lain.
-- **Rujukan**: `edutren-core/src/records.rs`, `frontend/apps/web/src/lib/app/writeAccess.ts`, migrasi `…139_staff_records_once`, [1798028509](../1798028509_CRUD_14_CATATAN_PETUGAS.md).
+- **Rujukan**: `edutren-core/src/records.rs`, `frontend/apps/web/src/lib/app/writeAccess.ts`, migrasi `…139_staff_records_once`, [1798028509](../tasks/1798028509_CRUD_14_CATATAN_PETUGAS.md).
 - **Celah yang diterima**: jurnal pembelian dan dua angka stok toko. Ditutup K-80.
 
 ### K-80 — Stok dan jurnal toko, ajuan surat, dan ujian dari portal
@@ -880,7 +880,7 @@ Prinsip pemilihan, berurutan:
   6. **Ujian di web.** Token wajib dan acak. Tenggat dihitung server; jawaban disimpan berkala dan diantrekan di peramban saat koneksi putus. Percobaan yang lewat tenggat dikumpulkan server saat dibaca atau saat sesi ditutup.
   7. **Nilai ujian.** Tiap soal 0–100 dan nilai akhir rata-ratanya. Poin guru mengalahkan penilaian otomatis. Lembar jawaban memuat kunci, jadi butuh `AcademicWrite`.
 - **Alasan**: kasir dan bagian pembelian memegang barang yang sama. Dua angka stok membuat keduanya salah.
-- **Rujukan**: `mod-pos/src/stock.rs`, `mod-letters/src/requests.rs`, `mod-cbt/src/{exam_room,grading}.rs`, migrasi `…140` sampai `…142`, [1798036168](../1798036168_STOK_JURNAL_SURAT_UJIAN.md).
+- **Rujukan**: `mod-pos/src/stock.rs`, `mod-letters/src/requests.rs`, `mod-cbt/src/{exam_room,grading}.rs`, migrasi `…140` sampai `…142`, [1798036168](../tasks/1798036168_STOK_JURNAL_SURAT_UJIAN.md).
 - **Celah yang diterima**: shift kasir belum ditautkan ke penjualan. Pelunasan ke penitip ditutup K-83. Mode LAN ujian tetap mengikuti K-71. `access_role` templat surat belum ditegakkan.
 
 ### K-81 — Area toko sendiri dan menu menurut pekerjaan
@@ -892,7 +892,7 @@ Prinsip pemilihan, berurutan:
   4. **Layar mengajar disembunyikan** dari peran kantor. Admin tetap melihat semuanya. Sejak K-82 dasarnya izin `TEACHING_READ`.
   5. **Katalog toko lewat endpoint modul.** Outlet, kategori, dan produk butuh `StoreManage`; shift butuh `StoreSell`.
 - **Alasan**: pekerja toko sering bukan guru. Menu yang tidak dapat dipakai membuat orang ragu mana yang tugasnya.
-- **Rujukan**: `lib/app/routes.ts`, `lib/app/liveNav.ts`, `mod-pos/src/store.rs`, [1798040150](../1798040150_AREA_TOKO_DAN_MENU_PERAN.md).
+- **Rujukan**: `lib/app/routes.ts`, `lib/app/liveNav.ts`, `mod-pos/src/store.rs`, [1798040150](../tasks/1798040150_AREA_TOKO_DAN_MENU_PERAN.md).
 - **Celah yang diterima**: tidak ada. Izin server untuk nilai ditutup K-82.
 
 ### K-82 — Shift kasir dan izin nilai di server
@@ -905,7 +905,7 @@ Prinsip pemilihan, berurutan:
   5. **Peran kustom tidak kehilangan akses.** Migrasi memberi izin baru kepada peran kustom yang sudah punya `ACADEMIC_READ`/`ACADEMIC_WRITE`.
   6. **Layar yang izinnya tidak dipegang menolak dengan jelas**, juga bila alamatnya diketik. Daftar yang hanya dilayani jalur umum `/rows` disembunyikan dari peran tanpa `MANAGE`, karena server pasti menolaknya.
 - **Alasan**: uang di laci perlu dapat dicocokkan, dan orang yang memegang uang tidak memeriksa dirinya sendiri. Nilai siswa adalah pekerjaan guru, bukan semua pemegang izin akademik.
-- **Rujukan**: `mod-pos/src/shifts.rs`, `edutren-core/src/permissions.rs`, migrasi `20261223000143` dan `20261223000144`, `lib/app/ViewGate.svelte`, [1798042479](../1798042479_SHIFT_KASIR_DAN_IZIN_NILAI.md).
+- **Rujukan**: `mod-pos/src/shifts.rs`, `edutren-core/src/permissions.rs`, migrasi `20261223000143` dan `20261223000144`, `lib/app/ViewGate.svelte`, [1798042479](../tasks/1798042479_SHIFT_KASIR_DAN_IZIN_NILAI.md).
 - **Celah yang diterima**: rapor cetak tetap `ACADEMIC_READ` karena tata usaha mencetaknya. Pembatalan penjualan setelah shift ditutup dicatat terpisah sejak K-83.
 
 ### K-83 — Pembayaran titipan, struk, dan pembatalan setelah tutup shift
@@ -920,7 +920,7 @@ Prinsip pemilihan, berurutan:
   7. **Kasir dan pengelola toko boleh mengajukan pembatalan.** Yang menyetujui tetap admin lembaga.
   8. **Log remedial memakai `TEACHING_READ`** dan tidak memuat nilai pertama.
 - **Alasan**: penitip menanyakan rincian barangnya, dan kasir yang salah memasukkan barang perlu dapat memintanya dibatalkan.
-- **Rujukan**: `mod-pos/src/{consignment,shifts}.rs`, `mod-academic/src/lib.rs`, migrasi `20261223000145`, [1798054515](../1798054515_TITIPAN_STRUK_DAN_LOG_REMEDIAL.md).
+- **Rujukan**: `mod-pos/src/{consignment,shifts}.rs`, `mod-academic/src/lib.rs`, migrasi `20261223000145`, [1798054515](../tasks/1798054515_TITIPAN_STRUK_DAN_LOG_REMEDIAL.md).
 - **Celah yang diterima**: utang titipan lama serta uang diterima dan kembalian. Ditutup K-84.
 
 ### K-84 — Uang diterima, utang titipan lama, dan kerangka halaman
@@ -934,7 +934,7 @@ Prinsip pemilihan, berurutan:
   6. **Header dan bilah bawah setinggi 64px** di sidebar dan di halaman. Footer memuat nama ruang kerja dan logo Edutren.
   7. **Halaman publik lembaga memakai logo lembaga.** Bila belum diunggah, dipakai simbol Edutren. Domain utama memakai logo Edutren.
 - **Alasan**: kembalian yang dihitung sendiri mudah keliru, dan penitip lama tetap perlu dibayar dari layar yang sama.
-- **Rujukan**: `mod-pos/src/{lib,consignment}.rs`, `AppFooter.svelte`, `PublicShell.svelte`, migrasi `20261224000146`, [1798056008](../1798056008_UANG_DITERIMA_UTANG_LAMA_DAN_KERANGKA.md).
+- **Rujukan**: `mod-pos/src/{lib,consignment}.rs`, `AppFooter.svelte`, `PublicShell.svelte`, migrasi `20261224000146`, [1798056008](../tasks/1798056008_UANG_DITERIMA_UTANG_LAMA_DAN_KERANGKA.md).
 - **Celah yang diterima**: kasir belum memindai barcode.
 
 ### K-85 — Kuitansi pembayaran dan cetak jadwal
@@ -946,7 +946,7 @@ Prinsip pemilihan, berurutan:
   4. **Bendahara mencetak, wali mengunduh** dari portal untuk anaknya sendiri. Ukuran A4 dan A5 berkop, serta struk 58 dan 80 mm.
   5. **Kode guru dibuat dari nama** dan unik per lembaga. Admin dapat mengubahnya; kode yang sudah diubah tidak ditimpa.
   6. **Jadwal satu lembaga** punya dua bentuk: nama mapel dan guru, atau kode dengan tabel daftar kode.
-- **Rujukan**: `mod-invoicing/src/receipts.rs`, `mod-academic/src/timetable.rs`, migrasi `20261224000147` dan `20261224000148`, [1798062513](../1798062513_KUITANSI_JADWAL_SANDI_GOOGLE_WORKSPACE.md).
+- **Rujukan**: `mod-invoicing/src/receipts.rs`, `mod-academic/src/timetable.rs`, migrasi `20261224000147` dan `20261224000148`, [1798062513](../tasks/1798062513_KUITANSI_JADWAL_SANDI_GOOGLE_WORKSPACE.md).
 
 ### K-86 — Lupa kata sandi
 - **Status**: BERLAKU (2026-12-24). Pemilik menetapkan masa berlaku, batas permintaan, dan rutenya; rincian di bawah dipilih pelaksana.
@@ -957,7 +957,7 @@ Prinsip pemilihan, berurutan:
   4. **Akun yang dibuat lewat SSO** dikirimi alamat halaman kata sandi penyedia SSO-nya, bukan link reset.
   5. **Email memakai kuota lembaga** lewat Layanan Email. Bila kuotanya habis atau pengiriman gagal, admin lembaga menerima notifikasi.
   6. **Admin mereset lewat link sekali pakai** yang berlaku 24 jam di halaman pengguna, sehingga admin tidak mengetahui kata sandinya. Admin lembaga tidak dapat mereset akun yang juga admin di luar ruang kerjanya.
-- **Rujukan**: `edutren-core/src/auth/password_reset.rs`, `edutren-core/src/mailer.rs`, migrasi `20261224000149`, [1798062513](../1798062513_KUITANSI_JADWAL_SANDI_GOOGLE_WORKSPACE.md).
+- **Rujukan**: `edutren-core/src/auth/password_reset.rs`, `edutren-core/src/mailer.rs`, migrasi `20261224000149`, [1798062513](../tasks/1798062513_KUITANSI_JADWAL_SANDI_GOOGLE_WORKSPACE.md).
 
 ### K-87 — Google Workspace
 - **Status**: BERLAKU (2026-12-24). Pemilik menetapkan kepemilikan, klaim, dan reset; rincian di bawah dipilih pelaksana.
@@ -972,7 +972,7 @@ Prinsip pemilihan, berurutan:
   8. **Memutus koneksi menghapus kunci dan tautan**; akun di Google tidak berubah.
   9. **Datanya ikut cadangan otomatis** ruang kerja, kecuali kunci akun layanan. Setelah pemulihan, kunci diunggah ulang.
 - **Celah yang diterima**: baru diuji dengan tiruan layanan Google, belum dengan Workspace sungguhan. Mengganti `JWT_ACCESS_SECRET` membuat kunci akun layanan harus diunggah ulang.
-- **Rujukan**: `mod-google-workspace`, `edutren-core/src/secret_box.rs`, migrasi `20261224000150`, [google_workspace.md](../modules/google_workspace.md), [1798062513](../1798062513_KUITANSI_JADWAL_SANDI_GOOGLE_WORKSPACE.md).
+- **Rujukan**: `mod-google-workspace`, `edutren-core/src/secret_box.rs`, migrasi `20261224000150`, [google_workspace.md](../modules/google_workspace.md), [1798062513](../tasks/1798062513_KUITANSI_JADWAL_SANDI_GOOGLE_WORKSPACE.md).
 
 ### K-88 — Daftar modul aplikasi dan situs
 - **Status**: BERLAKU (2026-12-24). Pemilik meminta daftar dan kode disamakan serta dijaga uji; rincian di bawah dipilih pelaksana.
@@ -981,7 +981,7 @@ Prinsip pemilihan, berurutan:
   2. **`docs/modules/catalog.json` dibangkitkan dari manifes** dan disalin ke edutren-website. Uji di situs membandingkan salinan itu dengan cabang `main` repo ini, lalu membandingkan daftar, nama, bidang, dan ikon situs dengan salinannya.
   3. **Kode lama tetap dibaca** (`e-vote`, `research`, `qa`, `pddikti`) karena lisensi yang sudah terbit memuatnya.
   4. **Tanda "segera hadir" diatur di situs**, tidak ikut katalog.
-- **Rujukan**: `tools/analysis/gen_module_catalog.py`, `edutren-shared/src/modules.rs`, [1798062513](../1798062513_KUITANSI_JADWAL_SANDI_GOOGLE_WORKSPACE.md).
+- **Rujukan**: `tools/analysis/gen_module_catalog.py`, `edutren-shared/src/modules.rs`, [1798062513](../tasks/1798062513_KUITANSI_JADWAL_SANDI_GOOGLE_WORKSPACE.md).
 
 ### K-89 — Isi cadangan ruang kerja
 - **Status**: BERLAKU (2026-12-24). Pemilik meminta isinya dilengkapi; rincian di bawah dipilih pelaksana.
@@ -992,7 +992,7 @@ Prinsip pemilihan, berurutan:
   4. **Cadangan yayasan tidak memuat data lembaganya**; tiap lembaga punya cadangan sendiri.
   5. **Batas 250 MB dihitung dari ukuran ZIP**, bukan data mentah.
 - **Celah yang diterima**: belum ada pemulihan dari ZIP ini lewat aplikasi. Pemulihan penuh server memakai `pg_dump` sesuai [runbook](../07-deployment/backup-restore-runbook.md).
-- **Rujukan**: `edutren-core/src/backups.rs`, `tests/tenant/tests/backups.rs`, [1798062513](../1798062513_KUITANSI_JADWAL_SANDI_GOOGLE_WORKSPACE.md).
+- **Rujukan**: `edutren-core/src/backups.rs`, `tests/tenant/tests/backups.rs`, [1798062513](../tasks/1798062513_KUITANSI_JADWAL_SANDI_GOOGLE_WORKSPACE.md).
 
 ### K-90 — Push dan menu aplikasi HP
 - **Status**: BERLAKU (2026-12-24). Pemilik meminta aplikasi HP benar-benar tersambung; rincian di bawah dipilih pelaksana.
@@ -1003,7 +1003,7 @@ Prinsip pemilihan, berurutan:
   4. **Server memilih layar** menurut peran dan modul yang aktif (`audience` dan `needs` di `mobile_manifest.json`). Aplikasi tidak menebak dari nama peran.
   5. **Kunci manifes dibuat otomatis** oleh pemasang (`EDUTREN_SSO_SIGNING_KEY`). Kunci yang salah format menghentikan start, bukan diam-diam mematikan tanda tangan.
 - **Celah yang diterima**: push ke HP asli butuh `google-services.json` dan kredensial push di EAS milik pemilik. Baru diuji dengan penerima tiruan.
-- **Rujukan**: `bins/edutren-server/src/notifications.rs`, `edutren-core/src/{notifications,mobile}.rs`, [mobile-ota-pipeline.md](../07-deployment/mobile-ota-pipeline.md), [1798084800](../1798084800_KETERHUBUNGAN_TIGA_APLIKASI.md).
+- **Rujukan**: `bins/edutren-server/src/notifications.rs`, `edutren-core/src/{notifications,mobile}.rs`, [mobile-ota-pipeline.md](../07-deployment/mobile-ota-pipeline.md), [1798084800](../tasks/1798084800_KETERHUBUNGAN_TIGA_APLIKASI.md).
 
 ### K-91 — Presensi mandiri
 - **Status**: BERLAKU (2026-12-24). Pemilik menyetujui pemeriksaan jarak dari lokasi lembaga; rincian di bawah dipilih pelaksana.
@@ -1012,7 +1012,7 @@ Prinsip pemilihan, berurutan:
   2. **Lokasi lembaga wajib diatur** admin lebih dulu di Pengaturan. Di luar radius ditolak dengan menyebut jaraknya.
   3. **Lokasi tiruan ditolak** bila sistem HP melaporkannya.
 - **Celah yang diterima**: HP yang sudah dimodifikasi tetap bisa menyembunyikan lokasi tiruan.
-- **Rujukan**: `mod-attendance/src/self_service.rs`, [1798084800](../1798084800_KETERHUBUNGAN_TIGA_APLIKASI.md).
+- **Rujukan**: `mod-attendance/src/self_service.rs`, [1798084800](../tasks/1798084800_KETERHUBUNGAN_TIGA_APLIKASI.md).
 
 ### K-92 — Modul berbayar dan aplikasi mitra
 - **Status**: BERLAKU (2026-12-24). Pemilik meminta penjualan di situs berpengaruh di aplikasi; rincian di bawah dipilih pelaksana.
@@ -1021,7 +1021,7 @@ Prinsip pemilihan, berurutan:
   2. **Yang ditolak hanya pemasangan baru.** Modul yang sudah terpasang tidak pernah dimatikan karena tagihan. Bila izinnya belum ada, instalasi bertanya sekali lagi ke situs sebelum menolak, sehingga modul yang baru dibayar langsung bisa dipasang.
   3. **Aplikasi mitra hanya membaca** lewat `/api/v1/partner/*`, sebatas lembaga dan jenis data yang diizinkan pemilik di situs. NIK tidak ikut.
   4. **Token yayasan membawa izin mitra lembaganya** (`institution_code`), karena lembaga di bawah yayasan tidak punya token sendiri.
-- **Rujukan**: `edutren-core/src/{license,partner_api}.rs`, `docs/LICENSE-API.md` di edutren-website, [1798084800](../1798084800_KETERHUBUNGAN_TIGA_APLIKASI.md).
+- **Rujukan**: `edutren-core/src/{license,partner_api}.rs`, `docs/LICENSE-API.md` di edutren-website, [1798084800](../tasks/1798084800_KETERHUBUNGAN_TIGA_APLIKASI.md).
 
 ### K-93 — Pendaftar daring dan webhook
 - **Status**: BERLAKU (2026-12-24). Pemilik meminta alurnya tersambung; rincian di bawah dipilih pelaksana.
@@ -1030,7 +1030,7 @@ Prinsip pemilihan, berurutan:
   2. **Gelombang dibuka dan ditutup** lewat tombol status; hanya gelombang terbuka yang tampil ke publik.
   3. **Webhook dipicu di basis data** (siswa, tagihan, presensi, izin), sehingga semua jalur perubahan ikut. Kiriman ditandatangani HMAC, hanya ke HTTPS publik, dan diulang bila gagal.
   4. **Webhook lama harus dibuatkan rahasia baru**, karena dulu hanya hash-nya yang disimpan.
-- **Rujukan**: `mod-students/src/{admission,ppdb}.rs`, `mod-services/src/open_api.rs`, migrasi `20261224000152` dan `20261224000153`, [1798084800](../1798084800_KETERHUBUNGAN_TIGA_APLIKASI.md).
+- **Rujukan**: `mod-students/src/{admission,ppdb}.rs`, `mod-services/src/open_api.rs`, migrasi `20261224000152` dan `20261224000153`, [1798084800](../tasks/1798084800_KETERHUBUNGAN_TIGA_APLIKASI.md).
 
 ### K-94 — Demo dari situs
 - **Status**: BERLAKU (2026-12-24). Pemilik meminta demo benar-benar berfungsi; rincian di bawah dipilih pelaksana.
@@ -1038,7 +1038,7 @@ Prinsip pemilihan, berurutan:
   1. **Tanpa server demo, permintaan hanya dicatat** dan admin diberi tahu. Situs tidak lagi mengirim alamat atau kata sandi rekaan.
   2. **Dengan server demo, ruang kerja diisi data contoh** sesuai jenis lembaga dan terhapus sendiri saat masanya habis.
 - **Celah yang diterima**: server demo, DNS, dan `DEMO_SANDBOX_*` harus disiapkan pemilik.
-- **Rujukan**: `edutren-core/src/{email_bridge,dev_seed}.rs`, `apps/api/src/routes/info.rs` di edutren-website, [1798084800](../1798084800_KETERHUBUNGAN_TIGA_APLIKASI.md).
+- **Rujukan**: `edutren-core/src/{email_bridge,dev_seed}.rs`, `apps/api/src/routes/info.rs` di edutren-website, [1798084800](../tasks/1798084800_KETERHUBUNGAN_TIGA_APLIKASI.md).
 
 ### K-95 — Isian compose
 - **Status**: BERLAKU (2026-12-25). Pemilik meminta compose hanya berisi yang benar-benar dibutuhkan, selebihnya ikut sendiri seperti pemasangan biner; rincian di bawah dipilih pelaksana.
@@ -1047,13 +1047,13 @@ Prinsip pemilihan, berurutan:
   2. **Rahasia dibuat `db-init`** dan disimpan di volume `app_config`. Environment menang atas simpanan, sehingga pemasangan lama tidak berubah.
   3. **Variabel baru harus punya bawaan di server** atau dibuat `db-init`; jangan menambah `${NAMA}` di compose. Penjaganya `tools/analysis/gen_coolify_compose.py --check`.
 - **Celah yang diterima**: rahasia tidak terlihat di layar panel; salinannya diambil dari `/app/.env` di container `api`.
-- **Rujukan**: `infra/docker-compose.selfhosted.yml`, `infra/coolify/docker-compose.yml`, [1798101499](../1798101499_PANDUAN_DOKPLOY_COOLIFY.md).
+- **Rujukan**: `infra/docker-compose.selfhosted.yml`, `infra/coolify/docker-compose.yml`, [1798101499](../tasks/1798101499_PANDUAN_DOKPLOY_COOLIFY.md).
 
 ### K-96 — Isi image API
 - **Status**: BERLAKU (2026-12-25). Usulan pelaksana, disetujui pemilik.
 - **Isi**: image `edutren-api` hanya memuat `edutren-server` dengan semua modul di dalamnya. Biner `edutren-mod-*` dan `edutren-module-unit` (4,7 GB dari 5,3 GB) tidak disertakan karena mode bawaan tidak memakainya.
 - **Celah yang diterima**: `EDUTREN_MODULES=sidecar` tidak didukung di container. Modul di server lain memakai paket biner sampai image node modul ada.
-- **Rujukan**: `infra/Dockerfile.backend`, [1798101499](../1798101499_PANDUAN_DOKPLOY_COOLIFY.md).
+- **Rujukan**: `infra/Dockerfile.backend`, [1798101499](../tasks/1798101499_PANDUAN_DOKPLOY_COOLIFY.md).
 
 ### K-97 — Pembersihan berkas dan kode tak terpakai
 - **Status**: BERLAKU (2026-12-25). Usulan pelaksana, disetujui pemilik.
@@ -1063,7 +1063,7 @@ Prinsip pemilihan, berurutan:
   3. Laporan mentah pemindaian keamanan tidak disimpan di repo; cukup ringkasannya di task file.
   4. Generator potongan migrasi hanya satu: `tools/analysis/gen_module_migration.py`.
 - **Celah yang diterima**: berkas yang dihapus masih terbaca di riwayat Git.
-- **Rujukan**: [1798203345](../1798203345_PEMBERSIHAN_REPO.md).
+- **Rujukan**: [1798203345](../tasks/1798203345_PEMBERSIHAN_REPO.md).
 
 ### K-98 — Image, biner, dan deploy hanya saat rilis
 - **Status**: BERLAKU (2026-12-25). Perintah pemilik.
@@ -1071,7 +1071,7 @@ Prinsip pemilihan, berurutan:
   1. Image container dan paket biner `edutren` hanya dibangun dan diterbitkan untuk tag `v*`. Run manual hanya bangun percobaan dan tidak menerbitkan apa pun.
   2. `edutren-website` di-deploy ke produksi hanya untuk tag `v*` atau run manual. Merge ke `main` tidak men-deploy.
 - **Celah yang diterima**: kesalahan Dockerfile baru terlihat saat run manual atau rilis. Tag image `main` di ghcr.io tidak diperbarui lagi; server yang memakainya harus pindah ke `latest` atau versi tertentu.
-- **Rujukan**: [1798206000](../1798206000_INSTALLER_DAN_RILIS.md).
+- **Rujukan**: [1798206000](../tasks/1798206000_INSTALLER_DAN_RILIS.md).
 
 ### K-99 — Rapor terbit per kelas dan kabar untuk wali
 - **Status**: BERLAKU (2026-12-26). Permintaan pemilik.
@@ -1080,7 +1080,16 @@ Prinsip pemilihan, berurutan:
   2. Modul tidak mengirim notifikasi wali sendiri. Modul menaruh `GuardianNotice` di outbox (target `guardian_notices`); worker gateway mencari wali yang punya akun dan peran `GUARDIAN` aktif di lembaga itu.
   3. Notifikasi memuat nama siswa, kategori, poin, dan tanggal. Uraian catatan hanya ada di portal.
 - **Celah yang diterima**: nilai rapor dihitung saat dibuka, belum dibekukan saat terbit.
-- **Rujukan**: [1798299576](../1798299576_CETAK_RAPOR_PORTAL_DAN_KABAR_WALI.md).
+- **Rujukan**: [1798299576](../tasks/1798299576_CETAK_RAPOR_PORTAL_DAN_KABAR_WALI.md).
+
+### K-100 — Struktur repo: satu server bermodul, dirapikan dari dalam
+- **Status**: BERLAKU (2026-12-27). Permintaan pemilik.
+- **Isi**:
+  1. Edutren tetap satu server yang dibagi per modul (crate `mod-*`, skema `m_<modul>`), bukan service terpisah. Service sendiri hanya untuk perangkat dan jembatan (`backend/services/`) serta penempatan modul K-31.
+  2. Tiga repo tetap terpisah: `edutren` publik, `edutren-website` dan `edutren-mobile` privat.
+  3. Berkas pemasangan yang dirujuk dari luar repo tidak dipindah (`01-TARGET-STRUCTURE.md` §3). Skrip dan berkas khusus pengembangan ada di `infra/dev/`.
+  4. Task file ada di `docs/tasks/`. `Makefile` di akar repo menjadi satu-satunya daftar gerbang; CI memanggil target yang sama.
+- **Rujukan**: [1798388006](../tasks/1798388006_PERAPIAN_STRUKTUR_REPO.md).
 
 ## Riwayat konsolidasi
 

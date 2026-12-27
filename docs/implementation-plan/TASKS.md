@@ -176,7 +176,7 @@ yang benar-benar ada; celah tertaut ke tugas F4.
 ekspektasi dengan kontrak ekspor yang disepakati. (2) `module_scope.rs` (dua uji Yayasan) dan
 `service_accounts.rs::kunci_api_berperan_terbatas_dan_rotasi_langsung_berlaku` gagal hanya saat paralel karena
 mengubah katalog/kunci bersama; isolasi fixture atau serialkan uji yang mengubah keadaan global.
-(3) `infra/dev-db-reset.sh` dipisah dari DB dev pemilik: uji memakai database uji sendiri.
+(3) `infra/dev/db-reset.sh` dipisah dari DB dev pemilik: uji memakai database uji sendiri.
 **Kriteria selesai.** `cargo test --workspace` hijau tiga kali berturut-turut tanpa `--test-threads=1`;
 uji tidak lagi mengotori DB dev.
 

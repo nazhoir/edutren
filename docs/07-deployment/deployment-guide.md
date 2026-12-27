@@ -370,4 +370,4 @@ Daftar ini berisi **nama** variabel yang dibaca `backend/crates/edutren-core/src
 | `EDUTREN_SSO_MICROSOFT_CLIENT_SECRET` | Rahasia klien Microsoft; rahasia | — |
 | `EDUTREN_SSO_MICROSOFT_TENANT` | Penyewa Microsoft (`common` bila kosong) | common |
 
-Nilai sandi basis data pada mesin dev hanya ada di `~/.config/edutren/db.env`; `infra/bootstrap-linux.sh` menulis `backend/.env` dengan sandi acak.
+Nilai sandi basis data pada mesin dev hanya ada di `~/.config/edutren/db.env`; `infra/dev/bootstrap-linux.sh` menulis `backend/.env` dengan sandi acak.

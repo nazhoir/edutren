@@ -72,12 +72,12 @@ Sumber: manifest `backend/crates/modules/*/<kode>.module.json` (64 modul aplikas
 ### Spesifikasi modul (`modules`)
 - [modules/README.md](./modules/README.md): indeks 64 spesifikasi modul, [standar UI & CRUD](./modules/00-standar-ui-crud.md), [konvensi API/event/DB](./modules/01-konvensi-api-event-db.md). Lampiran A tiap modul dibangkitkan `tools/analysis/gen_module_specs.py`.
 
-### Task file (`docs/<UNIX>_<NAMA>.md`)
+### Task file (`docs/tasks/<UNIX>_<NAMA>.md`)
 
 Catatan per pekerjaan (templat di [03-AGENT-WORKFLOW](./implementation-plan/03-AGENT-WORKFLOW.md) §7). Task file lama dihapus pada pembersihan 2026-12-19.
 
-- [1797687566_PEMBERSIHAN_K67_DAN_RENCANA_PRODUKSI.md](./1797687566_PEMBERSIHAN_K67_DAN_RENCANA_PRODUKSI.md): pembersihan berkas dan kode yang bertentangan dengan K-67, rencana baru F0–F7 (F0.01–F0.03).
-- [1797691409_GERBANG_UJI_ANDAL.md](./1797691409_GERBANG_UJI_ANDAL.md): gerbang uji andal, DB uji terpisah (F0.11).
+- [1797687566_PEMBERSIHAN_K67_DAN_RENCANA_PRODUKSI.md](./tasks/1797687566_PEMBERSIHAN_K67_DAN_RENCANA_PRODUKSI.md): pembersihan berkas dan kode yang bertentangan dengan K-67, rencana baru F0–F7 (F0.01–F0.03).
+- [1797691409_GERBANG_UJI_ANDAL.md](./tasks/1797691409_GERBANG_UJI_ANDAL.md): gerbang uji andal, DB uji terpisah (F0.11).
 
 ### Dokumen akar
 - [DESIGN.md](../DESIGN.md): arah visual dan arsitektur sistem.

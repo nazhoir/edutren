@@ -196,7 +196,7 @@ jurnal balik juga `POSTED` dengan `reverses_journal_id`. Target: `DRAFT → POST
 | G-03 | Jurnal otomatis untuk pembayaran, klaim, gaji, POS, dompet sudah ada (T-092); tagihan terbit, persediaan, penyusutan belum dijurnal. | Buku besar belum lengkap untuk piutang/persediaan. | P2 | T-092 lanjutan |
 | G-04 | Laporan keuangan, tutup buku, hierarki akun, dimensi dana belum ada. | Tidak memenuhi ISAK 35. | P1 | — |
 | G-05 | Daftar jurnal tidak memuat baris; tidak ada detail. | Jurnal tidak dapat diperiksa. | P2 | — |
-| G-06 | Rute ganda `/accounting` dan `/accounting/accounts`. Selesai 2026-12-21: alias `/accounting` dihapus, klien web memakai `/accounting/accounts`. | Kontrak API membingungkan. | P3 | `docs/1797810000_RUTE_GANDA.md` |
+| G-06 | Rute ganda `/accounting` dan `/accounting/accounts`. Selesai 2026-12-21: alias `/accounting` dihapus, klien web memakai `/accounting/accounts`. | Kontrak API membingungkan. | P3 | `docs/tasks/1797810000_RUTE_GANDA.md` |
 
 ## Lampiran A — Kondisi Kode (otomatis)
 

@@ -931,7 +931,8 @@ Unik: `UNIQUE (scope_id, nik)`
 | `IMPORT_HEADER_MISSING` | — | Kolom wajib `{required}` tidak ditemukan pada CSV. | POST /employees/import |
 | `INSTITUTION_NOT_FOUND` | — | Lembaga tidak ditemukan. | PATCH /employees/{id}/assignments/{assignment_id}; POST /employees/position-assignments; POST /employees/{id}/assignments |
 | `INVALID_BIRTH_DATE` | — | Tanggal lahir harus YYYY-MM-DD. | PATCH /employees/{id}; POST /employees; POST /employees/import |
-| `INVALID_DATE` | — | {field} harus berformat YYYY-MM-DD. | POST /employees/position-assignments; POST /employees/{id}/assignments |
+| `INVALID_DATE` | — | {field} harus berformat YYYY-MM-DD. | PATCH /employees/{id}/assignments/{assignment_id}; PATCH /employees/{id}/sk/{sk_id}; POST /employees/import; POST /employees/position-assignments; POST /employees/{id}/assignments; POST /employees/{id}/status |
+| `INVALID_EMPLOYMENT_STATUS` | — | Status kepegawaian tidak dikenali. | PATCH /employees/{id}; PATCH /employees/{id}/assignments/{assignment_id}; POST /employees; POST /employees/import; POST /employees/position-assignments; POST /employees/{id}/assignments |
 | `INVALID_FILE_PAYLOAD` | — | Berkas harus dikirim sebagai data URL. | PATCH /employees/{id}/sk/{sk_id}; POST /employees/{id}/sk; POST /employees/{id}/sk/{sk_id}/supersede |
 | `INVALID_NIK` | BR-EMP-01 | NIK harus 16 digit angka. | POST /employees |
 | `INVALID_SATMINKAL_TYPE` | — | Jenis Satminkal tidak dikenali. | PATCH /employees/{id}; POST /employees |

@@ -512,7 +512,7 @@ Unik: `UNIQUE (session_id, student_id)`
 | Kode | Aturan | Pesan | Endpoint |
 |---|---|---|---|
 | `CBT_ATTEMPT_DUPLICATE` | FR-EDU-08 | Siswa sudah memulai percobaan untuk sesi ini. | POST /portal/cbt/sessions/{id}/attempts |
-| `CBT_ATTEMPT_NOT_FOUND` | — | Hasil ujian tidak ditemukan. | GET /cbt/attempts/{id}/answers; POST /cbt/attempts/{id}/grade; POST /portal/cbt/attempts/{id}/anti-cheat |
+| `CBT_ATTEMPT_NOT_FOUND` | — | Hasil ujian tidak ditemukan. | GET /cbt/attempts/{id}/answers; GET /portal/cbt/sessions/{id}/room; POST /cbt/attempts/{id}/grade; POST /portal/cbt/attempts/{id}/anti-cheat; POST /portal/cbt/attempts/{id}/submit; POST /portal/cbt/sessions/{id}/questions/{question_id}/media; PUT /portal/cbt/attempts/{id}/answers |
 | `CBT_ATTEMPT_NOT_OPEN` | FR-EDU-08 | Mulai percobaan pada sesi yang sedang dibuka terlebih dahulu. | GET /portal/cbt/sessions/{id}/questions |
 | `CBT_ATTEMPT_NOT_SUBMITTED` | — | Siswa masih mengerjakan ujian ini. Nilai setelah dikumpulkan. | POST /cbt/attempts/{id}/grade |
 | `CBT_BANK_NOT_FOUND` | — | Bank soal tidak ditemukan. | POST /cbt/exams |

@@ -231,6 +231,7 @@ _Tidak ada FK._
 
 | Kode | Aturan | Pesan | Endpoint |
 |---|---|---|---|
+| `APPLICATION_INVALID` | — | — | PATCH /students/ppdb-applications/{id}; POST /students/ppdb-applications |
 | `APPLICATION_NOT_ACCEPTED` | — | Pendaftar ini sudah menjadi peserta didik. | POST /students/ppdb-applications/{id}/enroll |
 | `GRADE_UNKNOWN` | — | Kelas '{name}' bukan tingkat kelas terdaftar; isi teks bebas ditolak. | POST /students/ppdb-applications/{id}/enroll |
 | `INVALID_BIRTH_DATE` | — | Tanggal lahir harus YYYY-MM-DD. | POST /students/ppdb-applications/{id}/enroll |

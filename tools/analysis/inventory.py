@@ -40,7 +40,7 @@ def crate_function_bodies(f):
     bodies = {}
     for path in files:
         text = open(path, encoding="utf-8").read().split("#[cfg(test)]")[0]
-        fns = {m.group(1): m.start() for m in re.finditer(r"\n(?:pub )?(?:async )?fn ([a-z_0-9]+)\s*\(", text)}
+        fns = {m.group(1): m.start() for m in re.finditer(r"\n(?:pub(?:\([a-z]+\))? )?(?:async )?fn ([a-z_0-9]+)\s*\(", text)}
         order = sorted((pos, name) for name, pos in fns.items())
         for i, (pos, name) in enumerate(order):
             end = order[i + 1][0] if i + 1 < len(order) else len(text)
@@ -51,7 +51,7 @@ def crate_function_bodies(f):
 def scan_file(f, crate, prefix_fn, crate_bodies=None):
     """Baris inventaris satu berkas router. `prefix_fn(router_name)` -> prefix atau None."""
     text = open(f, encoding="utf-8").read().split("#[cfg(test)]")[0]
-    fns = {m.group(1): m.start() for m in re.finditer(r"\n(?:pub )?(?:async )?fn ([a-z_0-9]+)\s*\(", text)}
+    fns = {m.group(1): m.start() for m in re.finditer(r"\n(?:pub(?:\([a-z]+\))? )?(?:async )?fn ([a-z_0-9]+)\s*\(", text)}
     order = sorted((pos, name) for name, pos in fns.items())
 
     def body(name):

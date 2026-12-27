@@ -2017,6 +2017,7 @@ Unik: `UNIQUE (scope_id, name)`
 | `SUBJECT_NOT_FOUND` | — | Mata pelajaran tidak ditemukan. | PUT /academic/subjects/{id}/institutions |
 | `SUBJECT_PHASE_INVALID` | — | Fase diisi huruf A sampai F, pisahkan dengan koma. Contoh: E,F. | POST /academic/subjects |
 | `SUBJECT_SELECTION_EMPTY` | — | Pilih minimal satu mata pelajaran. | POST /academic/subject-catalog/adopt |
+| `TIMETABLE_VIEW_ONLY` | FR-EDU-05 | Peran Anda hanya dapat melihat jadwal. Perubahan dilakukan admin lembaga, kepala, atau tata usaha. | PUT /academic/teaching-assignments/{id}/roster |
 
 ### A.8 Konfigurasi UI web generik
 

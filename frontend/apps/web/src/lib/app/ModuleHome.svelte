@@ -12,6 +12,8 @@ import { isSummaryScreen } from "./customScreens";
 import { liveViewLabel, openViews } from "./liveNav";
 import ServerModuleView from "./ServerModuleView.svelte";
 import { viewHref } from "./viewSlugs";
+import WorkflowGuide from "./WorkflowGuide.svelte";
+import { guidesForModule } from "./workflows";
 
 let { code }: { code: string } = $props();
 
@@ -26,6 +28,12 @@ function available(view: ViewConfig): boolean {
 	const base = readEndpointForTable(view.table, view.module ?? code);
 	return Boolean(base && routeAllows(base, "get"));
 }
+const guides = $derived(
+	guidesForModule(code, {
+		...sessionNavInput(),
+		foundationId: session.activeContext?.foundation_id,
+	}),
+);
 const groups = $derived.by(() => {
 	const map = new Map<string, ViewConfig[]>();
 	for (const view of views) {
@@ -62,6 +70,14 @@ const groups = $derived.by(() => {
 				title="Bukan bagian pekerjaan Anda"
 				description="Peran Anda di ruang kerja ini tidak memakai modul {mod.label}. Minta admin menambah peran bila Anda memerlukannya."
 			/>
+		{/if}
+		{#if guides.length}
+			<section>
+				<h2 class="mb-2 text-xs font-semibold tracking-wide text-slate-500 uppercase">Alur kerja</h2>
+				<div class="space-y-2">
+					{#each guides as guide (guide.key)}<WorkflowGuide {guide} />{/each}
+				</div>
+			</section>
 		{/if}
 		{#each groups as [group, items] (group)}
 			<section>

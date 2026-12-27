@@ -1,6 +1,7 @@
 <script lang="ts">
-import type { Snippet } from "svelte";
+import { getContext, type Snippet } from "svelte";
 import Icon from "./Icon.svelte";
+import { PAGE_GUIDE } from "./pageGuide";
 
 interface Crumb {
 	label: string;
@@ -24,6 +25,9 @@ const {
 	actions,
 	meta,
 }: Props = $props();
+
+/** Help the route provides for this screen, shown under the title. */
+const guide = getContext<Snippet | undefined>(PAGE_GUIDE);
 </script>
 
 <header class="mb-5">
@@ -51,4 +55,5 @@ const {
 		</div>
 		{#if actions}<div class="flex min-w-0 flex-wrap gap-2">{@render actions()}</div>{/if}
 	</div>
+	{@render guide?.()}
 </header>

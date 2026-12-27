@@ -507,6 +507,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "edutren-auth"
+version = "0.1.5"
+dependencies = [
+ "argon2",
+ "edutren-shared",
+ "ring",
+]
+
+[[package]]
 name = "edutren-authz-tests"
 version = "0.1.5"
 dependencies = [
@@ -530,6 +539,9 @@ dependencies = [
  "chrono",
  "cron",
  "dotenvy",
+ "edutren-auth",
+ "edutren-licensing",
+ "edutren-modhost",
  "edutren-shared",
  "futures-util",
  "hex",
@@ -558,6 +570,35 @@ version = "0.1.5"
 dependencies = [
  "chrono",
  "edutren-core",
+]
+
+[[package]]
+name = "edutren-licensing"
+version = "0.1.5"
+dependencies = [
+ "base64 0.22.1",
+ "chrono",
+ "edutren-shared",
+ "hex",
+ "reqwest",
+ "ring",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "edutren-modhost"
+version = "0.1.5"
+dependencies = [
+ "axum",
+ "edutren-shared",
+ "reqwest",
+ "ring",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]

@@ -147,7 +147,7 @@ Sebuah modul "lulus standar" bila seluruh butir berikut terpenuhi (sebagian dapa
 
 ## 9. Manifest 34 Modul Saat Ini (snapshot rancangan awal)
 
-Tabel ini adalah **bahan historis** saat merancang otomatisasi manifest dari 34 modul awal (F3.04). Sumber manifest aktual saat ini (63 modul aplikasi + 4 platform = 67 entri) ada di `backend/crates/edutren-core/src/module_manifests.json` dan `backend/crates/modules/*/*.module.json`. Kolom "Dependensi saat ini" berasal dari `ModuleCode::depends_on` saat analisis awal; kolom "Target" adalah usulan hasil koreksi (bagian 4.3 blueprint). Lingkup: Y = yayasan, L = lembaga. Kategori: F/P/N/H sesuai matriks blueprint §3.3; `*` = semua.
+Tabel ini adalah **bahan historis** saat merancang otomatisasi manifest dari 34 modul awal (F3.04). Sumber manifest aktual saat ini (63 modul aplikasi + 4 platform = 67 entri) ada di `backend/crates/edutren-modhost/src/module_manifests.json` dan `backend/crates/modules/*/*.module.json`. Kolom "Dependensi saat ini" berasal dari `ModuleCode::depends_on` saat analisis awal; kolom "Target" adalah usulan hasil koreksi (bagian 4.3 blueprint). Lingkup: Y = yayasan, L = lembaga. Kategori: F/P/N/H sesuai matriks blueprint §3.3; `*` = semua.
 
 | Modul | Lingkup | Kategori | Dependensi saat ini | Target `requires` | Target `recommends` | Catatan |
 |---|---|---|---|---|---|---|

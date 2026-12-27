@@ -93,7 +93,7 @@ def api_paths() -> list[tuple[str, str]]:
             for seg in m.group(0).split("/"):
                 if seg and not seg.startswith("{") and seg not in ("api", "v1"):
                     out.append((str(rs.relative_to(ROOT)), seg))
-    manifest = ROOT / "backend/crates/edutren-core/src/module_manifests.json"
+    manifest = ROOT / "backend/crates/edutren-modhost/src/module_manifests.json"
     if manifest.exists():
         data = json.loads(manifest.read_text(encoding="utf-8"))
 

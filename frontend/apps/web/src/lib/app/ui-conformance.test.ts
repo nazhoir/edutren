@@ -895,7 +895,7 @@ describe("aplikasi mobile", () => {
 	);
 
 	const manifest = JSON.parse(
-		read("../../../../backend/crates/edutren-core/src/mobile_manifest.json"),
+		read("../../../../backend/crates/edutren-identity/src/mobile_manifest.json"),
 	) as { screens: { feature: string }[] };
 
 	test("setiap layar aplikasi dapat diatur dari halaman admin", () => {

@@ -31,6 +31,7 @@ Langkah 3 (`refactor/core-split`):
 - [x] `mod-academic/src/lib.rs` (4.840 baris) dipecah: `scope`, `portal`, `structure`, `periods`, `schedules`, `assessment`, `teaching_assignments`, `report_cards`, `report_periods`; `lib.rs` tinggal router dan uji (227 baris)
 - [x] `module_facts.py` dan `inventory.py` mengenali `pub(super) fn`/`pub(crate) fn`
 - [x] Crate baru `edutren-modhost`, `edutren-licensing`, `edutren-auth` dari bagian inti yang tidak bergantung balik; `edutren-core` mengekspor ulang di path lama (K-100 butir 7)
+- [x] Aturan lisensi murni dari `license.rs` pindah ke `edutren-licensing/src/policy.rs`; `license.rs` mengekspor ulang lewat `pub use edutren_licensing::policy::*`
 - [x] Empat sisi melingkar diputus (`module_runtime`, `oidc_clients`, `edutren_auth::jws`, `email_bridge`); `edutren-identity`, `edutren-module-gateway`, `edutren-api` di atas inti. Lisensi berbasis data tetap di inti (K-100 butir 7)
 
 Langkah 2b (`refactor/app-folders`):

@@ -3,12 +3,14 @@
 //! when `DATABASE_URL` is not set.
 mod common;
 
-use edutren_core::auth::{ContextMembershipDto, ensure_role_available, resolve_role_permissions};
 use edutren_core::config::AppConfig;
 use edutren_core::db::create_pg_pool;
 use edutren_core::middleware::{AuthContext, ClientPlatform, ContextScopeType};
 use edutren_core::state::AppState;
 use edutren_core::tenant::{self, TenantContext};
+use edutren_identity::auth::{
+    ContextMembershipDto, ensure_role_available, resolve_role_permissions,
+};
 use sqlx::PgPool;
 use uuid::Uuid;
 

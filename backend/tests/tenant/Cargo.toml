@@ -49,6 +49,9 @@ mod-time-off = { path = "../../crates/modules/mod-time-off" }
 mod-wallet = { path = "../../crates/modules/mod-wallet" }
 mod-website = { path = "../../crates/modules/mod-website" }
 edutren-core.workspace = true
+edutren-module-gateway.workspace = true
+edutren-identity.workspace = true
+edutren-api.workspace = true
 edutren-shared.workspace = true
 reqwest.workspace = true
 ring.workspace = true

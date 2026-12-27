@@ -46,7 +46,7 @@ async fn setup() -> Option<(AppState, PgPool)> {
 
 fn app(state: &AppState) -> Router {
     Router::new()
-        .nest("/api/v1/auth", edutren_core::auth::router())
+        .nest("/api/v1/auth", edutren_identity::auth::router())
         .with_state(state.clone())
 }
 
@@ -98,7 +98,7 @@ struct Fixture {
 async fn seed(pool: &PgPool) -> Fixture {
     let suffix = Uuid::now_v7().simple().to_string();
     let tag = suffix[20..].to_string();
-    let hash = edutren_core::auth::hash_password(PASSWORD).expect("hash sandi");
+    let hash = edutren_identity::auth::hash_password(PASSWORD).expect("hash sandi");
     let merek_lembaga = format!("lembaga-{tag}");
     let merek_yayasan = format!("yayasan-{tag}");
 

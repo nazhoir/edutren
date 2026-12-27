@@ -17,13 +17,13 @@ use axum::{
 };
 use chrono::{Duration, Utc};
 use edutren_core::{
-    auth::hash_password,
     config::AppConfig,
     db::create_pg_pool,
     middleware::{JwtClaims, tenant_scope},
     state::AppState,
     tenant::{self, TenantContext},
 };
+use edutren_identity::auth::hash_password;
 use jsonwebtoken::{EncodingKey, Header, encode};
 use serde_json::{Value, json};
 use tower::ServiceExt;

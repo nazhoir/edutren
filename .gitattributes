@@ -2,7 +2,7 @@
 # language stats. Change their generator, then run `make gen`.
 backend/crates/edutren-core/src/writable_columns.rs linguist-generated
 backend/crates/edutren-modhost/src/module_manifests.json linguist-generated
-backend/crates/edutren-core/src/module_openapi_paths.json linguist-generated
+backend/crates/edutren-api/src/module_openapi_paths.json linguist-generated
 backend/crates/modules/*/*.module.json linguist-generated
 backend/crates/modules/*/api/*.openapi.json linguist-generated
 frontend/apps/web/src/lib/app/capabilities.ts linguist-generated

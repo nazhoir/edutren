@@ -256,7 +256,7 @@ pub async fn run(pool: &PgPool) -> anyhow::Result<()> {
     }
 
     // 4. Persons (with NIY) & Users (dev password: `edutren123`)
-    let pw_hash = edutren_core::auth::hash_password("edutren123")
+    let pw_hash = edutren_identity::auth::hash_password("edutren123")
         .map_err(|e| anyhow::anyhow!("hash password failed: {e}"))?;
 
     let accounts: Vec<AccountSeed> = vec![

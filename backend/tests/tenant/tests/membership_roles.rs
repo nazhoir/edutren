@@ -6,14 +6,14 @@ mod common;
 
 use axum::Json;
 use axum::extract::{Path, State};
-use edutren_core::auth::{
-    UpdateRoleRequest, add_membership_role, remove_membership, update_membership_role,
-};
 use edutren_core::config::AppConfig;
 use edutren_core::db::create_pg_pool;
 use edutren_core::middleware::{AuthContext, ClientPlatform, ContextScopeType};
 use edutren_core::state::AppState;
 use edutren_core::tenant::{self, TenantContext};
+use edutren_identity::auth::{
+    UpdateRoleRequest, add_membership_role, remove_membership, update_membership_role,
+};
 use edutren_shared::AppError;
 use sqlx::PgPool;
 use uuid::Uuid;

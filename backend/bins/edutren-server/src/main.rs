@@ -9,12 +9,12 @@ use axum::{
     response::Response,
     routing::get,
 };
+use edutren_api::api_v1_router;
 #[cfg(feature = "embedded")]
 use edutren_core::idempotency::idempotency_guard;
 #[cfg(feature = "embedded")]
 use edutren_core::middleware::{AuthContext, RouteAudience, module_guard};
 use edutren_core::{
-    api_v1_router,
     config::{AppConfig, AppMode, ModulesMode},
     db::create_pg_pool,
     state::AppState,
@@ -331,7 +331,7 @@ async fn main() -> anyhow::Result<()> {
     match std::env::args().nth(1).as_deref() {
         Some("install") => return installer::run(),
         Some("sso-key") => {
-            let (key, kid) = edutren_core::sso::generate_signing_key()
+            let (key, kid) = edutren_identity::sso::generate_signing_key()
                 .map_err(|error| anyhow::anyhow!("kunci tidak dapat dibuat: {error}"))?;
             println!("EDUTREN_SSO_SIGNING_KEY={key}\nEDUTREN_SSO_KEY_ID={kid}");
             return Ok(());
@@ -356,7 +356,7 @@ async fn main() -> anyhow::Result<()> {
     // Sidecar: the internal identity key is created once per start when it does not exist yet.
     // Modules only receive the public key, so they never hold the gateway's `JWT_*`.
     if config.modules_mode == ModulesMode::Sidecar && config.module_identity_private_key.is_none() {
-        let (private_key, public_key) = edutren_core::module_host::generate_identity()
+        let (private_key, public_key) = edutren_module_gateway::module_host::generate_identity()
             .map_err(|message| anyhow::anyhow!(message))?;
         config.module_identity_private_key = Some(private_key);
         config.module_identity_public_key = Some(public_key);
@@ -483,7 +483,7 @@ async fn main() -> anyhow::Result<()> {
 
     // Old sidecars stay alive until the core process stops; restarting the service
     // loads newly downloaded module binaries.
-    let sidecars = edutren_core::module_host::start_sidecars(&state, &runtime).await;
+    let sidecars = edutren_module_gateway::module_host::start_sidecars(&state, &runtime).await;
     if !sidecars.is_empty() {
         tracing::info!(count = sidecars.len(), "Modul sidecar aktif");
     }
@@ -496,7 +496,7 @@ async fn main() -> anyhow::Result<()> {
 
     #[allow(unused_mut)]
     let mut public =
-        edutren_core::domains::public_router().nest("/sso", edutren_core::sso::public_router());
+        edutren_core::domains::public_router().nest("/sso", edutren_identity::sso::public_router());
     // Module placement is only decided in `targets` (see above).
     #[cfg(feature = "embedded")]
     if config.modules_mode == ModulesMode::Embedded {
@@ -512,7 +512,7 @@ async fn main() -> anyhow::Result<()> {
             .merge(mod_journal::public_router());
     }
     if config.modules_mode == ModulesMode::Sidecar {
-        public = public.fallback(edutren_core::module_host::public_fallback);
+        public = public.fallback(edutren_module_gateway::module_host::public_fallback);
     }
     // Public routes read cross-tenant data with an intentional RLS bypass.
     let public = public.layer(from_fn(edutren_core::middleware::public_scope));
@@ -528,7 +528,7 @@ async fn main() -> anyhow::Result<()> {
         api = embedded_module_routes(&state, api);
     }
     if config.modules_mode == ModulesMode::Sidecar {
-        api = api.fallback(edutren_core::module_host::module_fallback);
+        api = api.fallback(edutren_module_gateway::module_host::module_fallback);
     }
 
     // API documentation is only for development/demo; production does not mount it.
@@ -1543,11 +1543,11 @@ async fn health_live() -> (StatusCode, Json<serde_json::Value>) {
 fn openapi_document() -> serde_json::Value {
     #[cfg(feature = "embedded")]
     {
-        edutren_core::module_openapi::merged(&edutren_shared::ALL_MODULES)
+        edutren_api::module_openapi::merged(&edutren_shared::ALL_MODULES)
     }
     #[cfg(not(feature = "embedded"))]
     {
-        serde_json::to_value(<edutren_core::CoreApiDoc as utoipa::OpenApi>::openapi())
+        serde_json::to_value(<edutren_api::CoreApiDoc as utoipa::OpenApi>::openapi())
             .expect("OpenAPI inti harus dapat diserialisasi")
     }
 }

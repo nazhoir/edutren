@@ -6,7 +6,7 @@ Kontrak dari kode (bukan anotasi `utoipa`): setiap rute modul di
 `x-edutren-permission` (kunci izin manifest). Hasilnya dipakai tiga hal:
 
   * `backend/crates/modules/<crate>/api/<id>.openapi.json` — kontrak di paket;
-  * `backend/crates/edutren-core/src/module_openapi_paths.json` — bahan
+  * `backend/crates/edutren-api/src/module_openapi_paths.json` — bahan
     penggabungan runtime `/api/docs/openapi.json` (hanya modul terpasang);
   * uji konformansi: setiap operasi wajib memakai izin yang dideklarasikan.
 
@@ -22,7 +22,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
-MERGED = REPO / "backend" / "crates" / "edutren-core" / "src" / "module_openapi_paths.json"
+MERGED = REPO / "backend" / "crates" / "edutren-api" / "src" / "module_openapi_paths.json"
 
 sys.path.insert(0, str(HERE))
 import gen_module_manifests as gen  # noqa: E402

@@ -17,15 +17,18 @@ edutren-platform/
 │   │   ├── edutren-agent/         agen root, soket Unix, 7 operasi tetap
 │   │   └── edutren-license/       CLI verifikasi token lisensi
 │   ├── crates/
-│   │   ├── edutren-auth/          hash kata sandi Argon2id, TOTP (dipakai auth, mfa)
+│   │   ├── edutren-auth/          hash kata sandi Argon2id, TOTP, kunci tanda tangan OIDC
 │   │   ├── edutren-licensing/     token lisensi konsol: PASETO v4, klaim, jawaban aktivasi
 │   │   ├── edutren-modhost/       katalog manifest modul (+ module_manifests.json), module_trust,
 │   │   │                          artifact_trust, module_db, runner sidecar
-│   │   ├── edutren-core/src/      auth/ org/ apps/ lifecycle/ migrate/ scheduler/ dan berkas tunggal:
-│   │   │                          middleware, permissions, rbac, tenant, db, domains, binding, sso, mfa,
+│   │   ├── edutren-identity/      auth/, sso/, mfa, mobile (di atas inti)
+│   │   ├── edutren-module-gateway/ module_host, module_artifacts, module_placement, apps/ (di atas inti)
+│   │   ├── edutren-api/           router /api/v1, CoreApiDoc, module_openapi (+ module_openapi_paths.json)
+│   │   ├── edutren-core/src/      org/ lifecycle/ migrate/ scheduler/ dan berkas tunggal:
+│   │   │                          middleware, permissions, rbac, tenant, db, domains, binding, oidc_clients,
 │   │   │                          service_accounts, sharing, archive, export, generic_crud, writable_columns,
-│   │   │                          module_* (host, artifacts, placement, openapi),
-│   │   │                          registry, outbox, notifications, numbering, license, readiness, mobile,
+│   │   │                          module_runtime, state, config,
+│   │   │                          registry, outbox, notifications, numbering, license, readiness,
 │   │   │                          people, portal_self, org_units, foundation_basic, settings, write_audit
 │   │   ├── edutren-shared/src/    error, response, modules (ModuleCode, manifest), module_routes,
 │   │   │                          module_resolver, applicability, bundles, roles, approval, audit, money,
@@ -74,7 +77,7 @@ Catatan realisasi yang sering ditanyakan:
 |---|---|
 | SDK modul terpisah (`edutren-module-sdk`) | tidak ada; port berupa fungsi `pub` di crate pemilik dan `people::*` di inti |
 | Manifest modul | `<kode>.module.json` di tiap crate, dibangkitkan `tools/analysis/gen_module_manifests.py` |
-| SSO | penyedia OIDC di inti `edutren-core/src/sso/`, bukan crate modul (K-35) |
+| SSO | penyedia OIDC di `edutren-identity/src/sso/` (crate platform, bukan crate modul) (K-35) |
 | Unit systemd | di `infra/systemd/`; unit gateway dan web ditulis `installer.rs` |
 | Paket `.deb` | belum ada (F6.03) |
 | Migrasi modul | tidak dipindah fisik; migrasi inti lama dicatat `legacy` di `core_module_migrations` (K-32) |

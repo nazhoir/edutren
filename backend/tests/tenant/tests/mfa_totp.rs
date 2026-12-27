@@ -9,11 +9,11 @@ use axum::{
     body::Body,
     http::{Request, StatusCode},
 };
-use edutren_core::auth::{hash_password, router as auth_router};
 use edutren_core::config::AppConfig;
 use edutren_core::db::create_pg_pool;
 use edutren_core::state::AppState;
 use edutren_core::tenant::{self, TenantContext};
+use edutren_identity::auth::{hash_password, router as auth_router};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;

@@ -83,7 +83,7 @@ impl World {
         config.license_installation_id = Some("instalasi-uji".into());
         let state = AppState::new(pool.clone(), config);
         let app = Router::new()
-            .nest("/api/v1/auth", edutren_core::auth::router())
+            .nest("/api/v1/auth", edutren_identity::auth::router())
             .layer(from_fn_with_state(state.clone(), tenant_scope))
             .with_state(state.clone());
         let [foundation, school] = [(); 2].map(|()| Uuid::now_v7());
@@ -150,7 +150,7 @@ impl World {
     /// An account with one membership in the school (or the foundation).
     async fn account(&self, name: &str, scope: &str, role: &str) -> Uuid {
         let user = Uuid::now_v7();
-        let hash = edutren_core::auth::hash_password("Sandi-Lama-2026").unwrap();
+        let hash = edutren_identity::auth::hash_password("Sandi-Lama-2026").unwrap();
         self.run(&format!(
             "INSERT INTO core_users (id, email, full_name, password_hash)
              VALUES ('{user}', '{}', '{name}', '{hash}')",

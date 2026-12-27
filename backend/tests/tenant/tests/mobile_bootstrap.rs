@@ -11,9 +11,9 @@ use base64::Engine as _;
 use edutren_core::config::AppConfig;
 use edutren_core::db::create_pg_pool;
 use edutren_core::middleware::JwtClaims;
-use edutren_core::mobile;
 use edutren_core::state::AppState;
 use edutren_core::tenant::{self, TenantContext};
+use edutren_identity::mobile;
 use jsonwebtoken::{EncodingKey, Header, encode};
 use serde_json::Value;
 use sqlx::PgPool;
@@ -495,7 +495,7 @@ async fn manifest_ditandatangani_bila_kunci_tersedia() {
     let Some(fixture) = fixture().await else {
         return;
     };
-    let (key, kid) = edutren_core::sso::generate_signing_key().expect("kunci uji");
+    let (key, kid) = edutren_identity::sso::generate_signing_key().expect("kunci uji");
     let mut config = fixture.state.config.clone();
     config.sso_signing_key = Some(key);
     config.sso_key_id = Some(kid.clone());

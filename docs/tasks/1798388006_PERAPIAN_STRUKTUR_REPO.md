@@ -31,7 +31,7 @@ Langkah 3 (`refactor/core-split`):
 - [x] `mod-academic/src/lib.rs` (4.840 baris) dipecah: `scope`, `portal`, `structure`, `periods`, `schedules`, `assessment`, `teaching_assignments`, `report_cards`, `report_periods`; `lib.rs` tinggal router dan uji (227 baris)
 - [x] `module_facts.py` dan `inventory.py` mengenali `pub(super) fn`/`pub(crate) fn`
 - [x] Crate baru `edutren-modhost`, `edutren-licensing`, `edutren-auth` dari bagian inti yang tidak bergantung balik; `edutren-core` mengekspor ulang di path lama (K-100 butir 7)
-- [ ] Sisa inti (auth, sso, mfa, lisensi berbasis data, module_host) belum bisa dipisah sebelum lingkaran ketergantungannya diputus
+- [x] Empat sisi melingkar diputus (`module_runtime`, `oidc_clients`, `edutren_auth::jws`, `email_bridge`); `edutren-identity`, `edutren-module-gateway`, `edutren-api` di atas inti. Lisensi berbasis data tetap di inti (K-100 butir 7)
 
 Langkah 2b (`refactor/app-folders`):
 - [x] `lib/app` (132 berkas di satu folder) dibagi ke `shell/`, `data/`, `settings/`, `portal/`; berkas khusus modul (skala nilai, formulir PPDB, toko/kasir, kuitansi, soal, akun Google) pindah ke `lib/modules/<kelompok>/`
@@ -49,3 +49,4 @@ Langkah 4 (`refactor/api-types`, edutren-mobile `refactor/shared-api-types`):
 - Langkah 3b (crate): cargo fmt/clippy (termasuk `--no-default-features`) bersih; `cargo test --workspace` 843 lulus + 3 uji sso yang butuh `DATABASE_URL` (lulus dengan nilai tiruan); jumlah uji pustaka inti tetap 262 (inti 215, auth 4, licensing 16, modhost 27). `make check` lulus.
 - Langkah 2b: 115 berkas dipindah, impor ditulis ulang; check-types 0 galat, 485 uji web lulus, build OK, `make check` lulus.
 - Catatan host: selama pengerjaan sekali muncul berkas objek build rusak (`unsupported SHT_GROUP format`) dan sekali `cargo` berhenti dengan SIGSEGV; setelah build ulang hasil konsisten. Lihat peringatan memori di `AGENTS.local.md`.
+- Langkah 3c (crate atas): cargo check, fmt, clippy workspace dan `--no-default-features` bersih; `make check` lulus; rute yang dibaca `gen_ui_capabilities.py` tetap 701 dan `capabilities.ts` tidak berubah. `cargo test` lokal tidak dapat dijalankan sampai selesai: rustc panic di pembaca metadata dan galat link karena artefak build rusak (host tidak stabil), jadi uji backend diandalkan pada CI.

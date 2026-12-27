@@ -46,7 +46,7 @@ async fn setup() -> Option<(AppState, PgPool)> {
 
 fn app(state: &AppState) -> Router {
     Router::new()
-        .nest("/api/v1/auth", edutren_core::auth::router())
+        .nest("/api/v1/auth", edutren_identity::auth::router())
         .layer(from_fn_with_state(state.clone(), tenant_scope))
         .with_state(state.clone())
 }
@@ -131,7 +131,7 @@ async fn seed(pool: &PgPool) -> Fixture {
     let lembaga_b = Uuid::now_v7();
     let lembaga_c = Uuid::now_v7();
     let lembaga_d = Uuid::now_v7();
-    let hash = edutren_core::auth::hash_password("Benar-Sekali-2026").expect("hash");
+    let hash = edutren_identity::auth::hash_password("Benar-Sekali-2026").expect("hash");
 
     tenant::scope(bypass(), async {
         for (id, label) in [(user, "utama"), (other_user, "lain")] {

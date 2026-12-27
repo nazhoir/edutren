@@ -207,7 +207,7 @@ Setiap handler baru/diubah:
     responses((status = 200, body = ApiResponse<InvoiceRow>), (status = 404), (status = 409))
 )]
 ```
-Daftarkan ke dokumen OpenAPI (inti: `CoreApiDoc` di `edutren-core/src/lib.rs`; modul: daftar OpenAPI modul yang dibangkitkan `gen_module_openapi.py` lalu digabung gateway di `/api/docs/openapi.json`).
+Daftarkan ke dokumen OpenAPI (inti: `CoreApiDoc` di `edutren-api/src/lib.rs`; modul: daftar OpenAPI modul yang dibangkitkan `gen_module_openapi.py` lalu digabung gateway di `/api/docs/openapi.json`).
 
 ## 8. Pengujian
 

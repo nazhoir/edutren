@@ -8,4 +8,5 @@ description = "Credential primitives: Argon2id password hashing and TOTP (RFC 62
 [dependencies]
 argon2.workspace = true
 edutren-shared.workspace = true
+hex.workspace = true
 ring.workspace = true

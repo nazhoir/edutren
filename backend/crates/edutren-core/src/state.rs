@@ -14,7 +14,7 @@ use crate::{
 /// Gateway runtime snapshot with its read time for a short TTL cache.
 pub type RuntimeSnapshot = (
     std::time::Instant,
-    std::sync::Arc<crate::module_host::ModuleRuntime>,
+    std::sync::Arc<crate::module_runtime::ModuleRuntime>,
 );
 
 #[derive(Clone)]
@@ -69,7 +69,8 @@ impl AppState {
     /// 2-second cache; local changes drop the cache through `invalidate_runtime`.
     pub async fn runtime(
         &self,
-    ) -> Result<std::sync::Arc<crate::module_host::ModuleRuntime>, edutren_shared::AppError> {
+    ) -> Result<std::sync::Arc<crate::module_runtime::ModuleRuntime>, edutren_shared::AppError>
+    {
         const TTL: Duration = Duration::from_secs(2);
         {
             let guard = self.runtime_cache.read().await;
@@ -80,7 +81,7 @@ impl AppState {
             }
         }
         let loaded = std::sync::Arc::new(
-            crate::module_host::load_runtime(&self.pool, &self.config, &self.modules).await?,
+            crate::module_runtime::load_runtime(&self.pool, &self.config, &self.modules).await?,
         );
         *self.runtime_cache.write().await = Some((std::time::Instant::now(), loaded.clone()));
         Ok(loaded)

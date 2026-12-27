@@ -960,7 +960,7 @@ pub async fn create_binding(
     .execute(&mut *tx)
     .await?;
     // A new domain becomes an OIDC client right away in the same transaction.
-    crate::sso::ensure_client_for_binding(
+    crate::oidc_clients::ensure_client_for_binding(
         &mut tx,
         scope_type.as_str(),
         scope_id,

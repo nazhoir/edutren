@@ -507,11 +507,50 @@ dependencies = [
 ]
 
 [[package]]
+name = "edutren-api"
+version = "0.1.5"
+dependencies = [
+ "argon2",
+ "axum",
+ "base64 0.22.1",
+ "chrono",
+ "cron",
+ "dotenvy",
+ "edutren-auth",
+ "edutren-core",
+ "edutren-identity",
+ "edutren-licensing",
+ "edutren-modhost",
+ "edutren-module-gateway",
+ "edutren-shared",
+ "futures-util",
+ "hex",
+ "ipnet",
+ "jsonwebtoken",
+ "lettre",
+ "libc",
+ "moka",
+ "rand 0.8.8",
+ "reqwest",
+ "ring",
+ "serde",
+ "serde_json",
+ "sha2",
+ "sqlx",
+ "tokio",
+ "tracing",
+ "utoipa",
+ "uuid",
+ "zip",
+]
+
+[[package]]
 name = "edutren-auth"
 version = "0.1.5"
 dependencies = [
  "argon2",
  "edutren-shared",
+ "hex",
  "ring",
 ]
 
@@ -540,6 +579,42 @@ dependencies = [
  "cron",
  "dotenvy",
  "edutren-auth",
+ "edutren-licensing",
+ "edutren-modhost",
+ "edutren-shared",
+ "futures-util",
+ "hex",
+ "ipnet",
+ "jsonwebtoken",
+ "lettre",
+ "libc",
+ "moka",
+ "rand 0.8.8",
+ "reqwest",
+ "ring",
+ "serde",
+ "serde_json",
+ "sha2",
+ "sqlx",
+ "tokio",
+ "tracing",
+ "utoipa",
+ "uuid",
+ "zip",
+]
+
+[[package]]
+name = "edutren-identity"
+version = "0.1.5"
+dependencies = [
+ "argon2",
+ "axum",
+ "base64 0.22.1",
+ "chrono",
+ "cron",
+ "dotenvy",
+ "edutren-auth",
+ "edutren-core",
  "edutren-licensing",
  "edutren-modhost",
  "edutren-shared",
@@ -602,6 +677,43 @@ dependencies = [
 ]
 
 [[package]]
+name = "edutren-module-gateway"
+version = "0.1.5"
+dependencies = [
+ "argon2",
+ "axum",
+ "base64 0.22.1",
+ "chrono",
+ "cron",
+ "dotenvy",
+ "edutren-auth",
+ "edutren-core",
+ "edutren-identity",
+ "edutren-licensing",
+ "edutren-modhost",
+ "edutren-shared",
+ "futures-util",
+ "hex",
+ "ipnet",
+ "jsonwebtoken",
+ "lettre",
+ "libc",
+ "moka",
+ "rand 0.8.8",
+ "reqwest",
+ "ring",
+ "serde",
+ "serde_json",
+ "sha2",
+ "sqlx",
+ "tokio",
+ "tracing",
+ "utoipa",
+ "uuid",
+ "zip",
+]
+
+[[package]]
 name = "edutren-module-host"
 version = "0.1.5"
 dependencies = [
@@ -659,7 +771,10 @@ version = "0.1.5"
 dependencies = [
  "anyhow",
  "axum",
+ "edutren-api",
  "edutren-core",
+ "edutren-identity",
+ "edutren-module-gateway",
  "edutren-shared",
  "mimalloc",
  "mod-academic",
@@ -744,7 +859,10 @@ dependencies = [
  "base64 0.22.1",
  "chrono",
  "dotenvy",
+ "edutren-api",
  "edutren-core",
+ "edutren-identity",
+ "edutren-module-gateway",
  "edutren-shared",
  "hex",
  "jsonwebtoken",
@@ -1844,6 +1962,7 @@ dependencies = [
  "axum",
  "chrono",
  "edutren-core",
+ "edutren-identity",
  "edutren-shared",
  "hex",
  "jsonwebtoken",

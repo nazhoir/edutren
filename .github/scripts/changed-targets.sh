@@ -41,7 +41,8 @@ while IFS= read -r file; do
       backend_full=true
       migrations_changed=true ;;
     backend/crates/edutren-core/* | backend/crates/edutren-shared/* | backend/crates/edutren-auth/* \
-    | backend/crates/edutren-licensing/* | backend/crates/edutren-modhost/* | backend/crates/module-host/* | backend/bins/* | backend/tests/*)
+    | backend/crates/edutren-licensing/* | backend/crates/edutren-modhost/* \
+    | backend/crates/edutren-identity/* | backend/crates/edutren-module-gateway/* | backend/crates/edutren-api/* | backend/crates/module-host/* | backend/bins/* | backend/tests/*)
       backend_full=true
       analysis=true ;;
     backend/crates/modules/*/* | backend/services/*/*)

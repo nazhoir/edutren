@@ -3,8 +3,8 @@
 
 import { session } from "#lib";
 import { homeCrumb, managesWorkspace, sessionNavInput } from "./sessionNav";
-import type { ViewConfig } from "../shared/modules/index";
-import { moduleByCode } from "../shared/modules/index";
+import type { ViewConfig } from "../modules/index";
+import { moduleByCode } from "../modules/index";
 import { Button, EmptyState, Icon, PageHeader } from "../shared/ui/index";
 import { readEndpointForTable } from "./adapter";
 import { routeAllows } from "./capabilities";

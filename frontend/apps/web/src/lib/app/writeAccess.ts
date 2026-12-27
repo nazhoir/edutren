@@ -1,7 +1,7 @@
 // Who may save rows from a screen. Master data belongs to managers; the tables below have their
 // own endpoints, which let the staff member who does the work save it.
 import type { Permission } from "../shared/core/index";
-import { facetOfTable } from "../shared/modules/facets";
+import { facetOfTable } from "../modules/facets";
 
 /** Same permission as the write routes of the table in the backend module. */
 const STAFF_TABLES: Record<string, Permission> = {

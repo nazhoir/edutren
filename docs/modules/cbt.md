@@ -228,7 +228,7 @@ guru — esai menunggu nilai.
 | Prasyarat (informasi, tidak ditegakkan) | `academic`, `students` |
 | Peran terkait | — |
 | UI web generik `/modules/cbt` | ya |
-| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/app/exams/ExamRoom.svelte`, `frontend/apps/web/src/lib/app/exams/MyExams.svelte`, `frontend/apps/web/src/lib/app/exams/QuestionMedia.svelte`, `frontend/apps/web/src/lib/app/panels/AttemptGradingPanel.svelte` |
+| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/modules/web/exams/ExamRoom.svelte`, `frontend/apps/web/src/lib/modules/web/exams/MyExams.svelte`, `frontend/apps/web/src/lib/modules/web/exams/QuestionMedia.svelte`, `frontend/apps/web/src/lib/modules/web/panels/AttemptGradingPanel.svelte` |
 | Jumlah endpoint / tabel | 23 / 8 |
 
 ### A.2 Endpoint

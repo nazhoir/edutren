@@ -230,7 +230,7 @@ Notifikasi (target): peserta saat angkatan dibuka, sertifikat terbit.
 | Prasyarat (informasi, tidak ditegakkan) | `students` |
 | Peran terkait | — |
 | UI web generik `/modules/courses` | ya |
-| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/app/screens/marks/SessionAttendance.svelte` |
+| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/modules/education/screens/marks/SessionAttendance.svelte` |
 | Jumlah endpoint / tabel | 24 / 10 |
 
 ### A.2 Endpoint

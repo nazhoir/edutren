@@ -144,7 +144,7 @@ Notifikasi (target): wali menerima ringkasan setoran pekanan. Audit gateway menc
 | Prasyarat (informasi, tidak ditegakkan) | `boarding` |
 | Peran terkait | — |
 | UI web generik `/modules/tahfidz` | ya |
-| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/app/screens/boarding/HalaqahMembers.svelte` |
+| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/modules/education/screens/boarding/HalaqahMembers.svelte` |
 | Jumlah endpoint / tabel | 17 / 0 |
 
 ### A.2 Endpoint

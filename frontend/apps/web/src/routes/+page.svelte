@@ -25,7 +25,7 @@ import {
 import { auditActionLabel, enumLabel } from "../lib/shared/core/labels";
 import { roleByCode } from "../lib/shared/core/permissions";
 import type { Tone } from "../lib/shared/core/types";
-import { MODULES, moduleByCode } from "../lib/shared/modules/registry";
+import { MODULES, moduleByCode } from "../lib/modules/registry";
 import Banner from "../lib/shared/ui/Banner.svelte";
 import Button from "../lib/shared/ui/Button.svelte";
 import DonutChart from "../lib/shared/ui/DonutChart.svelte";

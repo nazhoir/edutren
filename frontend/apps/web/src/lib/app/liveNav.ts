@@ -11,14 +11,14 @@ import {
 	roleByCode,
 	rolesLabel,
 } from "../shared/core/index";
-import type { ViewConfig } from "../shared/modules/index";
+import type { ViewConfig } from "../modules/index";
 import {
 	MODULES,
 	moduleByCode,
 	modulesByCategory,
 	type RegisteredModule,
-} from "../shared/modules/index";
-import { facetOfTable } from "../shared/modules/facets";
+} from "../modules/index";
+import { facetOfTable } from "../modules/facets";
 import { managersOnly } from "./adapter";
 import { tableModule } from "./capabilities";
 import { hostsModule } from "./hostScope";

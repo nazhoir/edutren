@@ -4,8 +4,8 @@
 // URLs shown in the browser use English slugs. Old slugs (Indonesian keys) are still accepted
 // so saved links and old page bookmarks keep working.
 
-import type { ViewConfig } from "../shared/modules/index";
-import { moduleByCode } from "../shared/modules/index";
+import type { ViewConfig } from "../modules/index";
+import { moduleByCode } from "../modules/index";
 
 /** `module/key` → slug. Used before `KEY_SLUG` for terms whose meaning differs per module. */
 const MODULE_SLUG: Record<string, string> = {

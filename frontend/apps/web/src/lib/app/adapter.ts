@@ -11,7 +11,7 @@ import type {
 import { ApiError } from "../shared/core/errors";
 import type { BulkResult, ListParams, Row } from "../shared/core/index";
 import { withColumnLabels } from "../shared/core/labels";
-import type { ViewConfig } from "../shared/modules/index";
+import type { ViewConfig } from "../modules/index";
 import type { RowAction } from "./actions";
 import { approverRoles, pendingApprovalNotice } from "./approvalNotice";
 import {

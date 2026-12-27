@@ -229,7 +229,7 @@ Notifikasi (target): penanda tangan — surat menunggu; pembuat — surat ditand
 | Prasyarat (informasi, tidak ditegakkan) | `sign` |
 | Peran terkait | — |
 | UI web generik `/modules/letters` | ya |
-| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/letters/LetterEditor.svelte`, `frontend/apps/web/src/lib/letters/LetterPrintPanel.svelte`, `frontend/apps/web/src/routes/print-settings/+page.svelte` |
+| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/modules/governance/letters/LetterEditor.svelte`, `frontend/apps/web/src/lib/modules/governance/letters/LetterPrintPanel.svelte`, `frontend/apps/web/src/routes/print-settings/+page.svelte` |
 | Jumlah endpoint / tabel | 45 / 9 |
 
 ### A.2 Endpoint

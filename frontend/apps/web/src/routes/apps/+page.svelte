@@ -25,7 +25,7 @@ import {
 	moduleByCode,
 	prerequisites,
 	type RegisteredModule,
-} from "../../lib/shared/modules/registry";
+} from "../../lib/modules/registry";
 import Banner from "../../lib/shared/ui/Banner.svelte";
 import Button from "../../lib/shared/ui/Button.svelte";
 import Dialog from "../../lib/shared/ui/Dialog.svelte";

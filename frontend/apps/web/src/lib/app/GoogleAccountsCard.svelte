@@ -23,8 +23,8 @@ import {
 	REQUEST_TONE,
 	STATUS_LABEL,
 	STATUS_TONE,
-} from "./screens/google-workspace/api";
-import PasswordList from "./screens/google-workspace/PasswordList.svelte";
+} from "../modules/services/google-workspace/api";
+import PasswordList from "../modules/services/google-workspace/PasswordList.svelte";
 
 const api = gws(session.client);
 

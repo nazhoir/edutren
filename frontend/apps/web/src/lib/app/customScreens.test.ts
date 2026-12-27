@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { MODULES } from "../shared/modules/registry";
-import type { ViewConfig } from "../shared/modules/types";
+import { MODULES } from "../modules/registry";
+import type { ViewConfig } from "../modules/types";
 import {
 	CUSTOM_SCREENS,
 	fallbackView,

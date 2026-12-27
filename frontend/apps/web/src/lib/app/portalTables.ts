@@ -1,7 +1,7 @@
 // What each `/api/v1/portal/*` list shows, and what its owner can request from that page.
 import type { Component } from "svelte";
 import type { ColumnDef, Row } from "../shared/core/index";
-import { MODULES, type ViewConfig } from "../shared/modules/index";
+import { MODULES, type ViewConfig } from "../modules/index";
 import { SCHEMA } from "../shared/schema/schema";
 import type { AddForm } from "./childForm";
 import { formSections, liveColumns, type TypedField, typedField } from "./form";
@@ -228,7 +228,7 @@ export const PORTAL_TABLES: Record<string, PortalTable> = {
 			label: "Cetak rapor",
 			icon: "printer",
 			shown: () => true,
-			dialog: () => import("../report-cards/ReportCardDialog.svelte"),
+			dialog: () => import("../modules/education/report-cards/ReportCardDialog.svelte"),
 		},
 	},
 	[`${P}/academic/krs`]: {
@@ -312,7 +312,7 @@ export const PORTAL_TABLES: Record<string, PortalTable> = {
 			label: "Unduh kuitansi",
 			icon: "download",
 			shown: (row) => Number(row.paid_minor) > 0 || row.status === "CREDITED",
-			dialog: () => import("./screens/invoicing/PaymentReceipt.svelte"),
+			dialog: () => import("../modules/finance/screens/receipts/PaymentReceipt.svelte"),
 		},
 	},
 	[`${P}/elearning/courses`]: {

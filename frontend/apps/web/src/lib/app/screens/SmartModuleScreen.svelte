@@ -7,7 +7,7 @@ import { homeCrumb } from "../sessionNav";
 import { autoDateId, enumLabel, rupiah } from "../../shared/core/format";
 import { columnLabel as sharedColumnLabel } from "../../shared/core/labels";
 import type { ColumnDef, Row } from "../../shared/core/index";
-import { moduleByCode } from "../../shared/modules/index";
+import { moduleByCode } from "../../modules/index";
 import { SCHEMA } from "../../shared/schema/schema";
 import { titleOf } from "../../shared/schema/titles";
 import {

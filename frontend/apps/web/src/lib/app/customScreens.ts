@@ -3,7 +3,7 @@
 // A view whose key is missing here falls back to the generic list (see `fallbackView`).
 import type { Component } from "svelte";
 import type { Row } from "../shared/core/index";
-import type { ViewConfig } from "../shared/modules/types";
+import type { ViewConfig } from "../modules/types";
 
 export interface CustomScreenProps {
 	code: string;
@@ -47,30 +47,30 @@ export const CUSTOM_SCREENS: Record<
 	Loader<CustomScreenProps & Record<string, unknown>>
 > = {
 	// Dedicated custom editors & hero operational screens
-	"letters/editor": () => import("../letters/LetterEditor.svelte"),
-	"id_cards/designer": () => import("../id-cards/CardDesigner.svelte"),
-	"id_cards/print": () => import("../id-cards/CardPrintSheet.svelte"),
-	"website/cms": () => import("../website/WebsiteCmsPanel.svelte"),
-	"sign/documents": () => import("./screens/SignDocumentsScreen.svelte"),
-	"approvals/inbox": () => import("./screens/ApprovalInbox.svelte"),
-	"wallet/counter": () => import("./screens/WalletCounter.svelte"),
-	"pos/cashier": () => import("./screens/PosCashier.svelte"),
-	"pos/consignment": () => import("./screens/shop/ConsignmentDues.svelte"),
-	"library/circulation": () => import("./screens/LibraryCirculation.svelte"),
-	"invoicing/billing-items": () => import("./screens/BillingItems.svelte"),
+	"letters/editor": () => import("../modules/governance/letters/LetterEditor.svelte"),
+	"id_cards/designer": () => import("../modules/governance/id-cards/CardDesigner.svelte"),
+	"id_cards/print": () => import("../modules/governance/id-cards/CardPrintSheet.svelte"),
+	"website/cms": () => import("../modules/web/website/WebsiteCmsPanel.svelte"),
+	"sign/documents": () => import("../modules/governance/screens/SignDocumentsScreen.svelte"),
+	"approvals/inbox": () => import("../modules/governance/screens/ApprovalInbox.svelte"),
+	"wallet/counter": () => import("../modules/finance/screens/WalletCounter.svelte"),
+	"pos/cashier": () => import("../modules/operations/screens/PosCashier.svelte"),
+	"pos/consignment": () => import("../modules/operations/screens/shop/ConsignmentDues.svelte"),
+	"library/circulation": () => import("../modules/web/screens/LibraryCirculation.svelte"),
+	"invoicing/billing-items": () => import("../modules/finance/screens/BillingItems.svelte"),
 	"accounting/mappings": () =>
-		import("./screens/finance/JournalAccounts.svelte"),
+		import("../modules/finance/screens/journal/JournalAccounts.svelte"),
 
 	"google_workspace/accounts": () =>
-		import("./screens/google-workspace/AccountsScreen.svelte"),
+		import("../modules/services/google-workspace/AccountsScreen.svelte"),
 	"google_workspace/requests": () =>
-		import("./screens/google-workspace/RequestsScreen.svelte"),
+		import("../modules/services/google-workspace/RequestsScreen.svelte"),
 	"google_workspace/groups": () =>
-		import("./screens/google-workspace/GroupsScreen.svelte"),
+		import("../modules/services/google-workspace/GroupsScreen.svelte"),
 	"google_workspace/institutions": () =>
-		import("./screens/google-workspace/InstitutionsScreen.svelte"),
+		import("../modules/services/google-workspace/InstitutionsScreen.svelte"),
 	"google_workspace/connection": () =>
-		import("./screens/google-workspace/ConnectionScreen.svelte"),
+		import("../modules/services/google-workspace/ConnectionScreen.svelte"),
 
 	// Board / pipeline views
 	"courses/board": smartScreen,
@@ -94,13 +94,13 @@ export const CUSTOM_SCREENS: Record<
 	// Calendar / agenda views
 	"academic/calendar": smartScreen,
 	"academic/timetable": () =>
-		import("./screens/timetable/TimetableScreen.svelte"),
+		import("../modules/education/screens/timetable/TimetableScreen.svelte"),
 	"time_off/calendar": smartScreen,
 
 	// Operational / workspace views
 	"students/transfer": smartScreen,
-	"academic/setup": () => import("./screens/AcademicSetup.svelte"),
-	"academic/subject-catalog": () => import("./screens/SubjectCatalog.svelte"),
+	"academic/setup": () => import("../modules/education/screens/AcademicSetup.svelte"),
+	"academic/subject-catalog": () => import("../modules/education/screens/SubjectCatalog.svelte"),
 	"academic/workload": smartScreen,
 	"academic/grading-policy": smartScreen,
 	"academic/assessment": smartScreen,
@@ -119,15 +119,15 @@ export const DETAIL_PANELS: Record<
 > = {
 	// Dedicated hero detail panels
 	"academic/report-card": () =>
-		import("../report-cards/ReportCardPanel.svelte"),
-	"letters/preview": () => import("../letters/LetterPrintPanel.svelte"),
-	"id_cards/preview": () => import("../id-cards/CardPreviewPanel.svelte"),
-	"website/site-manager": () => import("../website/WebsiteCmsPanel.svelte"),
-	"website/page-builder": () => import("../website/PageBuilderPanel.svelte"),
-	"sign/verification": () => import("./panels/SignVerificationPanel.svelte"),
-	"evote/results": () => import("./panels/EvoteResultsPanel.svelte"),
-	"boarding/permit-qr": () => import("./panels/PermitQrPanel.svelte"),
-	"payroll/payslip": () => import("./panels/PayslipPanel.svelte"),
+		import("../modules/education/report-cards/ReportCardPanel.svelte"),
+	"letters/preview": () => import("../modules/governance/letters/LetterPrintPanel.svelte"),
+	"id_cards/preview": () => import("../modules/governance/id-cards/CardPreviewPanel.svelte"),
+	"website/site-manager": () => import("../modules/web/website/WebsiteCmsPanel.svelte"),
+	"website/page-builder": () => import("../modules/web/website/PageBuilderPanel.svelte"),
+	"sign/verification": () => import("../modules/governance/panels/SignVerificationPanel.svelte"),
+	"evote/results": () => import("../modules/evote/panels/EvoteResultsPanel.svelte"),
+	"boarding/permit-qr": () => import("../modules/education/panels/PermitQrPanel.svelte"),
+	"payroll/payslip": () => import("../modules/hr/panels/PayslipPanel.svelte"),
 
 	// Spec-driven detail panels
 	"teaching_modules/preview": smartPanel,
@@ -138,7 +138,7 @@ export const DETAIL_PANELS: Record<
 	"payroll/run-summary": smartPanel,
 	"assets/depreciation": smartPanel,
 	"cbt/question-preview": smartPanel,
-	"cbt/attempt-grading": () => import("./panels/AttemptGradingPanel.svelte"),
+	"cbt/attempt-grading": () => import("../modules/web/panels/AttemptGradingPanel.svelte"),
 };
 
 export interface SheetProps {
@@ -152,11 +152,11 @@ export const SHEETS: Record<
 	Loader<SheetProps & Record<string, unknown>>
 > = {
 	"academic/cocurricular": () =>
-		import("./screens/marks/CocurricularSheet.svelte"),
+		import("../modules/education/screens/marks/CocurricularSheet.svelte"),
 	"academic/extracurricular": () =>
-		import("./screens/marks/ExtracurricularSheet.svelte"),
+		import("../modules/education/screens/marks/ExtracurricularSheet.svelte"),
 	"academic/publish-report-cards": () =>
-		import("../report-cards/PublishCardsDialog.svelte"),
+		import("../modules/education/report-cards/PublishCardsDialog.svelte"),
 };
 
 export function customScreen(key: string | undefined) {

@@ -7,7 +7,7 @@ mock.module("$app/navigation", () => ({
 }));
 mock.module("$app/environment", () => ({ browser: false }));
 
-const { MODULES } = await import("../shared/modules/registry");
+const { MODULES } = await import("../modules/registry");
 const { matchView, resolveViewKey, viewHref, viewSlug } = await import(
 	"./viewSlugs"
 );

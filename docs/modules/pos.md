@@ -279,7 +279,7 @@ diajukan salah satu dari ketiganya dan disetujui `INSTITUTION_ADMIN`.
 | Prasyarat (informasi, tidak ditegakkan) | `invoicing`, `inventory` |
 | Peran terkait | `CASHIER` (Kasir Toko), `STORE_MANAGER` (Pengelola Toko) |
 | UI web generik `/modules/pos` | ya |
-| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/app/screens/PosCashier.svelte`, `frontend/apps/web/src/lib/app/screens/shop/CloseShift.svelte`, `frontend/apps/web/src/lib/app/screens/shop/ConsignmentDues.svelte`, `frontend/apps/web/src/lib/app/screens/shop/OlderDebt.svelte`, `frontend/apps/web/src/lib/app/screens/shop/OpenShift.svelte`, `frontend/apps/web/src/lib/app/screens/shop/PayConsignor.svelte`, `frontend/apps/web/src/lib/app/screens/shop/SetConsignor.svelte`, `frontend/apps/web/src/routes/store/+page.svelte` |
+| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/modules/operations/screens/PosCashier.svelte`, `frontend/apps/web/src/lib/modules/operations/screens/shop/CloseShift.svelte`, `frontend/apps/web/src/lib/modules/operations/screens/shop/ConsignmentDues.svelte`, `frontend/apps/web/src/lib/modules/operations/screens/shop/OlderDebt.svelte`, `frontend/apps/web/src/lib/modules/operations/screens/shop/OpenShift.svelte`, `frontend/apps/web/src/lib/modules/operations/screens/shop/PayConsignor.svelte`, `frontend/apps/web/src/lib/modules/operations/screens/shop/SetConsignor.svelte`, `frontend/apps/web/src/routes/store/+page.svelte` |
 | Jumlah endpoint / tabel | 51 / 13 |
 
 ### A.2 Endpoint

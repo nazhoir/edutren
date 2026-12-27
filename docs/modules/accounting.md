@@ -218,7 +218,7 @@ jurnal balik juga `POSTED` dengan `reverses_journal_id`. Target: `DRAFT → POST
 | Prasyarat (informasi, tidak ditegakkan) | `invoicing` |
 | Peran terkait | `TREASURER` (Bendahara) |
 | UI web generik `/modules/accounting` | ya |
-| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/app/screens/finance/JournalAccounts.svelte` |
+| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/modules/finance/screens/journal/JournalAccounts.svelte` |
 | Jumlah endpoint / tabel | 10 / 6 |
 
 ### A.2 Endpoint

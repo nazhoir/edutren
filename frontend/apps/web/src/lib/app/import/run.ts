@@ -2,7 +2,7 @@
 
 import { EdutrenApiError } from "@edutren/api-client";
 import { num } from "../../shared/core/format";
-import { moduleByCode, viewForTable } from "../../shared/modules/index";
+import { moduleByCode, viewForTable } from "../../modules/index";
 import { readEndpointForTable, referenceEndpointForTable } from "../adapter";
 import { tableModule } from "../capabilities";
 import { type ReferenceList, referenceOptions } from "./references";

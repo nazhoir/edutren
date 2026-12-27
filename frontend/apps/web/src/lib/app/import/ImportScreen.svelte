@@ -6,7 +6,7 @@
 import { session } from "#lib";
 import { beforeNavigate, goto } from "$app/navigation";
 import { dateId, num } from "../../shared/core/format";
-import { moduleByCode, type ViewConfig } from "../../shared/modules/index";
+import { moduleByCode, type ViewConfig } from "../../modules/index";
 import { controlClass } from "../../shared/ui/form/control";
 import {
 	Banner,

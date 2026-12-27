@@ -164,7 +164,7 @@ Notifikasi (target): pemilik dokumen — dokumen dicabut.
 | Prasyarat (informasi, tidak ditegakkan) | — |
 | Peran terkait | — |
 | UI web generik `/modules/sign` | ya |
-| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/app/panels/SignVerificationPanel.svelte`, `frontend/apps/web/src/lib/app/screens/SignDocumentsScreen.svelte`, `frontend/apps/web/src/lib/letters/LetterEditor.svelte`, `frontend/apps/web/src/lib/letters/LetterPrintPanel.svelte` |
+| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/modules/governance/letters/LetterEditor.svelte`, `frontend/apps/web/src/lib/modules/governance/letters/LetterPrintPanel.svelte`, `frontend/apps/web/src/lib/modules/governance/panels/SignVerificationPanel.svelte`, `frontend/apps/web/src/lib/modules/governance/screens/SignDocumentsScreen.svelte` |
 | Jumlah endpoint / tabel | 14 / 2 |
 
 ### A.2 Endpoint

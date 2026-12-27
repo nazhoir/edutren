@@ -7,7 +7,7 @@ import { searchClass } from "../shared/ui/form/control";
 import { session } from "#lib";
 import type { Row } from "../shared/core/index";
 import { enumLabel, maskNik, rupiah } from "../shared/core/index";
-import { moduleByCode } from "../shared/modules/index";
+import { moduleByCode } from "../modules/index";
 import { titleOf } from "../shared/schema/titles";
 import { Icon } from "../shared/ui/index";
 import {

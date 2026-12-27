@@ -3,12 +3,12 @@
 // server really checks: name buttons as they are labelled, and never promise an automatic effect
 // that does not exist.
 import type { InstitutionCategory } from "@edutren/i18n-terms";
-import { FACET_TABLES, facetOfTable } from "../shared/modules/facets";
+import { FACET_TABLES, facetOfTable } from "../modules/facets";
 import {
 	moduleByCode,
 	type RegisteredModule,
 	type ViewConfig,
-} from "../shared/modules/index";
+} from "../modules/index";
 import {
 	foundationManagedInContext,
 	type LiveNavInput,

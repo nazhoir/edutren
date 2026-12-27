@@ -123,7 +123,7 @@ Dipakai oleh `cbt` untuk menyusun ujian. Audit gateway mencatat setiap endpoint 
 | Prasyarat (informasi, tidak ditegakkan) | `cbt` |
 | Peran terkait | — |
 | UI web generik `/modules/question_bank` | ya |
-| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/app/panels/AttemptGradingPanel.svelte` |
+| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/modules/web/panels/AttemptGradingPanel.svelte` |
 | Jumlah endpoint / tabel | 4 / 0 |
 
 ### A.2 Endpoint

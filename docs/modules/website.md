@@ -170,7 +170,7 @@ Audit gateway. Notifikasi (target): humas — SSL gagal.
 | Prasyarat (informasi, tidak ditegakkan) | — |
 | Peran terkait | `HUMAS` (Humas) |
 | UI web generik `/modules/website` | ya |
-| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/website/PageBuilderPanel.svelte`, `frontend/apps/web/src/lib/website/WebsiteCmsPanel.svelte` |
+| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/modules/web/website/PageBuilderPanel.svelte`, `frontend/apps/web/src/lib/modules/web/website/WebsiteCmsPanel.svelte` |
 | Jumlah endpoint / tabel | 19 / 3 |
 
 ### A.2 Endpoint

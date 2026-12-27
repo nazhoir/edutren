@@ -6,7 +6,7 @@ mock.module("#lib", () => ({ session: {} }));
 
 const { guidesForModule, guidesForView, positionOf, stepView, WORKFLOWS } =
 	await import("./workflows");
-const { MODULES } = await import("../shared/modules/index");
+const { MODULES } = await import("../modules/index");
 
 const admin = {
 	enabledModules: MODULES.map((module) => module.code),

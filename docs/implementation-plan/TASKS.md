@@ -109,8 +109,8 @@ menghapus struktur DB yang usang; artefak bangkitan diperbarui; `cargo clippy -D
 ### F0.02 — Rencana baru menuju siap produksi dan validator rencana
 **Tujuan.** Satu rencana tunggal yang menggantikan M0–M12.
 **Lingkup.** `00-MASTER-PLAN.md`, `TASKS.md`, `PROGRESS.md`, `README.md` di `docs/implementation-plan/`;
-`tools/analysis/check_plan.py` versi baru (format `F<n>.<nn>`).
-**Kriteria selesai.** `python3 tools/analysis/check_plan.py` OK; setiap keinginan pemilik di master plan §1
+`tools/check/check_plan.py` versi baru (format `F<n>.<nn>`).
+**Kriteria selesai.** `python3 tools/check/check_plan.py` OK; setiap keinginan pemilik di master plan §1
 terpetakan ke minimal satu tugas.
 
 ### F0.03 — Konsolidasi DECISIONS dan dokumen akar
@@ -204,7 +204,7 @@ bila `ORIGIN`/domain publik tidak diatur. Laporkan juga di `/health/ready` (`rea
 
 ### F1.03 — Lunasi hutang scope
 **Lingkup.** 112 kueri berbasis ID pada tabel ber-scope tanpa predikat `scope_type`/`scope_id`
-(`tools/analysis/scope_debt.json`), dikerjakan per modul.
+(`tools/check/scope_debt.json`), dikerjakan per modul.
 **Kriteria selesai.** `scope_lint.py` baseline 0 dan `scope_debt.json` kosong; uji tenant per modul yang disentuh.
 
 ### F1.04 — RLS untuk empat tabel inti ber-scope
@@ -494,7 +494,7 @@ uji di Ubuntu 24.04 dan Debian 13.
 **Kriteria selesai.** Instal bersih → setup → upgrade → rollback teruji di dua distro (VM bersih).
 
 ### F6.02 — Image Docker resmi lengkap
-**Masalah.** `infra/Dockerfile.backend` hanya memuat `edutren-server` tanpa biner `module-host`; compose belum
+**Masalah.** `infra/docker/Dockerfile.backend` hanya memuat `edutren-server` tanpa biner `module-host`; compose belum
 meneruskan kunci lisensi/modul.
 **Lingkup.** Image gateway (semua modul `embedded`, tanpa biner modul terpisah; K-96), image web, image node modul; `docker-compose` produksi
 (db, api, web, proxy) dengan semua env wajib; healthcheck; volume data.

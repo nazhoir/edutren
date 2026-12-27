@@ -6,9 +6,9 @@ services:
   api:
     build:
       context: ..
-      dockerfile: infra/Dockerfile.backend
+      dockerfile: infra/docker/Dockerfile.backend
 
   web:
     build:
       context: ..
-      dockerfile: infra/Dockerfile.web
+      dockerfile: infra/docker/Dockerfile.web

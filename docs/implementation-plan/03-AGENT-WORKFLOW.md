@@ -31,9 +31,9 @@ Dokumen dapat tertinggal dari kode. Sebelum mengubah:
 1. Baca kode yang akan diubah; pastikan masalah yang dideskripsikan tugas **masih ada**. Bila sudah beres, catat di task file, tandai tugas sesuai bukti di PROGRESS, dan jangan mengulang pekerjaan.
 2. Untuk tugas yang menyentuh endpoint/skema, catat angka awal:
    ```
-   python3 tools/analysis/check_endpoint_guards.py
-   python3 tools/analysis/scope_lint.py
-   python3 tools/analysis/db_lint.py
+   python3 tools/check/check_endpoint_guards.py
+   python3 tools/check/scope_lint.py
+   python3 tools/check/db_lint.py
    python3 tools/analysis/fkscan.py
    ```
 3. Bila dokumen bertentangan dengan kode, **kode benar**; perbaiki dokumennya (GUIDELINE §1).
@@ -54,7 +54,7 @@ Dokumen dapat tertinggal dari kode. Sebelum mengubah:
    ```
    Perubahan migrasi: `infra/dev/rust.sh env APP_MODE=migrate cargo run --quiet --bin edutren-server` (DB dev). Build web: `infra/dev/web.sh build`. Generator artefak dijalankan dengan `--check`; alat analisis diulang bila endpoint/skema berubah dan angka sesudahnya dicatat.
 7. **Catat bukti**: perintah + ringkasan hasil (jumlah test lulus, angka sebelum/sesudah) di bagian Gate dan Riwayat task file.
-8. **Tutup**: semua kriteria selesai terbukti → status `DONE` di PROGRESS dengan tautan task file. Belum terpenuhi di akhir sesi → `SEBAGIAN` (atau `BLOCKED` beserta penghalangnya) dengan "Belum Dikerjakan" yang jelas. Jalankan `python3 tools/analysis/check_plan.py`.
+8. **Tutup**: semua kriteria selesai terbukti → status `DONE` di PROGRESS dengan tautan task file. Belum terpenuhi di akhir sesi → `SEBAGIAN` (atau `BLOCKED` beserta penghalangnya) dengan "Belum Dikerjakan" yang jelas. Jalankan `python3 tools/check/check_plan.py`.
 9. **Pasang ulang layanan dev** bila kode gateway/web berubah dan pemilik memakai lingkungan dev: biner dari volume `edutren_target` ke `~/.local/share/edutren/bin/` (simpan `.prev`), `infra/dev/gateway-unit.sh restart`, `infra/dev/web.sh build && infra/dev/web.sh up`, lalu periksa `/health/ready`.
 
 ## 5. Mengakhiri Sesi (selalu, juga bila terputus di tengah)

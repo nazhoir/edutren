@@ -2,9 +2,9 @@
 """Generator potongan migrasi tenancy modul.
 
 Pemakaian:
-  python tools/analysis/gen_module_migration.py <module_id>            # semua tabel di manifest
-  python tools/analysis/gen_module_migration.py <module_id> --table <nama_tabel> [--allow-new]
-  python tools/analysis/gen_module_migration.py --self-test
+  python tools/gen/gen_module_migration.py <module_id>            # semua tabel di manifest
+  python tools/gen/gen_module_migration.py <module_id> --table <nama_tabel> [--allow-new]
+  python tools/gen/gen_module_migration.py --self-test
 
 Keluaran: potongan SQL standar dari manifest `data.tables` — kolom scope,
 indeks keyset, `ENABLE`+`FORCE ROW LEVEL SECURITY`, dan kebijakan
@@ -17,7 +17,9 @@ from pathlib import Path
 
 HERE = Path(__file__).parent
 REPO = HERE.parents[1]
-sys.path.insert(0, str(HERE))
+ANALYSIS = REPO / "tools" / "analysis"
+GEN = REPO / "tools" / "gen"
+sys.path[:0] = [str(HERE), str(ANALYSIS), str(GEN), str(REPO / "tools" / "check")]
 from db_lint import tenancy_facts  # noqa: E402
 
 MODULES = REPO / "backend" / "crates" / "modules"

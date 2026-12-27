@@ -1,14 +1,14 @@
 """Gerbang CI: endpoint tulis baru wajib punya baris harapan otorisasi.
 
 Membandingkan `tools/analysis/out/endpoints.json` (hasil `inventory.py`) dengan
-`tools/analysis/endpoint_guards.json`. Gagal bila ada endpoint tulis baru yang
+`tools/check/endpoint_guards.json`. Gagal bila ada endpoint tulis baru yang
 belum tercatat, endpoint yang tercatat ber-guard kehilangan guard-nya, atau
 endpoint tulis tanpa audit.
 
 Pemakaian:
   python tools/analysis/inventory.py
-  python tools/analysis/check_endpoint_guards.py
-  python tools/analysis/check_endpoint_guards.py --write   # update the baseline after review
+  python tools/check/check_endpoint_guards.py
+  python tools/check/check_endpoint_guards.py --write   # update the baseline after review
 """
 import json
 import sys
@@ -16,7 +16,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 INVENTORY = REPO / "tools" / "analysis" / "out" / "endpoints.json"
-BASELINE = REPO / "tools" / "analysis" / "endpoint_guards.json"
+BASELINE = REPO / "tools" / "check" / "endpoint_guards.json"
 GENERIC_CRUD = REPO / "backend" / "crates" / "edutren-core" / "src" / "generic_crud.rs"
 REFS_SOURCE = REPO / "backend" / "crates" / "edutren-core" / "src" / "refs.rs"
 

@@ -11,8 +11,8 @@ Menambah properti opsional tidak menggagalkan. Setelah perubahan yang disengaja
 dan disetujui, jalankan `--write` untuk memperbarui tanda tangan beku.
 
 Pemakaian:
-    python tools/analysis/check_event_contracts.py
-    python tools/analysis/check_event_contracts.py --write
+    python tools/check/check_event_contracts.py
+    python tools/check/check_event_contracts.py --write
 """
 from __future__ import annotations
 
@@ -25,17 +25,19 @@ from jsonschema import Draft202012Validator
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
+ANALYSIS = REPO / "tools" / "analysis"
+GEN = REPO / "tools" / "gen"
 CATALOG = REPO / "docs" / "system-analysis" / "specs" / "events-catalog.json"
 FROZEN = HERE / "event_contract_frozen.json"
 
-sys.path.insert(0, str(HERE))
+sys.path[:0] = [str(HERE), str(ANALYSIS), str(GEN), str(REPO / "tools" / "check")]
 import gen_module_manifests as gen  # noqa: E402
 
 
 def schema_path(catalog_entry: dict) -> Path:
     """Skema berada di dalam paket penerbit."""
     facts = json.loads(
-        (HERE / "out" / "module_facts.json").read_text(encoding="utf-8")
+        (ANALYSIS / "out" / "module_facts.json").read_text(encoding="utf-8")
     )["modules"]
     crate = gen.crate_dir(catalog_entry["publisher"], facts[catalog_entry["publisher"]])
     return crate / catalog_entry["schema"]

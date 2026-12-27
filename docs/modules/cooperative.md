@@ -117,8 +117,8 @@ Anggota dirujuk lewat `core_persons`. Audit gateway mencatat setiap endpoint tul
 
 <!-- AUTO:BEGIN -->
 
-> Dibangkitkan oleh `tools/analysis/gen_module_specs.py` dari kode. Jangan diedit manual;
-> jalankan `python tools/analysis/gen_module_specs.py` setelah kode berubah.
+> Dibangkitkan oleh `tools/gen/gen_module_specs.py` dari kode. Jangan diedit manual;
+> jalankan `python tools/gen/gen_module_specs.py` setelah kode berubah.
 
 ### A.1 Ringkasan kode
 

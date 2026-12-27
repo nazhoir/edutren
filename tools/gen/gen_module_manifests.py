@@ -11,8 +11,8 @@ usulan dan belum disetujui, jadi tidak dipakai di sini; `recommends` tetap dari
 tabel di bawah karena tidak ada di kode.
 
 Pemakaian:
-    python tools/analysis/gen_module_manifests.py            # tulis manifest
-    python tools/analysis/gen_module_manifests.py --check    # fails when stale
+    python tools/gen/gen_module_manifests.py            # tulis manifest
+    python tools/gen/gen_module_manifests.py --check    # fails when stale
 """
 from __future__ import annotations
 
@@ -22,10 +22,12 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
+ANALYSIS = REPO / "tools" / "analysis"
+GEN = REPO / "tools" / "gen"
 CRATES = REPO / "backend" / "crates" / "modules"
-FACTS = HERE / "out" / "module_facts.json"
+FACTS = ANALYSIS / "out" / "module_facts.json"
 
-sys.path.insert(0, str(HERE))
+sys.path[:0] = [str(HERE), str(ANALYSIS), str(GEN), str(REPO / "tools" / "check")]
 import module_facts  # noqa: E402
 
 VERSION = "0.1.0"

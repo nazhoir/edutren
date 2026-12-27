@@ -68,7 +68,7 @@ while IFS= read -r file; do
       analysis=true ;;
     frontend/*)
       frontend=true ;;
-    tools/analysis/* | tools/modules/* | docs/system-analysis/* | docs/modules/*)
+    tools/analysis/* | tools/gen/* | tools/check/* | tools/modules/* | docs/system-analysis/* | docs/modules/*)
       analysis=true ;;
     Makefile | infra/install/* | infra/scripts/* | infra/dev/* | tools/release/*)
       analysis=true ;;

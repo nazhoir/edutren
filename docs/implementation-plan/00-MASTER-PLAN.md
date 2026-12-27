@@ -2,7 +2,7 @@
 
 Dibuat: 2026-12-19. Menggantikan seluruh rencana lama (M0–M12, WP-x.y, T-xxx) yang sudah dihapus.
 Status setiap tugas **hanya** dicatat di [PROGRESS.md](PROGRESS.md); rincian tugas di [TASKS.md](TASKS.md);
-keputusan yang mengikat di [DECISIONS.md](DECISIONS.md). Validator: `python3 tools/analysis/check_plan.py`.
+keputusan yang mengikat di [DECISIONS.md](DECISIONS.md). Validator: `python3 tools/check/check_plan.py`.
 
 ## 1. Tujuan
 
@@ -80,7 +80,7 @@ F6.04 (backup teruji) → F7.05 (pilot) → F7.06 (go-live).
 | Ukuran | Nilai | Sumber |
 |---|---|---|
 | Kode modul (`ModuleCode`) / crate `mod-*` | 36 / 35 | `edutren-shared/src/modules.rs`, `backend/crates/modules/` |
-| Manifest modul + platform | 36 + 4 | `python3 tools/analysis/gen_module_manifests.py --check` |
+| Manifest modul + platform | 36 + 4 | `python3 tools/gen/gen_module_manifests.py --check` |
 | Endpoint terinventaris / tulis ber-guard | 416 / 221 | `inventory.py`, `check_endpoint_guards.py` |
 | Tabel di katalog kolom tulis | 273 | `gen_writable_columns.py` |
 | FK lintas modul / SQL lintas modul | 85 / 2 | `fkscan.py`, `db_lint.py` |

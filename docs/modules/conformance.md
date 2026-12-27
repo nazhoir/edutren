@@ -1,6 +1,6 @@
 # Konformansi Modul
 
-Dibangkitkan `python tools/analysis/check_module_conformance.py`. Jangan sunting manual. Modul yang gagal tidak boleh diterbitkan ke katalog.
+Dibangkitkan `python tools/check/check_module_conformance.py`. Jangan sunting manual. Modul yang gagal tidak boleh diterbitkan ke katalog.
 
 Ringkasan: **64/64 modul lulus**.
 

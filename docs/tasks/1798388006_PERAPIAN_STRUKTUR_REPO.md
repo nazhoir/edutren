@@ -10,8 +10,8 @@
 
 ## Temuan Awal
 - Bentuk satu server bermodul sudah tepat untuk pemasangan mandiri; memecahnya menjadi service terpisah menambah beban operasi lembaga.
-- Berkas pemasangan dirujuk dari luar repo (panel Dokploy/Coolify, `/opt/edutren/infra/` di server, raw URL katalog modul), jadi tidak boleh dipindah.
-- `tools/analysis` tidak dipecah: skripnya saling mengimpor, dirujuk 346 kali, dan awalan `gen_`/`check_` sudah memisahkan jenisnya. Penggantinya target `make gen` dan `make check`.
+- Berkas pemasangan dirujuk dari luar repo (panel Dokploy/Coolify, `/opt/edutren/infra/` di server, raw URL katalog modul). Atas keputusan pemilik ("Do them in a new PR") yang aman dipindah dipindah; berkas compose tetap (K-100 butir 3).
+- `tools/analysis` semula tidak dipecah karena skripnya saling mengimpor; atas keputusan pemilik dipecah menjadi `analysis/`, `gen/`, `check/` (K-100 butir 9).
 
 ## Fitur/Target
 Langkah 1 (`refactor/repo-layout`):
@@ -41,6 +41,11 @@ Langkah 2b (`refactor/app-folders`):
 Langkah 4 (`refactor/api-types`, edutren-mobile `refactor/shared-api-types`):
 - [x] 69 tipe kabel `@edutren/api-client` pindah ke `src/types.ts`; `index.ts` mengekspor ulang, jadi impor web tidak berubah
 - [x] Mobile memakai `AuthTokenResponse`, `ContextMembership`, `MeResponse` dari salinan `lib/edutren-api.generated.ts`; CI mobile memeriksa salinannya
+
+
+Langkah 5 (`refactor/tools-deploy`):
+- [x] `tools/analysis` dipecah: generator ke `tools/gen/`, gerbang dan daftar beku ke `tools/check/`; `Makefile`, CI, dan 115 berkas rujukan disesuaikan
+- [x] `infra/Dockerfile.{backend,web}` ke `infra/docker/`, `infra/module-db-roles.sh` ke `infra/postgres/`; berkas compose tetap (volume dan `.env` mengikuti foldernya)
 
 ## Progress
 - Langkah 1: `make check` lulus semua (keamanan, modul, rencana, berkas hasil generator); 0 tautan Markdown rusak.

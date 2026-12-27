@@ -39,7 +39,7 @@ API repo yang dirujuk (terverifikasi 2026-12-19):
 ```
 crates/modules/mod-<id>/
 ├── Cargo.toml          dependensi hanya ke edutren-core, edutren-shared (dan modul dependensi keras)
-├── <kode>.module.json  manifest, dibangkitkan tools/analysis/gen_module_manifests.py
+├── <kode>.module.json  manifest, dibangkitkan tools/gen/gen_module_manifests.py
 │                       (skema: docs/system-analysis/specs/module-manifest.schema.json)
 ├── api/<kode>.openapi.json   OpenAPI modul, dibangkitkan gen_module_openapi.py
 ├── migrations/         migrasi milik modul untuk paket .pmod (K-32); migrasi lama tetap di backend/migrations/
@@ -245,7 +245,7 @@ Aturan:
 ## 9. Manifest Modul
 
 Mengikuti `docs/system-analysis/09-module-manifest-spec.md` dan skema JSON. Aturan pelaksanaan:
-1. `<kode>.module.json` di akar crate modul, dibangkitkan `tools/analysis/gen_module_manifests.py` dan divalidasi `docs/system-analysis/specs/validate_manifests.py`. Jangan menyunting manifest dengan tangan; ubah generatornya.
+1. `<kode>.module.json` di akar crate modul, dibangkitkan `tools/gen/gen_module_manifests.py` dan divalidasi `docs/system-analysis/specs/validate_manifests.py`. Jangan menyunting manifest dengan tangan; ubah generatornya.
 2. Kunci manifest: `id`, `name`, `summary`, `version`, `kind`, `publisher`, `trust_tier`, `category`, `applies_to`, `dependencies`, `runtime`, `data`, `sharing`, `contracts`, `permissions`, `ui`, `license`.
 3. Manifest adalah sumber metadata modul untuk katalog, kecocokan, menu web (`ui.web`, K-48), dan berbagi data. `ModuleCode` dan `MODULE_ROUTES` di `edutren-shared` tetap sumber rute dan guard untuk modul bawaan; selisih dependensinya diselaraskan di F3.04 (K-25).
 4. Perubahan dependensi di manifest = perubahan `Cargo.toml` yang sama (GUIDELINE §5.4).

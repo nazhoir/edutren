@@ -5,7 +5,7 @@ Keluaran: `frontend/apps/web/src/lib/shared/schema/schema.generated.ts` — daft
 tabel milik modul (kolom, tipe, wajib, default, nilai CHECK, rujukan FK) sehingga UI demo
 memakai nama kolom yang sama dengan database. Jalankan dari akar repo:
 
-    python tools/analysis/gen_demo_schema.py
+    python tools/gen/gen_demo_schema.py
 """
 
 from __future__ import annotations
@@ -18,7 +18,9 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
-FACTS = HERE / "out" / "module_facts.json"
+ANALYSIS = REPO / "tools" / "analysis"
+GEN = REPO / "tools" / "gen"
+FACTS = ANALYSIS / "out" / "module_facts.json"
 OUT = REPO / "frontend" / "apps" / "web" / "src" / "lib" / "shared" / "schema" / "schema.generated.ts"
 
 
@@ -55,10 +57,10 @@ def ts(value) -> str:
 
 def main() -> int:
     if not FACTS.exists():
-        subprocess.run([sys.executable, str(HERE / "module_facts.py")], check=True)
+        subprocess.run([sys.executable, str(ANALYSIS / "module_facts.py")], check=True)
     facts = json.loads(FACTS.read_text(encoding="utf-8"))
     out = [
-        "// Dibangkitkan oleh tools/analysis/gen_demo_schema.py dari fakta kode (module_facts.json).",
+        "// Dibangkitkan oleh tools/gen/gen_demo_schema.py dari fakta kode (module_facts.json).",
         "// Jangan diedit manual; jalankan ulang skrip setelah migrasi berubah.",
         'import type { ModuleMeta, TableDef } from "../core/types";',
         "",

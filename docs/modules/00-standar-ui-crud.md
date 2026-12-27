@@ -20,7 +20,7 @@ ini diperbaiki (AGENTS.md §4).
 | **Status Sebagian** | Backend ada tetapi UI belum, atau sebaliknya, atau baru sebagian aturan. |
 | **Status Belum** | Ketentuan belum dibangun. Setiap baris Belum adalah gap yang dirangkum di bagian 14. |
 | **Tidak boleh** | Operasi sengaja dilarang (mis. menghapus transaksi keuangan); alasannya ditulis. |
-| **Lampiran A** | Fakta kode (endpoint, DTO, tabel, enum, FK, kode galat, UI generik) dibangkitkan `tools/analysis/gen_module_specs.py`. Tidak diedit manual. |
+| **Lampiran A** | Fakta kode (endpoint, DTO, tabel, enum, FK, kode galat, UI generik) dibangkitkan `tools/gen/gen_module_specs.py`. Tidak diedit manual. |
 
 Penamaan endpoint di dokumen memakai `METHOD /path` tanpa prefix `/api/v1`
 (mis. `POST /invoicing/{id}/pay` = `POST /api/v1/invoicing/{id}/pay`). Endpoint berstatus Belum
@@ -262,4 +262,4 @@ Sebuah modul dinyatakan selesai di UI bila:
 4. Daftar punya pencarian, filter status, paginasi keyset, ekspor; data master punya impor.
 5. Tombol mengikuti izin (§7, §10); aksi berisiko memakai konfirmasi.
 6. State kosong/memuat/gagal dan aksesibilitas lulus uji konformansi UI (T-264).
-7. `python tools/analysis/gen_module_specs.py --check` lulus.
+7. `python tools/gen/gen_module_specs.py --check` lulus.

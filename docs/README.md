@@ -70,7 +70,7 @@ Sumber: manifest `backend/crates/modules/*/<kode>.module.json` (64 modul aplikas
 - [infrastructure.md](./07-deployment/infrastructure.md), [deployment-guide.md](./07-deployment/deployment-guide.md), [docker-compose.md](./07-deployment/docker-compose.md), [dokploy-coolify.md](./07-deployment/dokploy-coolify.md), [ci-cd-pipeline.md](./07-deployment/ci-cd-pipeline.md), [backup-restore-runbook.md](./07-deployment/backup-restore-runbook.md), [mobile-ota-pipeline.md](./07-deployment/mobile-ota-pipeline.md), [mobile-security-review.md](./07-deployment/mobile-security-review.md).
 
 ### Spesifikasi modul (`modules`)
-- [modules/README.md](./modules/README.md): indeks 64 spesifikasi modul, [standar UI & CRUD](./modules/00-standar-ui-crud.md), [konvensi API/event/DB](./modules/01-konvensi-api-event-db.md). Lampiran A tiap modul dibangkitkan `tools/analysis/gen_module_specs.py`.
+- [modules/README.md](./modules/README.md): indeks 64 spesifikasi modul, [standar UI & CRUD](./modules/00-standar-ui-crud.md), [konvensi API/event/DB](./modules/01-konvensi-api-event-db.md). Lampiran A tiap modul dibangkitkan `tools/gen/gen_module_specs.py`.
 
 ### Task file (`docs/tasks/<UNIX>_<NAMA>.md`)
 

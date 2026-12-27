@@ -237,7 +237,7 @@ function balancePortalNav(
 
 /**
  * K-51: institution operational modules that only apply at the institution scale. Mirrors
- * `INSTITUTION_ONLY` in `tools/analysis/gen_module_manifests.py`; the
+ * `INSTITUTION_ONLY` in `tools/gen/gen_module_manifests.py`; the
  * `moduleNav.test.ts` test ensures this list matches the manifest `applies_to.scopes`.
  */
 export const INSTITUTION_ONLY_MODULES: ReadonlySet<string> = new Set([

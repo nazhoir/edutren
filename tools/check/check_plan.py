@@ -14,7 +14,7 @@ Memeriksa:
 5. Setiap tugas punya tepat satu baris status di PROGRESS dengan status sah.
 6. Tugas DONE punya bukti (tautan task file) dan semua dependensinya DONE.
 
-Pemakaian: python3 tools/analysis/check_plan.py   (keluar 1 bila ada masalah)
+Pemakaian: python3 tools/check/check_plan.py   (keluar 1 bila ada masalah)
 """
 
 import re

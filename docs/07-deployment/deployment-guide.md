@@ -154,7 +154,7 @@ Admin global juga bisa memicu restart dari banner di `/apps` (`POST /api/v1/syst
 
 Panduan langkah demi langkah (isi `.env`, HTTPS, penyiapan pertama, pembaruan, cadangan, pemecahan masalah): [docker-compose.md](./docker-compose.md). Untuk **Dokploy atau Coolify**, ikuti [dokploy-coolify.md](./dokploy-coolify.md). Contoh `.env`: `infra/.env.selfhosted.example`.
 
-Image hanya tersedia untuk x86_64. Bundel berisi tiga layanan dan satu job penyiapan database (`db-init`): `db` (PostgreSQL 17 + pgvector), `api` (`infra/Dockerfile.backend`, modul `embedded`), dan `web` (`infra/Dockerfile.web`). Jalankan di Linux dengan Docker Engine atau Podman.
+Image hanya tersedia untuk x86_64. Bundel berisi tiga layanan dan satu job penyiapan database (`db-init`): `db` (PostgreSQL 17 + pgvector), `api` (`infra/docker/Dockerfile.backend`, modul `embedded`), dan `web` (`infra/docker/Dockerfile.web`). Jalankan di Linux dengan Docker Engine atau Podman.
 
 Satu-satunya variabel wajib di `infra/.env` adalah `PUBLIC_APP_URL=https://<domain publik>`. Sandi database, rahasia JWT, `EDUTREN_MODULE_DB_SECRET`, kunci SSO, dan kunci paket modul dibuat `db-init` saat pertama menyala dan disimpan di volume `app_config` (`/app/.env` di container `api`), setara `/etc/edutren/edutren.env` di jalur biner. Nilai yang diisi di `.env` menang atas nilai yang dibuat otomatis.
 
@@ -177,7 +177,7 @@ docker compose -f docker-compose.selfhosted.yml -f docker-compose.host-ports.yml
 docker compose -f docker-compose.selfhosted.yml -f docker-compose.host-ports.yml -f docker-compose.build.yml up -d --build
 ```
 
-Untuk **Coolify** pakai `infra/coolify/docker-compose.yml`, yang mengambil alamat situs dari domain. Berkas itu dibangkitkan dari `infra/docker-compose.selfhosted.yml` lewat `tools/analysis/gen_coolify_compose.py`. Untuk **Dokploy** dan **Portainer** pakai `infra/docker-compose.selfhosted.yml` langsung. Langkah dan tabel galatnya ada di [dokploy-coolify.md](./dokploy-coolify.md).
+Untuk **Coolify** pakai `infra/coolify/docker-compose.yml`, yang mengambil alamat situs dari domain. Berkas itu dibangkitkan dari `infra/docker-compose.selfhosted.yml` lewat `tools/gen/gen_coolify_compose.py`. Untuk **Dokploy** dan **Portainer** pakai `infra/docker-compose.selfhosted.yml` langsung. Langkah dan tabel galatnya ada di [dokploy-coolify.md](./dokploy-coolify.md).
 
 Image dirujuk lewat digest saat ditandatangani (`tools/release/sign_image.sh`); digest setiap image tercatat di ringkasan job `images`.
 
@@ -348,7 +348,7 @@ Daftar ini berisi **nama** variabel yang dibaca `backend/crates/edutren-core/src
 | `EDUTREN_MODULE_ARTIFACT_PUBLIC_KEY` | Kunci publik Ed25519 untuk verifikasi paket `.pmod`; wajib (publik) | — |
 | `EDUTREN_MODULE_ARTIFACT_KEYS` | Daftar kunci publik tepercaya `key_id:hex` dipisah koma (F3.08); mengutamakan kunci tunggal di atas. Rotasi: tambahkan kunci baru di sini, tandatangani dengan kunci baru, lalu cabut yang lama | — |
 | `EDUTREN_MODULE_ARTIFACT_REVOKED_KEYS` | `key_id` yang dicabut, dipisah koma; paket dan index yang ditandatangani kunci ini ditolak (`MODULE_SIGNING_KEY_REVOKED`) | — |
-| `EDUTREN_MODULE_DB_SECRET` | Rahasia induk kredensial DB per modul (F3.05), minimal 32 karakter. Setiap proses modul memakai peran `edutren_mod_<modul>` dengan password HMAC-SHA256(rahasia, modul). Wajib di produksi. Peran dibuat dengan `infra/module-db-roles.sh --db <basis data>` (membutuhkan rahasia yang sama) | — |
+| `EDUTREN_MODULE_DB_SECRET` | Rahasia induk kredensial DB per modul (F3.05), minimal 32 karakter. Setiap proses modul memakai peran `edutren_mod_<modul>` dengan password HMAC-SHA256(rahasia, modul). Wajib di produksi. Peran dibuat dengan `infra/postgres/module-db-roles.sh --db <basis data>` (membutuhkan rahasia yang sama) | — |
 | `MODULE_IDENTITY_PRIVATE_KEY` | Kunci privat identitas modul; rahasia | — |
 | `MODULE_IDENTITY_PUBLIC_KEY` | Kunci publik identitas modul (publik) | — |
 | `EDUTREN_ARCHIVE_SIGNING_KEY` | Kunci privat PKCS#8 Ed25519 (hex) untuk menandatangani arsip lembaga (F2.03); rahasia | — |

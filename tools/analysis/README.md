@@ -1,6 +1,6 @@
-# tools/analysis
+# tools/analysis, tools/gen, tools/check
 
-Alat audit statis yang menghasilkan angka di `docs/system-analysis/`. Jalankan dari akar repo dengan Python 3.11+. Keluaran mentah ke `tools/analysis/out/` (jangan di-commit; masuk `.gitignore`).
+Alat audit statis yang menghasilkan angka di `docs/system-analysis/`, dibagi tiga folder: `tools/analysis/` untuk fakta kode bersama (`module_facts.py`, `inventory.py`, `fkscan.py`, `gen_inventory_md.py`), `tools/gen/` untuk generator `gen_*.py`, dan `tools/check/` untuk gerbang beserta daftar bekunya (`*_debt.json`, `endpoint_guards.json`, `event_contract_frozen.json`, `lang_gate_allow.json`). Nama skrip di tabel di bawah ditulis tanpa folder. Jalankan dari akar repo dengan Python 3.11+. Keluaran mentah ke `tools/analysis/out/` (jangan di-commit; masuk `.gitignore`).
 
 Cara singkat dari akar repo: `make check` menjalankan semua gerbang seperti CI, `make gen` menulis ulang semua berkas hasil generator dalam urutan yang benar.
 
@@ -23,11 +23,11 @@ Cara singkat dari akar repo: `make check` menjalankan semua gerbang seperti CI, 
 
 Snapshot 2026-12-21: **63 modul aplikasi** (67 manifest termasuk 4 platform), **570** pasangan metode-path (`inventory.py`: 561 terautentikasi, 301 tulis), **304** endpoint tulis / **260** endpoint baca ber-guard (`check_endpoint_guards.py`), **386** path OpenAPI (`gen_module_openapi.py --check`), **0** temuan `scope_lint.py` (250 tabel ber-scope), dan **79** tugas di 8 fase (`check_plan.py`: 28 `DONE`).
 
-`db_debt.json` **di-commit** sebagai daftar hutang modularitas database yang dibekukan (85 FK lintas modul, 0 pembacaan SQL lintas modul, 0 tabel ber-scope tanpa RLS, 6 migrasi campur modul). Daftar hanya boleh berkurang: `db_lint.py` gagal bila ada entri baru. Setelah hutang benar-benar diperbaiki, jalankan `python tools/analysis/db_lint.py --write` dan sertakan perubahan daftar di PR yang sama.
+`db_debt.json` **di-commit** sebagai daftar hutang modularitas database yang dibekukan (85 FK lintas modul, 0 pembacaan SQL lintas modul, 0 tabel ber-scope tanpa RLS, 6 migrasi campur modul). Daftar hanya boleh berkurang: `db_lint.py` gagal bila ada entri baru. Setelah hutang benar-benar diperbaiki, jalankan `python tools/check/db_lint.py --write` dan sertakan perubahan daftar di PR yang sama.
 
-`endpoint_guards.json` **di-commit** sebagai daftar harapan otorisasi per endpoint tulis. Setelah menambah endpoint tulis (dengan guard yang ditinjau) atau menghapus endpoint, jalankan `python tools/analysis/check_endpoint_guards.py --write` dan sertakan perubahannya di PR yang sama.
+`endpoint_guards.json` **di-commit** sebagai daftar harapan otorisasi per endpoint tulis. Setelah menambah endpoint tulis (dengan guard yang ditinjau) atau menghapus endpoint, jalankan `python tools/check/check_endpoint_guards.py --write` dan sertakan perubahannya di PR yang sama.
 
-`scope_debt.json` **di-commit** sebagai daftar temuan yang tersisa: query `id = $n` pada tabel ber-scope tanpa predikat, hampir semuanya pembacaan ulang baris yang baru dibuat/diubah di fungsi yang sama. Angka per berkas hanya boleh turun; `scope_lint.py` gagal bila bertambah. Setelah query diperbaiki, jalankan `python tools/analysis/scope_lint.py --update`.
+`scope_debt.json` **di-commit** sebagai daftar temuan yang tersisa: query `id = $n` pada tabel ber-scope tanpa predikat, hampir semuanya pembacaan ulang baris yang baru dibuat/diubah di fungsi yang sama. Angka per berkas hanya boleh turun; `scope_lint.py` gagal bila bertambah. Setelah query diperbaiki, jalankan `python tools/check/scope_lint.py --update`.
 
 Catatan: alat ini heuristik berbasis regex. Bila angka berubah tak terduga, periksa apakah pola kode baru (mis. makro router) belum dikenali parser sebelum menyimpulkan.
 

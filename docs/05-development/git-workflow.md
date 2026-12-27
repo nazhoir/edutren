@@ -35,7 +35,7 @@ Tidak ada `commitlint` atau hook komit di repositori [TARGET]. Pengecekan komit 
 
 - Migrasi inti di `backend/migrations/` (`sqlx`). Migrasi yang sudah ada tidak boleh diedit (AGENTS §5.4). Migrasi baru
   memakai nomor berikutnya setelah yang terakhir (per 2026-12-21: `20261221000117_storage_email_version_demo.sql`).
-- Migrasi modul memakai `core_module_migrations` (K-32) dan dibangkitkan dengan `tools/analysis/gen_module_migration.py`.
+- Migrasi modul memakai `core_module_migrations` (K-32) dan dibangkitkan dengan `tools/gen/gen_module_migration.py`.
 - Pemasangan dan penonaktifan modul mengubah `core_workspace_modules`. Copot modul hanya diizinkan bila modul belum
   punya data; modul berdata hanya dapat dinonaktifkan (K-67). Tidak ada `DROP TABLE` dari alur menu Apps.
 

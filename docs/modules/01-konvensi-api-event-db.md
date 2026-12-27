@@ -1,7 +1,7 @@
 # Konvensi API, Event, dan Database Modul
 
 Berlaku untuk setiap modul di `backend/crates/modules/mod-*`. Diperiksa otomatis
-oleh `tools/analysis/check_module_conformance.py` (laporan di
+oleh `tools/check/check_module_conformance.py` (laporan di
 [`conformance.md`](./conformance.md)); modul yang gagal tidak boleh diterbitkan
 ke katalog.
 
@@ -15,10 +15,10 @@ ke katalog.
   guard: `<modul>.read`, `.write`, `.approve`, `.manage`, `.publish`, `.sell`,
   `.store_manage`, `.asset_manage`, `.letter_process`, `.self_service`,
   `.portal`, `.role_access`.
-- Endpoint tulis teraudit gateway (`module_guard` + `tools/analysis/endpoint_guards.json`);
+- Endpoint tulis teraudit gateway (`module_guard` + `tools/check/endpoint_guards.json`);
   scope tenant selalu dari token, bukan body.
 - Kontrak per modul: `api/<id>.openapi.json` di paket. Berkas dibangkitkan dari
-  kode (`tools/analysis/gen_module_openapi.py`), bukan ditulis tangan; setiap
+  kode (`tools/gen/gen_module_openapi.py`), bukan ditulis tangan; setiap
   operasi memuat `x-edutren-module` dan `x-edutren-permission`.
 - `/api/docs/openapi.json` adalah gabungan inti + modul yang dilayani build ini
   (`edutren_core::module_openapi::merged`). Modul yang tidak terpasang tidak
@@ -53,9 +53,9 @@ Bentuk galat seragam (`edutren_shared::ErrorBody`):
 - Skema JSON berada di paket penerbit (`contracts/*.schema.json`) beserta contoh
   payload `*.example.json`. Katalog dibangkitkan dari manifest:
   `docs/system-analysis/specs/events-catalog.json`.
-- `python tools/analysis/check_event_contracts.py` menolak perubahan tidak
+- `python tools/check/check_event_contracts.py` menolak perubahan tidak
   kompatibel (properti wajib baru, properti hilang, tipe berubah, event dihapus)
-  dibanding `tools/analysis/event_contract_frozen.json`. Perubahan yang disengaja
+  dibanding `tools/check/event_contract_frozen.json`. Perubahan yang disengaja
   diperbarui dengan `--write` setelah disetujui.
 - Konsumen wajib idempoten (outbox memakai `idempotency_key` unik) dan toleran
   terhadap properti tambahan versi berikutnya; konsumen `optional: true` tidak
@@ -72,11 +72,11 @@ Bentuk galat seragam (`edutren_shared::ErrorBody`):
   policy `edutren_scope_allowed(scope_type, scope_id)`; indeks keyset
   `(scope_type, scope_id, created_at, id)`.
 - Uang selalu `*_minor BIGINT` + `currency CHAR(3)`; tidak ada `FLOAT/REAL/
-  DOUBLE PRECISION` untuk nilai uang (diperiksa `tools/analysis/db_lint.py`).
+  DOUBLE PRECISION` untuk nilai uang (diperiksa `tools/check/db_lint.py`).
 - FK lintas modul hanya ke tabel yang dipublikasikan penerbit
   (`data.public_tables`); selebihnya lewat port/API, bukan FK langsung.
 - Migrasi baru maju-saja dan tidak boleh mengubah berkas lama. Untuk tabel baru
-  pakai generator: `python tools/analysis/gen_module_migration.py <modul>`.
+  pakai generator: `python tools/gen/gen_module_migration.py <modul>`.
 - Tabel ledger/keuangan masuk `data.uninstall.protected_tables` (arsip, bukan
   purge).
 
@@ -90,11 +90,11 @@ sesuai manifest, RLS/FORCE, uang, privasi FK, dan UI generik. Ambang lulus:
 Perintah lokal:
 
 ```
-python tools/analysis/gen_module_manifests.py --check
-python tools/analysis/gen_module_openapi.py --check
-python tools/analysis/gen_event_catalog.py --check
-python tools/analysis/check_event_contracts.py
-python tools/analysis/check_module_conformance.py
+python tools/gen/gen_module_manifests.py --check
+python tools/gen/gen_module_openapi.py --check
+python tools/gen/gen_event_catalog.py --check
+python tools/check/check_event_contracts.py
+python tools/check/check_module_conformance.py
 python tools/modules/edutren_pack.py self-test
-python tools/analysis/gen_module_migration.py --self-test
+python tools/gen/gen_module_migration.py --self-test
 ```

@@ -11,8 +11,8 @@ Kontrak dari kode (bukan anotasi `utoipa`): setiap rute modul di
   * uji konformansi: setiap operasi wajib memakai izin yang dideklarasikan.
 
 Pemakaian:
-    python tools/analysis/gen_module_openapi.py           # write the files
-    python tools/analysis/gen_module_openapi.py --check   # fails when stale
+    python tools/gen/gen_module_openapi.py           # write the files
+    python tools/gen/gen_module_openapi.py --check   # fails when stale
 """
 from __future__ import annotations
 
@@ -22,9 +22,11 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
+ANALYSIS = REPO / "tools" / "analysis"
+GEN = REPO / "tools" / "gen"
 MERGED = REPO / "backend" / "crates" / "edutren-api" / "src" / "module_openapi_paths.json"
 
-sys.path.insert(0, str(HERE))
+sys.path[:0] = [str(HERE), str(ANALYSIS), str(GEN), str(REPO / "tools" / "check")]
 import gen_module_manifests as gen  # noqa: E402
 
 
@@ -98,9 +100,9 @@ def out_path(module: str) -> Path:
 
 def main(argv: list[str]) -> int:
     global FACTS
-    if not (HERE / "out" / "module_facts.json").exists():
+    if not (ANALYSIS / "out" / "module_facts.json").exists():
         gen.module_facts.main()
-    FACTS = json.loads((HERE / "out" / "module_facts.json").read_text(encoding="utf-8"))[
+    FACTS = json.loads((ANALYSIS / "out" / "module_facts.json").read_text(encoding="utf-8"))[
         "modules"
     ]
     check = "--check" in argv

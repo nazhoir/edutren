@@ -48,7 +48,7 @@ async fn setup() -> Option<(AppState, PgPool)> {
 
 fn app(state: &AppState) -> Router {
     Router::new()
-        .nest("/api/v1/apps", edutren_core::apps::router())
+        .nest("/api/v1/apps", edutren_module_gateway::apps::router())
         .layer(from_fn_with_state(state.clone(), tenant_scope))
         .with_state(state.clone())
 }
@@ -360,7 +360,7 @@ async fn pasang_dan_nonaktifkan_modul_berlaku_seketika() {
     };
     let fx = fixture(&pool).await;
     let router = Router::new()
-        .nest("/api/v1/apps", edutren_core::apps::router())
+        .nest("/api/v1/apps", edutren_module_gateway::apps::router())
         .route("/api/v1/probe", axum::routing::get(academic_probe))
         .layer(from_fn_with_state(state.clone(), tenant_scope))
         .with_state(state.clone());

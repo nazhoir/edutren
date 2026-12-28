@@ -7,7 +7,6 @@ use axum::{
 };
 use chrono::{DateTime, Duration, Utc};
 use edutren_core::{
-    auth::confirm_password,
     db::begin_system_tx,
     middleware::AuthContext,
     people::{self, PersonRole, RosterFilter},
@@ -15,6 +14,7 @@ use edutren_core::{
     portal_self::staff_actor,
     state::AppState,
 };
+use edutren_identity::auth::confirm_password;
 use edutren_shared::{ApiResponse, AppError};
 use serde::Deserialize;
 use serde_json::{Value, json};

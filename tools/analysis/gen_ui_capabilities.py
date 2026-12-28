@@ -15,6 +15,8 @@ MAIN = 'backend/bins/edutren-server/src/main.rs'
 OUT = 'frontend/apps/web/src/lib/app/capabilities.ts'
 ADAPTER = 'frontend/apps/web/src/lib/app/adapter.ts'
 CORE = os.path.join(ROOT, 'edutren-core', 'src')
+# Core routes are assembled in edutren-api from these crates (module names stay unique).
+CORE_DIRS = [os.path.join(ROOT, c, 'src') for c in ('edutren-core', 'edutren-identity', 'edutren-module-gateway', 'edutren-api')]
 COLUMNS_RE = re.compile(r'\(\s*"([a-z0-9_]+)",\s*&\[([^\]]*)\]')
 
 # `Router<AppState>` may be written with a full path (`axum::Router<AppState>`).
@@ -288,9 +290,9 @@ def main():
         add_bodies(expand_handlers('', fn, '/api/v1' + prefix, cache[crate], set()), sources[crate])
 
     core_fns = {}
-    core_files = glob.glob(os.path.join(CORE, '**', '*.rs'), recursive=True)
+    core_files = [p for d in CORE_DIRS for p in glob.glob(os.path.join(d, '**', '*.rs'), recursive=True)]
     for p in core_files:
-        rel = os.path.relpath(p, CORE).replace('\\', '/')
+        rel = os.path.relpath(p, next(d for d in CORE_DIRS if p.startswith(d + os.sep))).replace('\\', '/')
         modname = '' if rel == 'lib.rs' else rel[:-3]
         if modname.endswith('/mod'):
             modname = modname[: -len('/mod')]

@@ -50,7 +50,7 @@ async fn setup() -> Option<(AppState, PgPool)> {
 
 fn app(state: &AppState) -> Router {
     Router::new()
-        .nest("/api/v1/auth", edutren_core::auth::router())
+        .nest("/api/v1/auth", edutren_identity::auth::router())
         .nest("/api/v1/system", edutren_core::security::router())
         .layer(from_fn_with_state(state.clone(), tenant_scope))
         .with_state(state.clone())
@@ -120,7 +120,7 @@ struct User {
 async fn user(pool: &PgPool, superadmin: bool) -> User {
     let id = Uuid::now_v7();
     let email = format!("kebijakan-{}@uji.test", id.simple());
-    let hash = edutren_core::auth::hash_password(PASSWORD).expect("hash");
+    let hash = edutren_identity::auth::hash_password(PASSWORD).expect("hash");
     tenant::scope(bypass(), async {
         sqlx::query(
             "INSERT INTO core_users (id, email, full_name, password_hash, is_active, is_superadmin)

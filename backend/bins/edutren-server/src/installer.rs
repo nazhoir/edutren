@@ -709,7 +709,7 @@ mod unix_install {
     }
 
     fn sso_signing_key() -> anyhow::Result<String> {
-        edutren_core::sso::generate_signing_key()
+        edutren_identity::sso::generate_signing_key()
             .map(|(key, _)| key)
             .map_err(|error| anyhow::anyhow!("kunci SSO tidak dapat dibuat: {error}"))
     }

@@ -8,6 +8,7 @@ license.workspace = true
 axum.workspace = true
 chrono.workspace = true
 edutren-core.workspace = true
+edutren-identity.workspace = true
 edutren-shared.workspace = true
 hex.workspace = true
 jsonwebtoken.workspace = true

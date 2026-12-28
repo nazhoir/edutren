@@ -93,6 +93,9 @@ mod-sign = { path = "../../crates/modules/mod-sign" , optional = true }
 mod-students = { path = "../../crates/modules/mod-students" , optional = true }
 mod-time-off = { path = "../../crates/modules/mod-time-off" , optional = true }
 edutren-core.workspace = true
+edutren-module-gateway.workspace = true
+edutren-identity.workspace = true
+edutren-api.workspace = true
 edutren-shared.workspace = true
 reqwest.workspace = true
 serde.workspace = true

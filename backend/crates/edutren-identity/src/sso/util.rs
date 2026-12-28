@@ -2,6 +2,9 @@
 
 use super::*;
 
+pub(super) use crate::oidc_clients::client_id_for;
+pub use edutren_auth::jws::parse_signing_key;
+
 pub(super) fn issuer(config: &crate::config::AppConfig) -> String {
     config.sso_issuer.trim_end_matches('/').to_string()
 }
@@ -30,20 +33,6 @@ pub(super) struct SigningMaterial {
     pub(super) kid: String,
     pub(super) encoding: EncodingKey,
     pub(super) public_raw: [u8; 32],
-}
-
-/// Read `EDUTREN_SSO_SIGNING_KEY`. Both PKCS#8 forms are accepted: the one of
-/// `edutren-server sso-key` and the shorter one `openssl genpkey` writes, which leaves out the
-/// public key.
-pub fn parse_signing_key(
-    hex_key: &str,
-) -> Result<(Vec<u8>, ring::signature::Ed25519KeyPair), &'static str> {
-    let pkcs8 = hex::decode(hex_key.trim())
-        .map_err(|_| "EDUTREN_SSO_SIGNING_KEY harus berupa hex, bukan PEM atau base64")?;
-    let keypair = ring::signature::Ed25519KeyPair::from_pkcs8_maybe_unchecked(&pkcs8).map_err(
-        |_| "EDUTREN_SSO_SIGNING_KEY bukan kunci Ed25519 PKCS#8; buat dengan `edutren-server sso-key`",
-    )?;
-    Ok((pkcs8, keypair))
 }
 
 pub(super) fn signing_material(
@@ -167,14 +156,6 @@ pub(super) fn require_scope_name(value: &str) -> Result<String, AppError> {
         ));
     }
     Ok(scope.to_string())
-}
-
-pub(super) fn client_id_for(target_type: &str, id: Uuid) -> String {
-    format!(
-        "edutren-{}-{}",
-        target_type.to_ascii_lowercase(),
-        id.simple()
-    )
 }
 
 pub(super) fn scope_target_allowed(target_type: &str, target_code: Option<&str>) -> bool {

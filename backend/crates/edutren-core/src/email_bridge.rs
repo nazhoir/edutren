@@ -597,7 +597,7 @@ async fn demo_provision(
         .fill(&mut pw_rand)
         .map_err(|_| AppError::Internal("Gagal membuat kata sandi demo.".to_string()))?;
     let raw_pw = format!("Edutren!{}", hex::encode(pw_rand));
-    let pw_hash = crate::auth::hash_password(&raw_pw)?;
+    let pw_hash = edutren_auth::password::hash_password(&raw_pw)?;
     let inst_code = format!("DEMO-{}", clean_code.to_ascii_uppercase());
 
     let mut tx = crate::db::begin_system_tx(&state.pool).await?;

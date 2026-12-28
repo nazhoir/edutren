@@ -4,7 +4,7 @@
 
 Otorisasi berlapis:
 
-1. **Autentikasi**: JWT access token + refresh token (`edutren-core/src/auth/mod.rs`). Ekstraktor `AuthContext` membaca user, konteks aktif (scope), dan role.
+1. **Autentikasi**: JWT access token + refresh token (`edutren-identity/src/auth/mod.rs`). Ekstraktor `AuthContext` membaca user, konteks aktif (scope), dan role.
 2. **Role per konteks**: role melekat pada membership (`core_context_memberships`), bukan pada user secara global. Pengguna dapat memiliki peran berbeda pada yayasan dan lembaga berbeda.
 3. **Konstanta role** di `edutren-core/src/middleware.rs`:
 

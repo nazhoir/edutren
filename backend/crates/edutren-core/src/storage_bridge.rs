@@ -108,11 +108,7 @@ pub(crate) fn derive_cipher_key(secret: &str, label: &[u8]) -> LessSafeKey {
     LessSafeKey::new(unbound)
 }
 
-pub(crate) fn encrypt_secret(
-    master: &str,
-    label: &[u8],
-    plaintext: &str,
-) -> Result<String, AppError> {
+pub fn encrypt_secret(master: &str, label: &[u8], plaintext: &str) -> Result<String, AppError> {
     let key = derive_cipher_key(master, label);
     let mut nonce_bytes = [0u8; 12];
     SystemRandom::new()
@@ -130,11 +126,7 @@ pub(crate) fn encrypt_secret(
     Ok(base64::engine::general_purpose::STANDARD.encode(packed))
 }
 
-pub(crate) fn decrypt_secret(
-    master: &str,
-    label: &[u8],
-    encoded: &str,
-) -> Result<String, AppError> {
+pub fn decrypt_secret(master: &str, label: &[u8], encoded: &str) -> Result<String, AppError> {
     let packed = base64::engine::general_purpose::STANDARD
         .decode(encoded.trim())
         .map_err(|_| AppError::Internal("Data rahasia terenkripsi tidak valid.".to_string()))?;
@@ -476,7 +468,7 @@ async fn s3_signed_request(
 
 /* ---------- License Token Helper for `edutren-website` Bridges ---------- */
 
-pub(crate) async fn bridge_credentials_for(
+pub async fn bridge_credentials_for(
     state: &AppState,
     scope_type: Option<&str>,
     scope_id: Option<uuid::Uuid>,

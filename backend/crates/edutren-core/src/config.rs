@@ -319,7 +319,7 @@ impl AppConfig {
         let sso_signing_key = optional_env("EDUTREN_SSO_SIGNING_KEY");
         // A wrong key would only show up later as a mobile app that cannot load anything.
         if let Some(key) = sso_signing_key.as_deref() {
-            crate::sso::parse_signing_key(key)?;
+            edutren_auth::jws::parse_signing_key(key)?;
         }
         let sso_key_id = optional_env("EDUTREN_SSO_KEY_ID");
         let sso_google_client_id = optional_env("EDUTREN_SSO_GOOGLE_CLIENT_ID");

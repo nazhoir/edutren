@@ -49,7 +49,7 @@ impl World {
         config.revalidate_sessions = false;
         let state = AppState::new(pool, config);
         let app = Router::new()
-            .merge(edutren_core::api_v1_router())
+            .merge(edutren_api::api_v1_router())
             .nest("/students", mod_students::router())
             .nest("/portal/attendance", mod_attendance::portal_router())
             .nest("/approvals", mod_approvals::router())
@@ -436,7 +436,7 @@ async fn a_renewed_session_stays_in_its_workspace() {
             world.school
         ))
         .await;
-    let login = edutren_core::auth::issue_session(&world.state, &Default::default(), user)
+    let login = edutren_identity::auth::issue_session(&world.state, &Default::default(), user)
         .await
         .expect("sesi");
     let renew = |token: String, membership: Option<Uuid>| {

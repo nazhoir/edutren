@@ -1,0 +1,39 @@
+[package]
+name = "edutren-module-gateway"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Module gateway: sidecar supervisor and proxy, module binaries, placements, app catalog screens."
+
+[dependencies]
+argon2.workspace = true
+axum.workspace = true
+base64.workspace = true
+chrono.workspace = true
+cron.workspace = true
+dotenvy.workspace = true
+futures-util.workspace = true
+hex.workspace = true
+ipnet.workspace = true
+jsonwebtoken.workspace = true
+lettre.workspace = true
+libc.workspace = true
+moka.workspace = true
+edutren-shared.workspace = true
+edutren-auth.workspace = true
+edutren-licensing.workspace = true
+edutren-modhost.workspace = true
+rand.workspace = true
+reqwest.workspace = true
+ring.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+sqlx.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+utoipa.workspace = true
+uuid.workspace = true
+zip.workspace = true
+edutren-core.workspace = true
+edutren-identity.workspace = true

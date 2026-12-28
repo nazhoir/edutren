@@ -386,7 +386,7 @@ Notifikasi ke approver dan pengaju: **Missing** (H-02).
 | birth_date | date | ya | ISO |
 | grade | text | ya | kelas (sumber dropdown belum jelas: **Perlu Klarifikasi**; seharusnya dari `edu_grade_levels`) |
 
-**E. Aksi:** Tambah siswa, impor (Excel), ubah status. Pendaftaran PPDB: endpoint publik `/api/v1/auth/ppdb-register` sudah ada [F: `edutren-core/src/auth/mod.rs:106`], tetapi alur seleksi, kuota, dan PPDB Hibrida (bundling & pilihan cadangan) **Perlu Klarifikasi**.
+**E. Aksi:** Tambah siswa, impor (Excel), ubah status. Pendaftaran PPDB: endpoint publik `/api/v1/auth/ppdb-register` sudah ada [F: `edutren-identity/src/auth/mod.rs:106`], tetapi alur seleksi, kuota, dan PPDB Hibrida (bundling & pilihan cadangan) **Perlu Klarifikasi**.
 
 ### 18. Attendance — `attendance`
 

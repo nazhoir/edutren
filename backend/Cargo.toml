@@ -6,6 +6,9 @@ members = [
     "crates/edutren-licensing",
     "crates/edutren-modhost",
     "crates/edutren-core",
+    "crates/edutren-identity",
+    "crates/edutren-module-gateway",
+    "crates/edutren-api",
     "crates/module-host",
     "crates/modules/mod-approvals",
     "crates/modules/mod-sign",
@@ -106,6 +109,9 @@ uuid = { version = "1.29.3", features = ["v4", "v7", "serde"] }
 
 edutren-shared = { path = "crates/edutren-shared" }
 edutren-core = { path = "crates/edutren-core" }
+edutren-identity = { path = "crates/edutren-identity" }
+edutren-module-gateway = { path = "crates/edutren-module-gateway" }
+edutren-api = { path = "crates/edutren-api" }
 edutren-auth = { path = "crates/edutren-auth" }
 edutren-licensing = { path = "crates/edutren-licensing" }
 edutren-modhost = { path = "crates/edutren-modhost" }

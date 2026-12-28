@@ -5,5 +5,6 @@
 pub mod console;
 mod error;
 pub mod paseto_v4;
+pub mod policy;
 
 pub use error::LicenseError;

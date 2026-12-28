@@ -41,7 +41,7 @@ tidak dilaporkan; aplikasi menampilkan pesan alasannya.
 ## 2. Layar server-driven, manifest, dan cache offline (F5.04)
 
 - **Manifest layar**: definisi layar ada di
-  `backend/crates/edutren-core/src/mobile_manifest.json` (dikompilasi ke inti)
+  `backend/crates/edutren-identity/src/mobile_manifest.json` (dikompilasi ke inti)
   dan dikirim di `manifest.payload`; `screens` pada manifest hanya memuat fitur
   yang lolos kebijakan/rollout/kapabilitas. Menambah layar baru (mis.
   `my_invoices` daftar tagihan anak) cukup menambah entri di berkas itu —

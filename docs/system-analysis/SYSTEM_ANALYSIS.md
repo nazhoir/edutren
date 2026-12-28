@@ -101,7 +101,7 @@ kelengkapan fungsional tiap modul (F4). Daftar kerja terperinci ada di [TASKS.md
 | Bahasa & runtime | Rust, Cargo workspace (`backend/Cargo.toml`), tokio |
 | HTTP | Axum (`bins/edutren-server/src/main.rs`) |
 | Database | PostgreSQL 17 + pgvector (`infra/dev/docker-compose.yml`, CI), sqlx dengan `sqlx::migrate!` |
-| OpenAPI | utoipa (`edutren-core/src/lib.rs` → `CoreApiDoc`), Swagger UI di `/swagger-ui` |
+| OpenAPI | utoipa (`edutren-api/src/lib.rs` → `CoreApiDoc`), Swagger UI di `/swagger-ui` |
 | Cache | moka: L1 TinyLFU, kapasitas 10.000, TTL 60 detik (`edutren-core/src/registry.rs`) |
 | Auth | JWT (`jsonwebtoken`), access + refresh token (`JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`) |
 | Sidecar | `module-host` menjalankan binary modul sebagai proses terpisah (`crates/module-host/src/bin/edutren-mod-*.rs`, 33 binary) |

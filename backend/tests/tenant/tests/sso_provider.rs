@@ -11,9 +11,9 @@ use axum::{
 use edutren_core::config::AppConfig;
 use edutren_core::db::create_pg_pool;
 use edutren_core::middleware::JwtClaims;
-use edutren_core::sso;
 use edutren_core::state::AppState;
 use edutren_core::tenant::{self, TenantContext};
+use edutren_identity::sso;
 use jsonwebtoken::{EncodingKey, Header, encode};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};

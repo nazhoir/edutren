@@ -31,11 +31,11 @@ use uuid::Uuid;
 
 fn test_app(state: &AppState) -> Router {
     let public = Router::new()
-        .fallback(edutren_core::module_host::public_fallback)
+        .fallback(edutren_module_gateway::module_host::public_fallback)
         .layer(from_fn(edutren_core::middleware::public_scope));
-    let api = edutren_core::api_v1_router()
+    let api = edutren_api::api_v1_router()
         .nest("/public", public)
-        .fallback(edutren_core::module_host::module_fallback);
+        .fallback(edutren_module_gateway::module_host::module_fallback);
     Router::new()
         .nest("/api/v1", api)
         .layer(from_fn_with_state(

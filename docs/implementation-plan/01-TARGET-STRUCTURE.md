@@ -18,7 +18,7 @@ edutren-platform/
 │   │   └── edutren-license/       CLI verifikasi token lisensi
 │   ├── crates/
 │   │   ├── edutren-auth/          hash kata sandi Argon2id, TOTP, kunci tanda tangan OIDC
-│   │   ├── edutren-licensing/     token lisensi konsol: PASETO v4, klaim, jawaban aktivasi
+│   │   ├── edutren-licensing/     lisensi instalasi: PASETO v4, aturan, aktivasi, laporan harian, kunci tulis
 │   │   ├── edutren-modhost/       katalog manifest modul (+ module_manifests.json), module_trust,
 │   │   │                          artifact_trust, module_db, runner sidecar
 │   │   ├── edutren-identity/      auth/, sso/, mfa, mobile (di atas inti)

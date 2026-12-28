@@ -32,6 +32,7 @@ Langkah 3 (`refactor/core-split`):
 - [x] `module_facts.py` dan `inventory.py` mengenali `pub(super) fn`/`pub(crate) fn`
 - [x] Crate baru `edutren-modhost`, `edutren-licensing`, `edutren-auth` dari bagian inti yang tidak bergantung balik; `edutren-core` mengekspor ulang di path lama (K-100 butir 7)
 - [x] Aturan lisensi murni dari `license.rs` pindah ke `edutren-licensing/src/policy.rs`; `license.rs` mengekspor ulang lewat `pub use edutren_licensing::policy::*`
+- [x] Kode lisensi berbasis data pindah ke `edutren-licensing` (`store`, `console_store`, `lock`) di balik trait `LicenseConfig`/`LicenseHost`; inti tinggal implementasi trait, `lock_guard`, dan `ensure_purchased` (keputusan pemilik: "Move it out")
 - [x] Empat sisi melingkar diputus (`module_runtime`, `oidc_clients`, `edutren_auth::jws`, `email_bridge`); `edutren-identity`, `edutren-module-gateway`, `edutren-api` di atas inti. Lisensi berbasis data tetap di inti (K-100 butir 7)
 
 Langkah 2b (`refactor/app-folders`):

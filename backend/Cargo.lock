@@ -651,6 +651,7 @@ dependencies = [
 name = "edutren-licensing"
 version = "0.1.5"
 dependencies = [
+ "axum",
  "base64 0.22.1",
  "chrono",
  "edutren-shared",
@@ -660,7 +661,10 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "sqlx",
+ "tracing",
  "utoipa",
+ "uuid",
 ]
 
 [[package]]

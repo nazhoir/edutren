@@ -801,6 +801,7 @@ Unik: `UNIQUE (scope_id, letter_number)`
 | `LETTER_INCOMPLETE` | — | Judul dan isi surat wajib diisi. | PATCH /letters/{id}; POST /letters |
 | `LETTER_NOT_DELETABLE` | — | Hanya surat berstatus draf yang belum ditandatangani yang dapat dihapus. | DELETE /letters/{id} |
 | `LETTER_NOT_EDITABLE` | — | Hanya surat berstatus draf yang dapat diubah. | PATCH /letters/{id}; POST /letters/{id}/revisions/{rev_id}/restore |
+| `LETTER_NOT_FOUND` | — | Surat tidak ditemukan. | GET /letters/{id}; GET /letters/{id}/docx; GET /letters/{id}/pdf; PATCH /letters/{id}; POST /letters; POST /letters/{id}/duplicate; POST /letters/{id}/request-signing; POST /letters/{id}/revise; POST /letters/{id}/revisions/{rev_id}/restore; POST /letters/{id}/sign; POST /letters/{id}/status |
 | `LETTER_NOT_REQUESTABLE` | — | Surat ini tidak dapat diajukan dari portal. | POST /portal/letters/requests |
 | `LETTER_NOT_SIGNABLE` | — | Surat ini tidak dapat diajukan untuk tanda tangan. | POST /letters/{id}/request-signing; POST /letters/{id}/sign |
 | `LETTER_NUMBER_EXISTS` | — | Nomor surat sudah digunakan pada ruang kerja ini. | POST /letters; POST /letters/{id}/duplicate; POST /letters/{id}/revise |

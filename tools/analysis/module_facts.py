@@ -214,7 +214,7 @@ def split_fns(src: str):
     """{nama_fn: (signature_params, return_type, body)} untuk fn tingkat atas."""
     code = src.split("#[cfg(test)]")[0]
     fns = {}
-    for m in re.finditer(r"\n(?:pub )?(?:async )?fn (\w+)(?:<[^>]*>)?\s*\((.*?)\)\s*(?:->\s*(.*?))?\s*(?:where[^{]*)?\{\n", code, re.S):
+    for m in re.finditer(r"\n(?:pub(?:\([a-z]+\))? )?(?:async )?fn (\w+)(?:<[^>]*>)?\s*\((.*?)\)\s*(?:->\s*(.*?))?\s*(?:where[^{]*)?\{\n", code, re.S):
         start = m.end()
         end = code.find("\n}\n", start)
         fns[m.group(1)] = (m.group(2), (m.group(3) or "").strip(), code[start:end if end != -1 else len(code)])

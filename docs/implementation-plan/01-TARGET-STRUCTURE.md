@@ -66,7 +66,7 @@ Catatan realisasi yang sering ditanyakan:
 |---|---|
 | SDK modul terpisah (`edutren-module-sdk`) | tidak ada; port berupa fungsi `pub` di crate pemilik dan `people::*` di inti |
 | Manifest modul | `<kode>.module.json` di tiap crate, dibangkitkan `tools/analysis/gen_module_manifests.py` |
-| SSO | penyedia OIDC di inti `edutren-core/src/sso.rs`, bukan crate modul (K-35) |
+| SSO | penyedia OIDC di inti `edutren-core/src/sso/`, bukan crate modul (K-35) |
 | Unit systemd | di `infra/systemd/`; unit gateway dan web ditulis `installer.rs` |
 | Paket `.deb` | belum ada (F6.03) |
 | Migrasi modul | tidak dipindah fisik; migrasi inti lama dicatat `legacy` di `core_module_migrations` (K-32) |

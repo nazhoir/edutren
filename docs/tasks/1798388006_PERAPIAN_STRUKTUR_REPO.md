@@ -26,7 +26,14 @@ Langkah 2 (`refactor/web-modules`):
 - [x] Layar dan panel khusus modul (rapor, surat, kartu identitas, website, ujian, jadwal, toko, Google Workspace, dsb.) pindah ke kelompoknya
 - [x] `module_facts.py` membaca konfigurasi dari lokasi baru
 
+Langkah 3 (`refactor/core-split`):
+- [x] `edutren-core/src/sso.rs` (3.432 baris) dipecah: `sso/{mod,util,clients,flow,upstream,edutren_sso}.rs`
+- [x] `mod-academic/src/lib.rs` (4.840 baris) dipecah: `scope`, `portal`, `structure`, `periods`, `schedules`, `assessment`, `teaching_assignments`, `report_cards`, `report_periods`; `lib.rs` tinggal router dan uji (227 baris)
+- [x] `module_facts.py` dan `inventory.py` mengenali `pub(super) fn`/`pub(crate) fn`
+- [ ] Pecah `edutren-core` menjadi crate: ditunda, lihat K-100 butir 7
+
 ## Progress
 - Langkah 1: `make check` lulus semua (keamanan, modul, rencana, berkas hasil generator); 0 tautan Markdown rusak.
 - Langkah 2: registri modul, aksi, layar khusus (48), dan panel (18) dibandingkan sebelum/sesudah lewat foto JSON: identik. `module_facts.json` identik kecuali path berkas yang pindah. `make check` lulus, 485 uji web lulus, check-types 0 galat, build OK.
 - Catatan (tidak diperbaiki, aturan 7): 4 pelanggaran format tanggal lama di kartu identitas, surat, dan rapor kini terlihat oleh uji keseragaman UI dan dicatat sebagai daftar `known` yang hanya boleh menyusut.
+- Langkah 3: isi baris sebelum/sesudah dibandingkan (tak ada baris hilang selain pembungkusan rustfmt). `cargo fmt --check`, `cargo clippy --workspace --all-targets -D warnings`, clippy `edutren-server --no-default-features` bersih; `cargo test --workspace --no-fail-fast` 843 lulus, 3 uji sso hanya butuh `DATABASE_URL` diset (lulus dengan nilai tiruan; CI menyetelnya). `make check` lulus. Uji yang butuh basis data berjalan di CI (DB dev lokal tidak tersedia). Dokumen modul kini juga mencatat kode galat dari fungsi `pub(crate)` yang dulu terlewat.

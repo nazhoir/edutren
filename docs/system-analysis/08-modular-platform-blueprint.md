@@ -31,7 +31,7 @@ disimpan sebagai tabel, dan tidak ada entitlement berbayar.
 | Dependensi antar modul | Dependensi keras statis (`depends_on`), resolusi transitif, copot diblokir bila ada dependent | `ModuleCode::depends_on` [AKTUAL]; koreksi di §4.3 |
 | Penjagaan request | `module_guard` memeriksa peran staf dan modul aktif pada ruang kerja (`MODULE_NOT_ENABLED`). Tidak memasang modul saat request | `middleware.rs:622` [AKTUAL] |
 | Domain | `core_domain_bindings` dengan target `WORKSPACE`, `GROUP`, `MODULE`; resolver Host; `HOST_CONTEXT_MISMATCH`; verifikasi TXT/CNAME; on-demand TLS | `domains.rs` [AKTUAL]; uji ujung-ke-ujung F2.06 |
-| SSO | IdP OIDC minimal di inti; klien IdP eksternal (Google, Microsoft); akun layanan `pk_`; MFA TOTP | `edutren-core/src/sso.rs`, `mfa.rs` [AKTUAL]; K-35, K-36 |
+| SSO | IdP OIDC minimal di inti; klien IdP eksternal (Google, Microsoft); akun layanan `pk_`; MFA TOTP | `edutren-core/src/sso/`, `mfa.rs` [AKTUAL]; K-35, K-36 |
 | Database per modul | 51 skema `m_<modul>` (+ `public` = 52 entri di `MODULE_SCHEMAS`), 240 tabel modul (`module_facts.json`); migrasi per modul lewat `core_module_migrations` | `db.rs`, `migrate/` [AKTUAL 2026-12-21]; 85 FK lintas modul (F3.01) |
 | Sidecar | `module-host` menjalankan proses dengan `env_clear()`; jalur TCP loopback masih ada | `runner.rs:378`, `module_host.rs:306` [AKTUAL]; F3.05 |
 | Mobile | Aplikasi resmi gratis tanpa gerbang langganan; white-label wajib cocok `brand_slug` | `middleware.rs::load_brand_slug` [AKTUAL]; K-67, F2.10 |
@@ -210,7 +210,7 @@ oleh OIDC (§7), bukan cookie.
 
 ## 7. SSO dan Identitas
 
-Keputusan K-35: IdP OIDC minimal di inti (`sso.rs`) dengan Authorization Code + PKCE, dan klien ke IdP eksternal
+Keputusan K-35: IdP OIDC minimal di inti (`sso/`) dengan Authorization Code + PKCE, dan klien ke IdP eksternal
 (Google, Microsoft). Keputusan K-36: akun layanan dengan kunci `pk_` dan MFA TOTP. Rahasia provider hanya di env
 `EDUTREN_SSO_*`.
 

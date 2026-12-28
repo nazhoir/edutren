@@ -813,6 +813,7 @@ Unik: `UNIQUE (scope_id, sku)`
 | `DUPLICATE_SALE` | — | Transaksi dengan nonce ini sudah tercatat. | POST /pos |
 | `EMPTY_SALE` | — | Penjualan harus punya item. | POST /pos |
 | `FINGERPRINT_REQUIRED` | — | Pembayaran sidik jari memerlukan fingerprint_id dari perangkat. | POST /pos |
+| `INSUFFICIENT_STOCK` | — | Stok {} tinggal {}. | POST /pos |
 | `INVALID_PAYMENT_METHOD` | — | Metode harus CASH, QRIS, WALLET_CARD, atau WALLET_FINGERPRINT. | POST /pos |
 | `INVALID_SALE_ITEM` | — | Jumlah dan harga item tidak valid. | POST /pos |
 | `ITEM_NAME_REQUIRED` | — | item_name wajib diisi saat Inventory tidak aktif. | POST /pos |
@@ -829,14 +830,19 @@ Unik: `UNIQUE (scope_id, sku)`
 | `POS_ITEM_MOVED` | — | Barang tidak dapat dipindah ke pembelian lain. | PATCH /pos/purchase-items/{id} |
 | `POS_OTHER_CONSIGNOR` | — | {product} adalah barang titipan {consignor}. Buat barang sendiri untuk pemasok ini, atau ganti penitipnya di data barang. | POST /pos/purchases/{id}/status |
 | `POS_OUTLET_CLOSED` | — | Outlet ini sedang ditutup. Pilih outlet yang dibuka. | POST /pos/shifts |
+| `POS_PRODUCT_INACTIVE` | — | {} sudah tidak dijual. | POST /pos |
 | `POS_PRODUCT_NOT_CONSIGNED` | — | Pilih produk yang bertanda Barang titipan. | POST /pos/consignment/entries |
+| `POS_PRODUCT_NOT_FOUND` | — | Produk tidak ditemukan di toko ini. Muat ulang layar kasir. | POST /pos |
 | `POS_PURCHASE_EMPTY` | — | Tambahkan barang yang dibeli dulu. | POST /pos/purchases/{id}/status |
 | `POS_PURCHASE_HAS_ITEMS` | — | Barang di pembelian ini milik outlet sebelumnya. Hapus barangnya dulu. | PATCH /pos/purchases/{id} |
 | `POS_QUANTITY_INVALID` | — | Jumlah terlalu besar. | POST /pos/consignment/entries; POST /pos/products/{id}/stock |
 | `POS_RECEIVED_BEFORE_ORDER` | — | Tanggal terima tidak boleh sebelum tanggal pesan. | POST /pos/purchases/{id}/status |
+| `POS_SALE_TWO_OUTLETS` | — | Satu penjualan hanya untuk barang dari satu outlet. | POST /pos |
 | `POS_SHIFT_ALREADY_OPEN` | — | — | POST /pos/shifts |
 | `POS_SHIFT_NOTE_REQUIRED` | — | Uang di laci kurang dari catatan penjualan. Hitung ulang, atau tulis sebabnya di sini. | POST /pos/shifts/{id}/close |
 | `POS_SHIFT_NOT_YOURS` | — | Ini shift kasir lain. Hanya kasirnya atau pengelola toko yang dapat menutup dan menyetornya. | POST /pos/shifts/{id}/close; POST /pos/shifts/{id}/deposit |
+| `POS_SHIFT_OTHER_OUTLET` | — | Shift Anda terbuka di outlet lain. Tutup dulu, lalu buka shift di outlet ini. | POST /pos |
+| `POS_SHIFT_REQUIRED` | — | Buka shift kasir dulu sebelum menjual barang toko. | POST /pos |
 | `POS_SHIFT_SELF_VERIFY` | — | Shift Anda sendiri diperiksa orang lain: pengelola toko, bendahara, atau admin. | POST /pos/shifts/{id}/verify |
 | `PRICE_REQUIRED` | — | price_minor wajib diisi saat Inventory tidak aktif. | POST /pos |
 | `REASON_REQUIRED` | — | Alasan pembatalan wajib diisi. | POST /pos/{id}/void |

@@ -289,6 +289,7 @@ _Tidak ada FK._
 | `ACADEMIC_HOMEROOM_NOT_FOUND` | — | Guru tidak ditemukan pada ruang kerja ini. | POST /academic/schedules; POST /academic/schedules/{id}/substitutions; PUT /academic/timetable/groups/{id}/assignments; PUT /academic/timetable/teachers/{id}/code; PUT /academic/timetable/teachers/{id}/days |
 | `ACADEMIC_PERIOD_NOT_FOUND` | — | Semester tidak ditemukan pada ruang kerja ini. | GET /academic/timetable; POST /academic/timetable/copy; POST /academic/timetable/generate |
 | `ACADEMIC_REFERENCE_NOT_FOUND` | — | Mata pelajaran tidak ditemukan pada ruang kerja ini. | PUT /academic/timetable/groups/{id}/assignments |
+| `ACADEMIC_ROOM_BUSY` | FR-EDU-05 | — | POST /academic/schedules |
 | `ACADEMIC_SCHEDULE_CONFLICT` | FR-EDU-05 | Jadwal bentrok dengan guru atau rombel lain pada jam, pekan, dan kelompok yang sama. | PATCH /academic/timetable/entries/{id}; POST /academic/schedules; POST /academic/timetable/copy; POST /academic/timetable/entries; PUT /academic/timetable/groups/{id}/assignments |
 | `ACADEMIC_SCHEDULE_NOT_FOUND` | — | Jadwal tidak ditemukan pada ruang kerja ini. | DELETE /academic/timetable/entries/{id}; POST /academic/schedules/{id}/substitutions |
 | `ACADEMIC_SCHEDULE_PERIOD_MISMATCH` | FR-EDU-05 | Periode jadwal harus sama dengan periode rombel. | POST /academic/schedules |
@@ -307,6 +308,7 @@ _Tidak ada FK._
 | `TIMETABLE_HOURS_IN_USE` | — | Hari {name} masih punya jadwal, misalnya {} di {}. Pindahkan atau hapus dulu. | PUT /academic/timetable/hours |
 | `TIMETABLE_ROOM_INVALID` | — | Nama ruang maksimal 60 karakter. | PATCH /academic/timetable/entries/{id}; POST /academic/timetable/entries |
 | `TIMETABLE_SUBJECT_REPEATED` | — | Ada mapel yang diisi dua kali untuk kelas ini. Hapus salah satunya, atau beri label kelompok bila siswanya dibagi. | PUT /academic/timetable/groups/{id}/assignments |
+| `TIMETABLE_VIEW_ONLY` | FR-EDU-05 | Peran Anda hanya dapat melihat jadwal. Perubahan dilakukan admin lembaga, kepala, atau tata usaha. | DELETE /academic/timetable/entries/{id}; PATCH /academic/timetable/entries/{id}; POST /academic/schedules; POST /academic/schedules/{id}/substitutions; POST /academic/timetable/clear; POST /academic/timetable/copy; POST /academic/timetable/entries; POST /academic/timetable/generate; PUT /academic/timetable/groups/{id}/assignments; PUT /academic/timetable/hours; PUT /academic/timetable/teachers/{id}/code; PUT /academic/timetable/teachers/{id}/days |
 
 ### A.8 Konfigurasi UI web generik
 

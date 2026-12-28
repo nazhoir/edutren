@@ -1090,6 +1090,8 @@ Prinsip pemilihan, berurutan:
   3. Berkas pemasangan yang dirujuk dari luar repo tidak dipindah (`01-TARGET-STRUCTURE.md` §3). Skrip dan berkas khusus pengembangan ada di `infra/dev/`.
   4. Task file ada di `docs/tasks/`. `Makefile` di akar repo menjadi satu-satunya daftar gerbang; CI memanggil target yang sama.
   5. Kode web satu modul dikelompokkan di `frontend/apps/web/src/lib/modules/<kelompok>/`: konfigurasi layar `<kode>.ts`, aksi tabel `actions.ts`, layar dan panel khusus di `screens/` dan `panels/`. `lib/app` hanya memegang kerangka, layar generik, dan gabungan registri (`ACTIONS`, `customScreens.ts`, `panelSpecs.ts`).
+  6. Berkas Rust di atas ±3.000 baris dipecah per fitur menjadi submodul di crate yang sama, dengan `pub use <sub>::*` di induk sehingga path publik tidak berubah (`edutren-core/src/sso/`, `mod-academic/src/{periods,structure,schedules,assessment,...}.rs`). Alat analisis membaca fungsi `pub(super)`/`pub(crate)`.
+  7. `edutren-core` belum dipecah menjadi crate auth/lisensi/modul. 39 modulnya saling bergantung melingkar (misalnya `config` → `sso` → `auth` → `middleware` → `state` → `domains`/`module_host` → `config`), dan crate Rust tidak boleh saling bergantung. Pemecahan baru bisa dilakukan setelah sisi itu diputus: tipe konfigurasi SSO keluar dari `sso`, `AppState` dipisah dari layanan yang memakainya. Itu tugas tersendiri dengan uji perilaku, bukan pemindahan berkas.
 - **Rujukan**: [1798388006](../tasks/1798388006_PERAPIAN_STRUKTUR_REPO.md).
 
 ## Riwayat konsolidasi

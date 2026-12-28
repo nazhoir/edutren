@@ -4,8 +4,8 @@ Yang perlu Anda isi hanya **alamat situs**. Sandi database, kunci, alamat dashbo
 
 | Panel | Berkas compose | Yang diisi |
 |---|---|---|
-| Coolify | [`infra/coolify/docker-compose.yml`](../../infra/coolify/docker-compose.yml) | Domain |
-| Dokploy, Portainer, panel lain | [`infra/docker-compose.selfhosted.yml`](../../infra/docker-compose.selfhosted.yml) | Domain dan `PUBLIC_APP_URL` |
+| Coolify | [`infra/compose/docker-compose.coolify.yml`](../../infra/compose/docker-compose.coolify.yml) | Domain |
+| Dokploy, Portainer, panel lain | [`infra/compose/docker-compose.selfhosted.yml`](../../infra/compose/docker-compose.selfhosted.yml) | Domain dan `PUBLIC_APP_URL` |
 
 Untuk VPS biasa tanpa panel, pakai [docker-compose.md](./docker-compose.md).
 
@@ -26,7 +26,7 @@ Untuk VPS biasa tanpa panel, pakai [docker-compose.md](./docker-compose.md).
 Nama tombol di bawah mengikuti Coolify 4.7.
 
 1. Buka proyek, tambah resource baru, lalu pilih **Docker Compose Empty**.
-2. Tempel seluruh isi [`infra/coolify/docker-compose.yml`](../../infra/coolify/docker-compose.yml), lalu simpan.
+2. Tempel seluruh isi [`infra/compose/docker-compose.coolify.yml`](../../infra/compose/docker-compose.coolify.yml), lalu simpan.
 3. Buka **Domains**. Layanan `web` sudah mendapat alamat sementara. Ganti dengan domain Anda:
 
    | Isian | Nilai |
@@ -45,7 +45,7 @@ Nama tombol di bawah mengikuti Coolify 4.7.
 Nama tombol di bawah mengikuti Dokploy 0.31.
 
 1. Buka proyek, pilih **Create Service**, lalu **Compose**. Biarkan **Compose Type** pada **Docker Compose**, bukan **Stack**.
-2. Tempel seluruh isi [`infra/docker-compose.selfhosted.yml`](../../infra/docker-compose.selfhosted.yml) sebagai sumber **Raw**, lalu simpan. Bila memakai sumber Git: repositori `https://github.com/nazhoir/edutren.git`, cabang `main`, Compose Path `./infra/docker-compose.selfhosted.yml`.
+2. Tempel seluruh isi [`infra/compose/docker-compose.selfhosted.yml`](../../infra/compose/docker-compose.selfhosted.yml) sebagai sumber **Raw**, lalu simpan. Bila memakai sumber Git: repositori `https://github.com/nazhoir/edutren.git`, cabang `main`, Compose Path `./infra/compose/docker-compose.selfhosted.yml` (dulu `./infra/docker-compose.selfhosted.yml`; aplikasi lama mengganti path ini sekali, volume tetap karena Dokploy memakai nama proyeknya sendiri).
 3. Buka tab **Environment**, isi satu baris ini dengan domain Anda, lalu simpan:
 
    ```dotenv

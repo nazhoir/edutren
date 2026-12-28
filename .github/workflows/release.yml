@@ -30,9 +30,9 @@ jobs:
       matrix:
         include:
           - name: api
-            dockerfile: infra/Dockerfile.backend
+            dockerfile: infra/docker/Dockerfile.backend
           - name: web
-            dockerfile: infra/Dockerfile.web
+            dockerfile: infra/docker/Dockerfile.web
     steps:
       - uses: actions/checkout@v6
       - uses: docker/setup-buildx-action@v3

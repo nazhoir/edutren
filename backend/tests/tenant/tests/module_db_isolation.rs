@@ -1,7 +1,7 @@
 //! F3.05: per-module database roles. Tests: a module process cannot read other modules' schemas, and cannot
 //! read the core credential tables.
 //!
-//! Needs module roles already created with `infra/module-db-roles.sh` in the test database, and
+//! Needs module roles already created with `infra/postgres/module-db-roles.sh` in the test database, and
 //! `EDUTREN_MODULE_DB_SECRET` (the same secret as the script). Without both, the test is skipped.
 
 use edutren_core::module_db::module_database_url;

@@ -32,7 +32,7 @@ Penanda: **[AKTUAL]** terverifikasi di repo, **[SUMBER]** dari riset luar (tauta
 | Sidecar saat ini | proses anak (`tokio::process::Command`, `kill_on_drop`), TCP `127.0.0.1:8100+indeks`, tanpa restart, **tanpa `env_clear()`** | `module_host.rs:68-73` |
 | Konsekuensi `KillMode=control-group` | sidecar mati bersama gateway; **setiap perubahan modul memerlukan `systemctl restart edutren`** | `installer.rs` (pesan: "Setiap perubahan modul butuh restart") |
 | Penempatan jarak jauh | `core_module_placements` (service → `base_url`) | migrasi `20261209000240` |
-| Image dasar | `debian:bookworm-slim` | `infra/Dockerfile.backend` |
+| Image dasar | `debian:bookworm-slim` | `infra/docker/Dockerfile.backend` |
 | CI | `ubuntu-latest` | `.github/workflows/ci.yml` |
 | Pengunduhan biner | superadmin, HTTPS, batas ukuran, checksum `.sha256` dari origin yang sama | `module_artifacts.rs` |
 

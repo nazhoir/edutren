@@ -153,7 +153,7 @@ Prinsip pemilihan, berurutan:
   5. Pengecualian transaksi sistem (`begin_system_tx`, F1.04, disetujui pemilik 2026-12-20) hanya untuk pembacaan yang memang lintas ruang kerja atau terjadi sebelum konteks diketahui: penentuan merek (`fetch_brand_slug`) dan host, status setup publik, keanggotaan milik pengguna sendiri (`fetch_user_contexts`, `mfa::required_by_policy`, dibatasi `user_id`), serta pemeriksaan keunikan lintas ruang kerja (`brand_slug`, hostname binding domain). Pembacaan data milik ruang kerja sendiri memakai konteks tenant (`begin_tenant_tx`/`scope_tx`).
   6. Migrasi modul dijalankan peran migrasi. Setelah migrasi modul diterapkan, runner memberi `edutren_app` USAGE dan DML atas skema `m_<modul>` (sama dengan skema bawaan), sehingga paket yang dipasang saat runtime tetap terbaca aplikasi (`migrate::grant_module_schema`).
 - **Alasan**: satu jalur kode, satu runner migrasi, pengoperasian sederhana.
-- **Celah yang diterima**: 112 pembacaan ulang tanpa predikat scope (`tools/analysis/scope_debt.json`, F1.03). RLS 4 tabel inti ber-scope (`core_context_memberships`, `core_mobile_brand_configs`, `core_workspace_domains`, `core_workspace_modules`) ada di migrasi `20261210000095`; diterapkan di basis data test dan `edutren_dev` (dev: otomatis oleh migrasi start gateway 2026-12-19 23:50 WIB, dikonfirmasi pemilik 2026-12-20; F1.04).
+- **Celah yang diterima**: 112 pembacaan ulang tanpa predikat scope (`tools/check/scope_debt.json`, F1.03). RLS 4 tabel inti ber-scope (`core_context_memberships`, `core_mobile_brand_configs`, `core_workspace_domains`, `core_workspace_modules`) ada di migrasi `20261210000095`; diterapkan di basis data test dan `edutren_dev` (dev: otomatis oleh migrasi start gateway 2026-12-19 23:50 WIB, dikonfirmasi pemilik 2026-12-20; F1.04).
 
 ### D-10 — Distribusi
 - **Status**: DIPUTUSKAN (delegasi).
@@ -254,7 +254,7 @@ Prinsip pemilihan, berurutan:
 
 ### K-25 — Dependensi manifest
 - **Status**: REKOMENDASI (delegasi).
-- **Isi**: `dependencies.requires/recommends` di manifest mengikuti tabel target dokumen 09 §9, bukan `ModuleCode::depends_on`. Selisih keduanya dicetak `tools/analysis/gen_module_manifests.py` dan diselaraskan di F3.04.
+- **Isi**: `dependencies.requires/recommends` di manifest mengikuti tabel target dokumen 09 §9, bukan `ModuleCode::depends_on`. Selisih keduanya dicetak `tools/gen/gen_module_manifests.py` dan diselaraskan di F3.04.
 - **Alasan**: dokumen 09 menetapkan prasyarat sebenarnya (mis. `expenses` butuh `approvals`, `time_off` cukup `employees`).
 
 ### K-26 — Tanda tangan paket dan index modul wajib
@@ -293,7 +293,7 @@ Prinsip pemilihan, berurutan:
      - `boarding` menuntut kapabilitas `boarding`;
      - `industry` menuntut `vocational`.
   2. Label `fit` (`required`, `recommended`, `optional`, `hidden`) hanya mengatur urutan katalog, tidak memblokir.
-  3. Matriks diubah di `tools/analysis/gen_module_manifests.py` lalu manifest dibangkitkan ulang, tanpa menyentuh kode Rust.
+  3. Matriks diubah di `tools/gen/gen_module_manifests.py` lalu manifest dibangkitkan ulang, tanpa menyentuh kode Rust.
 
 ### K-29 — Grup modul dan operasi siklus hidup
 - **Status**: DITERAPKAN (delegasi).
@@ -327,7 +327,7 @@ Prinsip pemilihan, berurutan:
   2. Migrasi modul dari `<EDUTREN_MODULES_DIR>/migrations/<module_id>/NNNN_nama.sql`, satu transaksi per berkas, di bawah `pg_advisory_lock` per modul, dicatat di `core_module_migrations` (`module_id`, `version`, `name`, `checksum`, `legacy`, `applied_at`, `execution_ms`).
   3. Checksum SHA-256 berbeda untuk versi tercatat ditolak `409 MODULE_MIGRATION_CHECKSUM`: perubahan skema harus versi baru.
   4. Migrasi inti lama dicatat `legacy = TRUE` dan dipetakan ke modul pemilik tabel menurut manifest `data.tables`.
-- **Rujukan**: `backend/crates/edutren-core/src/migrate/`, `tools/analysis/gen_module_migration.py`.
+- **Rujukan**: `backend/crates/edutren-core/src/migrate/`, `tools/gen/gen_module_migration.py`.
 - **Celah yang diterima**: siklus pasang–copot–upgrade belum diuji di instalasi bersih (F3.09).
 
 ### K-33 — Arsip modul dan hapus permanen
@@ -484,7 +484,7 @@ Prinsip pemilihan, berurutan:
 ### K-37 — Berbagi data Yayasan–lembaga
 - **Status**: DITERAPKAN (delegasi).
 - **Isi**:
-  1. Dataset dideklarasikan di `sharing.datasets` manifest (dibangkitkan `tools/analysis/gen_module_manifests.py`) dan dibaca `module_catalog::sharing_datasets()`.
+  1. Dataset dideklarasikan di `sharing.datasets` manifest (dibangkitkan `tools/gen/gen_module_manifests.py`) dan dibaca `module_catalog::sharing_datasets()`.
   2. Kebijakan `core_sharing_policies` ber-RLS + FORCE, berlaku setelah **kedua sisi** menyetujui, dapat dicabut sepihak seketika. Pasangan kebijakan hanya antara Yayasan dan lembaga `MANAGED` miliknya (`core_institutions`), tidak dari body.
   3. `GET /api/v1/shared/{dataset}` membaca baris pemilik dalam satu transaksi sistem dengan predikat scope eksplisit, menerapkan masker/agregasi, dan menulis `core_sharing_access_log` append-only. Tanpa kebijakan aktif dijawab `404 SHARING_POLICY_NOT_FOUND` tanpa menyebut pemilik.
   4. Akses antar-lembaga hanya lewat Yayasan (pemilik → Yayasan → penerima) dengan mode tersempit dan masker gabungan.
@@ -981,7 +981,7 @@ Prinsip pemilihan, berurutan:
   2. **`docs/modules/catalog.json` dibangkitkan dari manifes** dan disalin ke edutren-website. Uji di situs membandingkan salinan itu dengan cabang `main` repo ini, lalu membandingkan daftar, nama, bidang, dan ikon situs dengan salinannya.
   3. **Kode lama tetap dibaca** (`e-vote`, `research`, `qa`, `pddikti`) karena lisensi yang sudah terbit memuatnya.
   4. **Tanda "segera hadir" diatur di situs**, tidak ikut katalog.
-- **Rujukan**: `tools/analysis/gen_module_catalog.py`, `edutren-shared/src/modules.rs`, [1798062513](../tasks/1798062513_KUITANSI_JADWAL_SANDI_GOOGLE_WORKSPACE.md).
+- **Rujukan**: `tools/gen/gen_module_catalog.py`, `edutren-shared/src/modules.rs`, [1798062513](../tasks/1798062513_KUITANSI_JADWAL_SANDI_GOOGLE_WORKSPACE.md).
 
 ### K-89 — Isi cadangan ruang kerja
 - **Status**: BERLAKU (2026-12-24). Pemilik meminta isinya dilengkapi; rincian di bawah dipilih pelaksana.
@@ -1045,15 +1045,15 @@ Prinsip pemilihan, berurutan:
 - **Isi**:
   1. **Satu isian wajib**: `PUBLIC_APP_URL`. Di Coolify nilainya mengikuti domain. `EDUTREN_VERSION` satu-satunya isian opsional yang disebut di compose.
   2. **Rahasia dibuat `db-init`** dan disimpan di volume `app_config`. Environment menang atas simpanan, sehingga pemasangan lama tidak berubah.
-  3. **Variabel baru harus punya bawaan di server** atau dibuat `db-init`; jangan menambah `${NAMA}` di compose. Penjaganya `tools/analysis/gen_coolify_compose.py --check`.
+  3. **Variabel baru harus punya bawaan di server** atau dibuat `db-init`; jangan menambah `${NAMA}` di compose. Penjaganya `tools/gen/gen_coolify_compose.py --check`.
 - **Celah yang diterima**: rahasia tidak terlihat di layar panel; salinannya diambil dari `/app/.env` di container `api`.
-- **Rujukan**: `infra/docker-compose.selfhosted.yml`, `infra/coolify/docker-compose.yml`, [1798101499](../tasks/1798101499_PANDUAN_DOKPLOY_COOLIFY.md).
+- **Rujukan**: `infra/compose/docker-compose.selfhosted.yml`, `infra/compose/docker-compose.coolify.yml`, [1798101499](../tasks/1798101499_PANDUAN_DOKPLOY_COOLIFY.md).
 
 ### K-96 — Isi image API
 - **Status**: BERLAKU (2026-12-25). Usulan pelaksana, disetujui pemilik.
 - **Isi**: image `edutren-api` hanya memuat `edutren-server` dengan semua modul di dalamnya. Biner `edutren-mod-*` dan `edutren-module-unit` (4,7 GB dari 5,3 GB) tidak disertakan karena mode bawaan tidak memakainya.
 - **Celah yang diterima**: `EDUTREN_MODULES=sidecar` tidak didukung di container. Modul di server lain memakai paket biner sampai image node modul ada.
-- **Rujukan**: `infra/Dockerfile.backend`, [1798101499](../tasks/1798101499_PANDUAN_DOKPLOY_COOLIFY.md).
+- **Rujukan**: `infra/docker/Dockerfile.backend`, [1798101499](../tasks/1798101499_PANDUAN_DOKPLOY_COOLIFY.md).
 
 ### K-97 — Pembersihan berkas dan kode tak terpakai
 - **Status**: BERLAKU (2026-12-25). Usulan pelaksana, disetujui pemilik.
@@ -1061,7 +1061,7 @@ Prinsip pemilihan, berurutan:
   1. Kerangka `services/face-recognition` dihapus karena menyimpan data wajah di server, bertentangan dengan K-68. `cbt-lan-node` dan `neofeeder-bridge` tetap disimpan.
   2. Rincian mesin dev pemilik dicatat di `AGENTS.local.md`, yang tidak masuk Git. Repo ini publik.
   3. Laporan mentah pemindaian keamanan tidak disimpan di repo; cukup ringkasannya di task file.
-  4. Generator potongan migrasi hanya satu: `tools/analysis/gen_module_migration.py`.
+  4. Generator potongan migrasi hanya satu: `tools/gen/gen_module_migration.py`.
 - **Celah yang diterima**: berkas yang dihapus masih terbaca di riwayat Git.
 - **Rujukan**: [1798203345](../tasks/1798203345_PEMBERSIHAN_REPO.md).
 
@@ -1087,7 +1087,8 @@ Prinsip pemilihan, berurutan:
 - **Isi**:
   1. Edutren tetap satu server yang dibagi per modul (crate `mod-*`, skema `m_<modul>`), bukan service terpisah. Service sendiri hanya untuk perangkat dan jembatan (`backend/services/`) serta penempatan modul K-31.
   2. Tiga repo tetap terpisah: `edutren` publik, `edutren-website` dan `edutren-mobile` privat.
-  3. Berkas pemasangan yang dirujuk dari luar repo tidak dipindah (`01-TARGET-STRUCTURE.md` §3). Skrip dan berkas khusus pengembangan ada di `infra/dev/`.
+  3. Skrip dan berkas khusus pengembangan ada di `infra/dev/`, Dockerfile di `infra/docker/`, skrip peran DB modul di `infra/postgres/`, dan berkas compose (`docker-compose.selfhosted.yml`, `.host-ports.yml`, `.build.yml`, `.coolify.yml`, `.env.selfhosted.example`) di `infra/compose/` (keputusan pemilik). Nama proyek compose dipatok `name: infra` supaya volume server lama (`infra_postgres_data`, ...) tetap dipakai; server yang menjalankan dari klon git memindah `infra/.env` ke `infra/compose/.env` sekali, dan panel Dokploy bersumber Git mengganti Compose Path (`docker-compose.md` §8, `dokploy-coolify.md`).
+  9. Alat analisis dibagi tiga: `tools/analysis/` memegang fakta kode bersama (`module_facts.py`, `inventory.py`, `fkscan.py`, `gen_inventory_md.py`) dan keluaran `out/`; `tools/gen/` memegang generator `gen_*.py`; `tools/check/` memegang gerbang (`check_*.py`, `db_lint.py`, `scope_lint.py`, `pii_log_lint.py`, `lang_gate.py`) beserta daftar bekunya. Skrip saling mengimpor lewat `sys.path` yang memuat ketiga folder. Catatan di `docs/modules/catalog.json` tetap menyebut path lama karena salinan di `edutren-website` dibandingkan byte demi byte dengan `main`.
   4. Task file ada di `docs/tasks/`. `Makefile` di akar repo menjadi satu-satunya daftar gerbang; CI memanggil target yang sama.
   5. Kode web satu modul dikelompokkan di `frontend/apps/web/src/lib/modules/<kelompok>/`: konfigurasi layar `<kode>.ts`, aksi tabel `actions.ts`, layar dan panel khusus di `screens/` dan `panels/`. `lib/app` hanya memegang kerangka (`shell/`), layar dan input generik (`data/`), pengaturan (`settings/`), portal (`portal/`), dan gabungan registri (`ACTIONS`, `customScreens.ts`, `panelSpecs.ts`).
   6. Berkas Rust di atas ±3.000 baris dipecah per fitur menjadi submodul di crate yang sama, dengan `pub use <sub>::*` di induk sehingga path publik tidak berubah (`edutren-core/src/sso/`, `mod-academic/src/{periods,structure,schedules,assessment,...}.rs`). Alat analisis membaca fungsi `pub(super)`/`pub(crate)`.

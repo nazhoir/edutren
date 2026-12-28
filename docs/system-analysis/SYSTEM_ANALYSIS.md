@@ -126,9 +126,9 @@ kelengkapan fungsional tiap modul (F4). Daftar kerja terperinci ada di [TASKS.md
 | Item | Bukti |
 |---|---|
 | Dev stack | `infra/dev/docker-compose.yml`: `postgres`, `redis`, `minio` |
-| Self-hosted | `infra/docker-compose.selfhosted.yml`: `db`, `api`, `web` |
+| Self-hosted | `infra/compose/docker-compose.selfhosted.yml`: `db`, `api`, `web` |
 | SaaS | `infra/docker-compose.saas.yml`: `db` (+ API ganda di balik LB, lihat `docs/README.md`) |
-| Image | `infra/Dockerfile.backend`, `infra/Dockerfile.web` |
+| Image | `infra/docker/Dockerfile.backend`, `infra/docker/Dockerfile.web` |
 | CI | `.github/workflows/ci.yml`: job backend (fmt check, clippy `-D warnings`, test, apply migration) dan job frontend; `whitelabel-mobile-factory.yml` untuk build mobile |
 | CI frontend | Job `frontend` hanya menjalankan `bun install --frozen-lockfile` dan `bun run check-types`. Tidak ada test atau build web/mobile di CI [F] |
 | Load test | `infra/loadtest/k6-smoke.js` + `k6-summary.json` |

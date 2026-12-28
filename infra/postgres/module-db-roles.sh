@@ -11,7 +11,7 @@
 # The secret and passwords are never printed and never put in process arguments (read from env / stdin).
 #
 # Usage (from the repo root):
-#   EDUTREN_MODULE_DB_SECRET=...  infra/module-db-roles.sh [--container NAME] [--db NAME]
+#   EDUTREN_MODULE_DB_SECRET=...  infra/postgres/module-db-roles.sh [--container NAME] [--db NAME]
 #
 #   --container NAME  run psql inside a podman container (dev mode), e.g. edutren-db
 #   --db NAME         the target database (required, e.g. edutren_dev or the production database)

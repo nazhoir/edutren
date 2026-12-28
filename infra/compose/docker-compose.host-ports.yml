@@ -2,7 +2,7 @@
 # Do NOT include this file on Coolify or Dokploy, where the panel's proxy reaches the containers
 # directly.
 #
-#   cd infra && docker compose -f docker-compose.selfhosted.yml -f docker-compose.host-ports.yml up -d
+#   cd infra/compose && docker compose -f docker-compose.selfhosted.yml -f docker-compose.host-ports.yml up -d
 
 services:
   db:

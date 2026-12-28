@@ -10,8 +10,8 @@ Aturan semantik yang diperiksa:
   - setiap event punya penerbit dan minimal satu konsumen.
 
 Pemakaian:
-    python tools/analysis/gen_event_catalog.py           # tulis katalog
-    python tools/analysis/gen_event_catalog.py --check   # fails when stale
+    python tools/gen/gen_event_catalog.py           # tulis katalog
+    python tools/gen/gen_event_catalog.py --check   # fails when stale
 """
 from __future__ import annotations
 
@@ -22,16 +22,18 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
+ANALYSIS = REPO / "tools" / "analysis"
+GEN = REPO / "tools" / "gen"
 CATALOG = REPO / "docs" / "system-analysis" / "specs" / "events-catalog.json"
 NAME = re.compile(r"^([a-z][a-z0-9_]{1,39})\.[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*\.v[0-9]+$")
 
-sys.path.insert(0, str(HERE))
+sys.path[:0] = [str(HERE), str(ANALYSIS), str(GEN), str(REPO / "tools" / "check")]
 import gen_module_manifests as gen  # noqa: E402
 
 
 def manifests() -> dict[str, dict]:
     facts_by_module = json.loads(
-        (HERE / "out" / "module_facts.json").read_text(encoding="utf-8")
+        (ANALYSIS / "out" / "module_facts.json").read_text(encoding="utf-8")
     )["modules"]
     return {
         module: json.loads(

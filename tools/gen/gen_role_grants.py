@@ -7,8 +7,8 @@ daftar `grants` tiap peran identik dengan backend. Deskripsi, label, dan atribut
 lain dipertahankan.
 
 Pemakaian:
-  python3 tools/analysis/gen_role_grants.py           # rewrite
-  python3 tools/analysis/gen_role_grants.py --check   # exits 1 when stale
+  python3 tools/gen/gen_role_grants.py           # rewrite
+  python3 tools/gen/gen_role_grants.py --check   # exits 1 when stale
 """
 from __future__ import annotations
 
@@ -115,7 +115,7 @@ def main() -> int:
             return re.sub(r"\s*,\s*\]", "]", text).strip()
 
         if norm(new) != norm(ts):
-            print("ROLE_GRANTS FE basi; jalankan: python3 tools/analysis/gen_role_grants.py")
+            print("ROLE_GRANTS FE basi; jalankan: python3 tools/gen/gen_role_grants.py")
             print("Peran berubah:", ", ".join(changed))
             return 1
         print("ROLE_GRANTS FE sinkron dengan backend.")

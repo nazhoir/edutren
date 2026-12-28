@@ -25,9 +25,9 @@ menandai statusnya terhadap kode (Ada / Sebagian / Belum).
 
 ```
 python tools/analysis/module_facts.py              # baca ulang fakta dari kode
-python tools/analysis/gen_module_specs.py          # segarkan Lampiran A dan indeks di bawah
-python tools/analysis/gen_module_specs.py --check  # gerbang CI
-python tools/analysis/gen_module_specs.py --brief <kode>   # ringkasan fakta saat menulis
+python tools/gen/gen_module_specs.py          # segarkan Lampiran A dan indeks di bawah
+python tools/gen/gen_module_specs.py --check  # gerbang CI
+python tools/gen/gen_module_specs.py --brief <kode>   # ringkasan fakta saat menulis
 ```
 
 `--check` gagal bila: dokumen modul hilang, judul wajib hilang, Lampiran A tertinggal dari kode,
@@ -225,4 +225,4 @@ gratis) tetap berlaku.
 
 ### Status kelengkapan
 
-Seluruh item aktif di atas (64 kode modul) sudah memiliki manifest dan spesifikasi modul (`docs/modules/<kode>.md`). Item `Federasi` dihapus permanen sesuai K-39. Daftar kode, nama, dan kategori yang dipakai bersama situs ada di [catalog.json](./catalog.json) (dibangkitkan `tools/analysis/gen_module_catalog.py`; repo edutren-website menyalin dan membandingkannya lewat uji). Rincian gap implementasi per modul ada di bagian 14 tiap dokumen modul.
+Seluruh item aktif di atas (64 kode modul) sudah memiliki manifest dan spesifikasi modul (`docs/modules/<kode>.md`). Item `Federasi` dihapus permanen sesuai K-39. Daftar kode, nama, dan kategori yang dipakai bersama situs ada di [catalog.json](./catalog.json) (dibangkitkan `tools/gen/gen_module_catalog.py`; repo edutren-website menyalin dan membandingkannya lewat uji). Rincian gap implementasi per modul ada di bagian 14 tiap dokumen modul.

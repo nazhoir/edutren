@@ -8,5 +8,5 @@ backend/crates/modules/*/api/*.openapi.json linguist-generated
 frontend/apps/web/src/lib/app/capabilities.ts linguist-generated
 frontend/apps/web/src/lib/shared/schema/schema.generated.ts linguist-generated
 frontend/apps/web/src/lib/shared/ui/moduleIcons.generated.ts linguist-generated
-infra/coolify/docker-compose.yml linguist-generated
+infra/compose/docker-compose.coolify.yml linguist-generated
 docs/modules/catalog.json linguist-generated

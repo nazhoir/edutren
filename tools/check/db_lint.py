@@ -2,8 +2,8 @@
 """Lint modularitas database + gerbang daftar hutang beku.
 
 Pemakaian:
-  python tools/analysis/db_lint.py            # periksa terhadap db_debt.json (CI)
-  python tools/analysis/db_lint.py --write    # rewrite the frozen list (only after review)
+  python tools/check/db_lint.py            # periksa terhadap db_debt.json (CI)
+  python tools/check/db_lint.py --write    # rewrite the frozen list (only after review)
 
 Pemeriksaan:
   1. Tabel tanpa pemilik (prefiks tak dikenal) di migrasi.
@@ -25,7 +25,9 @@ from pathlib import Path
 
 HERE = Path(__file__).parent
 REPO = HERE.parents[1]
-sys.path.insert(0, str(HERE))
+ANALYSIS = REPO / "tools" / "analysis"
+GEN = REPO / "tools" / "gen"
+sys.path[:0] = [str(HERE), str(ANALYSIS), str(GEN), str(REPO / "tools" / "check")]
 from fkscan import owner, scan  # noqa: E402
 
 DEBT = HERE / "db_debt.json"

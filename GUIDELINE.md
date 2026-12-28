@@ -49,10 +49,10 @@ frontend/                        Bun workspace + Turborepo
   apps/web/                      SvelteKit 5 (adapter-node)
   packages/{api-client,schemas,i18n-terms,ui,config}
   (aplikasi mobile Expo berada di repo privat terpisah: ../edutren-mobile)
-infra/                           skrip dev (dev-*.sh), bootstrap-linux.sh, compose dev/self-hosted, Dockerfile.backend/web,
+infra/                           skrip dev (dev-*.sh), bootstrap-linux.sh, compose self-hosted, docker/ (Dockerfile.backend/web), dev/,
                                  systemd/, postgres/, cloudflared/, loadtest/, scripts/build-module-artifacts.sh
 docs/                            dokumen produk/teknis, tasks/ (task file <UNIX>_<NAMA>.md), system-analysis/, implementation-plan/, modules/
-tools/analysis/                  alat audit yang dapat diulang (inventaris endpoint, FK lintas modul, lint DB, generator)
+tools/analysis/ gen/ check/      fakta kode bersama, generator, dan gerbang (inventaris endpoint, FK lintas modul, lint DB)
 AGENTS.md CLAUDE.md DESIGN.md GLOSARIUM.md GUIDELINE.md   dokumen root
 ```
 
@@ -63,7 +63,7 @@ Repo ini terhubung ke remote `origin` (`https://github.com/nazhoir/edutren.git`)
 ## 4. Platform Target dan Model Instalasi
 
 1. **Server produksi hanya Linux Ubuntu dan Debian** (D-11). Distro utama: Ubuntu 24.04 LTS, Ubuntu 26.04 LTS, Debian 13. Warisan: Ubuntu 22.04, Debian 12 (tanpa runner container).
-2. **Dua jalur pemasangan resmi yang setara (K-67)**: (a) **biner**: `edutren-server install` (systemd + PostgreSQL dari apt), kelak dibungkus paket `.deb` (F6.03); (b) **image Docker** (`infra/Dockerfile.backend`, `infra/Dockerfile.web`, `infra/docker-compose.selfhosted.yml`). Kelengkapan image (sidecar, node modul) dikerjakan F6.02.
+2. **Dua jalur pemasangan resmi yang setara (K-67)**: (a) **biner**: `edutren-server install` (systemd + PostgreSQL dari apt), kelak dibungkus paket `.deb` (F6.03); (b) **image Docker** (`infra/docker/Dockerfile.backend`, `infra/docker/Dockerfile.web`, `infra/compose/docker-compose.selfhosted.yml`). Kelengkapan image (sidecar, node modul) dikerjakan F6.02.
 3. **Satu instalasi = satu ruang kerja** (K-67): satu Yayasan atau satu lembaga mandiri. Lembaga di instalasi Yayasan selalu `MANAGED`; lembaga di instalasi sendiri `STANDALONE`. Modul tertentu dapat dipisah ke server lain (penempatan `REMOTE`, F3.07).
 4. Lingkungan pengembang: Debian 13 + Podman rootless; Rust lewat `infra/dev/rust.sh`, web lewat `infra/dev/web.sh`, DB lewat `infra/dev/db-podman.sh` (AGENTS.md §6).
 
@@ -107,7 +107,7 @@ Setiap endpoint tulis mencatat `AuditRecorder::record` di transaksi yang sama (p
 3. Non-destruktif: jangan menghapus kolom/data tanpa tugas terpisah dan persetujuan.
 4. Migrasi berjalan otomatis saat start (`sqlx::migrate!`). Hanya migrasi: `APP_MODE=migrate cargo run --quiet --bin edutren-server` (host dev: `infra/dev/rust.sh env APP_MODE=migrate cargo run --quiet --bin edutren-server`).
 5. Tabel modul berada di skema PostgreSQL per modul `m_<modul>` (D-09); `public` hanya `core_*`. Prefiks tabel **aktual** di dalam skema: `mod_` (keuangan/SDM/tata kelola/operasional), `hr_` (kepegawaian: jabatan, penugasan, mutasi, SK; migrasi `000033`, `000091`), `edu_`, `cur_`, `grd_`, `rpt_` (akademik/asrama), `lms_`, `cbt_`, `bk_`, `saf_`, `ind_`, `lib_`, `pt_`, `pddikti_`, `repo_`, `jrn_`, `qa_`, `lppm_`, `cms_`. Prefiks `gov_`, `fin_`, `inv_`, `pos_` tidak dipakai. Tabel baru memakai prefiks modulnya yang sudah ada.
-6. Tabel ber-tenant: kolom `scope_type`, `scope_id`, `ENABLE` + kebijakan `edutren_scope_allowed` + `FORCE ROW LEVEL SECURITY`. Tabel ber-scope baru wajib mengikuti pola ini; `tools/analysis/db_lint.py` gagal bila RLS tidak dipasang.
+6. Tabel ber-tenant: kolom `scope_type`, `scope_id`, `ENABLE` + kebijakan `edutren_scope_allowed` + `FORCE ROW LEVEL SECURITY`. Tabel ber-scope baru wajib mengikuti pola ini; `tools/check/db_lint.py` gagal bila RLS tidak dipasang.
 7. Invarian bersyarat ditegakkan di database (partial unique index, `EXCLUDE`, trigger). Saat mengubah beberapa baris yang tunduk pada index tersebut dalam satu transaksi, lakukan dua langkah (nonaktifkan semua → aktifkan target).
 8. Setelah menambah migrasi: pastikan `_sqlx_migrations` mencatat versi baru `success = true` dan uji endpoint terkait.
 9. Perubahan skema yang mengubah kontrak API wajib disertai update DTO, skema Zod (`@edutren/schemas`), klien (`@edutren/api-client`), dan OpenAPI.
@@ -116,7 +116,7 @@ Setiap endpoint tulis mencatat `AuditRecorder::record` di transaksi yang sama (p
 ## 7. API
 
 1. Prefix `/api/v1`. DTO memakai `snake_case` apa adanya.
-2. Handler baru atau yang diubah **wajib** dianotasi utoipa dan didaftarkan ke OpenAPI. OpenAPI per modul dibangkitkan `tools/analysis/gen_module_openapi.py` (63 modul, 386 path; `--check` di CI) dan digabung di `/api/docs/openapi.json`.
+2. Handler baru atau yang diubah **wajib** dianotasi utoipa dan didaftarkan ke OpenAPI. OpenAPI per modul dibangkitkan `tools/gen/gen_module_openapi.py` (63 modul, 386 path; `--check` di CI) dan digabung di `/api/docs/openapi.json`.
 3. Galat memakai amplop `AppError` (kode mesin `UPPER_SNAKE`, `rule_ref`, pesan berbahasa Indonesia yang dapat ditampilkan). Jangan mengembalikan teks SQL/internal.
 4. `Idempotency-Key` diwajibkan middleware untuk `POST` dengan akhiran `pay`, `topup`, `debit`, `auto-debit`, `save`, `withdraw`, `internal-transfer`, dan untuk `/expenses`, `/attendance`, `/pos` (`idempotency.rs: key_required`), hanya pada router `attendance`, `invoicing`, `wallet`, `pos`, `expenses`. Middleware tidak dipasang global.
 5. Endpoint publik (tanpa token) harus eksplisit, minimal, terdaftar di dokumentasi dan dijaga test. Saat ini (terverifikasi di router 2026-12-19): `/setup` (GET/POST), `/auth/login`, `/auth/refresh`, `/auth/activate`, `/auth/ppdb-register`, `/system/status` (hanya spanduk), `/internal/domain-ask` (dipanggil reverse proxy), dan di bawah `/public`: `/domain-cookie`, `/mobile-brand/{brand_slug}`, `/websites`, `/websites/{slug}`, `/websites/{slug}/posts[/{post_slug}]`, `/repository/oai`, `/repository/items`, `/journals`, `/payments/webhook` (tanda tangan HMAC), `/payments/receipts/{id}` (QR kuitansi), `/verify/{id}`, `/verify/{id}/check-file` (QR dokumen). Semua rute `/public` berjalan di `public_scope`.
@@ -147,7 +147,7 @@ Setiap endpoint tulis mencatat `AuditRecorder::record` di transaksi yang sama (p
 5. Browser memakai path relatif `/api/v1`; SvelteKit memproksikan `/api/[...path]` ke `PUBLIC_API_BASE_URL_INTERNAL`. Jangan mematri URL absolut.
 6. Form tidak boleh meminta UUID mentah dari pengguna; gunakan pemilih relasi `EntityPicker` (`lib/app/EntityPicker.svelte`).
 7. Setiap tampilan data punya state kosong, memuat, dan gagal (`EmptyState`, `LoadingState`, `ErrorState`) dan mengikuti `DESIGN.md` (aksesibilitas, target 44px, status berbasis teks).
-8. Rilis web untuk Linux: unit `edutren-web.service` (installer biner) / paket `edutren-web` (F6.03), atau image dari `infra/Dockerfile.web` (jalur Docker resmi, K-67).
+8. Rilis web untuk Linux: unit `edutren-web.service` (installer biner) / paket `edutren-web` (F6.03), atau image dari `infra/docker/Dockerfile.web` (jalur Docker resmi, K-67).
 9. **Bahasa (K-52, K-67)**: semua teks yang tampil ke pengguna berbahasa Indonesia; segmen URL, identifier kode, dan kode galat berbahasa Inggris (`/employees/new`, bukan `/pegawai/baru`).
 
 ## 11. Frontend Mobile (Expo — repo terpisah `../edutren-mobile`)
@@ -178,7 +178,7 @@ Frontend: `bun install --frozen-lockfile` (CI) / `bun install` (lokal); `bun run
 
 Di host dev perintah `cargo` dijalankan lewat `infra/dev/rust.sh` (AGENTS.md §6).
 
-Audit ulang (wajib bila menyentuh endpoint/skema): `python3 tools/analysis/inventory.py`, `python3 tools/analysis/gen_inventory_md.py` (tanpa argumen; langsung menulis ulang `docs/system-analysis/07-endpoint-inventory.md`), `python3 tools/analysis/check_endpoint_guards.py`, `python3 tools/analysis/scope_lint.py`, `python3 tools/analysis/fkscan.py`, `python3 tools/analysis/db_lint.py`; artefak bangkitan: `gen_module_manifests.py --check`, `gen_module_openapi.py --check`, `gen_module_specs.py --check`; manifest: `python3 docs/system-analysis/specs/validate_manifests.py` (butuh `jsonschema`); rencana: `python3 tools/analysis/check_plan.py` (wajib bila menyentuh `docs/implementation-plan/`).
+Audit ulang (wajib bila menyentuh endpoint/skema): `python3 tools/analysis/inventory.py`, `python3 tools/analysis/gen_inventory_md.py` (tanpa argumen; langsung menulis ulang `docs/system-analysis/07-endpoint-inventory.md`), `python3 tools/check/check_endpoint_guards.py`, `python3 tools/check/scope_lint.py`, `python3 tools/analysis/fkscan.py`, `python3 tools/check/db_lint.py`; artefak bangkitan: `gen_module_manifests.py --check`, `gen_module_openapi.py --check`, `gen_module_specs.py --check`; manifest: `python3 docs/system-analysis/specs/validate_manifests.py` (butuh `jsonschema`); rencana: `python3 tools/check/check_plan.py` (wajib bila menyentuh `docs/implementation-plan/`).
 
 Aturan: jangan menulis "sudah diuji" bila perintah belum dijalankan; perbaikan bug menyertakan test regresi; bukti (perintah + hasil) dicatat di task file.
 

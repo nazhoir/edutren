@@ -73,7 +73,7 @@ bash "$root/infra/scripts/build-module-artifacts.sh" "$version"
 rm -rf "$out/modules"
 cp -r "$root/dist/modules/$version" "$out/modules"
 
-# Web: production build plus runtime dependencies, as in infra/Dockerfile.web.
+# Web: production build plus runtime dependencies, as in infra/docker/Dockerfile.web.
 web_stage="$stage/web-src"
 mkdir -p "$web_stage"
 cp -r "$root/frontend/." "$web_stage/"
@@ -87,7 +87,7 @@ rm -rf "$web_stage/node_modules" "$web_stage"/apps/*/node_modules "$web_stage"/p
 )
 # One folder to copy to /opt/edutren/web: the `edutren-web.service` unit written by
 # `edutren-server install` runs `node build` there. Bun's node_modules layout
-# (relative symlinks into node_modules/.bun) is kept as in infra/Dockerfile.web;
+# (relative symlinks into node_modules/.bun) is kept as in infra/docker/Dockerfile.web;
 # `build` is a symlink to apps/web/build, and Node resolves dependencies from the
 # file's real location.
 web="$stage/edutren-web-$version"

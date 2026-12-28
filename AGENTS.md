@@ -25,27 +25,27 @@ Baca berkas ini lebih dulu di setiap sesi. Isinya ringkas; rincian ada di berkas
 
 Status tugas **hanya** di `docs/implementation-plan/PROGRESS.md`; ringkasan di bawah dapat tertinggal.
 
-- Rencana: 8 fase (F0–F7), 79 tugas (28 `DONE`) menuju rilis 1.0 siap produksi (`python3 tools/analysis/check_plan.py`). Rencana lama (M0–M12, WP/T-xxx) dihapus pada 2026-12-19 dan **tidak dipakai lagi**.
+- Rencana: 8 fase (F0–F7), 79 tugas (28 `DONE`) menuju rilis 1.0 siap produksi (`python3 tools/check/check_plan.py`). Rencana lama (M0–M12, WP/T-xxx) dihapus pada 2026-12-19 dan **tidak dipakai lagi**.
 - **Fase aktif**: F1 (keamanan). F0 selesai kecuali F0.07/F0.09/F0.10 (SEBAGIAN) dan F0.12 (ditunda pemilik); F1.01–F1.08, F1.10, F1.11 DONE; F1.09 SEBAGIAN (hanya eksekusi CI, menunggu F0.12); berikutnya F2.
 - Pembersihan K-67: `docs/tasks/1797687566_PEMBERSIHAN_K67_DAN_RENCANA_PRODUKSI.md`.
 
 Fakta teknis yang sering dibutuhkan:
-- **Data pribadi** (F1.06): masker bersama `edutren-shared/src/pii.rs`; berkas privat `edutren-core/src/files.rs` (`EDUTREN_PRIVATE_STORAGE_DIR`, tautan ≤ 10 menit); retensi job `core.data_retention`; kebijakan `docs/07-deployment/kebijakan-data-pribadi.md`; gerbang `tools/analysis/pii_log_lint.py`.
+- **Data pribadi** (F1.06): masker bersama `edutren-shared/src/pii.rs`; berkas privat `edutren-core/src/files.rs` (`EDUTREN_PRIVATE_STORAGE_DIR`, tautan ≤ 10 menit); retensi job `core.data_retention`; kebijakan `docs/07-deployment/kebijakan-data-pribadi.md`; gerbang `tools/check/pii_log_lint.py`.
 - **Keamanan keluar/rantai pasok** (F1.09–F1.11): URL isian tenant wajib lewat `edutren-core/src/outbound.rs` (SSRF; host internal hanya `EDUTREN_OUTBOUND_ALLOW_HOSTS`); `cargo deny check` (`backend/deny.toml`), `infra/dev/web.sh audit`, SBOM `tools/release/sbom.sh`; sidik jari hanya hash ID perangkat (K-68).
-- **Otorisasi**: 304 endpoint tulis dan 260 endpoint baca terautentikasi, semuanya ber-guard (`tools/analysis/check_endpoint_guards.py` menolak tulis tanpa guard/audit). `GET /api/v1/audit-logs` untuk ADMIN.
+- **Otorisasi**: 304 endpoint tulis dan 260 endpoint baca terautentikasi, semuanya ber-guard (`tools/check/check_endpoint_guards.py` menolak tulis tanpa guard/audit). `GET /api/v1/audit-logs` untuk ADMIN.
 - **Tenant/RLS** (D-09): `edutren_app` non-owner + `FORCE`; konteks tenant per koneksi dari token; hutang scope 0 (`scope_debt.json`, 250 tabel ber-scope, 0 temuan).
 - **Skema**: 240 tabel modul (`module_facts.json`) dan 51 skema `m_<modul>` (+ `public` = 52 entri di `MODULE_SCHEMAS` pada `edutren-core/src/db.rs`). Total 143 berkas migrasi di `backend/migrations/`; terakhir `20261221000117_storage_email_version_demo.sql`.
 - **Bridge layanan & versi**: `storage_bridge.rs` (local / S3 / bridge R2), `email_bridge.rs` (SMTP / bridge SES + demo sandbox via `EDUTREN_DEMO_SANDBOX_SECRET`), dan `system_version.rs`.
 - **Organisasi** (K-67): satu instalasi = satu Yayasan atau satu lembaga mandiri (`WORKSPACE_CREATION_LOCK` di `org/mod.rs`); `governance_mode` hanya `MANAGED` (di bawah Yayasan) atau `STANDALONE`. Tidak ada federasi, tautan yayasan–lembaga, atau entitlement berbayar.
 - **Mobile** (D-08): aplikasi resmi gratis tanpa gerbang; aplikasi white-label wajib cocok `core_mobile_brand_configs.brand_slug` (`BRAND_TENANT_MISMATCH`, `middleware.rs::load_brand_slug`). Merek hanya datang dari lisensi (K-74, `branding.rs`); jangan menambah pengaturan merek di instalasi.
 - **Runtime modul** (K-31, K-43): driver `EMBEDDED`/`PROCESS`/`CONTAINER`/`REMOTE` dari `core_module_placements`; rute/guard/layanan dari manifest `runtime.*` + `core_module_ports`; paket `.pmod` bertanda tangan Ed25519 dipasang/dicopot superadmin tanpa restart (`EDUTREN_MODULE_ARTIFACT_PUBLIC_KEY` wajib). `edutren-agent` (soket Unix, 7 operasi tetap) dipakai bila `EDUTREN_AGENT_SOCKET` diisi.
-- **Migrasi modul** (K-32): `core_module_migrations` + runner `edutren-core/src/migrate`; generator `tools/analysis/gen_module_migration.py`.
+- **Migrasi modul** (K-32): `core_module_migrations` + runner `edutren-core/src/migrate`; generator `tools/gen/gen_module_migration.py`.
 - **Domain** (K-34): `core_domain_bindings` (WORKSPACE/GROUP/MODULE), resolver Host, `HOST_CONTEXT_MISMATCH`, verifikasi TXT/CNAME, on-demand TLS.
 - **Identitas** (K-35, K-36): IdP OIDC di `edutren-identity/src/sso/`, IdP eksternal Google/Microsoft, akun layanan `pk_`, MFA TOTP. Rahasia provider hanya di env `EDUTREN_SSO_*`.
 - **Arsip** (K-33): `edutren-core/src/archive.rs` + `/api/v1/apps/{code}/archive|purge|import`.
 - **Lisensi** (K-46, K-47): token PASETO `v4.public` dari dashboard Edutren diverifikasi luring (`EDUTREN_LICENSE_PUBLIC_KEY`, crate `edutren-licensing`), diaktifkan lewat `activate_url`, lalu melapor harian lewat heartbeat di samping URL itu; `activate_url` ada di bagian `[license]` berkas `/etc/edutren/edutren.toml` (`edutren-core/src/config_file.rs`), dengan env `EDUTREN_LICENSE_ACTIVATE_URL` tetap menang bila diisi. Kontrak: `edutren-website/docs/LICENSE-API.md`. Alur aktivasi diuji `backend/tests/tenant/tests/license_console_flow.rs`.
 - **Uji DB**: `backend/tests/tenant` butuh `edutren-db` hidup (`infra/dev/db-podman.sh`); jalankan lewat `infra/dev/rust.sh`. `sqlx::migrate!` menanam isi migrasi saat kompilasi: setelah menambah migrasi, sentuh berkas uji agar binary uji di-rebuild (kalau tidak: `VersionMissing`). Uji DB tenant memakai database `edutren_test` (siapkan `infra/dev/db-test.sh`, jalankan lewat `infra/dev/test.sh <perintah>`), bukan `edutren_dev`. `cargo test --workspace` hijau (545 uji) pada F2.04; suite tenant peran produksi 145 uji. Untuk menguji dengan peran seperti produksi: `infra/dev/db-test.sh --reset --prod-roles`, lalu `DATABASE_URL`=`edutren_app` dan `EDUTREN_TEST_MIGRATE_URL`=`edutren_migrator`. **Setelah menambah migrasi, jalankan dulu mode peran produksi** agar migrasi baru diterapkan `edutren_migrator`; bila diterapkan superuser lewat `infra/dev/test.sh`, tabel baru dimiliki `edutren` dan `edutren_app` mendapat `permission denied`. Bila muncul galat link (`rust-lld`, object berisi byte acak), bersihkan `infra/dev/rust.sh cargo clean --profile dev` dan build ulang dengan `-j 1` sebelum menyimpulkan masalah perangkat keras.
-- Rahasia di `backend/.env`/`infra/.env`; remote `origin` di `https://github.com/nazhoir/edutren.git`. Runbook backup/restore + rotasi rahasia: `docs/07-deployment/backup-restore-runbook.md`.
+- Rahasia di `backend/.env`/`infra/compose/.env` (dulu `infra/.env`); remote `origin` di `https://github.com/nazhoir/edutren.git`. Runbook backup/restore + rotasi rahasia: `docs/07-deployment/backup-restore-runbook.md`.
 
 ## 3. Urutan Baca
 
@@ -94,10 +94,10 @@ infra/dev/web.sh build && infra/dev/web.sh up
 # audit & rencana (dari akar repo); `make check` menjalankan semuanya
 python3 tools/analysis/inventory.py
 python3 tools/analysis/fkscan.py
-python3 tools/analysis/check_plan.py          # wajib setelah mengubah docs/implementation-plan/
-python3 tools/analysis/check_endpoint_guards.py
-python3 tools/analysis/scope_lint.py
-python3 tools/analysis/db_lint.py
+python3 tools/check/check_plan.py          # wajib setelah mengubah docs/implementation-plan/
+python3 tools/check/check_endpoint_guards.py
+python3 tools/check/scope_lint.py
+python3 tools/check/db_lint.py
 python3 docs/system-analysis/specs/validate_manifests.py   # butuh paket jsonschema
 # PERINGATAN: tools/analysis/gen_inventory_md.py tidak membaca argumen dan langsung menulis ulang docs/system-analysis/07-endpoint-inventory.md
 ```

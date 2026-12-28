@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Rootless PostgreSQL 17 for tests on a Debian 13 host without system packages.
-# Mimics infra/docker-compose.selfhosted.yml: the edutren_app/edutren_migrator roles
+# Mimics infra/compose/docker-compose.selfhosted.yml: the edutren_app/edutren_migrator roles
 # from infra/postgres/init-rls-roles.sh, host port 5434 (dev habit), data in
 # the podman volume `edutren_pgdata`.
 set -euo pipefail

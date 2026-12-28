@@ -10,8 +10,8 @@ Ambang lulus: semua modul hijau; CI menjalankannya sebagai gerbang sebelum paket
 diterbitkan.
 
 Pemakaian:
-    python tools/analysis/check_module_conformance.py            # laporan + gerbang
-    python tools/analysis/check_module_conformance.py --json     # short numbers
+    python tools/check/check_module_conformance.py            # laporan + gerbang
+    python tools/check/check_module_conformance.py --json     # short numbers
 """
 from __future__ import annotations
 
@@ -23,11 +23,13 @@ from jsonschema import Draft202012Validator
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
-OUT = HERE / "out"
+ANALYSIS = REPO / "tools" / "analysis"
+GEN = REPO / "tools" / "gen"
+OUT = ANALYSIS / "out"
 SPECS = REPO / "docs" / "system-analysis" / "specs"
 REPORT_MD = REPO / "docs" / "modules" / "conformance.md"
 
-sys.path.insert(0, str(HERE))
+sys.path[:0] = [str(HERE), str(ANALYSIS), str(GEN), str(REPO / "tools" / "check")]
 import db_lint  # noqa: E402
 import gen_module_manifests as gen  # noqa: E402
 import gen_module_openapi as openapi  # noqa: E402
@@ -211,7 +213,7 @@ def write_markdown(report: dict, failed: dict, facts_by_module: dict) -> None:
     lines = [
         "# Konformansi Modul",
         "",
-        "Dibangkitkan `python tools/analysis/check_module_conformance.py`. "
+        "Dibangkitkan `python tools/check/check_module_conformance.py`. "
         "Jangan sunting manual. Modul yang gagal tidak boleh diterbitkan ke katalog.",
         "",
         f"Ringkasan: **{len(report) - len(failed)}/{len(report)} modul lulus**.",

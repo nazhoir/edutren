@@ -3,7 +3,7 @@
 //! Module sidecar processes no longer receive the application role's `DATABASE_URL` (which can read all schemas).
 //! Each module uses an `edutren_mod_<module>` role with privileges only on the `m_<module>` schema and core tables.
 //! Its password is derived deterministically from one operator secret `EDUTREN_MODULE_DB_SECRET` with
-//! HMAC-SHA256 (hex output), so the gateway and the `infra/module-db-roles.sh` script produce the same value
+//! HMAC-SHA256 (hex output), so the gateway and the `infra/postgres/module-db-roles.sh` script produce the same value
 //! without storing a password per module.
 
 use sha2::{Digest, Sha256};

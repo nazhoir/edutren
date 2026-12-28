@@ -4,6 +4,7 @@ docs
 infra/loadtest
 infra/tools
 infra/.env
+infra/compose/.env
 _pkg_backup
 dist
 **/node_modules

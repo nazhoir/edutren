@@ -241,8 +241,8 @@ Hanya `APPROVED` dan `REJECTED` yang menulis event outbox ke modul asal.
 
 <!-- AUTO:BEGIN -->
 
-> Dibangkitkan oleh `tools/analysis/gen_module_specs.py` dari kode. Jangan diedit manual;
-> jalankan `python tools/analysis/gen_module_specs.py` setelah kode berubah.
+> Dibangkitkan oleh `tools/gen/gen_module_specs.py` dari kode. Jangan diedit manual;
+> jalankan `python tools/gen/gen_module_specs.py` setelah kode berubah.
 
 ### A.1 Ringkasan kode
 

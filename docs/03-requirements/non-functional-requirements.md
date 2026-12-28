@@ -14,7 +14,7 @@ Acuan tugas: F0.05 (dokumen ini), F1 (keamanan), F4 (kelengkapan), F5 (web dan m
 ## 1. Keamanan dan Isolasi (`NFR-SEC`)
 
 - **NFR-SEC-01 — Isolasi data antar-organisasi berlapis.** Satu instalasi memuat satu Yayasan atau satu lembaga mandiri (K-67). Tabel data operasional dilindungi klausa tenant di layanan Rust dan *Row-Level Security* PostgreSQL.
-  - Ukur: `infra/dev/test.sh cargo test -p edutren-tenant-tests --test cross_tenant`; `python3 tools/analysis/scope_lint.py` (baseline `scope_debt.json` harus nol).
+  - Ukur: `infra/dev/test.sh cargo test -p edutren-tenant-tests --test cross_tenant`; `python3 tools/check/scope_lint.py` (baseline `scope_debt.json` harus nol).
   - Status: `TARGET`. Baseline hutang scope berisi 112 temuan dan RLS belum berlaku untuk empat tabel inti.
   - Penegak: F1.03, F1.04.
 
@@ -97,11 +97,11 @@ Acuan tugas: F0.05 (dokumen ini), F1 (keamanan), F4 (kelengkapan), F5 (web dan m
   - Penegak: F2.09 (white-label), F5.04 (aplikasi mobile resmi).
 
 - **NFR-PORT-02 — Kontrak API tunggal.** Backend menghasilkan spesifikasi OpenAPI 3.1 dan klien API dibangkitkan dari spesifikasi itu untuk web dan mobile.
-  - Ukur: `python3 tools/analysis/gen_module_openapi.py --check` dan `python3 docs/system-analysis/specs/validate_manifests.py`.
+  - Ukur: `python3 tools/gen/gen_module_openapi.py --check` dan `python3 docs/system-analysis/specs/validate_manifests.py`.
   - Status: `DITEGAKKAN` sebagian. `utoipa` dipakai di backend dan paket `frontend/packages/api-client` ada. Keselarasan penuh antara spesifikasi dan klien belum diuji otomatis di CI.
   - Penegak: F7.01 (CI penuh).
 
-- **NFR-PORT-03 — Kebutuhan server self-hosted minimum.** Bundel `infra/docker-compose.selfhosted.yml` berjalan pada 2 vCPU dan 4 GB RAM untuk sekitar 1.000 peserta didik.
+- **NFR-PORT-03 — Kebutuhan server self-hosted minimum.** Bundel `infra/compose/docker-compose.selfhosted.yml` berjalan pada 2 vCPU dan 4 GB RAM untuk sekitar 1.000 peserta didik.
   - Ukur: uji instalasi bersih dengan pemantauan RSS dan CPU.
   - Status: `TARGET`.
   - Penegak: F6.02 (Docker), F6.06 (kapasitas).

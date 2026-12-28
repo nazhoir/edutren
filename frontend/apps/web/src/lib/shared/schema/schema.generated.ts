@@ -1,4 +1,4 @@
-// Dibangkitkan oleh tools/analysis/gen_demo_schema.py dari fakta kode (module_facts.json).
+// Dibangkitkan oleh tools/gen/gen_demo_schema.py dari fakta kode (module_facts.json).
 // Jangan diedit manual; jalankan ulang skrip setelah migrasi berubah.
 import type { ModuleMeta, TableDef } from "../core/types";
 

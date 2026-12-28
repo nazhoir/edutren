@@ -3,7 +3,7 @@
 Dokumen ini menjelaskan kontrak REST JSON di `/api/v1` sebagaimana diimplementasikan oleh `edutren-server`. Daftar
 endpoint lengkap dibangkitkan dari kode dan ada di [`docs/system-analysis/07-endpoint-inventory.md`](../system-analysis/07-endpoint-inventory.md).
 Spesifikasi OpenAPI per modul ada di `backend/crates/edutren-core/src/module_openapi_paths.json`, dan diperiksa oleh
-`tools/analysis/gen_module_openapi.py --check`.
+`tools/gen/gen_module_openapi.py --check`.
 
 ---
 
@@ -50,7 +50,7 @@ Status: 71 daftar masih memakai `LIMIT 200` tanpa paginasi keyset penuh. Penyele
 ## 4. Otorisasi dan Scope
 
 - Setiap endpoint tulis diperiksa izinnya (`require_permission`) dan dicatat di audit. Pemeriksaan
-  `tools/analysis/check_endpoint_guards.py` menolak endpoint tulis tanpa guard atau audit.
+  `tools/check/check_endpoint_guards.py` menolak endpoint tulis tanpa guard atau audit.
 - **304** endpoint tulis ber-guard dan teraudit (`check_endpoint_guards.py`, 2026-12-21).
 - **260** endpoint baca terautentikasi, semuanya ber-guard (`check_endpoint_guards.py`, 2026-12-21).
 - Hutang scope pada `scope_lint.py`: **0 temuan** pada 250 tabel ber-scope (baseline 0).

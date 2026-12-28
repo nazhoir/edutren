@@ -14,4 +14,4 @@ Rencana tunggal untuk membawa Edutren ke rilis 1.0 siap produksi sesuai model pr
 
 Alur singkat: baca PROGRESS → pilih tugas yang dependensinya `DONE` → buat task file `docs/<UNIX>_<NAMA>.md` →
 kerjakan → jalankan gerbang → catat hasil di task file, status di PROGRESS, keputusan di DECISIONS →
-`python3 tools/analysis/check_plan.py`.
+`python3 tools/check/check_plan.py`.

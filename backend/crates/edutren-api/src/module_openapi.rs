@@ -1,7 +1,7 @@
 //! Merged OpenAPI of the core + installed modules.
 //!
 //! Modules do not use `utoipa` annotations, so their contract is generated from code
-//! by `tools/analysis/gen_module_openapi.py` (per operation: path, method,
+//! by `tools/gen/gen_module_openapi.py` (per operation: path, method,
 //! `x-edutren-module`, `x-edutren-permission`) and frozen in
 //! `module_openapi_paths.json`. The gateway only serves the requested modules,
 //! not the whole catalog.

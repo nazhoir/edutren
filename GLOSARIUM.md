@@ -204,6 +204,6 @@ Aturan penambahan: tambahkan istilah baru saat muncul di kode/dokumen, satu bari
 | **Transport Feeder** | Pengiriman baris job PDDIKTI/EMIS ke endpoint feeder lewat HTTP dengan token bridge terdekripsi; hasilnya dicatat terpisah dari pre-flight (`PENDING`, `SENT`, `FAILED`, jumlah percobaan, pesan galat). |
 | **Dispatch Job** | Aksi eksplisit `POST /pddikti/jobs/{id}/dispatch` untuk menjalankan transport feeder; dipilih dibanding loop latar belakang agar hasil dapat diuji dan diaudit. |
 | **Pemasang biner** | `edutren-server install` (`bins/edutren-server/src/installer.rs`): menulis berkas env, unit systemd, dan konfigurasi PostgreSQL di Ubuntu/Debian (D-10, F6.01). |
-| **Compose self-hosted** | `infra/docker-compose.selfhosted.yml` dengan image dari `infra/Dockerfile.backend` dan `infra/Dockerfile.web`: jalur pemasangan Docker resmi (K-67, F6.02). |
+| **Compose self-hosted** | `infra/compose/docker-compose.selfhosted.yml` dengan image dari `infra/docker/Dockerfile.backend` dan `infra/docker/Dockerfile.web`: jalur pemasangan Docker resmi (K-67, F6.02). |
 | **Proksi API Web** | Rute SvelteKit `/api/[...path]` yang meneruskan permintaan ke `PUBLIC_API_BASE_URL_INTERNAL`, sehingga browser memakai origin yang sama tanpa CORS. |
 | **Dynamic Feature Delivery** | Fitur Android (Play Feature Delivery) untuk mengunduh modul native saat instalasi/atas permintaan; tidak tersedia di Expo managed workflow. |

@@ -40,7 +40,7 @@ Aturan bersama (`edutren-shared/src/pii.rs`):
 - Span HTTP hanya memuat metode dan path. Query string tidak pernah ditulis karena bisa membawa data pribadi
   (mis. `/persons/lookup?nik=`).
 - Makro log (`tracing::*!`, `println!`) dilarang memuat field NIK, telepon, email, alamat, sandi, atau token kecuali
-  dibungkus `pii::mask_*`. Gerbang: `python3 tools/analysis/pii_log_lint.py` (dijalankan di CI). Pengecualian
+  dibungkus `pii::mask_*`. Gerbang: `python3 tools/check/pii_log_lint.py` (dijalankan di CI). Pengecualian
   beralasan ditandai `// pii-log: allow — <alasan>`.
 - Galat konfigurasi hanya menyebut nama variabel, tidak pernah nilainya.
 
@@ -107,7 +107,7 @@ dan `/purge`, K-33).
 ## 7. Pemeriksaan
 
 ```
-python3 tools/analysis/pii_log_lint.py
+python3 tools/check/pii_log_lint.py
 infra/dev/test.sh cargo test -p edutren-tenant-tests --test personal_data
 infra/dev/rust.sh cargo test -p edutren-shared pii
 infra/dev/rust.sh cargo test -p edutren-core files::

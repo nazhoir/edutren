@@ -7,9 +7,9 @@ yang dibangkitkan dari `tools/analysis/out/module_facts.json` (lihat module_fact
 
 Pemakaian (dari akar repo):
   python tools/analysis/module_facts.py              # refresh the facts from code
-  python tools/analysis/gen_module_specs.py          # segarkan Lampiran A + indeks README
-  python tools/analysis/gen_module_specs.py --check  # CI gate: documents complete & in sync
-  python tools/analysis/gen_module_specs.py --brief invoicing   # fact summary for writers
+  python tools/gen/gen_module_specs.py          # segarkan Lampiran A + indeks README
+  python tools/gen/gen_module_specs.py --check  # CI gate: documents complete & in sync
+  python tools/gen/gen_module_specs.py --brief invoicing   # fact summary for writers
 
 Pemeriksaan `--check`:
   1. Setiap kode modul punya `docs/modules/<kode>.md`.
@@ -28,7 +28,9 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
-FACTS = HERE / "out" / "module_facts.json"
+ANALYSIS = REPO / "tools" / "analysis"
+GEN = REPO / "tools" / "gen"
+FACTS = ANALYSIS / "out" / "module_facts.json"
 DOCS = REPO / "docs" / "modules"
 BEGIN, END = "<!-- AUTO:BEGIN -->", "<!-- AUTO:END -->"
 
@@ -63,7 +65,7 @@ CATEGORY_LABEL = {
 
 def load_facts(refresh: bool = True):
     if refresh or not FACTS.exists():
-        subprocess.run([sys.executable, str(HERE / "module_facts.py")], check=True, capture_output=True)
+        subprocess.run([sys.executable, str(ANALYSIS / "module_facts.py")], check=True, capture_output=True)
     return json.loads(FACTS.read_text(encoding="utf-8"))
 
 
@@ -98,8 +100,8 @@ def field_list(fields) -> str:
 
 
 def render_auto(m: dict) -> str:
-    out = [BEGIN, "", "> Dibangkitkan oleh `tools/analysis/gen_module_specs.py` dari kode. Jangan diedit manual;",
-           "> jalankan `python tools/analysis/gen_module_specs.py` setelah kode berubah.", ""]
+    out = [BEGIN, "", "> Dibangkitkan oleh `tools/gen/gen_module_specs.py` dari kode. Jangan diedit manual;",
+           "> jalankan `python tools/gen/gen_module_specs.py` setelah kode berubah.", ""]
     roles_text = ", ".join("`%s` (%s)" % (r["code"], esc(r["label"])) for r in m["roles"]) or "—"
     out += [
         "### A.1 Ringkasan kode",

@@ -55,13 +55,19 @@ edutren-platform/
 │   ├── dev/                       khusus pengembangan: *.sh (db-podman, db-test, db-reset, rust, test, web,
 │   │                              gateway-unit, env-write), bootstrap-linux.sh, Containerfile.rust,
 │   │                              docker-compose.yml (PostgreSQL dev), cloudflared/ (tunnel dev)
-│   ├── Dockerfile.backend  Dockerfile.web  docker-compose.selfhosted.yml   jalur Docker resmi (Coolify/Dokploy/Compose)
-│   ├── docker-compose.host-ports.yml  docker-compose.build.yml             override opsional VPS mandiri / build sumber
+│   ├── docker/                    Dockerfile.backend, Dockerfile.web (image ghcr.io)
+│   ├── compose/                   docker-compose.selfhosted.yml (jalur Docker resmi), .host-ports.yml, .build.yml,
+│   │                              .coolify.yml, .env.selfhosted.example; nama proyek dipatok `infra` (K-100 butir 3)
 │   ├── systemd/                   edutren-agent.service, edutren-module@.service, install-systemd.sh
-│   ├── postgres/                  init-rls-roles.sh (dev/Podman; self-hosted memakai layanan db-init), module-roles.sql
+│   ├── postgres/                  init-rls-roles.sh (dev/Podman; self-hosted memakai layanan db-init), module-roles.sql,
+│   │                              module-db-roles.sh
 │   ├── loadtest/                  k6 dan benchmark runtime
 │   ├── scripts/                   build-module-artifacts.sh
-├── tools/analysis/                gerbang dan generator (lihat 02-ENGINEERING-STANDARDS §8)
+├── tools/
+│   ├── analysis/                  fakta kode bersama (module_facts, inventory, fkscan) dan keluaran out/
+│   ├── gen/                       generator gen_*.py (lihat 02-ENGINEERING-STANDARDS §8)
+│   ├── check/                     gerbang check_*.py, *_lint.py, lang_gate.py beserta daftar beku *.json
+│   ├── modules/  release/         paket modul dan rilis
 └── docs/
     ├── implementation-plan/       rencana F0–F7 (README, 00–03, TASKS, PROGRESS, DECISIONS)
     ├── system-analysis/           analisis sistem, rancangan 08–11, specs/ (skema manifest)
@@ -76,7 +82,7 @@ Catatan realisasi yang sering ditanyakan:
 | Hal | Kondisi |
 |---|---|
 | SDK modul terpisah (`edutren-module-sdk`) | tidak ada; port berupa fungsi `pub` di crate pemilik dan `people::*` di inti |
-| Manifest modul | `<kode>.module.json` di tiap crate, dibangkitkan `tools/analysis/gen_module_manifests.py` |
+| Manifest modul | `<kode>.module.json` di tiap crate, dibangkitkan `tools/gen/gen_module_manifests.py` |
 | SSO | penyedia OIDC di `edutren-identity/src/sso/` (crate platform, bukan crate modul) (K-35) |
 | Unit systemd | di `infra/systemd/`; unit gateway dan web ditulis `installer.rs` |
 | Paket `.deb` | belum ada (F6.03) |
@@ -102,7 +108,7 @@ Tugas lain tidak mengubah struktur folder. Bila sebuah tugas ternyata membutuhka
 
 ## 3. Yang Tidak Boleh Dipindah
 
-- Berkas pemasangan yang dirujuk dari luar repo: `infra/docker-compose*.yml`, `infra/coolify/docker-compose.yml`, `infra/Dockerfile.*`, `infra/install/*.sh` (panel Dokploy/Coolify dan salinan `/opt/edutren/infra/` di server menunjuk path ini), dan `docs/modules/catalog.json` (dibaca situs lewat raw URL). Lihat K-100.
+- Berkas pemasangan yang dirujuk dari luar repo: `infra/compose/*.yml`, `infra/docker/Dockerfile.*`, `infra/install/*.sh` (panel Dokploy/Coolify dan klon `/opt/edutren` di server menunjuk path ini; nama proyek compose dipatok `infra`), dan `docs/modules/catalog.json` (dibaca situs lewat raw URL). Lihat K-100.
 
 - Berkas migrasi yang sudah ada (`backend/migrations/*.sql`).
 - Prefix API `/api/v1/<prefix>` yang sudah dipakai web/mobile, kecuali lewat deprecation dua versi (`docs/05-development/git-workflow.md`).

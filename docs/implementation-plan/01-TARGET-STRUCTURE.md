@@ -34,6 +34,10 @@ edutren-platform/
 │   └── tests/                     crate uji integrasi: authz/, tenant/ (butuh DB)
 ├── frontend/                      Bun workspace + Turborepo
 │   ├── apps/web/                  SvelteKit 5 (adapter-node)
+│   │   └── src/lib/               app/ (kerangka, layar generik, aksi gabungan), shared/ (komponen, inti),
+│   │                              modules/<kelompok>/ (education, finance, governance, higher, hr, operations,
+│   │                              services, web, courses, evote): <kode>.ts konfigurasi layar per modul,
+│   │                              views.ts daftar kelompok, actions.ts aksi tabel, screens/ panels/ layar khusus
 │   └── packages/                  api-client, schemas, i18n-terms, ui, config
 │   (aplikasi mobile Expo & workflow whitelabel-mobile-factory.yml berada di repo privat ../edutren-mobile)
 ├── infra/

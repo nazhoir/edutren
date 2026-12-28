@@ -5,7 +5,7 @@
 // usable. Used by `/modules/<code>`, portal screens, and cross-module pages.
 import type { Snippet } from "svelte";
 import { session } from "#lib";
-import { moduleByCode } from "../shared/modules/index";
+import { moduleByCode } from "../modules/index";
 import { Banner, Button, EmptyState } from "../shared/ui/index";
 
 interface Props {

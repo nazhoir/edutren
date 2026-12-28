@@ -1,5 +1,5 @@
 <script lang="ts">
-import PublicBlock from "../../../lib/website/PublicBlock.svelte";
+import PublicBlock from "../../../lib/modules/web/website/PublicBlock.svelte";
 
 let { data } = $props();
 const headTitle = $derived(

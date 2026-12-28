@@ -1,7 +1,7 @@
 // Cross-module extension slots: tabs on detail pages filled by other modules.
 // Entries only show when their module is installed and the user is permitted; empty slots do not show.
 import type { Permission } from "../shared/core/index";
-import type { ChildConfig } from "../shared/modules/index";
+import type { ChildConfig } from "../modules/index";
 
 /** Slot entry: a list of rows from another module's table that point at the parent row. */
 export interface DetailSlot extends ChildConfig {

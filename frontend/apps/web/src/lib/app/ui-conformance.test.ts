@@ -11,9 +11,10 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { ViewConfig } from "../shared/modules/index";
-import { MODULES } from "../shared/modules/index";
+import type { ViewConfig } from "../modules/index";
+import { MODULES } from "../modules/index";
 import { SCHEMA } from "../shared/schema/schema";
+import { ACTIONS, actionsFor } from "./actions";
 import {
 	isReadOnlyTable,
 	readEndpointForTable,
@@ -21,7 +22,6 @@ import {
 	staffReadEndpointForTable,
 	writeEndpointForTable,
 } from "./adapter";
-import { actionsFor } from "./actions";
 import { ACTION_BODY, BODY_FIELDS, BODY_REQUIRED } from "./capabilities";
 import {
 	AUTO_COLUMNS,
@@ -36,6 +36,7 @@ import {
 	typedField,
 	writableColumns,
 } from "./form";
+
 /** `import.meta.dir` = `src/lib/app`; all paths below are relative to `src`. */
 const SRC = join(import.meta.dir, "..", "..");
 
@@ -339,14 +340,7 @@ describe("input UUID manual", () => {
 				}
 			}
 		};
-		for (const dir of [
-			"lib/app",
-			"lib/letters",
-			"lib/id-cards",
-			"lib/website",
-			"lib/shared",
-			"routes",
-		])
+		for (const dir of ["lib/app", "lib/modules", "lib/shared", "routes"])
 			walk(dir);
 		expect(problems).toEqual([]);
 	});
@@ -777,15 +771,8 @@ describe("modul prioritas", () => {
 	// Statuses set by special server flows, not list forms/actions:
 	// CBT is graded/timed out on the server,
 	// LMS submissions are graded through `PATCH /submissions/{id}/grade`.
-	const SERVER_STATUS = new Set([
-		"cbt_student_attempts",
-		"lms_submissions",
-	]);
-	const workflowTables = new Set(
-		[...read("lib/app/actions.ts").matchAll(/^\t([a-z_0-9]+): \[/gm)].map(
-			(match) => match[1],
-		),
-	);
+	const SERVER_STATUS = new Set(["cbt_student_attempts", "lms_submissions"]);
+	const workflowTables = new Set(Object.keys(ACTIONS));
 
 	test("setiap modul prioritas punya daftar dan form tulis", () => {
 		const missing = PRIORITY.filter((code) => {
@@ -962,6 +949,7 @@ describe("akses API lewat klien tipe-aman (K-53 P1-2)", () => {
 		};
 		walk("routes");
 		walk("lib/app");
+		walk("lib/modules");
 		expect(offenders).toEqual([]);
 	});
 });
@@ -999,10 +987,19 @@ describe("kelas kontrol form bersama (K-53 P1-3)", () => {
 		};
 		walk("routes");
 		walk("lib/app");
+		walk("lib/modules");
 		expect(offenders).toEqual([]);
 	});
 
 	test("format tanggal/angka memakai lib/shared/core/format", () => {
+		// Already there before these folders were checked (they sat outside lib/app until the
+		// move to lib/modules). Fix them in their own task; the list may only shrink.
+		const known = new Set([
+			"lib/modules/governance/id-cards/design.ts",
+			"lib/modules/governance/id-cards/CardPrintSheet.svelte",
+			"lib/modules/governance/letters/LetterEditor.svelte",
+			"lib/modules/education/report-cards/ReportCardPaper.svelte",
+		]);
 		const offenders: string[] = [];
 		const walk = (dir: string) => {
 			for (const entry of readdirSync(join(SRC, dir), {
@@ -1031,9 +1028,11 @@ describe("kelas kontrol form bersama (K-53 P1-3)", () => {
 		};
 		walk("routes");
 		walk("lib/app");
+		walk("lib/modules");
 		walk("lib/shared");
 		// The rupiah format inside MoneyInput uses Intl for money input (not dates);
 		// that file is excluded above.
-		expect(offenders).toEqual([]);
+		expect(offenders.filter((path) => !known.has(path))).toEqual([]);
+		expect([...known].filter((path) => !offenders.includes(path))).toEqual([]);
 	});
 });

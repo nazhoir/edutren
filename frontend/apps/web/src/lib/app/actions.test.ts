@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { type ActionField, actionBody, missingFields } from "./actions";
+import {
+	ACTIONS,
+	type ActionField,
+	actionBody,
+	missingFields,
+} from "./actions";
 
 const field = (
 	name: string,
@@ -28,5 +33,28 @@ describe("isian dialog aksi", () => {
 		expect(
 			missingFields([field("active", "switch", true)], { active: false }),
 		).toEqual({});
+	});
+});
+
+describe("row actions per module group", () => {
+	test("a table belongs to one group only", async () => {
+		const { readdirSync, readFileSync } = await import("node:fs");
+		const { join } = await import("node:path");
+		const root = join(import.meta.dir, "../modules");
+		const owners = new Map<string, string[]>();
+		for (const group of readdirSync(root, { withFileTypes: true })) {
+			if (!group.isDirectory()) continue;
+			let source: string;
+			try {
+				source = readFileSync(join(root, group.name, "actions.ts"), "utf8");
+			} catch {
+				continue;
+			}
+			for (const [, table] of source.matchAll(/^\t([a-z_0-9]+): \[/gm))
+				owners.set(table, [...(owners.get(table) ?? []), group.name]);
+		}
+		const twice = [...owners].filter(([, groups]) => groups.length > 1);
+		expect(twice).toEqual([]);
+		expect(owners.size).toBe(Object.keys(ACTIONS).length);
 	});
 });

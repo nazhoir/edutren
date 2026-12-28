@@ -1,4 +1,4 @@
-import { moduleByCode, viewForTable } from "../shared/modules/registry";
+import { moduleByCode, viewForTable } from "../modules/registry";
 
 /** Core tables have no module screen, so their names are written here. */
 const CORE_LABELS: Record<string, string> = {

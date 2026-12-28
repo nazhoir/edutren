@@ -3,7 +3,7 @@
 // opened directly, instead of showing a table the server refuses to fill.
 import type { Snippet } from "svelte";
 import { session } from "#lib";
-import { viewOf } from "../shared/modules/registry";
+import { viewOf } from "../modules/registry";
 import { Button, EmptyState } from "../shared/ui/index";
 import { managersOnly } from "./adapter";
 import { liveViewLabel } from "./liveNav";

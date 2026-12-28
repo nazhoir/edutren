@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { ColumnDef } from "../shared/core/index";
-import type { ViewConfig } from "../shared/modules/index";
-import { moduleByCode } from "../shared/modules/index";
+import type { ViewConfig } from "../modules/index";
+import { moduleByCode } from "../modules/index";
 import { SCHEMA } from "../shared/schema/schema";
 import { refIn, typedField, withChange } from "./form";
 

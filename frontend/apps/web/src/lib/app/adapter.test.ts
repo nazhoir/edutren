@@ -9,7 +9,7 @@ const {
 	rowEndpointForTable,
 	writeEndpointForTable,
 } = await import("./adapter");
-const { MODULES } = await import("../shared/modules/index");
+const { MODULES } = await import("../modules/index");
 const { childForm } = await import("./childForm");
 
 describe("adapter endpoint resolution for nested {id} routes", () => {

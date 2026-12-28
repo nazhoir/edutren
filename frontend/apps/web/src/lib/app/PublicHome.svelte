@@ -9,7 +9,7 @@ import {
 	type PublicWebsite,
 } from "../public";
 import { Icon } from "../shared/ui/index";
-import PublicBlock from "../website/PublicBlock.svelte";
+import PublicBlock from "../modules/web/website/PublicBlock.svelte";
 import { publicNav } from "./publicNav";
 
 const {

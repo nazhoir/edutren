@@ -558,22 +558,34 @@ def parse_migrations():
 
 
 # ---------------------------------------------------------------- frontend
-DEMO_MODULES = WEB / "lib" / "shared" / "modules"
+UI_MODULES = WEB / "lib" / "modules"
+
+
+def module_config_files():
+    """Files under `lib/modules/` that declare module screens (`ModuleUi`), tests excluded."""
+    for path in sorted(UI_MODULES.rglob("*.ts")):
+        if path.name.endswith(".test.ts"):
+            continue
+        src = read(path)
+        if "ModuleUi" in src and re.search(r'(?m)^\t+code: "[a-z_]+",', src):
+            yield path, src
 
 
 def parse_web_configs():
     """Layar generik `/modules/<kode>` dibaca dari registri UI modul.
 
     Halaman `routes/modules/[code]/+page.svelte` hanya memanggil `ModuleHome`; daftar
-    layar (key, tabel, label) hidup di `lib/shared/modules/*.ts` sebagai literal objek
-    (dulu `lib/demo/modules`, dipindah saat K-51). Parser statis dipakai supaya CI tidak
-    perlu Node/bun; hasilnya dibandingkan dengan registri nyata saat konfigurasi berubah.
+    layar (key, tabel, label) hidup di `lib/modules/<grup>/<kode>.ts` sebagai literal objek
+    (dulu `lib/shared/modules/*.ts`, dipecah per modul pada K-100). Parser statis dipakai
+    supaya CI tidak perlu Node/bun. Indentasi dihitung dari baris `code:` modul, jadi modul
+    di dalam array maupun sebagai objek tunggal terbaca sama.
     """
     configs = {}
-    module_start = re.compile(r'(?m)^\t\tcode: "([a-z_]+)",')
     view_key = re.compile(r'\bkey:\s*"([^"]+)"')
-    for path in sorted(DEMO_MODULES.glob("*.ts")):
-        src = read(path)
+    for path, src in module_config_files():
+        indents = [len(m.group(1)) for m in re.finditer(r'(?m)^(\t+)code: "[a-z_]+",', src)]
+        base = min(indents)
+        module_start = re.compile(rf'(?m)^\t{{{base}}}code: "([a-z_]+)",')
         starts = [(m.start(), m.group(1)) for m in module_start.finditer(src)]
         for index, (pos, code) in enumerate(starts):
             end = starts[index + 1][0] if index + 1 < len(starts) else len(src)
@@ -589,14 +601,14 @@ def parse_web_configs():
                     "key": key,
                     "table": table.group(1) if table else None,
                     "label": label.group(1) if label else None,
-                    # Only the screen's own `hidden` (screen property indentation, 4 tabs);
+                    # Only the screen's own `hidden` (two levels below the module);
                     # `hidden: true` on a column/form configuration does not hide the screen.
-                    "hidden": bool(re.search(r'(?m)^\t{4}hidden:\s*true', seg)),
+                    "hidden": bool(re.search(rf'(?m)^\t{{{base + 2}}}hidden:\s*true', seg)),
                     # The screen's read permission (any one is enough) for the manifest's `ui.web`.
                     "read": re.findall(r'"([A-Z_]+)"', read_perm.group(1)) if read_perm else [],
                 })
-            title = re.search(r'(?m)^\t\tlabel: "([^"]+)"', block)
-            icon = re.search(r'(?m)^\t\ticon: "([^"]+)"', block)
+            title = re.search(rf'(?m)^\t{{{base}}}label: "([^"]+)"', block)
+            icon = re.search(rf'(?m)^\t{{{base}}}icon: "([^"]+)"', block)
             configs[code] = {
                 "title": title.group(1) if title else code,
                 "icon": icon.group(1) if icon else None,
@@ -608,7 +620,8 @@ def parse_web_configs():
 def ui_references(prefixes_by_module):
     """Halaman web selain halaman generik yang memanggil prefix API modul."""
     refs = defaultdict(list)
-    files = [p for p in WEB.rglob("*.svelte") if "modules" not in p.parts]
+    generic = WEB / "routes" / "modules"
+    files = [p for p in WEB.rglob("*.svelte") if not p.is_relative_to(generic)]
     for f in files:
         s = read(f)
         rel = f.relative_to(REPO).as_posix()

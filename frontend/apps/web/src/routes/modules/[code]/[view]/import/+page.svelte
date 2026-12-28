@@ -6,7 +6,7 @@ import { resolveViewKey } from "../../../../../lib/app/viewSlugs";
 import {
 	moduleByCode,
 	viewOf,
-} from "../../../../../lib/shared/modules/registry";
+} from "../../../../../lib/modules/registry";
 import { EmptyState } from "../../../../../lib/shared/ui/index";
 
 const code = $derived(page.params.code ?? "");

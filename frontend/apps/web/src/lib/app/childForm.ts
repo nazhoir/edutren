@@ -4,7 +4,7 @@ import {
 	type ChildConfig,
 	MODULES,
 	type ViewConfig,
-} from "../shared/modules/index";
+} from "../modules/index";
 import { SCHEMA } from "../shared/schema/schema";
 import { writeEndpointForTable } from "./adapter";
 import {

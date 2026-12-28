@@ -165,7 +165,7 @@ dicabut/diterbitkan ulang.
 | Prasyarat (informasi, tidak ditegakkan) | — |
 | Peran terkait | — |
 | UI web generik `/modules/id_cards` | ya |
-| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/id-cards/CardDesigner.svelte`, `frontend/apps/web/src/lib/id-cards/CardPreviewPanel.svelte`, `frontend/apps/web/src/lib/id-cards/CardPrintSheet.svelte` |
+| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/modules/governance/id-cards/CardDesigner.svelte`, `frontend/apps/web/src/lib/modules/governance/id-cards/CardPreviewPanel.svelte`, `frontend/apps/web/src/lib/modules/governance/id-cards/CardPrintSheet.svelte` |
 | Jumlah endpoint / tabel | 19 / 3 |
 
 ### A.2 Endpoint

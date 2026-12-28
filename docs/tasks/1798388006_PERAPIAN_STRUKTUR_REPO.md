@@ -20,5 +20,13 @@ Langkah 1 (`refactor/repo-layout`):
 - [x] 111 task file pindah ke `docs/tasks/`; tautan dan `check_plan.py` disesuaikan
 - [x] `.gitattributes` menandai berkas hasil generator
 
+Langkah 2 (`refactor/web-modules`):
+- [x] `lib/shared/modules/*.ts` pindah ke `lib/modules/`; tiap modul punya berkas `<kode>.ts` sendiri, `views.ts` menggabungkan per kelompok
+- [x] `lib/app/actions.ts` dipecah ke `lib/modules/<kelompok>/actions.ts` (85 tabel); pembantu bersama di `lib/app/actionFields.ts`
+- [x] Layar dan panel khusus modul (rapor, surat, kartu identitas, website, ujian, jadwal, toko, Google Workspace, dsb.) pindah ke kelompoknya
+- [x] `module_facts.py` membaca konfigurasi dari lokasi baru
+
 ## Progress
 - Langkah 1: `make check` lulus semua (keamanan, modul, rencana, berkas hasil generator); 0 tautan Markdown rusak.
+- Langkah 2: registri modul, aksi, layar khusus (48), dan panel (18) dibandingkan sebelum/sesudah lewat foto JSON: identik. `module_facts.json` identik kecuali path berkas yang pindah. `make check` lulus, 485 uji web lulus, check-types 0 galat, build OK.
+- Catatan (tidak diperbaiki, aturan 7): 4 pelanggaran format tanggal lama di kartu identitas, surat, dan rapor kini terlihat oleh uji keseragaman UI dan dicatat sebagai daftar `known` yang hanya boleh menyusut.

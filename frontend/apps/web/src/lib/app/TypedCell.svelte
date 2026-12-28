@@ -12,7 +12,7 @@ import {
 	num,
 	rupiah,
 } from "../shared/core/index";
-import { moduleByCode } from "../shared/modules/index";
+import { moduleByCode } from "../modules/index";
 import { StatusBadge } from "../shared/ui/index";
 import FileLink from "./FileLink.svelte";
 import { refIn, type TypedField } from "./form";

@@ -1,0 +1,163 @@
+import type { ModuleUi } from "../types";
+import { notVoid } from "./common";
+
+export const invoicing: ModuleUi = {
+	code: "invoicing",
+	label: "Tagihan",
+	icon: "receipt",
+	description:
+		"Tagihan SPP/syahriah/UKT, pembayaran tunai/VA/QRIS/dompet, void dan credit note ber-persetujuan.",
+	views: [
+		{
+			key: "tagihan",
+			table: "mod_invoices",
+			label: "Tagihan",
+			singular: "Tagihan",
+			icon: "receipt",
+			columns: [
+				"invoice_number",
+				"student_id",
+				"title",
+				"total_minor",
+				"paid_minor",
+				"due_on",
+				"status",
+			],
+			search: ["invoice_number", "title"],
+			filters: ["status", "channel"],
+			sort: { field: "created_at", dir: "desc" },
+			form: [
+				{ title: "Penerima", fields: ["student_id"] },
+				{
+					title: "Tagihan",
+					description: "Nomor tagihan dibuat otomatis saat disimpan.",
+					fields: ["title", "due_on"],
+				},
+				{
+					title: "Rincian tagihan",
+					fields: [],
+					repeater: {
+						field: "items",
+						table: "mod_invoice_ledgers",
+						fields: ["label", "amount_minor"],
+						min: 1,
+						addLabel: "Tambah rincian",
+						totals: [{ field: "amount_minor", label: "Total tagihan" }],
+					},
+				},
+			],
+			fields: {
+				student_id: {
+					kind: "person",
+					ref: "mod_students",
+					label: "Peserta didik",
+					hint: "Cari dengan NIK, NIS, atau nama.",
+				},
+				title: {
+					label: "Jenis tagihan",
+					placeholder: "SPP Januari 2027",
+					required: true,
+				},
+				due_on: { label: "Jatuh tempo", required: true },
+			},
+			editBlocked: notVoid,
+			deleteBlocked: (r) =>
+				Number(r.paid_minor) > 0 || r.status !== "UNPAID"
+					? "Hanya tagihan belum dibayar tanpa pembayaran yang dapat dihapus; gunakan void."
+					: null,
+			read: "FINANCE_READ",
+			write: "FINANCE_WRITE",
+			children: [
+				{
+					table: "mod_invoice_ledgers",
+					fk: "invoice_id",
+					label: "Item tagihan",
+					columns: ["label", "amount_minor"],
+				},
+				{
+					table: "mod_invoice_payments",
+					fk: "invoice_id",
+					label: "Pembayaran",
+					columns: [
+						"receipt_number",
+						"paid_at",
+						"amount_minor",
+						"channel",
+						"reference",
+					],
+					rowActions: true,
+				},
+				{
+					table: "mod_invoice_adjustments",
+					fk: "invoice_id",
+					label: "Penyesuaian",
+					columns: ["kind", "amount_minor", "reason", "status"],
+				},
+			],
+			createLabel: "Buat tagihan",
+		},
+		{
+			key: "tagihan-massal",
+			table: "mod_invoices",
+			label: "Item tagihan",
+			singular: "Item tagihan",
+			icon: "layers",
+			custom: "invoicing/billing-items",
+			read: "FINANCE_READ",
+			write: "FINANCE_WRITE",
+		},
+		{
+			key: "pembayaran",
+			table: "mod_invoice_payments",
+			label: "Pembayaran",
+			singular: "Pembayaran",
+			icon: "banknote",
+			readonly: true,
+			columns: [
+				"receipt_number",
+				"paid_at",
+				"invoice_id",
+				"amount_minor",
+				"channel",
+				"reference",
+				"paid_by_user_id",
+			],
+			fields: { receipt_number: { label: "Nomor kuitansi" } },
+			filters: ["channel"],
+			search: ["receipt_number", "reference"],
+			sort: { field: "paid_at", dir: "desc" },
+			read: "FINANCE_READ",
+		},
+		{
+			key: "penyesuaian",
+			table: "mod_invoice_adjustments",
+			label: "Void & credit note",
+			singular: "Penyesuaian",
+			icon: "rotate",
+			readonly: true,
+			columns: [
+				"invoice_id",
+				"kind",
+				"amount_minor",
+				"reason",
+				"status",
+				"created_at",
+			],
+			filters: ["kind", "status"],
+			read: "FINANCE_READ",
+		},
+		{
+			key: "rincian",
+			table: "mod_invoice_ledgers",
+			label: "Rincian tagihan",
+			singular: "Rincian",
+			fields: {
+				label: { label: "Uraian", placeholder: "SPP Januari" },
+				amount_minor: { label: "Jumlah" },
+			},
+			hidden: true,
+			readonly: true,
+			read: "FINANCE_READ",
+		},
+	],
+};

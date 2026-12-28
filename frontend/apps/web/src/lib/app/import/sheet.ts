@@ -1,7 +1,7 @@
 // Reads a filled template: finds the header row, checks every row, and builds the requests.
 
 import { num } from "../../shared/core/format";
-import type { ViewConfig } from "../../shared/modules/index";
+import type { ViewConfig } from "../../modules/index";
 import { writeEndpointForTable } from "../adapter";
 import { type ImportColumn, importColumns, importSpec } from "./columns";
 import {

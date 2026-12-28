@@ -1,7 +1,7 @@
 // The spreadsheet columns of one screen, taken from the configuration of its add form.
 
 import type { ColumnDef } from "../../shared/core/index";
-import type { ViewConfig } from "../../shared/modules/index";
+import type { ViewConfig } from "../../modules/index";
 import { SCHEMA } from "../../shared/schema/schema";
 import {
 	coerceValue,

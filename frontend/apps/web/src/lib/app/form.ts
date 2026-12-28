@@ -17,7 +17,7 @@ import {
 	SECRET_COLUMNS,
 	SYSTEM_COLUMNS,
 } from "../shared/core/index";
-import type { RepeaterConfig, ViewConfig } from "../shared/modules/index";
+import type { RepeaterConfig, ViewConfig } from "../modules/index";
 import {
 	BODY_FIELDS,
 	BODY_REQUIRED,

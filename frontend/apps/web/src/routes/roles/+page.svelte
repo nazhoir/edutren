@@ -21,7 +21,7 @@ import {
 	roleByCode,
 } from "../../lib/shared/core/permissions";
 import type { Permission } from "../../lib/shared/core/types";
-import { MODULES, moduleByCode } from "../../lib/shared/modules/registry";
+import { MODULES, moduleByCode } from "../../lib/modules/registry";
 import Banner from "../../lib/shared/ui/Banner.svelte";
 import Button from "../../lib/shared/ui/Button.svelte";
 import Dialog from "../../lib/shared/ui/Dialog.svelte";

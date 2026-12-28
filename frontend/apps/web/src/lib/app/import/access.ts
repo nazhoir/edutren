@@ -1,7 +1,7 @@
 // May the active role import into a screen? The same rules as its "Tambah" button.
 
 import type { FeatureAction } from "../../shared/core/permissions";
-import { moduleByCode, type ViewConfig } from "../../shared/modules/index";
+import { moduleByCode, type ViewConfig } from "../../modules/index";
 import { writeEndpointForTable } from "../adapter";
 import { tableModule } from "../capabilities";
 import { foundationManagedInContext, viewAllowedInContext } from "../liveNav";

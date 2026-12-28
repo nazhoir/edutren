@@ -2,7 +2,7 @@
 // when their owning module is active; portal screens have a computable required module.
 import { describe, expect, test } from "bun:test";
 import { ROLES, roleByCode } from "../shared/core/permissions";
-import { MODULES } from "../shared/modules/index";
+import { MODULES } from "../modules/index";
 import { managersOnly } from "./adapter";
 import {
 	buildGuardianPortalNav,

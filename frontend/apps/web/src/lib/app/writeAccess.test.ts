@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { MODULES } from "../shared/modules/index";
+import { MODULES } from "../modules/index";
 import { actionsFor, actionsForRow } from "./actions";
 import { endpointForTable, writeEndpointForTable } from "./adapter";
 import { childForm, childView } from "./childForm";

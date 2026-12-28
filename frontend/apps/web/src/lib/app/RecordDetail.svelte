@@ -7,8 +7,8 @@ import { homeCrumb } from "./sessionNav";
 import { page } from "$app/state";
 import type { ColumnDef, Row } from "../shared/core/index";
 import { auditActionLabel, dateTimeId } from "../shared/core/index";
-import type { ChildConfig } from "../shared/modules/index";
-import { moduleByCode } from "../shared/modules/index";
+import type { ChildConfig } from "../modules/index";
+import { moduleByCode } from "../modules/index";
 import { SCHEMA } from "../shared/schema/schema";
 import { titleOf } from "../shared/schema/titles";
 import {

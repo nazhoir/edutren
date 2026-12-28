@@ -226,7 +226,7 @@ bila nominal di atas ambang (approval).
 | Prasyarat (informasi, tidak ditegakkan) | `id_cards` |
 | Peran terkait | — |
 | UI web generik `/modules/wallet` | ya |
-| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/app/screens/PosCashier.svelte`, `frontend/apps/web/src/lib/app/screens/WalletCounter.svelte` |
+| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/modules/finance/screens/WalletCounter.svelte`, `frontend/apps/web/src/lib/modules/operations/screens/PosCashier.svelte` |
 | Jumlah endpoint / tabel | 15 / 5 |
 
 ### A.2 Endpoint

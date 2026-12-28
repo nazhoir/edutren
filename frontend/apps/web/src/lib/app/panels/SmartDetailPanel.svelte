@@ -3,7 +3,7 @@
 import { session } from "#lib";
 import { rupiah } from "../../shared/core/format";
 import type { Row } from "../../shared/core/index";
-import { moduleByCode } from "../../shared/modules/index";
+import { moduleByCode } from "../../modules/index";
 import { Banner, Button } from "../../shared/ui/index";
 import ObjectView from "../ObjectView.svelte";
 import { everyPage } from "../pages";

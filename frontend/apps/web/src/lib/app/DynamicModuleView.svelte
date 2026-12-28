@@ -17,8 +17,8 @@ import {
 	SYSTEM_COLUMNS,
 	num,
 } from "../shared/core/index";
-import type { RepeaterConfig, ViewConfig } from "../shared/modules/index";
-import { moduleByCode } from "../shared/modules/index";
+import type { RepeaterConfig, ViewConfig } from "../modules/index";
+import { moduleByCode } from "../modules/index";
 import { SCHEMA } from "../shared/schema/schema";
 import { titleOf } from "../shared/schema/titles";
 import { controlClass, searchClass } from "../shared/ui/form/control";

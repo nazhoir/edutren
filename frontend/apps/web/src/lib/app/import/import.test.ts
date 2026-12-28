@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { EdutrenApiError } from "@edutren/api-client";
-import { MODULES, viewForTable } from "../../shared/modules/index";
+import { MODULES, viewForTable } from "../../modules/index";
 import { type AccessSession, importBlocked } from "./access";
 import { type ImportColumn, importColumns, missingRequired } from "./columns";
 import {

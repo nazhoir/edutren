@@ -285,7 +285,7 @@ Penyesuaian: `PENDING → APPLIED` (approval disetujui, efek lewat outbox) atau 
 | Prasyarat (informasi, tidak ditegakkan) | `students` |
 | Peran terkait | `FINANCE` (Keuangan / Tagihan) |
 | UI web generik `/modules/invoicing` | ya |
-| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/app/screens/BillingItemForm.svelte`, `frontend/apps/web/src/lib/app/screens/BillingItems.svelte` |
+| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/modules/finance/screens/BillingItemForm.svelte`, `frontend/apps/web/src/lib/modules/finance/screens/BillingItems.svelte` |
 | Jumlah endpoint / tabel | 25 / 8 |
 
 ### A.2 Endpoint

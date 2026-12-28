@@ -218,7 +218,7 @@ santri). Audit gateway. Notifikasi (target): wali — izin disetujui, santri sak
 | Prasyarat (informasi, tidak ditegakkan) | `students` |
 | Peran terkait | `MUSYRIF` (Musyrif / Pembina Asrama), `HEALTH_OFFICER` (Petugas UKS / Poskestren) |
 | UI web generik `/modules/boarding` | ya |
-| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/app/screens/boarding/HalaqahMembers.svelte` |
+| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/modules/education/screens/boarding/HalaqahMembers.svelte` |
 | Jumlah endpoint / tabel | 20 / 13 |
 
 ### A.2 Endpoint

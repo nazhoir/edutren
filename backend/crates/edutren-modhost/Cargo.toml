@@ -1,0 +1,19 @@
+[package]
+name = "edutren-modhost"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Module hosting primitives: manifest catalog, trust rules, artifact signatures, sidecar runner."
+
+[dependencies]
+edutren-shared.workspace = true
+reqwest.workspace = true
+ring.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+axum.workspace = true

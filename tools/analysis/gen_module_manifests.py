@@ -282,7 +282,7 @@ PLATFORM_MODULES = {
 }
 PLATFORM_DIR = REPO / "backend" / "crates" / "edutren-core" / "platform-modules"
 MERGED_MANIFESTS = (
-    REPO / "backend" / "crates" / "edutren-core" / "src" / "module_manifests.json"
+    REPO / "backend" / "crates" / "edutren-modhost" / "src" / "module_manifests.json"
 )
 
 #: Coarse code permission -> manifest action `<module>.<action>`.

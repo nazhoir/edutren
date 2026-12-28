@@ -24,6 +24,8 @@ use sqlx::{PgConnection, PgPool};
 
 use crate::state::AppState;
 
+pub use edutren_licensing::LicenseError;
+
 /// `v` of [`LicenseClaims`]; kept for the shape stored with each workspace.
 pub const TOKEN_VERSION: u8 = 1;
 
@@ -43,54 +45,6 @@ pub struct LicenseClaims {
     pub iat: i64,
     pub exp: i64,
     pub limits: LicenseLimits,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LicenseError {
-    Malformed,
-    InvalidSignature,
-    UnsupportedVersion,
-    Expired,
-    WrongIssuer,
-    InvalidPublicKey,
-    /// Console tokens only: `nbf` is still in the future.
-    NotYetValid,
-}
-
-impl LicenseError {
-    pub fn code(self) -> &'static str {
-        match self {
-            Self::Malformed => "LICENSE_TOKEN_MALFORMED",
-            Self::InvalidSignature => "LICENSE_SIGNATURE_INVALID",
-            Self::UnsupportedVersion => "LICENSE_VERSION_UNSUPPORTED",
-            Self::Expired => "LICENSE_EXPIRED",
-            Self::WrongIssuer => "LICENSE_ISSUER_MISMATCH",
-            Self::InvalidPublicKey => "LICENSE_PUBLIC_KEY_INVALID",
-            Self::NotYetValid => "LICENSE_NOT_YET_VALID",
-        }
-    }
-
-    pub fn message(self) -> &'static str {
-        match self {
-            Self::Malformed => "Token lisensi tidak dikenali.",
-            Self::InvalidSignature => "Tanda tangan token lisensi tidak sah.",
-            Self::UnsupportedVersion => "Versi token lisensi tidak didukung.",
-            Self::Expired => "Token lisensi sudah kedaluwarsa.",
-            Self::WrongIssuer => "Token lisensi diterbitkan pihak lain.",
-            Self::InvalidPublicKey => "Kunci publik console tidak valid.",
-            Self::NotYetValid => "Token lisensi belum berlaku.",
-        }
-    }
-
-    pub fn app_error(self) -> AppError {
-        AppError::bad_request(self.code(), self.message())
-    }
-}
-
-impl std::fmt::Display for LicenseError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(self.code())
-    }
 }
 
 /// Whether the installation enforces cryptographic verification (`EDUTREN_LICENSE_PUBLIC_KEY`).

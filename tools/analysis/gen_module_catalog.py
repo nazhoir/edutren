@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate the module catalog shared with the Edutren site.
 
-Source: backend/crates/edutren-core/src/module_manifests.json (platform parts are left out).
+Source: backend/crates/edutren-modhost/src/module_manifests.json (platform parts are left out).
 Output: docs/modules/catalog.json, one entry per module with its code, name, and category.
 
 The site repo (edutren-website) keeps a byte-for-byte copy in
@@ -20,7 +20,7 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-SRC = REPO / "backend" / "crates" / "edutren-core" / "src" / "module_manifests.json"
+SRC = REPO / "backend" / "crates" / "edutren-modhost" / "src" / "module_manifests.json"
 OUT = REPO / "docs" / "modules" / "catalog.json"
 #: The site repo when it is checked out next to this one.
 SITE_COPY = REPO.parent / "edutren-website" / "packages" / "data" / "module-catalog.json"

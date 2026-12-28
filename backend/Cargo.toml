@@ -2,6 +2,9 @@
 resolver = "2"
 members = [
     "crates/edutren-shared",
+    "crates/edutren-auth",
+    "crates/edutren-licensing",
+    "crates/edutren-modhost",
     "crates/edutren-core",
     "crates/module-host",
     "crates/modules/mod-approvals",
@@ -103,3 +106,6 @@ uuid = { version = "1.29.3", features = ["v4", "v7", "serde"] }
 
 edutren-shared = { path = "crates/edutren-shared" }
 edutren-core = { path = "crates/edutren-core" }
+edutren-auth = { path = "crates/edutren-auth" }
+edutren-licensing = { path = "crates/edutren-licensing" }
+edutren-modhost = { path = "crates/edutren-modhost" }

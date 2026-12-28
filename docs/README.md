@@ -17,7 +17,7 @@ Pusat dokumentasi rekayasa **Edutren**: platform ERP modular untuk Yayasan pendi
 
 ## Katalog Modul (64 kode modul + 4 platform)
 
-Sumber: manifest `backend/crates/modules/*/<kode>.module.json` (64 modul aplikasi: 5 Inti + 59 Plugin) dan `backend/crates/edutren-core/src/module_manifests.json` (68 entri termasuk 4 platform: `files`, `notifications`, `payments_gateway`, `webhooks`).
+Sumber: manifest `backend/crates/modules/*/<kode>.module.json` (64 modul aplikasi: 5 Inti + 59 Plugin) dan `backend/crates/edutren-modhost/src/module_manifests.json` (68 entri termasuk 4 platform: `files`, `notifications`, `payments_gateway`, `webhooks`).
 
 | Kategori | Jumlah | Modul (kode) |
 |---|---:|---|

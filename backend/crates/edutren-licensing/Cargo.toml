@@ -1,0 +1,16 @@
+[package]
+name = "edutren-licensing"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "License tokens of the Edutren console: PASETO v4.public, claims, and console answers."
+
+[dependencies]
+base64.workspace = true
+chrono.workspace = true
+edutren-shared.workspace = true
+hex.workspace = true
+reqwest.workspace = true
+ring.workspace = true
+serde.workspace = true
+serde_json.workspace = true

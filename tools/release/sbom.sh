@@ -6,7 +6,7 @@
 #
 # Binaries: cargo-cyclonedx (`--describe binaries`, all workspace binaries, Linux production target D-11, without
 # build dependencies). Frontend and images: syft. On a host without a Rust toolchain,
-# cargo is run through infra/dev-rust.sh; without syft on the host, the
+# cargo is run through infra/dev/rust.sh; without syft on the host, the
 # docker.io/anchore/syft image is used through podman/docker.
 set -euo pipefail
 
@@ -20,7 +20,7 @@ run_cargo() {
     if command -v cargo >/dev/null && cargo cyclonedx --version >/dev/null 2>&1; then
         (cd "$repo/backend" && cargo "$@")
     else
-        "$repo/infra/dev-rust.sh" cargo "$@"
+        "$repo/infra/dev/rust.sh" cargo "$@"
     fi
 }
 

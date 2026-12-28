@@ -45,7 +45,7 @@ flowchart TB
 - **Unit [AKTUAL].** `cargo test --workspace` mencakup uji crate dan modul. Frontend: `bun test` (`apps/web`) untuk
   navigasi, izin, dan konformansi UI. `apps/mobile` memiliki `sdui.test.ts`, tetapi `package.json` mobile tidak punya
   skrip `test` (hanya `check-types`).
-- **Integrasi [AKTUAL].** `backend/tests/tenant` dijalankan terhadap database `edutren_test` (`infra/dev-test.sh`). Uji
+- **Integrasi [AKTUAL].** `backend/tests/tenant` dijalankan terhadap database `edutren_test` (`infra/dev/test.sh`). Uji
   berjalan seri untuk berkas yang memakai fixture bersama (`CATALOG_LOCK`). Status terakhir: 497 uji lulus pada
   2026-12-19 (F0.11). Makro `#[sqlx::test]` tidak dipakai: setiap uji membuat datanya sendiri.
 - **Konkurensi [TARGET] F4.07.** Penguncian `FOR UPDATE` ada di jalur pembayaran tagihan (kode), tetapi uji konkurensi

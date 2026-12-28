@@ -89,5 +89,5 @@ F6.04 (backup teruji) → F7.05 (pilot) → F7.06 (go-live).
 | Crate modul yang mengimpor crate modul lain | 15 | `Cargo.toml` modul |
 | Kueri daftar dengan `LIMIT 200` tetap | 71 | `grep "LIMIT 200"` |
 | Uji Rust lulus / gagal | 493 / 4 (1 ekspektasi usang, 3 rapuh saat paralel) | `cargo test --workspace --no-fail-fast` |
-| Uji web | 164 lulus; `check-types` 0 galat | `infra/dev-web.sh check` |
+| Uji web | 164 lulus; `check-types` 0 galat | `infra/dev/web.sh check` |
 | Migrasi inti terakhir | `20261210000093_k67_cleanup.sql` | `backend/migrations/` |

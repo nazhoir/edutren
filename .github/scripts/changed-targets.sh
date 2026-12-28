@@ -68,7 +68,7 @@ while IFS= read -r file; do
       frontend=true ;;
     tools/analysis/* | tools/modules/* | docs/system-analysis/* | docs/modules/*)
       analysis=true ;;
-    infra/install/* | infra/scripts/* | tools/release/*)
+    Makefile | infra/install/* | infra/scripts/* | infra/dev/* | tools/release/*)
       analysis=true ;;
   esac
 done

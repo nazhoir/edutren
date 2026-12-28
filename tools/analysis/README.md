@@ -1,6 +1,8 @@
 # tools/analysis
 
-Alat audit statis yang menghasilkan angka di `docs/system-analysis/`. Jalankan dari akar repo dengan Python 3.11+. Keluaran mentah ke `tools/analysis/out/` (jangan di-commit; masuk `.gitignore` di).
+Alat audit statis yang menghasilkan angka di `docs/system-analysis/`. Jalankan dari akar repo dengan Python 3.11+. Keluaran mentah ke `tools/analysis/out/` (jangan di-commit; masuk `.gitignore`).
+
+Cara singkat dari akar repo: `make check` menjalankan semua gerbang seperti CI, `make gen` menulis ulang semua berkas hasil generator dalam urutan yang benar.
 
 | Skrip | Fungsi | Keluaran |
 |---|---|---|

@@ -24,7 +24,7 @@ Paket `.deb` (F6.03) dan rilis aplikasi mobile resmi belum diotomatiskan; keduan
 4. **`backend`** (layanan PostgreSQL 17 + pgvector): `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, lalu menjalankan migrasi lewat `cargo run --quiet --bin edutren-server`.
 5. **`frontend`**: `bun install --frozen-lockfile`, `bun run check-types`, `bun run test` (uji konformansi UI), `bun run build`, dan uji asap web. `bun run check` **tidak** dipakai karena Biome menulis ulang berkas (AGENTS aturan keras 8).
 
-Gerbang yang sama dijalankan lokal sesuai GUIDELINE §13; di host dev perintah Rust lewat `infra/dev-rust.sh`.
+Gerbang yang sama dijalankan lokal sesuai GUIDELINE §13; di host dev perintah Rust lewat `infra/dev/rust.sh`.
 
 ---
 

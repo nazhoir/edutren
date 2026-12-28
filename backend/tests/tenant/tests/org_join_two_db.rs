@@ -2,7 +2,7 @@
 //! `DATABASE_URL` = the standalone installation (export source), `EDUTREN_TEST_JOIN_URL` = the
 //! foundation installation (target). Skipped when either is unavailable.
 //!
-//! Prepare the second database: `EDUTREN_TEST_DB_NAME=edutren_test_join infra/dev-db-test.sh --reset`
+//! Prepare the second database: `EDUTREN_TEST_DB_NAME=edutren_test_join infra/dev/db-test.sh --reset`
 //! then point `EDUTREN_TEST_JOIN_URL` at that database (the same role as `DATABASE_URL`).
 
 mod common;

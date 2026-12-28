@@ -14,7 +14,7 @@ Acuan tugas: F0.05 (dokumen ini), F1 (keamanan), F4 (kelengkapan), F5 (web dan m
 ## 1. Keamanan dan Isolasi (`NFR-SEC`)
 
 - **NFR-SEC-01 — Isolasi data antar-organisasi berlapis.** Satu instalasi memuat satu Yayasan atau satu lembaga mandiri (K-67). Tabel data operasional dilindungi klausa tenant di layanan Rust dan *Row-Level Security* PostgreSQL.
-  - Ukur: `infra/dev-test.sh cargo test -p edutren-tenant-tests --test cross_tenant`; `python3 tools/analysis/scope_lint.py` (baseline `scope_debt.json` harus nol).
+  - Ukur: `infra/dev/test.sh cargo test -p edutren-tenant-tests --test cross_tenant`; `python3 tools/analysis/scope_lint.py` (baseline `scope_debt.json` harus nol).
   - Status: `TARGET`. Baseline hutang scope berisi 112 temuan dan RLS belum berlaku untuk empat tabel inti.
   - Penegak: F1.03, F1.04.
 

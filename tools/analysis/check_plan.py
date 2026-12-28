@@ -107,7 +107,7 @@ def main() -> int:
         if st not in STATUSES:
             problems.append(f"{tid}: status '{st}' tidak sah")
         if st == "DONE":
-            if not re.search(r"\]\(\.\./\d{10}_[A-Z0-9_]+\.md\)", evidence):
+            if not re.search(r"\]\(\.\./tasks/\d{10}_[A-Z0-9_]+\.md\)", evidence):
                 problems.append(f"{tid}: DONE tanpa tautan task file")
             for dep in info["deps"]:
                 if status.get(dep, ("",))[0] != "DONE":

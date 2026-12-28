@@ -108,7 +108,7 @@ dan `/purge`, K-33).
 
 ```
 python3 tools/analysis/pii_log_lint.py
-infra/dev-test.sh cargo test -p edutren-tenant-tests --test personal_data
-infra/dev-rust.sh cargo test -p edutren-shared pii
-infra/dev-rust.sh cargo test -p edutren-core files::
+infra/dev/test.sh cargo test -p edutren-tenant-tests --test personal_data
+infra/dev/rust.sh cargo test -p edutren-shared pii
+infra/dev/rust.sh cargo test -p edutren-core files::
 ```

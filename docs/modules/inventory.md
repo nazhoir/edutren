@@ -141,7 +141,7 @@ Target: peran gudang khusus (`WAREHOUSE_KEEPER`).
 | G-01 | Tidak ada kartu stok (riwayat perubahan). | Selisih stok tidak dapat ditelusuri. | P1 | — |
 | G-02 | Penerimaan, mutasi, opname belum ada. | Operasional gudang manual. | P1 | — |
 | G-03 | UI meminta UUID gudang; tidak ada halaman gudang/detail. | Pemakaian web sulit. | P1 | T-110 |
-| G-04 | Rute ganda `/inventory` dan `/inventory/items`. Selesai 2026-12-21: alias `/inventory` dihapus; layar saldo stok memakai `/inventory/items`. | Kontrak membingungkan. | P3 | `docs/1797810000_RUTE_GANDA.md` |
+| G-04 | Rute ganda `/inventory` dan `/inventory/items`. Selesai 2026-12-21: alias `/inventory` dihapus; layar saldo stok memakai `/inventory/items`. | Kontrak membingungkan. | P3 | `docs/tasks/1797810000_RUTE_GANDA.md` |
 
 ## Lampiran A — Kondisi Kode (otomatis)
 

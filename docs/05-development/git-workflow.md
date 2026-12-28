@@ -42,7 +42,7 @@ Tidak ada `commitlint` atau hook komit di repositori [TARGET]. Pengecekan komit 
 ## 5. Gerbang Sebelum Komit
 
 Lihat [setup-guide.md](./setup-guide.md) §4 untuk perintah lengkap. Ringkasnya: `cargo fmt --check`, `cargo clippy -D
-warnings`, `cargo test --workspace` (lewat `infra/dev-test.sh`), `bun run check-types`, dan `bun run test`. Jangan
+warnings`, `cargo test --workspace` (lewat `infra/dev/test.sh`), `bun run check-types`, dan `bun run test`. Jangan
 menjalankan `bun run check` (menulis ulang berkas).
 
 ## 6. Rilis

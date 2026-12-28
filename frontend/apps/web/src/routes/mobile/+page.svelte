@@ -4,7 +4,7 @@ import { session } from "#lib";
 import { goto } from "$app/navigation";
 // Mobile app feature policies and OTA channels per brand.
 // Changes apply on the app's next sync, without a store release.
-import { gotoLogin } from "../../lib/app/navigation";
+import { gotoLogin } from "../../lib/app/shell/navigation";
 import { enumLabel } from "../../lib/shared/core/labels";
 import Banner from "../../lib/shared/ui/Banner.svelte";
 import Button from "../../lib/shared/ui/Button.svelte";

@@ -2,7 +2,7 @@
 // Extracurricular grade of a class: one activity, every student.
 import type { Row } from "../../../../shared/core/index";
 import { fieldLabelTextClass } from "../../../../shared/ui/form/control";
-import EntityPicker from "../../../../app/EntityPicker.svelte";
+import EntityPicker from "../../../../app/data/EntityPicker.svelte";
 import { PREDICATES } from "./choices";
 import MarkSheet from "./MarkSheet.svelte";
 

@@ -5,7 +5,7 @@ import { session } from "#lib";
 import { isoDate, rupiah } from "../../../../shared/core/format";
 import { controlClass } from "../../../../shared/ui/form/control";
 import { Banner, Button, Dialog } from "../../../../shared/ui/index";
-import type { ConsignorDue } from "../../../../app/consignment";
+import type { ConsignorDue } from "../../consignment";
 
 const {
 	due,

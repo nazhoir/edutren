@@ -4,7 +4,7 @@
 // counts of academic master data with direct links to each owning screen,
 // without duplicating the academic year CRUD form.
 import { session } from "#lib";
-import { homeCrumb } from "../../../app/sessionNav";
+import { homeCrumb } from "../../../app/shell/sessionNav";
 import { dateId } from "../../../shared/core/format";
 import type { Row } from "../../../shared/core/index";
 import { moduleByCode, type ViewConfig } from "../../index";
@@ -22,7 +22,7 @@ import {
 	foundationManagedInContext,
 	liveViewLabel,
 	viewAllowedInContext,
-} from "../../../app/liveNav";
+} from "../../../app/shell/liveNav";
 import { viewHref } from "../../../app/viewSlugs";
 
 interface Props {

@@ -35,7 +35,7 @@ import {
 	toPayload,
 	typedField,
 	writableColumns,
-} from "./form";
+} from "./data/form";
 
 /** `import.meta.dir` = `src/lib/app`; all paths below are relative to `src`. */
 const SRC = join(import.meta.dir, "..", "..");
@@ -83,9 +83,9 @@ const VIEWS: { code: string; view: ViewConfig }[] = MODULES.flatMap((module) =>
  * what is guarded here is one name, one file (K-40).
  */
 const KIT: Record<string, string> = {
-	FilterBar: "lib/app/DynamicModuleView.svelte",
-	EntityPicker: "lib/app/EntityPicker.svelte",
-	FormField: "lib/app/TypedInput.svelte",
+	FilterBar: "lib/app/data/DynamicModuleView.svelte",
+	EntityPicker: "lib/app/data/EntityPicker.svelte",
+	FormField: "lib/app/data/TypedInput.svelte",
 	StatusBadge: "lib/shared/ui/StatusBadge.svelte",
 	FileUploader: "lib/shared/ui/form/FileInput.svelte",
 	ConfirmDialog: "lib/shared/ui/Dialog.svelte",
@@ -251,7 +251,7 @@ describe("komponen baku", () => {
 
 describe("input UUID manual", () => {
 	test("halaman detail menyediakan tab riwayat audit", () => {
-		const source = read("lib/app/RecordDetail.svelte");
+		const source = read("lib/app/data/RecordDetail.svelte");
 		expect(source).toContain("audit-logs");
 		expect(source).toContain("apiList<");
 		expect(source).toContain("Riwayat");
@@ -684,7 +684,7 @@ describe("formulir ubah tidak merusak kolom di luar daftar", () => {
 	});
 
 	test("formulir ubah memuat rincian sebelum mengisi nilai", () => {
-		const source = read("lib/app/DynamicModuleView.svelte");
+		const source = read("lib/app/data/DynamicModuleView.svelte");
 		expect(source).toContain(
 			"const fetched = await httpApiAdapter.getRow(activeView.table, String(row.id));",
 		);
@@ -694,14 +694,14 @@ describe("formulir ubah tidak merusak kolom di luar daftar", () => {
 
 describe("state tampilan data", () => {
 	test("tampilan generik menyediakan state kosong, memuat, dan gagal", () => {
-		const source = read("lib/app/DynamicModuleView.svelte");
+		const source = read("lib/app/data/DynamicModuleView.svelte");
 		expect(source).toContain("<EmptyState");
 		expect(source).toContain("<LoadingState");
 		expect(source).toContain("<ErrorState");
 	});
 
 	test("state galat menawarkan tindakan ulang", () => {
-		expect(read("lib/app/DynamicModuleView.svelte")).toContain(
+		expect(read("lib/app/data/DynamicModuleView.svelte")).toContain(
 			"onRetry={loadView}",
 		);
 	});
@@ -712,9 +712,9 @@ describe("nama yang dapat diakses", () => {
 		...new Set([
 			...Object.values(KIT),
 			"../../../packages/ui/src/ContextSwitcher.svelte",
-			"lib/app/ActionDialog.svelte",
-			"lib/app/RecordDetail.svelte",
-			"lib/app/TypedInput.svelte",
+			"lib/app/data/ActionDialog.svelte",
+			"lib/app/data/RecordDetail.svelte",
+			"lib/app/data/TypedInput.svelte",
 		]),
 	];
 
@@ -840,8 +840,8 @@ describe("modul prioritas", () => {
 /** Guardian & student portals, and the notification center. */
 describe("portal dan notifikasi", () => {
 	test("setiap tautan portal punya rute isi", () => {
-		const nav = read("lib/app/liveNav.ts");
-		const routes = read("lib/app/portalRoutes.ts");
+		const nav = read("lib/app/shell/liveNav.ts");
+		const routes = read("lib/app/shell/portalRoutes.ts");
 		const hrefs = [
 			...nav.matchAll(
 				/href: (?:portalHref\()?"(\/(?:student|guardian)\/[a-z-]+)"/g,
@@ -855,7 +855,7 @@ describe("portal dan notifikasi", () => {
 	});
 
 	test("preferensi kanal notifikasi disimpan di server", () => {
-		const source = read("lib/app/LiveNotifications.svelte");
+		const source = read("lib/app/shell/LiveNotifications.svelte");
 		expect(source).toContain("updateNotificationPreferences");
 		expect(source).toContain("listNotificationPreferences");
 	});

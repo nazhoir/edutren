@@ -13,15 +13,15 @@ import type { BulkResult, ListParams, Row } from "../shared/core/index";
 import { withColumnLabels } from "../shared/core/labels";
 import type { ViewConfig } from "../modules/index";
 import type { RowAction } from "./actions";
-import { approverRoles, pendingApprovalNotice } from "./approvalNotice";
+import { approverRoles, pendingApprovalNotice } from "./data/approvalNotice";
 import {
 	GENERIC_NOT_CREATABLE,
 	GENERIC_READABLE_TABLES,
 	GENERIC_WRITABLE_TABLES,
 	routeAllows,
 } from "./capabilities";
-import { signalApiError } from "./moduleSignals";
-import { DEEP_ROWS, everyPage } from "./pages";
+import { signalApiError } from "./shell/moduleSignals";
+import { DEEP_ROWS, everyPage } from "./shell/pages";
 
 /** Base of the generic row endpoints: `/api/v1/rows/{module}/{table}`. */
 const GENERIC_ROWS = "/api/v1/rows/";

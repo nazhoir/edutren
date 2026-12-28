@@ -9,7 +9,7 @@ import {
 	initialValues,
 	liveColumns,
 	type TypedField,
-} from "../form";
+} from "../data/form";
 import { IMPORT_SPECS, type ImportSpec } from "./specs";
 
 export type ImportKind =

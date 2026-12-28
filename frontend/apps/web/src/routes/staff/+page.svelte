@@ -1,10 +1,10 @@
 <script lang="ts">
 // An employee's own services, for everyone who is not a teacher (teachers have them in `/teacher`).
 import { session } from "#lib";
-import { staffServices } from "../../lib/app/liveNav";
-import { PORTAL_ROUTES } from "../../lib/app/portalRoutes";
-import { STAFF_HOME } from "../../lib/app/routes";
-import { homeCrumb } from "../../lib/app/sessionNav";
+import { staffServices } from "../../lib/app/shell/liveNav";
+import { PORTAL_ROUTES } from "../../lib/app/shell/portalRoutes";
+import { STAFF_HOME } from "../../lib/app/shell/routes";
+import { homeCrumb } from "../../lib/app/shell/sessionNav";
 import { EmptyState, Icon, PageHeader } from "../../lib/shared/ui/index";
 
 const services = $derived(

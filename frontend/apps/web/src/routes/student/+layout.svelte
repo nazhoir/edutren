@@ -3,9 +3,9 @@
 import type { Snippet } from "svelte";
 import { session } from "#lib";
 import { page } from "$app/state";
-import LivePortalShell from "../../lib/app/LivePortalShell.svelte";
-import { buildStudentPortalNav } from "../../lib/app/liveNav";
-import { portalTarget } from "../../lib/app/portalRoutes";
+import LivePortalShell from "../../lib/app/shell/LivePortalShell.svelte";
+import { buildStudentPortalNav } from "../../lib/app/shell/liveNav";
+import { portalTarget } from "../../lib/app/shell/portalRoutes";
 
 const { children }: { children: Snippet } = $props();
 // The menu is filtered by the institution's active modules; services of disabled modules are not offered.

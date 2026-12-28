@@ -5,9 +5,9 @@
 // users understand. There is always a way back home; the module catalogue is for managers.
 import { page } from "$app/state";
 import { session } from "#lib";
-import BrandedPage from "../lib/app/BrandedPage.svelte";
-import { managesWorkspace } from "../lib/app/sessionNav";
-import { usesAdminShell } from "../lib/app/shell";
+import BrandedPage from "../lib/app/shell/BrandedPage.svelte";
+import { managesWorkspace } from "../lib/app/shell/sessionNav";
+import { usesAdminShell } from "../lib/app/shell/shell";
 import { Button } from "../lib/shared/ui/index";
 
 /** Inside the sidebar frame the logo is on screen already. */

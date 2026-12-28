@@ -10,7 +10,7 @@ const {
 	writeEndpointForTable,
 } = await import("./adapter");
 const { MODULES } = await import("../modules/index");
-const { childForm } = await import("./childForm");
+const { childForm } = await import("./data/childForm");
 
 describe("adapter endpoint resolution for nested {id} routes", () => {
 	test("cms_pages falls back to generic rows for list/detail/write instead of literal {id}", () => {

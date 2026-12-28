@@ -1,7 +1,7 @@
 <script lang="ts">
 import { session } from "#lib";
-import { homeFor } from "../../../lib/app/routes";
-import SetupSteps from "../../../lib/app/SetupSteps.svelte";
+import { homeFor } from "../../../lib/app/shell/routes";
+import SetupSteps from "../../../lib/app/settings/SetupSteps.svelte";
 import Icon from "../../../lib/shared/ui/Icon.svelte";
 import PageHeader from "../../../lib/shared/ui/PageHeader.svelte";
 

@@ -8,8 +8,8 @@ import {
 	answersFor,
 	draftOf,
 	emptyAnswers,
-} from "./question";
-import { holds, type Rights } from "./writeAccess";
+} from "../modules/web/question";
+import { holds, type Rights } from "./data/writeAccess";
 
 export const isBlank = (value: unknown) =>
 	value === null ||

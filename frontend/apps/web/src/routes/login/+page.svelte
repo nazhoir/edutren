@@ -14,7 +14,7 @@ import { onDestroy, onMount } from "svelte";
 import { session } from "#lib";
 import { goto } from "$app/navigation";
 import { page } from "$app/state";
-import { landingAfterAuth } from "../../lib/app/routes";
+import { landingAfterAuth } from "../../lib/app/shell/routes";
 import { brandImageUrl, type HostBrand } from "../../lib/public";
 import { roleByCode } from "../../lib/shared/core/permissions";
 import Banner from "../../lib/shared/ui/Banner.svelte";
@@ -49,7 +49,7 @@ const next = $derived(page.url.searchParams.get("next"));
 
 // Where to go after signing in: a safe `next` that fits the context area, or the area
 // home (admin `/`, `/teacher`, `/student`, `/guardian`, PPDB status). The same rules
-// are used by the server/client guards (`lib/app/routes.ts`).
+// are used by the server/client guards (`lib/app/shell/routes.ts`).
 function landing(
 	active: ContextMembership | null | undefined,
 	availableCount: number,

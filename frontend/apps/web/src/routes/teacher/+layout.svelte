@@ -2,8 +2,8 @@
 // The teaching room uses the same sidebar frame (LiveShell + role menu).
 import type { Snippet } from "svelte";
 import { session } from "#lib";
-import LiveShell from "../../lib/app/LiveShell.svelte";
-import { buildTeacherNav } from "../../lib/app/liveNav";
+import LiveShell from "../../lib/app/shell/LiveShell.svelte";
+import { buildTeacherNav } from "../../lib/app/shell/liveNav";
 
 const { children }: { children: Snippet } = $props();
 // The menu is filtered by the workspace's active modules; services of disabled modules are not offered.

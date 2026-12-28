@@ -7,13 +7,13 @@
 import { type InstitutionDto } from "@edutren/api-client";
 import { session } from "#lib";
 import { page } from "$app/state";
-import { auditSubject } from "../lib/app/auditSubject";
-import PublicHome from "../lib/app/PublicHome.svelte";
-import PublicShell from "../lib/app/PublicShell.svelte";
+import { auditSubject } from "../lib/app/data/auditSubject";
+import PublicHome from "../lib/app/shell/PublicHome.svelte";
+import PublicShell from "../lib/app/shell/PublicShell.svelte";
 import AppFooter from "../lib/shared/ui/AppFooter.svelte";
-import { buildLiveNav, menuHrefs } from "../lib/app/liveNav";
-import { homeFor } from "../lib/app/routes";
-import { managesWorkspace, sessionNavInput } from "../lib/app/sessionNav";
+import { buildLiveNav, menuHrefs } from "../lib/app/shell/liveNav";
+import { homeFor } from "../lib/app/shell/routes";
+import { managesWorkspace, sessionNavInput } from "../lib/app/shell/sessionNav";
 import { viewHref } from "../lib/app/viewSlugs";
 import {
 	dayDateId,

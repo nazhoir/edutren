@@ -17,7 +17,7 @@ import {
 	paperFrom,
 	RECEIPT_PAPERS,
 	type ReceiptPaper,
-} from "../../../../app/invoiceReceipt";
+} from "../../invoiceReceipt";
 import ReceiptBody from "./ReceiptBody.svelte";
 
 const {

@@ -2,14 +2,14 @@
 import { onMount } from "svelte";
 import { session } from "#lib";
 import { goto } from "$app/navigation";
-import { gotoLogin } from "../../lib/app/navigation";
+import { gotoLogin } from "../../lib/app/shell/navigation";
 import {
 	classificationLabel,
 	columnTerm,
 	datasetLabel,
 	scopeLabel,
 	sharingModeLabel,
-} from "../../lib/app/terms";
+} from "../../lib/app/shell/terms";
 import { controlClass } from "../../lib/shared/ui/form/control";
 import {
 	Banner,

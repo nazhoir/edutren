@@ -6,7 +6,7 @@ import {
 	landingAfterAuth,
 	loginHref,
 	routeAccess,
-} from "./lib/app/routes";
+} from "./lib/app/shell/routes";
 import { ACCESS_COOKIE, fetchMe, REFRESH_COOKIE } from "./lib/server/session";
 import { applySecurityHeaders } from "./lib/server/security-headers";
 

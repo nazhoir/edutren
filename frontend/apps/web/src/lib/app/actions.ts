@@ -21,7 +21,7 @@ import type { ViewConfig } from "../modules/index";
 import { isBlank, statusField } from "./actionFields";
 import { readEndpointForTable } from "./adapter";
 import { routeAllows, routePermissions } from "./capabilities";
-import { holds, installed, type Rights } from "./writeAccess";
+import { holds, installed, type Rights } from "./data/writeAccess";
 
 export interface ActionField {
 	name: string;

@@ -30,7 +30,11 @@ Langkah 3 (`refactor/core-split`):
 - [x] `edutren-core/src/sso.rs` (3.432 baris) dipecah: `sso/{mod,util,clients,flow,upstream,edutren_sso}.rs`
 - [x] `mod-academic/src/lib.rs` (4.840 baris) dipecah: `scope`, `portal`, `structure`, `periods`, `schedules`, `assessment`, `teaching_assignments`, `report_cards`, `report_periods`; `lib.rs` tinggal router dan uji (227 baris)
 - [x] `module_facts.py` dan `inventory.py` mengenali `pub(super) fn`/`pub(crate) fn`
-- [ ] Pecah `edutren-core` menjadi crate: ditunda, lihat K-100 butir 7
+- [x] Crate baru `edutren-modhost`, `edutren-licensing`, `edutren-auth` dari bagian inti yang tidak bergantung balik; `edutren-core` mengekspor ulang di path lama (K-100 butir 7)
+- [ ] Sisa inti (auth, sso, mfa, lisensi berbasis data, module_host) belum bisa dipisah sebelum lingkaran ketergantungannya diputus
+
+Langkah 2b (`refactor/app-folders`):
+- [x] `lib/app` (132 berkas di satu folder) dibagi ke `shell/`, `data/`, `settings/`, `portal/`; berkas khusus modul (skala nilai, formulir PPDB, toko/kasir, kuitansi, soal, akun Google) pindah ke `lib/modules/<kelompok>/`
 
 Langkah 4 (`refactor/api-types`, edutren-mobile `refactor/shared-api-types`):
 - [x] 69 tipe kabel `@edutren/api-client` pindah ke `src/types.ts`; `index.ts` mengekspor ulang, jadi impor web tidak berubah
@@ -42,3 +46,6 @@ Langkah 4 (`refactor/api-types`, edutren-mobile `refactor/shared-api-types`):
 - Catatan (tidak diperbaiki, aturan 7): 4 pelanggaran format tanggal lama di kartu identitas, surat, dan rapor kini terlihat oleh uji keseragaman UI dan dicatat sebagai daftar `known` yang hanya boleh menyusut.
 - Langkah 3: isi baris sebelum/sesudah dibandingkan (tak ada baris hilang selain pembungkusan rustfmt). `cargo fmt --check`, `cargo clippy --workspace --all-targets -D warnings`, clippy `edutren-server --no-default-features` bersih; `cargo test --workspace --no-fail-fast` 843 lulus, 3 uji sso hanya butuh `DATABASE_URL` diset (lulus dengan nilai tiruan; CI menyetelnya). `make check` lulus. Uji yang butuh basis data berjalan di CI (DB dev lokal tidak tersedia). Dokumen modul kini juga mencatat kode galat dari fungsi `pub(crate)` yang dulu terlewat.
 - Langkah 4: daftar ekspor `@edutren/api-client` sama (74 nama); check-types api-client, web (937 berkas), dan ui 0 galat. Mobile: check-types bersih, 25 uji lulus, `sync-api-types.mjs --check` lulus.
+- Langkah 3b (crate): cargo fmt/clippy (termasuk `--no-default-features`) bersih; `cargo test --workspace` 843 lulus + 3 uji sso yang butuh `DATABASE_URL` (lulus dengan nilai tiruan); jumlah uji pustaka inti tetap 262 (inti 215, auth 4, licensing 16, modhost 27). `make check` lulus.
+- Langkah 2b: 115 berkas dipindah, impor ditulis ulang; check-types 0 galat, 485 uji web lulus, build OK, `make check` lulus.
+- Catatan host: selama pengerjaan sekali muncul berkas objek build rusak (`unsupported SHT_GROUP format`) dan sekali `cargo` berhenti dengan SIGSEGV; setelah build ulang hasil konsisten. Lihat peringatan memori di `AGENTS.local.md`.

@@ -9,7 +9,7 @@
 import { onMount } from "svelte";
 import { goto } from "$app/navigation";
 import { session } from "#lib";
-import FunctionalRoleSelect from "../../../lib/app/FunctionalRoleSelect.svelte";
+import FunctionalRoleSelect from "../../../lib/app/data/FunctionalRoleSelect.svelte";
 import { functionalRoleLabel } from "../../../lib/shared/core/functionalRoles";
 import { enumLabel } from "../../../lib/shared/core/labels";
 import Banner from "../../../lib/shared/ui/Banner.svelte";

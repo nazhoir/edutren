@@ -17,10 +17,14 @@ edutren-platform/
 │   │   ├── edutren-agent/         agen root, soket Unix, 7 operasi tetap
 │   │   └── edutren-license/       CLI verifikasi token lisensi
 │   ├── crates/
+│   │   ├── edutren-auth/          hash kata sandi Argon2id, TOTP (dipakai auth, mfa)
+│   │   ├── edutren-licensing/     token lisensi konsol: PASETO v4, klaim, jawaban aktivasi
+│   │   ├── edutren-modhost/       katalog manifest modul (+ module_manifests.json), module_trust,
+│   │   │                          artifact_trust, module_db, runner sidecar
 │   │   ├── edutren-core/src/      auth/ org/ apps/ lifecycle/ migrate/ scheduler/ dan berkas tunggal:
 │   │   │                          middleware, permissions, rbac, tenant, db, domains, binding, sso, mfa,
 │   │   │                          service_accounts, sharing, archive, export, generic_crud, writable_columns,
-│   │   │                          module_* (catalog, host, artifacts, placement, trust, openapi), runner,
+│   │   │                          module_* (host, artifacts, placement, openapi),
 │   │   │                          registry, outbox, notifications, numbering, license, readiness, mobile,
 │   │   │                          people, portal_self, org_units, foundation_basic, settings, write_audit
 │   │   ├── edutren-shared/src/    error, response, modules (ModuleCode, manifest), module_routes,
@@ -34,7 +38,10 @@ edutren-platform/
 │   └── tests/                     crate uji integrasi: authz/, tenant/ (butuh DB)
 ├── frontend/                      Bun workspace + Turborepo
 │   ├── apps/web/                  SvelteKit 5 (adapter-node)
-│   │   └── src/lib/               app/ (kerangka, layar generik, aksi gabungan), shared/ (komponen, inti),
+│   │   └── src/lib/               app/: shell/ (kerangka, navigasi, rute), data/ (layar dan input generik),
+│   │                              settings/ (kartu pengaturan, penyiapan), portal/, screens/, panels/,
+│   │                              plus gabungan registri (actions, customScreens, adapter, capabilities);
+│   │                              shared/ (komponen, inti),
 │   │                              modules/<kelompok>/ (education, finance, governance, higher, hr, operations,
 │   │                              services, web, courses, evote): <kode>.ts konfigurasi layar per modul,
 │   │                              views.ts daftar kelompok, actions.ts aksi tabel, screens/ panels/ layar khusus

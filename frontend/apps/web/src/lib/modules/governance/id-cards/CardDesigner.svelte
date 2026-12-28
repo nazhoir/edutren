@@ -5,7 +5,7 @@
 // Right: Contextual Inspector (card size/custom mm/bg, selected element transform/style/QR/barcode)
 import { onMount } from "svelte";
 import { session } from "#lib";
-import { homeCrumb } from "../../../app/sessionNav";
+import { homeCrumb } from "../../../app/shell/sessionNav";
 import { viewHref } from "../../../app/viewSlugs";
 import { loadPrintProfile } from "../../../print/loadProfile";
 import { controlClass, fieldLabelClass, fieldLabelTextClass } from "../../../shared/ui/form/control";

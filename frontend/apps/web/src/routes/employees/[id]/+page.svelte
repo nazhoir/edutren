@@ -7,7 +7,7 @@
 import { onMount } from "svelte";
 import { session } from "#lib";
 import { page } from "$app/state";
-import FunctionalRoleSelect from "../../../lib/app/FunctionalRoleSelect.svelte";
+import FunctionalRoleSelect from "../../../lib/app/data/FunctionalRoleSelect.svelte";
 import { dateId, dateTimeId } from "../../../lib/shared/core/format";
 import {
 	controlClass,

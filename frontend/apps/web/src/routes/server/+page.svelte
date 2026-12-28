@@ -4,11 +4,11 @@ import { ErrorState, LoadingState } from "@edutren/ui";
 import { onMount } from "svelte";
 import { session } from "#lib";
 import { goto } from "$app/navigation";
-import { gotoLogin } from "../../lib/app/navigation";
-import EdutrenSsoSettingsCard from "../../lib/app/EdutrenSsoSettingsCard.svelte";
-import SecuritySettingsCard from "../../lib/app/SecuritySettingsCard.svelte";
-import StorageEmailSettingsCard from "../../lib/app/StorageEmailSettingsCard.svelte";
-import VersionUpdateCard from "../../lib/app/VersionUpdateCard.svelte";
+import { gotoLogin } from "../../lib/app/shell/navigation";
+import EdutrenSsoSettingsCard from "../../lib/app/settings/EdutrenSsoSettingsCard.svelte";
+import SecuritySettingsCard from "../../lib/app/settings/SecuritySettingsCard.svelte";
+import StorageEmailSettingsCard from "../../lib/app/settings/StorageEmailSettingsCard.svelte";
+import VersionUpdateCard from "../../lib/app/settings/VersionUpdateCard.svelte";
 import { controlClass, controlMonoClass } from "../../lib/shared/ui/form/control";
 import {
 	Banner,

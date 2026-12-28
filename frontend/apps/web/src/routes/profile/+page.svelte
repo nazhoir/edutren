@@ -3,11 +3,11 @@ import { onMount } from "svelte";
 import { session } from "#lib";
 import { goto } from "$app/navigation";
 // Profil saya.
-import ChangePasswordCard from "../../lib/app/ChangePasswordCard.svelte";
-import GoogleAccountsCard from "../../lib/app/GoogleAccountsCard.svelte";
-import { gotoLogin } from "../../lib/app/navigation";
-import PersonDocumentsCard from "../../lib/app/PersonDocumentsCard.svelte";
-import { scopeLabel } from "../../lib/app/terms";
+import ChangePasswordCard from "../../lib/app/settings/ChangePasswordCard.svelte";
+import GoogleAccountsCard from "../../lib/modules/services/google-workspace/GoogleAccountsCard.svelte";
+import { gotoLogin } from "../../lib/app/shell/navigation";
+import PersonDocumentsCard from "../../lib/app/settings/PersonDocumentsCard.svelte";
+import { scopeLabel } from "../../lib/app/shell/terms";
 import { maskNik } from "../../lib/shared/core/format";
 import { roleByCode } from "../../lib/shared/core/permissions";
 import Avatar from "../../lib/shared/ui/Avatar.svelte";

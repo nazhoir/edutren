@@ -12,8 +12,8 @@ import {
 	Tabs,
 } from "../../../shared/ui/index";
 import { controlClass } from "../../../shared/ui/form/control";
-import EntityPicker from "../../../app/EntityPicker.svelte";
-import { relationLabel } from "../../../app/relationLabels.svelte";
+import EntityPicker from "../../../app/data/EntityPicker.svelte";
+import { relationLabel } from "../../../app/data/relationLabels.svelte";
 import { viewHref } from "../../../app/viewSlugs";
 
 interface CirculationItem {

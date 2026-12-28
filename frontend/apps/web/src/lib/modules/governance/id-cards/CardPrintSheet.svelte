@@ -3,7 +3,7 @@
 // with crop marks, custom gap, custom card size override, mirrored backs, and PDF print.
 import { onMount } from "svelte";
 import { session } from "#lib";
-import { homeCrumb } from "../../../app/sessionNav";
+import { homeCrumb } from "../../../app/shell/sessionNav";
 import { viewHref } from "../../../app/viewSlugs";
 import { loadPrintProfile } from "../../../print/loadProfile";
 import PrintSheet from "../../../print/PrintSheet.svelte";

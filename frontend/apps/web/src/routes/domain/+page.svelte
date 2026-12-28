@@ -16,10 +16,10 @@ import {
 	domainPayload,
 	patternHosts,
 	stepProblem,
-} from "../../lib/app/domainFlow";
-import { gotoLogin } from "../../lib/app/navigation";
-import SetupSteps from "../../lib/app/SetupSteps.svelte";
-import { scopeLabel } from "../../lib/app/terms";
+} from "../../lib/app/settings/domainFlow";
+import { gotoLogin } from "../../lib/app/shell/navigation";
+import SetupSteps from "../../lib/app/settings/SetupSteps.svelte";
+import { scopeLabel } from "../../lib/app/shell/terms";
 import { enumLabel } from "../../lib/shared/core/labels";
 import {
 	controlClass,

@@ -4,7 +4,7 @@ import type { FeatureAction } from "../../shared/core/permissions";
 import { moduleByCode, type ViewConfig } from "../../modules/index";
 import { writeEndpointForTable } from "../adapter";
 import { tableModule } from "../capabilities";
-import { foundationManagedInContext, viewAllowedInContext } from "../liveNav";
+import { foundationManagedInContext, viewAllowedInContext } from "../shell/liveNav";
 import { importSpec } from "./columns";
 
 export interface AccessSession {

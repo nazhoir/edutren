@@ -38,7 +38,8 @@ edutren-platform/
 │   │                              modules/<kelompok>/ (education, finance, governance, higher, hr, operations,
 │   │                              services, web, courses, evote): <kode>.ts konfigurasi layar per modul,
 │   │                              views.ts daftar kelompok, actions.ts aksi tabel, screens/ panels/ layar khusus
-│   └── packages/                  api-client, schemas, i18n-terms, ui, config
+│   └── packages/                  api-client (src/types.ts = tipe kabel, disalin ke edutren-mobile), schemas,
+│                                  i18n-terms, ui, config
 │   (aplikasi mobile Expo & workflow whitelabel-mobile-factory.yml berada di repo privat ../edutren-mobile)
 ├── infra/
 │   ├── dev/                       khusus pengembangan: *.sh (db-podman, db-test, db-reset, rust, test, web,

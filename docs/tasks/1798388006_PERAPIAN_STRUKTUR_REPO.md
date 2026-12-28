@@ -4,7 +4,7 @@
 - ID: 1798388006
 - Tugas: permintaan pemilik (2026-12-27): rapikan struktur folder agar mudah dirawat
 - Keputusan terkait: K-100
-- Status: IN_PROGRESS
+- Status: DONE
 - Dibuat: 2026-12-27T23:13:26+07:00
 - Agent/Pengembang: Claude (AI agent)
 
@@ -32,8 +32,13 @@ Langkah 3 (`refactor/core-split`):
 - [x] `module_facts.py` dan `inventory.py` mengenali `pub(super) fn`/`pub(crate) fn`
 - [ ] Pecah `edutren-core` menjadi crate: ditunda, lihat K-100 butir 7
 
+Langkah 4 (`refactor/api-types`, edutren-mobile `refactor/shared-api-types`):
+- [x] 69 tipe kabel `@edutren/api-client` pindah ke `src/types.ts`; `index.ts` mengekspor ulang, jadi impor web tidak berubah
+- [x] Mobile memakai `AuthTokenResponse`, `ContextMembership`, `MeResponse` dari salinan `lib/edutren-api.generated.ts`; CI mobile memeriksa salinannya
+
 ## Progress
 - Langkah 1: `make check` lulus semua (keamanan, modul, rencana, berkas hasil generator); 0 tautan Markdown rusak.
 - Langkah 2: registri modul, aksi, layar khusus (48), dan panel (18) dibandingkan sebelum/sesudah lewat foto JSON: identik. `module_facts.json` identik kecuali path berkas yang pindah. `make check` lulus, 485 uji web lulus, check-types 0 galat, build OK.
 - Catatan (tidak diperbaiki, aturan 7): 4 pelanggaran format tanggal lama di kartu identitas, surat, dan rapor kini terlihat oleh uji keseragaman UI dan dicatat sebagai daftar `known` yang hanya boleh menyusut.
 - Langkah 3: isi baris sebelum/sesudah dibandingkan (tak ada baris hilang selain pembungkusan rustfmt). `cargo fmt --check`, `cargo clippy --workspace --all-targets -D warnings`, clippy `edutren-server --no-default-features` bersih; `cargo test --workspace --no-fail-fast` 843 lulus, 3 uji sso hanya butuh `DATABASE_URL` diset (lulus dengan nilai tiruan; CI menyetelnya). `make check` lulus. Uji yang butuh basis data berjalan di CI (DB dev lokal tidak tersedia). Dokumen modul kini juga mencatat kode galat dari fungsi `pub(crate)` yang dulu terlewat.
+- Langkah 4: daftar ekspor `@edutren/api-client` sama (74 nama); check-types api-client, web (937 berkas), dan ui 0 galat. Mobile: check-types bersih, 25 uji lulus, `sync-api-types.mjs --check` lulus.

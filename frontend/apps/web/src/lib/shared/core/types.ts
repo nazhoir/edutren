@@ -152,6 +152,12 @@ export interface FieldDef {
 	ref?: string;
 	/** The target table depends on another field: its value picks the table. */
 	refBy?: RefBy;
+	/** List to pick from when it is narrower than the whole target table. */
+	endpoint?: string;
+	/** Leave the active institution out of the choices, e.g. where someone moves to. */
+	notOwn?: boolean;
+	/** Asked in the add form only; the server works it into other columns. */
+	formOnly?: boolean;
 	placeholder?: string;
 	hint?: string;
 	min?: number;

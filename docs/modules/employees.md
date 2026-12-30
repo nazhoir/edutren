@@ -257,6 +257,10 @@ Endpoint berikut dipasang lewat `.merge(...)` di router modul dan baru terdata s
 | list transfers | `HrRead` | `GET /employees/transfers` | — | Ada (API) |
 | create transfer | `HrWrite` | `POST /employees/transfers` | — | Ada (API) |
 | update transfer status | `Approve` | `POST /employees/transfers/{id}/status` | `NOT_FOUND` | Ada (API) |
+| update transfer | `HrWrite` | `PATCH /employees/transfers/{id}` | hanya selama `DRAFT` | Ada (API dan UI) |
+| tambah riwayat pendidikan | `HrWrite` | `POST /employees/{id}/educations` | jenjang ganda ditolak; nama sekolah wajib | Ada (API dan UI) |
+| ubah riwayat pendidikan | `HrWrite` | `PATCH /employees/{id}/educations/{education_id}` | — | Ada (API dan UI) |
+| hapus riwayat pendidikan | `HrWrite` | `DELETE /employees/{id}/educations/{education_id}` | — | Ada (API dan UI) |
 
 ## 8. Operasi Massal
 
@@ -272,7 +276,7 @@ Endpoint berikut dipasang lewat `.merge(...)` di router modul dan baru terdata s
 | Entitas | Create | Read daftar | Read detail | Update | Hapus/Arsip | Catatan |
 |---|---|---|---|---|---|---|
 | Pegawai | Ada `POST /employees` | Ada `GET /employees` (keyset) | Ada `GET /employees/{id}` | Ada `PATCH /employees/{id}` | Hapus **Tidak boleh** (dirujuk 12 tabel); nonaktif/pensiun/berhenti lewat status (Ada) | — |
-| Riwayat pendidikan | Ada (bersama pegawai) | Ada `GET /employees/{id}/educations` | — | Belum | Belum (hanya bila tidak melanggar BR-HR-01) | — |
+| Riwayat pendidikan | Ada `POST /employees/{id}/educations` | Ada `GET /employees/{id}/educations` | — | Ada | Ada | — |
 | SK | Ada `POST /employees/{id}/sk` | Ada `GET /employees/{id}/sk` | `GET /employees/{id}/sk/{sk_id}/file` | `PATCH /employees/{id}/sk/{sk_id}` hanya selama belum terbit | **Tidak boleh dihapus**; pencabutan `POST …/revoke`, penggantian `POST …/supersede` | Nomor unik per pegawai |
 | Penugasan | Ada `POST /employees/{id}/assignments` | Ada `GET /employees/{id}/assignments` | — | Ada `PATCH /employees/{id}/assignments/{assignment_id}` | Tidak dihapus; akhiri dengan `ends_on` | Snapshot status kepegawaian |
 | Riwayat status | otomatis saat buat/ubah status/SK | Ada `GET /employees/{id}/history` | — | — | Tidak dihapus | — |
@@ -370,7 +374,7 @@ alasan, dan SK terkait; riwayat lama tidak diubah.
 | Peran terkait | `HR` (SDM), `STAFF` (Staf Tata Usaha) |
 | UI web generik `/modules/employees` | ya |
 | Halaman/layar lain yang memanggil API | `frontend/apps/web/src/routes/employees/[id]/+page.svelte`, `frontend/apps/web/src/routes/employees/new/+page.svelte` |
-| Jumlah endpoint / tabel | 29 / 9 |
+| Jumlah endpoint / tabel | 33 / 9 |
 
 ### A.2 Endpoint
 
@@ -385,7 +389,10 @@ alasan, dan SK terkait; riwayat lama tidak diubah.
 | GET | `/employees/export` | `export_employees` | staff | HrRead | KeysetQuery | Response | — | — |
 | GET | `/employees/{id}` | `get_one` | staff | HrRead + HrWrite | path:Uuid | `EmployeeDetail` | domain + gateway | — |
 | PATCH | `/employees/{id}` | `update` | staff | HrWrite | UpdateRequest | `EmployeeDetail` | domain + gateway | — |
-| GET | `/employees/{id}/educations` | `list_educations` | staff | HrRead | path:Uuid | daftar `EducationRow` | — | — |
+| GET | `/employees/{id}/educations` | `list` | staff | HrRead + HrWrite | EmployeeListQuery | halaman `EmployeeRow` | — | — |
+| POST | `/employees/{id}/educations` | `create` | staff | HrWrite | CreateRequest | `EmployeeRow` | gateway | — |
+| PATCH | `/employees/{id}/educations/{education_id}` | `update` | staff | HrWrite | UpdateRequest | `EmployeeDetail` | domain + gateway | — |
+| DELETE | `/employees/{id}/educations/{education_id}` | `remove` | staff | HrWrite | — | `Value` | domain + gateway | — |
 | GET | `/employees/{id}/sk` | `list_sk` | staff | HrRead | path:Uuid | daftar `SkDocumentRow` | — | — |
 | POST | `/employees/{id}/sk` | `create_sk_document` | staff | HrWrite | SkCreateRequest | Response | domain + gateway | — |
 | PATCH | `/employees/{id}/sk/{sk_id}` | `update_sk_document` | staff | HrWrite | SkUpdateRequest | `SkDocumentRow` | domain + gateway | — |
@@ -403,8 +410,9 @@ alasan, dan SK terkait; riwayat lama tidak diubah.
 | GET | `/employees/position-assignments` | `list_assignments` | staff | HrRead | path:Uuid | daftar `AssignmentRow` | — | — |
 | POST | `/employees/position-assignments` | `create_assignment` | staff | HrWrite | AssignmentCreateRequest | `AssignmentRow` | domain + gateway | — |
 | GET | `/employees/transfers` | `list_transfers` | staff | HrRead | KeysetQuery | halaman `HrTransferRow` | — | — |
-| POST | `/employees/transfers` | `create_transfer` | staff | HrWrite | CreateHrTransferRequest | `HrTransferRow` | gateway | — |
-| POST | `/employees/transfers/{id}/status` | `update_transfer_status` | staff | Approve | StatusRequest | `HrTransferRow` | gateway | — |
+| POST | `/employees/transfers` | `create_transfer` | staff | HrWrite | CreateHrTransferRequest | `HrTransferRow` | domain + gateway | — |
+| PATCH | `/employees/transfers/{id}` | `update_transfer` | staff | HrWrite | Value | `HrTransferRow` | domain + gateway | — |
+| POST | `/employees/transfers/{id}/status` | `update_transfer_status` | staff | Approve | StatusRequest | `HrTransferRow` | domain + gateway | — |
 
 ### A.3 DTO request
 
@@ -420,6 +428,7 @@ alasan, dan SK terkait; riwayat lama tidak diubah.
 | `workforce_category` | `Option<String>` | tidak | — |
 | `employment_status` | `Option<String>` | tidak | — |
 | `unit_id` | `Option<Uuid>` | tidak | Unit id (`core_org_units`) on an active/planned assignment. |
+| `institution_id` | `Option<Uuid>` | tidak | One institution of the Foundation (Foundation workspace only). |
 
 **`CreateRequest`** — dipakai `POST /employees`
 
@@ -428,7 +437,6 @@ alasan, dan SK terkait; riwayat lama tidak diubah.
 | `nik` | `String` | ya | — |
 | `full_name` | `String` | tidak | May be empty when the NIK is already registered as a user; the name is taken from the account. |
 | `birth_date` | `String` | ya | — |
-| `education` | `Option<String>` | tidak | — |
 | `position` | `Option<String>` | tidak | — |
 | `birth_place` | `String` | ya | — |
 | `gender` | `String` | ya | — |
@@ -436,6 +444,7 @@ alasan, dan SK terkait; riwayat lama tidak diubah.
 | `spouse_name` | `Option<String>` | tidak | — |
 | `gtk_type` | `Option<String>` | tidak | K-62: `GURU` or `TENDIK` (education personnel). |
 | `employment_type` | `Option<String>` | tidak | Placement & contact filled in on the employee form; previously accepted but not saved, so the list/detail showed "—". |
+| `member_number` | `Option<String>` | tidak | Nomor induk pegawai. Empty = issued from the format in menu Nomor induk. |
 | `nip` | `Option<String>` | tidak | — |
 | `nuptk` | `Option<String>` | tidak | — |
 | `nidn` | `Option<String>` | tidak | — |
@@ -487,7 +496,6 @@ alasan, dan SK terkait; riwayat lama tidak diubah.
 | `gender` | `Option<String>` | tidak | — |
 | `marital_status` | `Option<String>` | tidak | — |
 | `spouse_name` | `Option<Option<String>>` | tidak | — |
-| `education` | `Option<Option<String>>` | tidak | — |
 | `position` | `Option<Option<String>>` | tidak | — |
 | `gtk_type` | `Option<Option<String>>` | tidak | — |
 | `employment_type` | `Option<Option<String>>` | tidak | — |
@@ -623,29 +631,31 @@ alasan, dan SK terkait; riwayat lama tidak diubah.
 | Field | Tipe Rust | Wajib | Keterangan |
 |---|---|---|---|
 | `employee_id` | `Uuid` | ya | — |
-| `kind` | `String` | ya | — |
-| `from_unit_id` | `Option<Uuid>` | tidak | — |
+| `kind` | `String` | ya | `MUTASI` or `TUGAS_TAMBAHAN`. |
 | `to_unit_id` | `Option<Uuid>` | tidak | — |
 | `position_label` | `String` | ya | — |
 | `effective_on` | `NaiveDate` | ya | — |
 | `reason` | `Option<String>` | tidak | — |
 | `sk_number` | `Option<String>` | tidak | — |
 
+**`Value`** — dipakai `PATCH /employees/transfers/{id}`
+
+_Struktur tidak ditemukan di crate (tipe bersama atau alias)._
+
 ### A.4 DTO response
 
-- **`EmployeeRow`**: `id`, `nik`, `full_name`, `birth_date`, `education`?, `position`?, `employment_type`?, `member_number`?, `gender`?, `gtk_type`?, `employee_class`?, `workforce_category`?, `employment_status`?, `functional_role`?, `data_verification_status`, `status`, `created_at`, `nidn`?, `functional_position`?
+- **`EmployeeRow`**: `id`, `nik`, `full_name`, `birth_date`, `education`?, `position`?, `employment_type`?, `member_number`?, `gender`?, `gtk_type`?, `employee_class`?, `workforce_category`?, `employment_status`?, `functional_role`?, `data_verification_status`, `status`, `created_at`, `nidn`?, `functional_position`?, `institution_id`?, `institution_name`?
 - **`SummaryResponse`**: `total`, `by_status`, `by_employee_class`, `by_workforce_category`, `by_employment_status`, `by_verification`, `by_gender`, `by_unit`
 - **`ExpiringSkRow`**: `sk_id`, `employee_id`, `employee_name`, `nik_masked`, `number`?, `title`, `purpose`, `effective_on`?, `ends_on`?, `days_remaining`?
 - **`UnverifiedRow`**: `id`, `nik`, `full_name`, `employee_class`?, `workforce_category`?, `employment_status`?, `data_verification_status`, `created_at`
 - **`ImportResponse`**: `dry_run`, `total_rows`, `valid_rows`, `inserted_rows`, `skipped_duplicates`, `issues`, `preview`
 - **`EmployeeDetail`**: `id`, `scope_type`, `scope_id`, `person_id`?, `nik`, `full_name`, `birth_date`, `birth_place`?, `gender`?, `marital_status`?, `spouse_name`?, `education`?, `position`?, `gtk_type`?, `employment_type`?, `member_number`?, `nip`?, `nuptk`?, `nidn`?, `nidk`?, `nup`?, `employee_class`?, `workforce_category`?, `employment_status`?, `functional_role`?, `started_on`?, `appointed_on`?, `satminkal_type`?, `satminkal_id`?, `satminkal_name`?, `data_verification_status`, `functional_position`?, `phone`?, `email`?, `status`, `sk_letter_id`?, `sk_issued_at`?, `base_salary_minor`, `ter_category`?, `created_at`
-- **`EducationRow`**: `id`, `employee_id`, `level`, `year_in`?, `year_out`, `diploma_number`?, `diploma_key`?, `created_at`
 - **`SkDocumentRow`**: `id`, `employee_id`, `purpose`, `decree_kind`, `issuer_type`, `issuer_id`?, `issuer_name`?, `number`?, `issued_on`?, `effective_on`?, `ends_on`?, `title`, `notes`?, `letter_id`?, `sign_document_id`?, `file_name`?, `mime_type`?, `size_bytes`?, `has_file`, `status`, `approval_request_id`?, `supersedes_id`?, `revoked_at`?, `revocation_reason`?, `created_at`, `updated_at`
 - **`SkFileResponse`**: `file_name`?, `mime_type`?, `data_url`?, `download_url`?, `expires_at`?
 - **`AssignmentRow`**: `id`, `employee_id`, `position_id`, `position_name`, `sk_number`?, `sk_id`?, `assignment_kind`?, `unit_type`?, `unit_id`?, `unit_label`?, `workforce_category`?, `employment_status`?, `starts_on`, `ends_on`?, `tmt`?, `decided_on`?, `status`, `notes`?, `created_at`, `updated_at`
 - **`HistoryResponse`**: `employee_id`, `status_history`, `sk_documents`, `assignments`, `audit`, `audit_next_cursor`?
 - **`PositionRow`**: `id`, `name`, `kind`, `level`, `equivalent_hours`, `description`?, `status`
-- **`HrTransferRow`**: `id`, `employee_id`, `kind`, `from_unit_id`?, `to_unit_id`?, `position_label`, `effective_on`, `reason`?, `status`, `sk_number`?
+- **`HrTransferRow`**: `id`, `employee_id`, `kind`, `from_unit_id`?, `to_unit_id`?, `position_label`, `effective_on`, `reason`?, `status`, `sk_number`?, `period_id`?
 
 ### A.5 Tabel dan kolom
 
@@ -724,6 +734,7 @@ Unik: `UNIQUE (scope_id, code)`
 | `tmt` | `DATE` | tidak | — | — | — |
 | `decided_on` | `DATE` | tidak | — | — | — |
 | `notes` | `TEXT` | tidak | — | — | — |
+| `period_id` | `UUID` | tidak | — | — | — |
 
 **`hr_positions`** — migrasi `20261210000033_employees_positions_transfers.sql`; RLS: ya
 
@@ -794,6 +805,7 @@ Unik: `UNIQUE (scope_id, code)`
 | `status` | `VARCHAR(20)` | ya | 'DRAFT' | `DRAFT`, `SUBMITTED`, `APPROVED`, `DONE`, `REJECTED` | — |
 | `created_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
 | `updated_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
+| `period_id` | `UUID` | tidak | — | — | — |
 
 **`mod_employee_educations`** — migrasi `20261206000010_hr_education.sql`; RLS: ya
 
@@ -809,6 +821,7 @@ Unik: `UNIQUE (scope_id, code)`
 | `diploma_number` | `TEXT` | tidak | — | — | — |
 | `diploma_key` | `TEXT` | tidak | — | — | — |
 | `created_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
+| `school_name` | `VARCHAR(200)` | tidak | — | — | — |
 
 Unik: `UNIQUE (employee_id, level)`
 
@@ -922,29 +935,34 @@ Unik: `UNIQUE (scope_id, nik)`
 | `DECREE_REVOCATION_REASON_REQUIRED` | — | Alasan pencabutan wajib diisi. | POST /employees/{id}/sk/{sk_id}/revoke |
 | `DECREE_SUPERSEDES_NOT_FOUND` | — | SK yang digantikan tidak ditemukan pada pegawai ini. | POST /employees/{id}/sk; POST /employees/{id}/sk/{sk_id}/supersede |
 | `DECREE_TITLE_REQUIRED` | — | Judul SK wajib diisi (1-200 karakter) pada tahap pencatatan draf SK, misalnya \ | PATCH /employees/{id}/sk/{sk_id}; POST /employees/{id}/sk; POST /employees/{id}/sk/{sk_id}/supersede |
-| `EMPLOYEE_NOT_FOUND` | — | Pegawai tidak ditemukan. | GET /employees/position-assignments; GET /employees/{id}; GET /employees/{id}/assignments; GET /employees/{id}/history; GET /employees/{id}/sk; PATCH /employees/{id}; POST /employees/position-assignments; POST /employees/{id}/assignments; POST /employees/{id}/sk; POST /employees/{id}/sk/{sk_id}/supersede; POST /employees/{id}/status |
-| `EMPTY_UPDATE` | — | Tidak ada kolom yang dikirim untuk diubah. | PATCH /employees/{id} |
+| `EMPLOYEE_NOT_FOUND` | — | Pegawai tidak ditemukan. | GET /employees/position-assignments; GET /employees/{id}; GET /employees/{id}/assignments; GET /employees/{id}/history; GET /employees/{id}/sk; PATCH /employees/{id}; PATCH /employees/{id}/educations/{education_id}; POST /employees/position-assignments; POST /employees/{id}/assignments; POST /employees/{id}/sk; POST /employees/{id}/sk/{sk_id}/supersede; POST /employees/{id}/status |
+| `EMPTY_UPDATE` | — | Tidak ada kolom yang dikirim untuk diubah. | PATCH /employees/{id}; PATCH /employees/{id}/educations/{education_id} |
 | `FILE_METADATA_REQUIRED` | — | Nama dan tipe berkas wajib diisi. | PATCH /employees/{id}/sk/{sk_id}; POST /employees/{id}/sk; POST /employees/{id}/sk/{sk_id}/supersede |
 | `FILE_TOO_LARGE` | — | Ukuran berkas maksimum 2 MB. | PATCH /employees/{id}/sk/{sk_id}; POST /employees/{id}/sk; POST /employees/{id}/sk/{sk_id}/supersede |
-| `HR_PROFILE_INCOMPLETE` | BR-HR-01 | Lengkapi biodata dan riwayat pendidikan GTK. | PATCH /employees/{id} |
+| `HR_PROFILE_INCOMPLETE` | BR-HR-01 | Lengkapi biodata dan riwayat pendidikan GTK. | PATCH /employees/{id}; PATCH /employees/{id}/educations/{education_id}; POST /employees; POST /employees/{id}/educations |
 | `IMPORT_EMPTY` | — | CSV wajib memiliki baris judul dan minimal satu baris data. | POST /employees/import |
 | `IMPORT_HEADER_MISSING` | — | Kolom wajib `{required}` tidak ditemukan pada CSV. | POST /employees/import |
 | `INSTITUTION_NOT_FOUND` | — | Lembaga tidak ditemukan. | PATCH /employees/{id}/assignments/{assignment_id}; POST /employees/position-assignments; POST /employees/{id}/assignments |
-| `INVALID_BIRTH_DATE` | — | Tanggal lahir harus YYYY-MM-DD. | PATCH /employees/{id}; POST /employees; POST /employees/import |
+| `INVALID_BIRTH_DATE` | — | Tanggal lahir harus YYYY-MM-DD. | PATCH /employees/{id}; PATCH /employees/{id}/educations/{education_id}; POST /employees; POST /employees/import; POST /employees/{id}/educations |
 | `INVALID_DATE` | — | {field} harus berformat YYYY-MM-DD. | PATCH /employees/{id}/assignments/{assignment_id}; PATCH /employees/{id}/sk/{sk_id}; POST /employees/import; POST /employees/position-assignments; POST /employees/{id}/assignments; POST /employees/{id}/status |
-| `INVALID_EMPLOYMENT_STATUS` | — | Status kepegawaian tidak dikenali. | PATCH /employees/{id}; PATCH /employees/{id}/assignments/{assignment_id}; POST /employees; POST /employees/import; POST /employees/position-assignments; POST /employees/{id}/assignments |
+| `INVALID_EMPLOYMENT_STATUS` | — | Status kepegawaian tidak dikenali. | PATCH /employees/{id}; PATCH /employees/{id}/assignments/{assignment_id}; PATCH /employees/{id}/educations/{education_id}; POST /employees; POST /employees/import; POST /employees/position-assignments; POST /employees/{id}/assignments; POST /employees/{id}/educations |
 | `INVALID_FILE_PAYLOAD` | — | Berkas harus dikirim sebagai data URL. | PATCH /employees/{id}/sk/{sk_id}; POST /employees/{id}/sk; POST /employees/{id}/sk/{sk_id}/supersede |
-| `INVALID_NIK` | BR-EMP-01 | NIK harus 16 digit angka. | POST /employees |
-| `INVALID_SATMINKAL_TYPE` | — | Jenis Satminkal tidak dikenali. | PATCH /employees/{id}; POST /employees |
-| `INVALID_STATUS_TRANSITION` | BR-HR-02 | Status {} tidak dapat diubah menjadi {target}. | POST /employees/{id}/status |
+| `INVALID_NIK` | BR-EMP-01 | NIK harus 16 digit angka. | POST /employees; POST /employees/{id}/educations |
+| `INVALID_PAYLOAD` | — | Isian mutasi pegawai tidak lengkap. | PATCH /employees/transfers/{id} |
+| `INVALID_STATUS_TRANSITION` | BR-HR-02 | Status {} tidak dapat diubah menjadi {target}. | POST /employees/transfers/{id}/status; POST /employees/{id}/status |
 | `INVALID_SUPERSEDES` | — | SK tidak dapat menggantikan pegawai. | POST /employees/{id}/sk; POST /employees/{id}/sk/{sk_id}/supersede |
-| `INVALID_VERIFICATION_STATUS` | — | Status verifikasi data tidak dikenali. | PATCH /employees/{id} |
-| `NAME_REQUIRED` | BR-EMP-01 | Nama wajib diisi bila NIK belum terdaftar sebagai pengguna. | POST /employees |
-| `NIK_ALREADY_USED` | — | NIK sudah terdaftar pada ruang kerja ini. | POST /employees |
-| `NIK_IMMUTABLE` | BR-EMP-01 | NIK tidak dapat diubah; koreksi identitas lewat data orang. | PATCH /employees/{id} |
-| `NOT_FOUND` | — | Mutasi pegawai tidak ditemukan. | POST /employees/transfers/{id}/status |
+| `INVALID_TRANSFER_KIND` | — | Jenis adalah mutasi atau tugas tambahan. | PATCH /employees/transfers/{id}; POST /employees/transfers |
+| `INVALID_VERIFICATION_STATUS` | — | Status verifikasi data tidak dikenali. | PATCH /employees/{id}; PATCH /employees/{id}/educations/{education_id} |
+| `NAME_REQUIRED` | BR-EMP-01 | Nama wajib diisi bila NIK belum terdaftar sebagai pengguna. | POST /employees; POST /employees/{id}/educations |
+| `NIK_ALREADY_USED` | — | NIK sudah terdaftar pada ruang kerja ini. | POST /employees; POST /employees/{id}/educations |
+| `NIK_IMMUTABLE` | BR-EMP-01 | NIK tidak dapat diubah; koreksi identitas lewat data orang. | PATCH /employees/{id}; PATCH /employees/{id}/educations/{education_id} |
+| `NOT_FOUND` | — | Riwayat pendidikan tidak ditemukan. | DELETE /employees/{id}/educations/{education_id}; PATCH /employees/transfers/{id}; POST /employees/transfers/{id}/status |
 | `ORG_UNIT_NOT_FOUND` | — | Unit kerja tidak ditemukan pada yayasan ini. | PATCH /employees/{id}/assignments/{assignment_id}; POST /employees/position-assignments; POST /employees/{id}/assignments |
 | `POSITION_NOT_FOUND` | — | Jabatan tidak ditemukan pada ruang kerja ini. | POST /employees/position-assignments; POST /employees/{id}/assignments |
+| `POSITION_REQUIRED` | — | Jabatan wajib diisi. | PATCH /employees/transfers/{id}; POST /employees/transfers |
+| `TARGET_REQUIRED` | — | Pilih lembaga tujuan. | PATCH /employees/transfers/{id}; POST /employees/transfers |
+| `TRANSFER_DECIDED` | — | Mutasi yang sudah diputuskan tidak dapat diubah. | PATCH /employees/transfers/{id} |
+| `TRANSFER_TARGET_INVALID` | — | Lembaga tujuan harus berbeda dari lembaga asal. | PATCH /employees/transfers/{id}; POST /employees/transfers |
 | `UNIT_OUT_OF_SCOPE` | — | Lembaga tujuan berada di luar yayasan Anda. | PATCH /employees/{id}/assignments/{assignment_id}; POST /employees/position-assignments; POST /employees/{id}/assignments |
 | `UNIT_REQUIRED` | — | Unit internal wajib dipilih. | PATCH /employees/{id}/assignments/{assignment_id}; POST /employees/position-assignments; POST /employees/{id}/assignments |
 

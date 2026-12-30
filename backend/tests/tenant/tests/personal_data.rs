@@ -22,9 +22,6 @@ use sqlx::PgPool;
 use tower::ServiceExt;
 use uuid::Uuid;
 
-/// Retention settings share a global row with other tests in this binary.
-static SETTINGS_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
-
 fn bypass() -> TenantContext {
     TenantContext {
         bypass: true,
@@ -706,7 +703,7 @@ fn walk(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
 
 #[tokio::test]
 async fn retensi_audit_dan_anonimisasi_data_terhapus() {
-    let _guard = SETTINGS_LOCK.lock().await;
+    let _guard = common::lock_security_settings().await;
     let Some((state, pool, _dir)) = setup().await else {
         return;
     };

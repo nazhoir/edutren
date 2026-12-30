@@ -755,11 +755,14 @@ async fn consignors_are_paid_for_what_was_sold() {
     w.ok(&w.shop, "DELETE", &entry, Value::Null).await;
     assert_eq!(owed().await[1], (json!("Bu Ani"), 4000));
     assert_eq!(w.balance("ACCOUNTS_PAYABLE").await, -4800);
-    let sold: Uuid = sqlx::query_scalar(
-        "SELECT id FROM m_pos.pos_consignment_dues WHERE product_id = $1::uuid LIMIT 1",
+    let sold: Uuid = tenant::scope(
+        bypass(),
+        sqlx::query_scalar(
+            "SELECT id FROM m_pos.pos_consignment_dues WHERE product_id = $1::uuid LIMIT 1",
+        )
+        .bind(&chips)
+        .fetch_one(&w.state.pool),
     )
-    .bind(&chips)
-    .fetch_one(&w.state.pool)
     .await
     .unwrap();
     let sold = format!("{entries}/{sold}");
@@ -1625,11 +1628,18 @@ async fn a_student_takes_an_exam_from_start_to_grade() {
          WHERE id = '{attempt}'"
     ))
     .await;
-    assert_eq!(
-        w.refused(&w.andi, "PUT", &answers, save(choice, json!("A")))
-            .await,
-        "CBT_TIME_UP"
-    );
+    // A refused save lets go of the attempt at once; grading passes over a locked one.
+    for _ in 0..20 {
+        assert_eq!(
+            w.refused(&w.andi, "PUT", &answers, save(choice, json!("A")))
+                .await,
+            "CBT_TIME_UP"
+        );
+        w.run(&format!(
+            "SELECT 1 FROM m_cbt.cbt_student_attempts WHERE id = '{attempt}' FOR UPDATE NOWAIT"
+        ))
+        .await;
+    }
     assert_eq!(
         states(&w.andi).await[1],
         named("Sekarang", "GRADED"),

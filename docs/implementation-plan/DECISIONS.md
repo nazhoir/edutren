@@ -1096,6 +1096,38 @@ Prinsip pemilihan, berurutan:
   8. Tipe kabel API (bentuk permintaan dan jawaban, tanpa kode runtime) ada di `frontend/packages/api-client/src/types.ts`. `edutren-mobile` menyalinnya apa adanya ke `lib/edutren-api.generated.ts` lewat `scripts/sync-api-types.mjs`, dan CI mobile memeriksa salinannya sama dengan `main`. Berkas ini tidak boleh mengimpor apa pun.
 - **Rujukan**: [1798388006](../tasks/1798388006_PERAPIAN_STRUKTUR_REPO.md).
 
+### K-101 — Admin Yayasan membaca data orang di lembaganya
+- **Status**: BERLAKU (2026-12-30). Permintaan pemilik.
+- **Isi**: daftar dan rincian pegawai, siswa, wali, dan mutasi di ruang Yayasan memuat data semua lembaga di bawahnya, dengan kolom dan saringan Lembaga, hanya baca, NIK disamarkan. Perubahan tetap dilakukan di ruang kerja lembaga. Jalur bersama: `edutren-core/src/oversight.rs`.
+- **Rujukan**: [1798638800](../tasks/1798638800_PERBAIKAN_DATA_SEKOLAH.md).
+
+### K-102 — Klasifikasi pegawai dan satminkal diturunkan
+- **Status**: BERLAKU (2026-12-30). Permintaan pemilik.
+- **Isi**:
+  1. Jenis GTK satu-satunya isian; kategori tenaga kerja dihitung server darinya, dan pilihan peran fungsional mengikuti kategori itu.
+  2. Pendidikan terakhir diambil dari jenjang tertinggi di riwayat pendidikan. Nama sekolah wajib untuk riwayat baru.
+  3. Satminkal terisi dari lembaga aktif; hanya satminkal eksternal yang diketik. Yayasan bukan pilihan satminkal.
+- **Rujukan**: [1798638800](../tasks/1798638800_PERBAIKAN_DATA_SEKOLAH.md).
+
+### K-103 — Data orang tua dan wali dikelola di modul siswa
+- **Status**: BERLAKU (2026-12-30). Permintaan pemilik.
+- **Isi**: `core_guardianships` menyimpan hubungan (Ayah/Ibu/Wali) dan kontak utama. NIK yang sudah terdaftar memakai data orang yang ada. Menghapus hanya melepas hubungan, bukan data orangnya.
+- **Rujukan**: [1798638800](../tasks/1798638800_PERBAIKAN_DATA_SEKOLAH.md).
+
+### K-104 — Mutasi siswa
+- **Status**: BERLAKU (2026-12-30). Permintaan pemilik.
+- **Isi**: lembaga asal selalu ruang kerja aktif. Tujuan hanya lembaga lain seyayasan yang sejenjang; lembaga tanpa jenjang (mis. pesantren) tidak ditawarkan. Nomor dan surat pindah dibuat sistem; unggah surat hanya untuk mutasi masuk.
+- **Rujukan**: [1798638800](../tasks/1798638800_PERBAIKAN_DATA_SEKOLAH.md).
+
+### K-105 — Penilaian milik guru pengampu; aturan dan semester otomatis
+- **Status**: BERLAKU (2026-12-30). Permintaan pemilik.
+- **Isi**:
+  1. Penilaian, nilai, dan TP ditulis guru yang ditugaskan mengajar mapel dan kelasnya; admin hanya melihat. Kelas dengan jam pelajaran berjalan terpilih otomatis.
+  2. TP dipakai bersama guru semapel di tingkat yang sama dan berlaku lintas tahun, jadi tidak terikat semester.
+  3. Bobot, KKTP, dan kebijakan remedial per jenis penilaian diisi admin sekali di `grd_assessment_rules`. Perubahan berlaku untuk penilaian yang dibuat sesudahnya.
+  4. Catatan per semester menyimpan `period_id` yang diisi basis data. Catatan milik rombel mengikuti semester rombelnya; hari libur di antara dua semester masuk semester sebelumnya. Daftar dibuka pada semester aktif.
+- **Rujukan**: [1798638800](../tasks/1798638800_PERBAIKAN_DATA_SEKOLAH.md).
+
 ## Riwayat konsolidasi
 
 ### 2026-12-19 — F0.03

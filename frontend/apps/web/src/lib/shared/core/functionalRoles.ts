@@ -53,6 +53,45 @@ export const FUNCTIONAL_ROLE_GROUPS: {
 	},
 ];
 
+/** `GURU` or `TENDIK` (K-62) and the workforce category that says the same thing (K-102). */
+export const categoryOfGtk = (gtkType: string | null | undefined): string =>
+	gtkType === "GURU"
+		? "PENDIDIK"
+		: gtkType === "TENDIK"
+			? "TENAGA_KEPENDIDIKAN"
+			: "";
+
+/** Role groups for a GTK type; heads may be teachers or staff, so both see them. */
+export const roleGroupsFor = (gtkType: string | null | undefined) => {
+	const other =
+		gtkType === "GURU"
+			? "Tenaga kependidikan"
+			: gtkType === "TENDIK"
+				? "Pendidik"
+				: "";
+	return FUNCTIONAL_ROLE_GROUPS.filter((group) => group.title !== other);
+};
+
+/** Is the stored role one the GTK type offers? Roles typed by hand fit both. */
+export const roleFits = (
+	role: string,
+	gtkType: string | null | undefined,
+): boolean => {
+	const known = knownRole(role);
+	return (
+		!known ||
+		roleGroupsFor(gtkType).some((group) =>
+			group.roles.some(({ value }) => value === known.value),
+		)
+	);
+};
+
+/** The two fields are easily mixed up, so the forms say what each one holds. */
+export const ROLE_HINT =
+	"Tugas yang dijalankan sehari-hari di lembaga, mis. guru kelas atau operator data.";
+export const FUNCTIONAL_POSITION_HINT =
+	"Jenjang karier resmi dari pemerintah yang tertulis di SK, mis. Guru Ahli Pertama atau Lektor. Kosongkan bila tidak punya.";
+
 export const FUNCTIONAL_ROLES: FunctionalRole[] =
 	FUNCTIONAL_ROLE_GROUPS.flatMap((group) => group.roles);
 

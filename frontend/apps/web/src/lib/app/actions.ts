@@ -29,6 +29,8 @@ export interface ActionField {
 	kind: InputKind;
 	required: boolean;
 	options?: { value: string; label: string }[];
+	/** Values of `options` that apply to this row, e.g. the next steps of its status. */
+	allowed?: (row: Row) => readonly string[];
 	ref?: string;
 	/** List to pick from for this row, when it is narrower than the whole target table. */
 	endpoint?: (row: Row) => string;

@@ -205,7 +205,7 @@ modul menunggu persetujuan; guru — disetujui/dikembalikan.
 
 ### A.4 DTO response
 
-- **`TeachingModuleRow`**: `id`, `study_group_id`, `schedule_id`?, `subject`, `title`, `content`, `status`, `published_lesson_id`?, `created_at`, `updated_at`
+- **`TeachingModuleRow`**: `period_id`?, `id`, `study_group_id`, `schedule_id`?, `subject`, `title`, `content`, `status`, `published_lesson_id`?, `created_at`, `updated_at`
 
 ### A.5 Tabel dan kolom
 
@@ -225,6 +225,7 @@ modul menunggu persetujuan; guru — disetujui/dikembalikan.
 | `published_lesson_id` | `UUID` | tidak | — | — | — |
 | `created_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
 | `updated_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
+| `period_id` | `UUID` | tidak | — | — | — |
 
 ### A.6 Relasi
 

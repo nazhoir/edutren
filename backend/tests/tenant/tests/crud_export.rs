@@ -218,10 +218,11 @@ async fn ekspor_dompet_memvaskan_uid_kartu() {
         .expect("pengguna uji");
         let owner = Uuid::now_v7();
         sqlx::query(
-            "INSERT INTO core_persons (id, nik, full_name, birth_date)
-             VALUES ($1, $2, 'Bu Sari', '1985-01-01')",
+            "INSERT INTO core_persons (id, owner_institution_id, nik, full_name, birth_date)
+             VALUES ($1, $2, $3, 'Bu Sari', '1985-01-01')",
         )
         .bind(owner)
+        .bind(scope)
         .bind(&code)
         .execute(&pool)
         .await

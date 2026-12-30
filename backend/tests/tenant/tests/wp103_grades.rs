@@ -15,7 +15,10 @@ use edutren_core::middleware::{AuthContext, ClientPlatform, ContextScopeType};
 use edutren_core::state::AppState;
 use edutren_core::tenant::{self, TenantContext};
 use edutren_shared::KeysetQuery;
-use mod_academic::{CreateComponentRequest, RemedialFilter, RemedialRow, ScoreRequest};
+use mod_academic::{
+    CreateComponentRequest, GradeRuleInput, RemedialFilter, RemedialRow, SaveGradeRulesRequest,
+    ScoreRequest,
+};
 use mod_elearning::submissions::{GradeSubmissionRequest, grade_submission};
 use serde_json::json;
 use sqlx::PgPool;
@@ -131,7 +134,10 @@ struct World {
     group: Uuid,
     student: Uuid,
     student_user: Uuid,
+    /// Account of the teacher who grades.
     admin: Uuid,
+    teacher: Uuid,
+    period: Uuid,
 }
 
 async fn world(pool: &PgPool) -> World {
@@ -140,7 +146,17 @@ async fn world(pool: &PgPool) -> World {
         let person_a = person(pool).await;
         let student_id = student(pool, scope, person_a).await;
         let student_user = user(pool, Some(person_a)).await;
-        let admin = user(pool, None).await;
+        let teacher_person = person(pool).await;
+        let admin = user(pool, Some(teacher_person)).await;
+        let teacher = Uuid::now_v7();
+        exec(
+            pool,
+            "INSERT INTO m_employees.mod_employees
+                 (id, scope_type, scope_id, nik, full_name, birth_date, person_id, base_salary_minor)
+             VALUES ($1, 'INSTITUTION', $2, left($1::text, 16), 'Guru Uji', '1985-01-01', $3, 0)",
+            &[teacher, scope, teacher_person],
+        )
+        .await;
         let period = Uuid::now_v7();
         let grade = Uuid::now_v7();
         let group = Uuid::now_v7();
@@ -179,11 +195,14 @@ async fn world(pool: &PgPool) -> World {
             student: student_id,
             student_user,
             admin,
+            teacher,
+            period,
         }
     })
     .await
 }
 
+/// The admin sets the rule, and the teacher of the subject adds an assessment under it.
 async fn create_component(
     state: &AppState,
     w: &World,
@@ -191,20 +210,56 @@ async fn create_component(
     policy: &str,
     kktp: i16,
 ) -> Uuid {
-    let admin = auth(w.scope, w.admin, "INSTITUTION_ADMIN", None);
+    tenant::scope(bypass(), async {
+        let subject_id = Uuid::now_v7();
+        sqlx::query(
+            "INSERT INTO m_academic.edu_subjects (id, scope_type, scope_id, code, name, category)
+             VALUES ($1, 'INSTITUTION', $2, $3, $3, 'UMUM')",
+        )
+        .bind(subject_id)
+        .bind(w.scope)
+        .bind(subject)
+        .execute(&state.pool)
+        .await
+        .expect("mapel uji");
+        exec(
+            &state.pool,
+            "INSERT INTO m_academic.edu_teaching_assignments
+                 (id, scope_type, scope_id, period_id, employee_id, subject_id, study_group_id, weekly_hours)
+             VALUES ($1, 'INSTITUTION', $2, $3, $4, $5, $6, 2)",
+            &[Uuid::now_v7(), w.scope, w.period, w.teacher, subject_id, w.group],
+        )
+        .await;
+    })
+    .await;
+    let _ = tenant::scope(
+        tenant_for(w.scope),
+        mod_academic::save_grade_rules(
+            State(state.clone()),
+            auth(w.scope, w.admin, "INSTITUTION_ADMIN", None),
+            Json(SaveGradeRulesRequest {
+                rules: vec![GradeRuleInput {
+                    kind: "SUMATIF_LM".to_string(),
+                    weight_pct: 60,
+                    kktp: Some(kktp),
+                    remedial_policy: Some(policy.to_string()),
+                }],
+            }),
+        ),
+    )
+    .await
+    .expect("aturan penilaian");
     let response = tenant::scope(
         tenant_for(w.scope),
         mod_academic::create_component(
             State(state.clone()),
-            admin,
+            auth(w.scope, w.admin, "TEACHER", None),
             Json(CreateComponentRequest {
-                study_group_id: w.group,
-                subject: subject.to_string(),
+                assignment_id: None,
+                study_group_id: Some(w.group),
+                subject: Some(subject.to_string()),
                 name: "UH".to_string(),
-                weight_pct: None,
-                kktp: Some(kktp),
-                remedial_policy: Some(policy.to_string()),
-                kind: None,
+                kind: Some("SUMATIF_LM".to_string()),
                 objective_code: None,
                 assessed_on: None,
             }),
@@ -216,7 +271,7 @@ async fn create_component(
 }
 
 async fn upsert_score(state: &AppState, w: &World, component: Uuid, score: f64) -> f64 {
-    let admin = auth(w.scope, w.admin, "INSTITUTION_ADMIN", None);
+    let admin = auth(w.scope, w.admin, "TEACHER", None);
     let response = tenant::scope(
         tenant_for(w.scope),
         mod_academic::upsert_score(
@@ -229,6 +284,7 @@ async fn upsert_score(state: &AppState, w: &World, component: Uuid, score: f64) 
                 letter: None,
                 narrative: None,
                 status: None,
+                mark: None,
             }),
         ),
     )

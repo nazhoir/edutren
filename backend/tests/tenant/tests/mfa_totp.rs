@@ -519,6 +519,7 @@ async fn pendaftaran_sukarela_lewat_sesi_aktif() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn tebakan_kode_mfa_dikunci_setelah_ambang_gagal() {
+    let _settings = common::lock_security_settings().await;
     let Some(fx) = fixture().await else {
         return;
     };

@@ -58,7 +58,12 @@ export const invoicing: ModuleUi = {
 					placeholder: "SPP Januari 2027",
 					required: true,
 				},
-				due_on: { label: "Jatuh tempo", required: true },
+				due_on: {
+					label: "Jatuh tempo",
+					required: true,
+					initial: "CURRENT_DATE + 30",
+					hint: "Terisi 30 hari dari hari ini; ubah bila perlu.",
+				},
 			},
 			editBlocked: notVoid,
 			deleteBlocked: (r) =>

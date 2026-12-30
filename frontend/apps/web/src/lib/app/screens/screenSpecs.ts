@@ -59,9 +59,9 @@ export const SMART_SCREEN_SPECS: Record<string, SmartScreenSpec> = {
 		description: "Pantau perpindahan masuk, keluar, atau lintas lembaga peserta didik.",
 		icon: "repeat",
 		statusField: "status",
-		dateField: "effective_date",
-		groupField: "transfer_type",
-		titleFields: ["student_id", "reason", "destination_institution_id"],
+		dateField: "effective_on",
+		groupField: "kind",
+		titleFields: ["student_id", "reason"],
 		related: [{ key: "siswa", label: "Daftar siswa" }],
 	},
 	"academic/workload": {
@@ -89,19 +89,6 @@ export const SMART_SCREEN_SPECS: Record<string, SmartScreenSpec> = {
 		titleFields: ["title", "name", "description"],
 		related: [{ key: "periode", label: "Semester / periode" }],
 		printable: true,
-	},
-	"academic/grading-policy": {
-		mode: "workspace",
-		title: "Kebijakan penilaian & kurikulum",
-		description: "Kelola acuan kurikulum dan standar bobot penilaian yang berlaku.",
-		icon: "shield-check",
-		statusField: "status",
-		groupField: "level",
-		titleFields: ["name", "code", "version"],
-		related: [
-			{ key: "kurikulum", label: "Daftar kurikulum" },
-			{ key: "penilaian", label: "Komponen penilaian" },
-		],
 	},
 	"academic/assessment": {
 		mode: "workspace",

@@ -47,10 +47,10 @@ Urutan: Modul Inti lalu Plugin, per kategori (sama dengan katalog aplikasi).
 | # | Modul | Kode | Tier | Kategori | Endpoint | Tabel | UI web generik | Spesifikasi |
 |--:|---|---|---|---|--:|--:|---|---|
 | 1 | Tagihan | `invoicing` | Inti | Keuangan | 25 | 8 | ya | [invoicing.md](./invoicing.md) |
-| 2 | GTK | `employees` | Inti | SDM | 29 | 9 | ya | [employees.md](./employees.md) |
+| 2 | GTK | `employees` | Inti | SDM | 33 | 9 | ya | [employees.md](./employees.md) |
 | 3 | Persetujuan | `approvals` | Inti | Tata Kelola | 8 | 4 | ya | [approvals.md](./approvals.md) |
-| 4 | Data Siswa | `students` | Inti | Pendidikan | 13 | 4 | ya | [students.md](./students.md) |
-| 5 | SIAKAD | `academic` | Inti | Pendidikan | 81 | 48 | ya | [academic.md](./academic.md) |
+| 4 | Data Siswa | `students` | Inti | Pendidikan | 21 | 4 | ya | [students.md](./students.md) |
+| 5 | SIAKAD | `academic` | Inti | Pendidikan | 90 | 49 | ya | [academic.md](./academic.md) |
 | 6 | Akuntansi | `accounting` | Plugin | Keuangan | 10 | 6 | ya | [accounting.md](./accounting.md) |
 | 7 | Cicilan & Tunggakan | `installments` | Plugin | Keuangan | 6 | 2 | ya | [installments.md](./installments.md) |
 | 8 | Kartu Non-Tunai & Uang Saku | `cashless_card` | Plugin | Keuangan | 2 | 0 | ya | [cashless_card.md](./cashless_card.md) |

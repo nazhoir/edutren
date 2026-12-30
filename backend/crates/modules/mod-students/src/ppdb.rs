@@ -1,4 +1,4 @@
-//! ACT-12: PPDB online (`ppdb_waves`, `ppdb_applications`) dan mutasi peserta didik (`stu_transfers`).
+//! ACT-12: PPDB online (`ppdb_waves`, `ppdb_applications`).
 
 use axum::{
     Json, Router,
@@ -122,35 +122,6 @@ pub struct UpdateApplicationRequest {
     pub status: Option<String>,
 }
 
-#[derive(Debug, Serialize, FromRow)]
-pub struct TransferRow {
-    pub id: Uuid,
-    pub transfer_number: Option<String>,
-    pub student_id: Uuid,
-    pub kind: String,
-    pub from_unit_id: Option<Uuid>,
-    pub to_unit_id: Option<Uuid>,
-    pub school_name: Option<String>,
-    pub reason: String,
-    pub effective_on: Option<NaiveDate>,
-    pub status: String,
-    pub to_group_id: Option<Uuid>,
-    pub document_key: Option<String>,
-}
-
-#[derive(Debug, Deserialize)]
-pub struct CreateTransferRequest {
-    pub student_id: Uuid,
-    pub kind: String,
-    pub from_unit_id: Option<Uuid>,
-    pub to_unit_id: Option<Uuid>,
-    pub school_name: Option<String>,
-    pub reason: String,
-    pub effective_on: Option<NaiveDate>,
-    pub to_group_id: Option<Uuid>,
-    pub document_key: Option<String>,
-}
-
 #[derive(Debug, Deserialize)]
 pub struct UpdateStatusRequest {
     pub status: String,
@@ -163,8 +134,6 @@ pub fn router() -> Router<AppState> {
         .route("/ppdb-applications", get(list_apps).post(create_app))
         .route("/ppdb-applications/{id}", patch(update_app))
         .route("/ppdb-applications/{id}/enroll", post(enroll_app))
-        .route("/transfers", get(list_transfers).post(create_transfer))
-        .route("/transfers/{id}/status", post(update_transfer_status))
 }
 
 async fn list_waves(
@@ -751,106 +720,4 @@ async fn open_student_account(
         .await?;
     }
     Ok(())
-}
-
-async fn list_transfers(
-    State(state): State<AppState>,
-    auth: AuthContext,
-    Query(page): Query<KeysetQuery>,
-) -> Result<Json<PaginatedResponse<TransferRow>>, AppError> {
-    require_permission(&auth, Permission::AcademicRead)?;
-    let (scope_type, scope_id) = auth.active_module_scope()?;
-    let limit = page.clamped_limit();
-    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
-    let rows = sqlx::query_as::<_, TransferRow>(
-        "SELECT id, transfer_number, student_id, kind, from_unit_id, to_unit_id,
-                school_name, reason, effective_on, status, to_group_id, document_key
-         FROM m_students.stu_transfers
-         WHERE scope_type = $1 AND scope_id = $2
-         AND ($3::uuid IS NULL OR (created_at, id) < (SELECT created_at, id FROM m_students.stu_transfers WHERE id = $3))
-        ORDER BY created_at DESC, id DESC LIMIT $4",
-    )
-    .bind(scope_type.as_str())
-    .bind(scope_id)
-    .bind(page.cursor)
-    .bind(limit + 1)
-    .fetch_all(&mut *tx)
-    .await?;
-    tx.commit().await?;
-    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
-        row.id
-    })))
-}
-
-async fn create_transfer(
-    State(state): State<AppState>,
-    auth: AuthContext,
-    Json(req): Json<CreateTransferRequest>,
-) -> Result<Json<ApiResponse<TransferRow>>, AppError> {
-    require_permission(&auth, Permission::AcademicWrite)?;
-    let (scope_type, scope_id) = auth.active_module_scope()?;
-    let id = Uuid::now_v7();
-    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
-    ensure_reference(
-        &mut *tx,
-        "study-groups",
-        "to_group_id",
-        &auth,
-        req.to_group_id,
-    )
-    .await?;
-    let row = sqlx::query_as::<_, TransferRow>(
-        "INSERT INTO m_students.stu_transfers
-            (id, scope_type, scope_id, student_id, kind, from_unit_id, to_unit_id,
-             school_name, reason, effective_on, to_group_id, document_key)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
-         RETURNING id, transfer_number, student_id, kind, from_unit_id, to_unit_id,
-                   school_name, reason, effective_on, status, to_group_id, document_key",
-    )
-    .bind(id)
-    .bind(scope_type.as_str())
-    .bind(scope_id)
-    .bind(req.student_id)
-    .bind(req.kind.trim().to_ascii_uppercase())
-    .bind(req.from_unit_id)
-    .bind(req.to_unit_id)
-    .bind(req.school_name.as_deref())
-    .bind(req.reason.trim())
-    .bind(req.effective_on)
-    .bind(req.to_group_id)
-    .bind(optional_text(
-        req.document_key.as_deref(),
-        "document_key",
-        300,
-    )?)
-    .fetch_one(&mut *tx)
-    .await?;
-    tx.commit().await?;
-    Ok(Json(ApiResponse::new(row)))
-}
-
-async fn update_transfer_status(
-    State(state): State<AppState>,
-    auth: AuthContext,
-    Path(id): Path<Uuid>,
-    Json(req): Json<UpdateStatusRequest>,
-) -> Result<Json<ApiResponse<TransferRow>>, AppError> {
-    require_permission(&auth, Permission::Approve)?;
-    let (scope_type, scope_id) = auth.active_module_scope()?;
-    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
-    let row = sqlx::query_as::<_, TransferRow>(
-        "UPDATE m_students.stu_transfers SET status = $1, updated_at = NOW()
-         WHERE id = $2 AND scope_type = $3 AND scope_id = $4
-         RETURNING id, transfer_number, student_id, kind, from_unit_id, to_unit_id,
-                   school_name, reason, effective_on, status, to_group_id, document_key",
-    )
-    .bind(req.status.trim().to_ascii_uppercase())
-    .bind(id)
-    .bind(scope_type.as_str())
-    .bind(scope_id)
-    .fetch_optional(&mut *tx)
-    .await?
-    .ok_or_else(|| AppError::not_found("NOT_FOUND", "Data mutasi tidak ditemukan."))?;
-    tx.commit().await?;
-    Ok(Json(ApiResponse::new(row)))
 }

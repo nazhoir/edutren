@@ -39,6 +39,12 @@ export const studentAffairs: ModuleUi = {
 			icon: "users",
 			columns: ["name", "org_type", "period_label"],
 			filters: ["org_type"],
+			fields: {
+				period_label: {
+					required: false,
+					placeholder: "Otomatis: tahun ajaran berjalan",
+				},
+			},
 			...ACADEMIC,
 		},
 	],

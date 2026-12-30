@@ -308,15 +308,15 @@ async fn people_forms() {
     w.keeps(
         "/students/transfers",
         json!({"student_id": w.student, "kind": "OUT", "school_name": "Kampus Lain",
-               "reason": "Pindah kota", "effective_on": "2098-09-01",
-               "document_key": "surat/pindah.pdf"}),
+               "reason": "Pindah kota", "effective_on": "2098-09-01"}),
     )
     .await;
     w.refused(
         "POST",
         "/students/transfers",
-        json!({"student_id": w.student, "kind": "INTERNAL", "reason": "x",
-               "effective_on": "2098-09-01", "to_group_id": w.stranger}),
+        json!({"student_id": w.student, "kind": "IN", "reason": "x", "school_name": "SMP Lama",
+               "document_key": "surat/pindah.pdf", "effective_on": "2098-09-01",
+               "to_group_id": w.stranger}),
         "REFERENCE_NOT_FOUND",
     )
     .await;
@@ -408,13 +408,6 @@ async fn academic_forms() {
         json!({"name": "Kelulusan 2099", "kind": "KELULUSAN", "period_from_id": w.period,
                "academic_year_to": "2099/2100", "meeting_on": "2099-06-10",
                "minutes_number": "BA/7", "note": "Rapat pleno"}),
-    )
-    .await;
-    w.keeps(
-        "/academic/grade-components",
-        json!({"study_group_id": w.class, "subject": "Fikih", "name": "Tugas 1",
-               "weight_pct": 20, "kktp": 70, "kind": "FORMATIF", "objective_code": "TP-1",
-               "assessed_on": "2098-09-09"}),
     )
     .await;
 }

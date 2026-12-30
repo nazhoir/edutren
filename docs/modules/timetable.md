@@ -160,16 +160,16 @@ Memakai rombel, periode, dan penugasan dari `academic`. Notifikasi (target): gur
 | POST | `/academic/schedules` | `create_schedule` | staff | AcademicWrite | CreateScheduleRequest | `ScheduleRow` | gateway | — |
 | POST | `/academic/schedules/{id}/substitutions` | `create_substitution` | staff | AcademicWrite | CreateSubstitutionRequest | `SubstitutionRow` | gateway | — |
 | GET | `/academic/timetable` | `board` | staff | AcademicRead + AcademicWrite | BoardQuery | `Board` | — | — |
-| PUT | `/academic/timetable/hours` | `set_hours` | staff | AcademicWrite | HoursRequest | `HoursResult` | gateway | — |
-| PUT | `/academic/timetable/teachers/{id}/days` | `set_teacher_days` | staff | AcademicWrite | TeacherDaysRequest | daftar `i16` | gateway | — |
-| PUT | `/academic/timetable/teachers/{id}/code` | `set_teacher_code` | staff | AcademicWrite | TeacherCodeRequest | `String` | gateway | — |
-| PUT | `/academic/timetable/groups/{id}/assignments` | `set_assignments` | staff | AcademicWrite | AssignmentsRequest | `AssignmentsResult` | gateway | — |
-| POST | `/academic/timetable/entries` | `create_entry` | staff | AcademicWrite | EntryRequest | daftar `EntryRow` | gateway | — |
-| PATCH | `/academic/timetable/entries/{id}` | `update_entry` | staff | AcademicWrite | EntryUpdate | daftar `EntryRow` | gateway | — |
-| DELETE | `/academic/timetable/entries/{id}` | `delete_entry` | staff | AcademicWrite | path:Uuid | `Removed` | gateway | — |
-| POST | `/academic/timetable/generate` | `generate` | staff | AcademicWrite | PeriodRequest | `GenerateResult` | gateway | — |
-| POST | `/academic/timetable/clear` | `clear` | staff | AcademicWrite | ClearRequest | `Removed` | gateway | — |
-| POST | `/academic/timetable/copy` | `copy_period` | staff | AcademicWrite | CopyRequest | `CopyResult` | gateway | — |
+| PUT | `/academic/timetable/hours` | `set_hours` | staff | AcademicWrite | HoursRequest | `HoursResult` | domain + gateway | — |
+| PUT | `/academic/timetable/teachers/{id}/days` | `set_teacher_days` | staff | AcademicWrite | TeacherDaysRequest | daftar `i16` | domain + gateway | — |
+| PUT | `/academic/timetable/teachers/{id}/code` | `set_teacher_code` | staff | AcademicWrite | TeacherCodeRequest | `String` | domain + gateway | — |
+| PUT | `/academic/timetable/groups/{id}/assignments` | `set_assignments` | staff | AcademicWrite | AssignmentsRequest | `AssignmentsResult` | domain + gateway | — |
+| POST | `/academic/timetable/entries` | `create_entry` | staff | AcademicWrite | EntryRequest | daftar `EntryRow` | domain + gateway | — |
+| PATCH | `/academic/timetable/entries/{id}` | `update_entry` | staff | AcademicWrite | EntryUpdate | daftar `EntryRow` | domain + gateway | — |
+| DELETE | `/academic/timetable/entries/{id}` | `delete_entry` | staff | AcademicWrite | path:Uuid | `Removed` | domain + gateway | — |
+| POST | `/academic/timetable/generate` | `generate` | staff | AcademicWrite | PeriodRequest | `GenerateResult` | domain + gateway | — |
+| POST | `/academic/timetable/clear` | `clear` | staff | AcademicWrite | ClearRequest | `Removed` | domain + gateway | — |
+| POST | `/academic/timetable/copy` | `copy_period` | staff | AcademicWrite | CopyRequest | `CopyResult` | domain + gateway | — |
 | GET | `/portal/academic/schedules` | `portal_schedules` | portal | terautentikasi (tanpa izin khusus) | PortalScheduleFilter | halaman `Value` | — | — |
 
 ### A.3 DTO request

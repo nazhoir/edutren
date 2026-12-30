@@ -140,6 +140,14 @@
           "order": 1
         },
         {
+          "id": "wali",
+          "label": {
+            "id": "Orang tua & wali"
+          },
+          "route": "/modules/students/guardians",
+          "order": 2
+        },
+        {
           "id": "pindah-lembaga",
           "label": {
             "id": "Pindah lembaga & mutasi"

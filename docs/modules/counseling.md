@@ -508,7 +508,7 @@ baru ditugaskan.
 - **`InterestRow`**: `id`, `student_id`, `instrument`, `result`, `created_at`, `assessed_on`?, `summary`?, `status`?
 - **`HomeVisitRow`**: `id`, `student_id`, `visited_on`, `findings`, `created_at`
 - **`SummonsRow`**: `id`, `student_id`, `level`, `reason`, `issued_on`, `created_at`
-- **`ProgramRow`**: `id`, `name`, `kind`, `component`, `field`, `objective`, `status`, `target_group`?, `planned_hours`?, `evaluation`?
+- **`ProgramRow`**: `period_id`?, `id`, `name`, `kind`, `component`, `field`, `objective`, `status`, `target_group`?, `planned_hours`?, `evaluation`?
 - **`BkRequestRow`**: `id`, `student_id`, `requested_by`, `topic`, `description`, `preferred_on`?, `status`, `created_at`
 - **`GuardianCaseRow`**: `id`, `student_id`, `severity`, `summary`, `status`, `created_at`
 - **`GuardianSessionRow`**: `id`, `student_id`, `scheduled_at`?, `status`, `notes`?, `created_at`
@@ -653,6 +653,7 @@ baru ditugaskan.
 | `evaluation` | `TEXT` | tidak | — | — | — |
 | `created_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
 | `updated_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
+| `period_id` | `UUID` | tidak | — | — | — |
 
 **`bk_referrals`** — migrasi `20261210000040_counseling_full.sql`; RLS: ya
 

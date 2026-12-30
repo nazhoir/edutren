@@ -27,7 +27,9 @@ import {
 	isPending,
 	managersOnly,
 	nestedEndpointForTable,
+	decidedAbove,
 	opensRecordPage,
+	overseesInstitutions,
 	UnmappedTableError,
 	writeEndpointForTable,
 } from "../adapter";
@@ -85,11 +87,16 @@ const fields = $derived(
 	view
 		? detailColumns(columns, category)
 				.map((column) => typedField(view, column))
-				.filter((field) => !(field.hidden && field.column.kind === "json"))
+				.filter(
+					(field) =>
+						!field.formOnly && !(field.hidden && field.column.kind === "json"),
+				)
 		: [],
 );
 const actions = $derived(
-	view ? actionsFor(view.table, code, session.activeContext, session) : [],
+	view && view.rowActions !== false
+		? actionsFor(view.table, code, session.activeContext, session)
+		: [],
 );
 const label = $derived(view ? liveViewLabel(view, category) : "Data");
 const listHref = $derived(portal ? home : viewHref(code, viewKey));
@@ -159,13 +166,24 @@ const tabs = $derived([
 		? [{ key: HISTORY, label: "Riwayat" }]
 		: []),
 ]);
-const availableActions = $derived(
-	row && !(scopeType === "INSTITUTION" && row.scope_type === "FOUNDATION")
-		? actionsForRow(actions, row)
-		: [],
+/** The row belongs to an institution and the Foundation only reads it (K-101). */
+const supervised = $derived(
+	Boolean(
+		view &&
+			row &&
+			overseesInstitutions(view.table, scopeType) &&
+			(row.institution_id ?? row.scope_id) !==
+				session.activeContext?.foundation_id,
+	),
 );
 const inherited = $derived(
-	scopeType === "INSTITUTION" && row?.scope_type === "FOUNDATION",
+	supervised ||
+		(scopeType === "INSTITUTION" && row?.scope_type === "FOUNDATION"),
+);
+const availableActions = $derived(
+	row && (!inherited || decidedAbove(view?.table ?? "", scopeType))
+		? actionsForRow(actions, row)
+		: [],
 );
 const openChild = $derived(children.find((child) => child.table === activeTab));
 /** Where a row of the open tab has a page of its own in this module, if it does. */
@@ -493,7 +511,7 @@ $effect(() => {
 {:else if row}
 	{@const record = row}
 	<div class="space-y-5">
-		<PageHeader title={title} description={`${view.singular}${inherited ? " milik yayasan, hanya dapat dibaca di sini" : ""}`} icon={view.icon ?? mod.icon} crumbs={crumbList}>
+		<PageHeader title={title} description={`${view.singular}${supervised ? ` milik ${row?.institution_name ?? "lembaga"}, hanya dapat dibaca di sini` : inherited ? " milik yayasan, hanya dapat dibaca di sini" : ""}`} icon={view.icon ?? mod.icon} crumbs={crumbList}>
 			{#snippet actions()}
 				<Button href={listHref} icon="arrow-left">Kembali</Button>
 				{#each availableActions as action (action.key)}

@@ -22,6 +22,9 @@ export function cellText(
 ): string {
 	if (value === null || value === undefined || value === "") return "–";
 	const relation = field && refIn(field, row);
+	// Some lists send the name next to the id, for roles that may not read the related table.
+	const sent = relation && row[name.replace(/_(id|by)$/, "_name")];
+	if (typeof sent === "string" && sent) return sent;
 	if (relation)
 		return (
 			relationLabel(relation, value) ??

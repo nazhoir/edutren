@@ -30,7 +30,7 @@ pub struct ReferenceRow {
 ///
 /// (`public name`, `table`, `label expression`, `hint expression`). Scoped tables
 /// are filtered by `scope_type`/`scope_id` from the token; global tables (`core_persons`,
-/// `core_institutions`) are filtered to the caller's institution. Only id, label,
+/// `core_institutions`) are filtered to the caller's workspace. Only id, label,
 /// and hint come out — NIK, money, and secrets are never included.
 const REFERENCES: &[(&str, &str, &str, &str)] = &[
     ("students", "m_students.mod_students", "full_name", "nis"),
@@ -108,7 +108,9 @@ pub fn names() -> impl Iterator<Item = &'static str> {
 /// Row filter of a reference table. `$1`/`$2` = active scope, `$3` = the caller's foundation.
 fn scope_filter(table: &str) -> &'static str {
     if GLOBAL_TABLES.contains(&table) {
-        return "(($1 = 'INSTITUTION' AND id = $2) OR ($1 = 'FOUNDATION' AND foundation_id = $2))";
+        // Institutions of one Foundation see each other's names, e.g. to move a pupil or employee.
+        return "(deleted_at IS NULL AND (($1 = 'INSTITUTION' AND (id = $2 OR foundation_id = $3)) \
+                 OR ($1 = 'FOUNDATION' AND foundation_id = $2)))";
     }
     if table == "m_academic.edu_subjects" {
         return VISIBLE_SUBJECT_FILTER;
@@ -236,6 +238,7 @@ fn known_reference(name: &str) -> Result<(&'static str, &'static str, &'static s
 
 pub fn router() -> Router<AppState> {
     Router::new()
+        .route("/semesters", get(list_semesters))
         .route("/{name}", get(list_references))
         .route("/{name}/{id}", get(get_reference))
 }
@@ -300,6 +303,57 @@ fn source_sql(name: &str) -> Result<String, AppError> {
         "SELECT id, COALESCE({label}::text, '') AS label, {hint}::text AS hint
          FROM {table} WHERE {filter}"
     ))
+}
+
+/// A semester with its dates, so every list can show the records of one semester.
+#[derive(Debug, Serialize, FromRow)]
+pub struct SemesterRow {
+    pub id: Uuid,
+    pub label: String,
+    pub year: Option<String>,
+    pub starts_on: chrono::NaiveDate,
+    pub ends_on: chrono::NaiveDate,
+    pub is_active: bool,
+}
+
+/// Name of the academic year that holds today, for records that serve a whole year.
+pub async fn current_academic_year(
+    pool: &sqlx::PgPool,
+    scope_type: &str,
+    scope_id: Uuid,
+) -> Result<Option<String>, AppError> {
+    Ok(sqlx::query_scalar(
+        "SELECT y.name FROM m_academic.edu_academic_periods p
+         JOIN m_academic.edu_academic_years y ON y.id = p.academic_year_id
+         WHERE p.id = edutren_period_at($1, $2, CURRENT_DATE)",
+    )
+    .bind(scope_type)
+    .bind(scope_id)
+    .fetch_optional(pool)
+    .await?)
+}
+
+/// `GET /api/v1/refs/semesters`: semesters of the workspace and its Foundation, newest first.
+pub async fn list_semesters(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<SemesterRow>>>, AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let filter = crate::foundation_basic::INHERITED_SCOPE_FILTER;
+    let rows = sqlx::query_as::<_, SemesterRow>(&format!(
+        "SELECT p.id, p.name AS label,
+                (SELECT y.name FROM m_academic.edu_academic_years y WHERE y.id = p.academic_year_id) AS year,
+                p.starts_on, p.ends_on, p.is_active
+         FROM (SELECT * FROM m_academic.edu_academic_periods WHERE {filter}) p
+         ORDER BY p.starts_on DESC, p.id LIMIT $4"
+    ))
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(auth.foundation_id)
+    .bind(MAX_REFERENCES)
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(ApiResponse::new(rows)))
 }
 
 #[derive(Debug, Deserialize)]

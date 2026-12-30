@@ -48,6 +48,7 @@ export const recruitment: ModuleUi = {
 					title: "Pendidikan & berkas",
 					fields: [
 						"highest_education",
+						"last_school_name",
 						"diploma_number",
 						"diploma_key",
 						"sd_diploma_key",

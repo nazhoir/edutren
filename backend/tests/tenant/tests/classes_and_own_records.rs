@@ -70,10 +70,10 @@ async fn world() -> Option<World> {
              VALUES ('{scope}', 'STANDALONE', 'FORMAL', 'R{tail}', 'Sekolah Uji Rombel')"
         ),
         format!(
-            "INSERT INTO core_persons (id, nik, full_name, birth_date) VALUES
-                 ('{adult}', 'A{tail}', 'Bu Sari', '1985-01-01'),
-                 ('{child}', 'B{tail}', 'Nadia', '2010-01-01'),
-                 ('{parent}', 'C{tail}', 'Pak Umar', '1980-01-01')"
+            "INSERT INTO core_persons (id, owner_institution_id, nik, full_name, birth_date) VALUES
+                 ('{adult}', '{scope}', 'A{tail}', 'Bu Sari', '1985-01-01'),
+                 ('{child}', '{scope}', 'B{tail}', 'Nadia', '2010-01-01'),
+                 ('{parent}', '{scope}', 'C{tail}', 'Pak Umar', '1980-01-01')"
         ),
         format!(
             "INSERT INTO core_guardianships (guardian_person_id, student_person_id)

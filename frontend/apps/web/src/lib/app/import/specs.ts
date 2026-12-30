@@ -116,6 +116,18 @@ export const IMPORT_SPECS: Record<string, ImportSpec> = {
 				required: true,
 			},
 			{
+				name: "relation",
+				label: "Hubungan",
+				kind: "choice",
+				required: false,
+				hint: "Kosong berarti wali.",
+				options: [
+					{ value: "AYAH", label: "Ayah" },
+					{ value: "IBU", label: "Ibu" },
+					{ value: "WALI", label: "Wali" },
+				],
+			},
+			{
 				name: "nik",
 				label: "NIK wali",
 				kind: "text",
@@ -149,11 +161,14 @@ export const IMPORT_SPECS: Record<string, ImportSpec> = {
 					{ value: "L", label: "Laki-laki" },
 					{ value: "P", label: "Perempuan" },
 				],
+				hint: "Hanya untuk wali; ayah dan ibu terisi otomatis.",
 			},
+			{ name: "phone", label: "Telepon", kind: "text", required: false },
+			{ name: "occupation", label: "Pekerjaan", kind: "text", required: false },
 		],
-		request: ({ student_id, ...guardian }) => ({
-			path: `/api/v1/students/${encodeURIComponent(String(student_id))}/guardians`,
-			body: guardian,
+		request: (guardian) => ({
+			path: "/api/v1/students/guardians",
+			body: { ...guardian, relation: guardian.relation || "WALI" },
 		}),
 		related: ["mod_students"],
 		notes: [
@@ -185,11 +200,9 @@ export const IMPORT_SPECS: Record<string, ImportSpec> = {
 			"position",
 			"employment_type",
 			"employee_class",
-			"workforce_category",
 			"employment_status",
 			"functional_role",
 			"functional_position",
-			"education",
 			"nip",
 			"nuptk",
 			"nidn",

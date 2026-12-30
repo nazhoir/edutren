@@ -155,7 +155,7 @@ impl Running {
     }
 
     /// The attempt is not handed in yet and its session is open.
-    pub(crate) fn require_open(&self) -> Result<(), AppError> {
+    fn require_open(&self) -> Result<(), AppError> {
         if self.status != "IN_PROGRESS" {
             return Err(AppError::conflict(
                 "CBT_ATTEMPT_NOT_OPEN",
@@ -175,7 +175,7 @@ impl Running {
 }
 
 /// The caller's own attempt, by its id or by its session, held until the transaction ends.
-pub(crate) async fn own_attempt(
+async fn own_attempt(
     tx: &mut Transaction<'_, Postgres>,
     auth: &AuthContext,
     student_id: Uuid,
@@ -207,6 +207,22 @@ pub(crate) async fn own_attempt(
     })
 }
 
+/// The caller's attempt while it may still be worked on. A refusal ends the transaction first:
+/// dropping it would hold the row a moment longer, and [`finish_overdue`] passes over locked rows.
+pub(crate) async fn open_attempt<'t>(
+    mut tx: Transaction<'t, Postgres>,
+    auth: &AuthContext,
+    student_id: Uuid,
+    attempt_or_session: Uuid,
+) -> Result<(Transaction<'t, Postgres>, Running), AppError> {
+    let attempt = own_attempt(&mut tx, auth, student_id, attempt_or_session).await?;
+    if let Err(refusal) = attempt.require_open() {
+        tx.rollback().await?;
+        return Err(refusal);
+    }
+    Ok((tx, attempt))
+}
+
 /// What the exam room needs to start or to continue after a refresh.
 #[derive(Debug, Serialize)]
 pub struct ExamRoom {
@@ -227,9 +243,8 @@ pub async fn enter_room(
 ) -> Result<Json<ApiResponse<ExamRoom>>, AppError> {
     require_permission(&auth, Permission::PortalSelf)?;
     let student_id = auth.current_student(&state.pool).await?;
-    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
-    let attempt = own_attempt(&mut tx, &auth, student_id, session_id).await?;
-    attempt.require_open()?;
+    let tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let (mut tx, attempt) = open_attempt(tx, &auth, student_id, session_id).await?;
     let answers: Vec<(Uuid, Value)> = sqlx::query_as(
         "SELECT question_id, answer FROM m_cbt.cbt_attempt_answers WHERE attempt_id = $1",
     )
@@ -257,9 +272,8 @@ pub async fn media(
     require_permission(&auth, Permission::PortalSelf)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let student_id = auth.current_student(&state.pool).await?;
-    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
-    let attempt = own_attempt(&mut tx, &auth, student_id, session_id).await?;
-    attempt.require_open()?;
+    let tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let (mut tx, _) = open_attempt(tx, &auth, student_id, session_id).await?;
     let key: Option<Option<String>> = sqlx::query_scalar(
         "SELECT q.media_key
          FROM m_cbt.cbt_exam_sessions s
@@ -303,10 +317,10 @@ pub async fn save_answers(
 ) -> Result<Json<ApiResponse<SavedAnswers>>, AppError> {
     require_permission(&auth, Permission::PortalSelf)?;
     let student_id = auth.current_student(&state.pool).await?;
-    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
-    let attempt = own_attempt(&mut tx, &auth, student_id, attempt_id).await?;
-    attempt.require_open()?;
+    let tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let (mut tx, attempt) = open_attempt(tx, &auth, student_id, attempt_id).await?;
     if !attempt.in_time() {
+        tx.rollback().await?;
         return Err(AppError::conflict(
             "CBT_TIME_UP",
             Some("FR-EDU-08"),

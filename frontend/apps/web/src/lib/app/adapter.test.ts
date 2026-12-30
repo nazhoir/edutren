@@ -46,7 +46,6 @@ describe("adapter endpoint resolution for nested {id} routes", () => {
 			["qa_ptk_actions", "quality_assurance"],
 			["repo_item_files", "repository"],
 			["mod_savings_withdrawals", "wallet"],
-			["core_guardianships", "students"],
 		] as const) {
 			const readUrl = readEndpointForTable(table, mod);
 			const writeUrl = writeEndpointForTable(table, mod, "post");

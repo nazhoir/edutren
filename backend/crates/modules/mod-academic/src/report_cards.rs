@@ -316,10 +316,18 @@ pub(super) async fn report_card_data(
 
     let subjects = sqlx::query_as::<_, ReportCardSubjectLine>(
         r#"
-        SELECT gc.subject,
-               ROUND(SUM(sc.score * gc.weight_pct) / NULLIF(SUM(gc.weight_pct), 0), 2)::float8 AS score,
-               ROUND(AVG(gc.kktp), 0)::float8 AS kktp,
-               string_agg(NULLIF(sc.narrative, ''), ' ' ORDER BY gc.created_at) AS narrative
+        SELECT m.subject,
+               COALESCE(ROUND(SUM(m.score * m.weight) / NULLIF(SUM(m.weight), 0), 2),
+                        ROUND(AVG(m.score), 2))::float8 AS score,
+               ROUND(AVG(m.kktp), 0)::float8 AS kktp,
+               string_agg(NULLIF(m.narrative, ''), ' ' ORDER BY m.created_at) AS narrative
+        FROM (
+        SELECT gc.subject, sc.score, gc.kktp, sc.narrative, gc.created_at,
+               -- A configured weight belongs to the kind, shared by its assessments.
+               CASE WHEN gc.weight_basis = 'KIND'
+                    THEN gc.weight_pct::numeric
+                         / COUNT(*) OVER (PARTITION BY gc.subject, gc.kind, gc.weight_basis)
+                    ELSE gc.weight_pct END AS weight
         FROM m_academic.grd_components gc
         JOIN m_academic.edu_study_groups g
           ON g.id = gc.study_group_id AND g.scope_type = gc.scope_type AND g.scope_id = gc.scope_id
@@ -328,8 +336,9 @@ pub(super) async fn report_card_data(
           ON sc.component_id = gc.id AND sc.student_id = $1
          AND sc.scope_type = gc.scope_type AND sc.scope_id = gc.scope_id
         WHERE gc.scope_type = $2 AND gc.scope_id = $3
-        GROUP BY gc.subject
-        ORDER BY gc.subject
+        ) m
+        GROUP BY m.subject
+        ORDER BY m.subject
         "#,
     )
     .bind(student_id)

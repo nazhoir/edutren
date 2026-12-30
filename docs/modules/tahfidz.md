@@ -241,7 +241,7 @@ _Struktur tidak ditemukan di crate (tipe bersama atau alias)._
 ### A.4 DTO response
 
 - **`TahfidzRow`**: `id`, `student_id`, `surah`, `ayah_from`, `ayah_to`, `grade`, `note`?, `recorded_on`, `created_at`, `kind`?, `juz`?, `halaqah_id`?
-- **`HalaqahRow`**: `id`, `name`, `teacher_employee_id`?, `schedule_label`?, `status`
+- **`HalaqahRow`**: `period_id`?, `id`, `name`, `teacher_employee_id`?, `schedule_label`?, `status`
 
 ### A.5 Tabel dan kolom
 

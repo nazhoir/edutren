@@ -39,12 +39,14 @@ const {
 
 /** Action fields are mapped to `TypedField` so entity/money/status pickers stay typed. */
 function toTypedField(field: RowAction["fields"][number]): TypedField {
-	const options =
+	const allowed = row ? field.allowed?.(row) : undefined;
+	const options = (
 		field.name === "channel" && channels
 			? (field.options ?? []).filter((option) =>
 					channels.includes(option.value),
 				)
-			: (field.options ?? []);
+			: (field.options ?? [])
+	).filter(({ value }) => !allowed || allowed.includes(value));
 	return {
 		name: field.name,
 		label: field.label,

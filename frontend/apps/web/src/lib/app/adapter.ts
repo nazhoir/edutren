@@ -88,7 +88,7 @@ const TABLE_ENDPOINT: Record<string, string> = {
 	mod_approval_categories: "/api/v1/approvals/categories",
 	// students & employees
 	mod_students: "/api/v1/students",
-	core_guardianships: "/api/v1/students/{id}/guardians",
+	core_guardianships: "/api/v1/students/guardians",
 	ppdb_waves: "/api/v1/students/ppdb-waves",
 	ppdb_applications: "/api/v1/students/ppdb-applications",
 	stu_transfers: "/api/v1/students/transfers",
@@ -109,6 +109,8 @@ const TABLE_ENDPOINT: Record<string, string> = {
 	edu_schedules: "/api/v1/academic/schedules",
 	cur_curricula: "/api/v1/academic/curricula",
 	grd_components: "/api/v1/academic/grade-components",
+	grd_assessment_rules: "/api/v1/academic/grade-rules",
+	grd_learning_objectives: "/api/v1/academic/learning-objectives",
 	grd_scores: "/api/v1/academic/scores",
 	grd_remedial_logs: "/api/v1/academic/remedial-logs",
 	edu_teaching_assignments: "/api/v1/academic/teaching-assignments",
@@ -411,6 +413,25 @@ export function writeEndpointForTable(
 		: null;
 }
 
+/** Lists that give a Foundation admin the rows of every institution, or of `institution_id` (K-101). */
+const OVERSIGHT_TABLES = new Set([
+	"mod_students",
+	"mod_employees",
+	"core_guardianships",
+	"stu_transfers",
+]);
+
+export const overseesInstitutions = (
+	table: string,
+	scopeType: string | null | undefined,
+): boolean => scopeType === "FOUNDATION" && OVERSIGHT_TABLES.has(table);
+
+/** Decided from the Foundation workspace as well, though the row belongs to the institution (K-73). */
+export const decidedAbove = (
+	table: string,
+	scopeType: string | null | undefined,
+): boolean => scopeType === "FOUNDATION" && table === "stu_transfers";
+
 /** Description of a table that has no endpoint yet, for the screen message. */
 export class UnmappedTableError extends Error {
 	readonly table: string;
@@ -570,10 +591,8 @@ export const httpApiAdapter: DataAdapter = {
 			qs.set("sort", params.sort.field);
 			qs.set("dir", params.sort.dir);
 		}
-		if (params.filters) {
-			for (const [k, v] of Object.entries(params.filters)) {
-				if (v !== "" && v !== undefined) qs.set(k, String(v));
-			}
+		for (const [k, v] of Object.entries({ ...params.filters, ...view.query })) {
+			if (v !== "" && v !== undefined) qs.set(k, String(v));
 		}
 		// Module routes with `*Read` come first: teachers in `/teacher/*` (and the portal) do not
 		// hold the `Manage` permission the generic `/rows` path needs.

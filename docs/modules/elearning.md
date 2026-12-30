@@ -287,7 +287,7 @@ Notifikasi (target): siswa — materi/tugas baru, tenggat; guru — pengumpulan 
 
 ### A.4 DTO response
 
-- **`CourseRow`**: `id`, `study_group_id`, `subject`, `title`, `description`?, `status`, `created_at`
+- **`CourseRow`**: `period_id`?, `id`, `study_group_id`, `subject`, `title`, `description`?, `status`, `created_at`
 - **`AnnouncementRow`**: `id`, `course_id`, `title`, `body`, `created_at`
 - **`LessonRow`**: `id`, `course_id`, `teaching_module_id`?, `title`, `content`, `position`, `published_at`, `created_at`
 - **`AssignmentRow`**: `id`, `course_id`, `title`, `instructions`?, `due_at`?, `max_score`, `created_at`
@@ -335,6 +335,7 @@ Notifikasi (target): siswa — materi/tugas baru, tenggat; guru — pengumpulan 
 | `description` | `TEXT` | tidak | — | — | — |
 | `status` | `VARCHAR(20)` | ya | 'ACTIVE' | `DRAFT`, `ACTIVE`, `ARCHIVED` | — |
 | `created_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
+| `period_id` | `UUID` | tidak | — | — | — |
 
 Unik: `UNIQUE (scope_id, study_group_id, subject)`
 

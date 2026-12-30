@@ -142,6 +142,8 @@ pub struct CreateCourseRequest {
 
 #[derive(Debug, Serialize, FromRow)]
 pub struct CourseRow {
+    /// Semester of the class.
+    pub period_id: Option<Uuid>,
     pub id: Uuid,
     pub study_group_id: Uuid,
     pub subject: String,
@@ -162,7 +164,7 @@ pub async fn list_courses(
     let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, CourseRow>(
         r#"
-        SELECT id, study_group_id, subject, title, description, status, created_at
+        SELECT id, study_group_id, subject, title, description, status, period_id, created_at
         FROM m_elearning.lms_courses
         WHERE scope_type = $1 AND scope_id = $2
         AND ($3::uuid IS NULL OR (created_at, id) < (SELECT created_at, id FROM m_elearning.lms_courses WHERE id = $3))
@@ -254,7 +256,7 @@ pub async fn create_course(
 
     let row = sqlx::query_as::<_, CourseRow>(
         r#"
-        SELECT id, study_group_id, subject, title, description, status, created_at
+        SELECT id, study_group_id, subject, title, description, status, period_id, created_at
         FROM m_elearning.lms_courses WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )

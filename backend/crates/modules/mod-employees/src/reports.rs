@@ -18,12 +18,13 @@ use edutren_core::{
     permissions::{Permission, require_permission, require_read_permission},
     state::AppState,
 };
+use edutren_shared::numbering::next_unused_number;
 use edutren_shared::{ApiResponse, AppError, AuditEntry, AuditRecorder, FieldError};
 use serde::{Deserialize, Serialize};
 use sqlx::{Acquire, FromRow};
 use uuid::Uuid;
 
-use crate::{hr_admin, mask_nik};
+use crate::{hr_admin, mask_nik, profile_rules, profile_rules::Satminkal};
 
 #[derive(Debug, FromRow, Serialize)]
 pub struct CountRow {
@@ -473,6 +474,27 @@ async fn insert_import_row(
     if let Some(value) = workforce_category.as_deref() {
         workforce_category = Some(hr_admin::validate_workforce_category(value)?);
     }
+    let mut gtk_type = row.gtk_type.as_deref().map(str::to_uppercase);
+    profile_rules::pair_category(&mut gtk_type, &mut workforce_category);
+    // A name in the file is an outside employer; without one the home unit is this workspace.
+    let satminkal = profile_rules::resolve_satminkal(
+        &mut *tx,
+        auth,
+        Satminkal {
+            kind: row.satminkal_name.as_ref().map(|_| "EXTERNAL".to_string()),
+            id: None,
+            name: row.satminkal_name.clone(),
+        },
+    )
+    .await?;
+    let member_number = next_unused_number(
+        &mut *tx,
+        scope_id,
+        auth.foundation_id,
+        "EMPLOYEE",
+        "SELECT EXISTS (SELECT 1 FROM m_employees.mod_employees WHERE scope_id = $1 AND member_number = $2)",
+    )
+    .await?;
     let functional_role = row
         .functional_role
         .as_deref()
@@ -486,9 +508,9 @@ async fn insert_import_row(
              employee_class, workforce_category, employment_status, functional_role,
              started_on, appointed_on, satminkal_type, satminkal_name, phone, email,
              marital_status, spouse_name, gtk_type, employment_type, functional_position,
-             data_verification_status)
+             data_verification_status, satminkal_id, member_number)
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'ACTIVE',$11,$12,$13,$14,$15,
-                $16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,'NEEDS_REVIEW')
+                $16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,'NEEDS_REVIEW',$31,$32)
         "#,
     )
     .bind(id)
@@ -512,15 +534,17 @@ async fn insert_import_row(
     .bind(functional_role.as_deref())
     .bind(started_on)
     .bind(appointed_on)
-    .bind(row.satminkal_name.as_ref().map(|_| "EXTERNAL"))
-    .bind(row.satminkal_name.as_deref())
+    .bind(satminkal.kind)
+    .bind(satminkal.name)
     .bind(row.phone.as_deref())
     .bind(row.email.as_deref())
     .bind(row.marital_status.as_deref().map(str::to_uppercase))
     .bind(row.spouse_name.as_deref())
-    .bind(row.gtk_type.as_deref().map(str::to_uppercase))
+    .bind(gtk_type)
     .bind(row.employment_type.as_deref().map(str::to_uppercase))
     .bind(row.functional_position.as_deref())
+    .bind(satminkal.id)
+    .bind(member_number)
     .execute(&mut **tx)
     .await?;
     sqlx::query(

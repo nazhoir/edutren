@@ -24,6 +24,8 @@ interface Props {
 	table: string;
 	/** List to pick from when it is narrower than the whole table. */
 	endpoint?: string;
+	/** Id that may not be picked. */
+	exclude?: string | null;
 	value: unknown;
 	onChange: (value: string | null) => void;
 	/** The whole row that was picked, for screens that use more than its id. */
@@ -39,6 +41,7 @@ const {
 	id,
 	table,
 	endpoint,
+	exclude = null,
 	value,
 	onChange,
 	onPick,
@@ -179,7 +182,9 @@ async function load(term: string) {
 				}).then((page) => page.items)
 			: await readAll(base);
 		if (seq !== searchSeq) return;
-		rows = list.filter((row) => row.archived_at == null);
+		rows = list.filter(
+			(row) => row.archived_at == null && String(row.id) !== exclude,
+		);
 		highlighted = 0;
 	} catch (e) {
 		if (seq !== searchSeq) return;

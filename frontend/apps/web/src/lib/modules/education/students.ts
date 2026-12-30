@@ -1,5 +1,30 @@
+import type { FieldOverride } from "../../shared/core/types";
 import type { ModuleUi } from "../types";
 import { ACADEMIC, BOARDING_STATUS, GENDER, NOT_COURSE } from "./common";
+
+const GUARDIAN_FIELDS: Record<string, FieldOverride> = {
+	student_id: { kind: "person", ref: "mod_students", label: "Siswa" },
+	relation: { kind: "radio", label: "Hubungan" },
+	guardian_person_id: { hidden: true },
+	nik: {
+		label: "NIK",
+		pattern: "^\\d{16}$",
+		patternMessage: "NIK harus 16 digit angka.",
+		hint: "16 digit sesuai KTP.",
+	},
+	birth_date: { label: "Tanggal lahir" },
+	// A father is a man and a mother is a woman, so the server fills those in.
+	gender: {
+		kind: "radio",
+		options: GENDER,
+		showWhen: { field: "relation", in: ["WALI"] },
+	},
+	address_line: { kind: "textarea", label: "Alamat" },
+	is_primary: {
+		label: "Kontak utama",
+		hint: "Satu siswa punya satu kontak utama; namanya tercetak di surat pindah.",
+	},
+};
 
 export const students: ModuleUi = {
 	code: "students",
@@ -95,7 +120,8 @@ export const students: ModuleUi = {
 				study_group_id: { kind: "entity" },
 				grade: { hidden: true },
 				person_id: { hidden: true },
-				enrolled_on: { required: true },
+				enrolled_on: { required: true, initial: "CURRENT_DATE" },
+				entry_year: { initial: String(new Date().getFullYear()) },
 				advisor_employee_id: {
 					kind: "person",
 					ref: "mod_employees",
@@ -111,8 +137,11 @@ export const students: ModuleUi = {
 				{
 					table: "core_guardianships",
 					fk: "student_id",
-					label: "Wali",
-					columns: ["guardian_person_id", "relation"],
+					label: "Orang tua & wali",
+					singular: "Orang tua/wali",
+					columns: ["full_name", "relation", "phone", "occupation"],
+					create: true,
+					edit: true,
 				},
 				{
 					table: "stu_transfers",
@@ -132,18 +161,38 @@ export const students: ModuleUi = {
 		{
 			key: "wali",
 			table: "core_guardianships",
-			label: "Wali",
-			singular: "Wali",
-			hidden: true,
-			...ACADEMIC,
-			fields: {
-				guardian_person_id: {
-					kind: "person",
-					ref: "core_persons",
-					label: "Wali (NIK)",
+			label: "Orang tua & wali",
+			singular: "Orang tua/wali",
+			icon: "users",
+			group: "Buku induk",
+			description:
+				"Ayah, ibu, dan wali tiap peserta didik. Orang tua dengan beberapa anak cukup memakai NIK yang sama.",
+			columns: [
+				"full_name",
+				"relation",
+				"student_id",
+				"phone",
+				"occupation",
+				"is_primary",
+			],
+			search: ["full_name", "phone"],
+			form: [
+				{
+					title: "Hubungan",
+					fields: ["student_id", "relation", "is_primary"],
 				},
-				student_id: { kind: "person", ref: "mod_students" },
-			},
+				{
+					title: "Data orang tua/wali",
+					description:
+						"NIK yang sudah terdaftar memakai data yang tersimpan, jadi nama dan tanggal lahir boleh dikosongkan.",
+					fields: ["nik", "full_name", "birth_date", "gender", "occupation"],
+				},
+				{ title: "Kontak", fields: ["phone", "email", "address_line"] },
+			],
+			fields: GUARDIAN_FIELDS,
+			...ACADEMIC,
+			sensitive: "NIK dan alamat dimasker untuk peran yang hanya melihat.",
+			createLabel: "Tambah orang tua/wali",
 		},
 		{
 			key: "pindah-lembaga",
@@ -176,6 +225,7 @@ export const students: ModuleUi = {
 			sort: { field: "effective_on", dir: "desc" },
 			fields: {
 				student_id: { kind: "person", ref: "mod_students" },
+				kind: { kind: "radio", label: "Jenis mutasi" },
 				from_unit_id: {
 					kind: "entity",
 					ref: "core_institutions",
@@ -185,23 +235,42 @@ export const students: ModuleUi = {
 					kind: "entity",
 					ref: "core_institutions",
 					label: "Ke lembaga",
+					required: true,
+					endpoint: "/api/v1/students/transfers/targets",
+					hint: "Lembaga lain di yayasan ini dengan jenjang yang sama.",
+					showWhen: { field: "kind", in: ["INTERNAL"] },
 				},
-				school_name: { label: "Sekolah asal/tujuan (luar yayasan)" },
+				school_name: {
+					label: "Sekolah asal/tujuan",
+					required: true,
+					hint: "Sekolah di luar yayasan.",
+					showWhen: { field: "kind", in: ["OUT", "IN"] },
+				},
+				to_group_id: {
+					label: "Masuk ke kelas",
+					showWhen: { field: "kind", in: ["IN"] },
+				},
+				effective_on: { initial: "CURRENT_DATE" },
 				new_member_number: { label: "Nomor induk baru" },
-				document_key: { kind: "file", label: "Surat pindah / SKL" },
+				document_key: {
+					kind: "file",
+					required: true,
+					label: "Surat pindah dari sekolah asal",
+					accept: "application/pdf,image/*",
+					showWhen: { field: "kind", in: ["IN"] },
+				},
 			},
 			form: [
 				{
 					title: "Mutasi",
 					description:
-						"Pindah antar lembaga yayasan memakai orang & NIY yang sama; nomor induk lembaga tujuan terbit saat diterima.",
+						"Lembaga asal mengikuti lembaga yang sedang dibuka. Surat pindah untuk siswa yang keluar dibuat otomatis lewat tombol Cetak surat pindah; hanya siswa masuk yang perlu unggah surat.",
 					fields: [
 						"student_id",
 						"kind",
-						"from_unit_id",
 						"to_unit_id",
-						"to_group_id",
 						"school_name",
+						"to_group_id",
 						"reason",
 						"effective_on",
 						"document_key",
@@ -209,6 +278,10 @@ export const students: ModuleUi = {
 				},
 			],
 			...ACADEMIC,
+			editBlocked: (r) =>
+				r.status === "DRAFT"
+					? null
+					: "Mutasi yang sudah diajukan tidak diubah; batalkan lalu buat yang baru.",
 			deleteBlocked: (r) =>
 				r.status === "DRAFT"
 					? null
@@ -225,8 +298,11 @@ export const students: ModuleUi = {
 			group: "Mutasi",
 			columns: ["full_name", "nis", "grade", "enrolled_on", "status"],
 			search: ["full_name", "nis"],
-			scope: (r) => r.status === "GRADUATED",
+			query: { status: "GRADUATED" },
 			readonly: true,
+			rowActions: false,
+			emptyHint:
+				"Siswa masuk ke daftar ini setelah statusnya diubah menjadi Lulus.",
 			...ACADEMIC,
 			children: [
 				{

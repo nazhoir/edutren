@@ -21,6 +21,7 @@ use uuid::Uuid;
 
 #[derive(Debug, Serialize, FromRow)]
 pub struct ProgramRow {
+    pub period_id: Option<Uuid>,
     pub id: Uuid,
     pub name: String,
     pub kind: String,
@@ -80,7 +81,7 @@ async fn list_programs(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let rows = sqlx::query_as::<_, ProgramRow>(
-        "SELECT id, name, kind, component, field, objective, status, target_group, planned_hours, evaluation FROM m_counseling.bk_programs
+        "SELECT id, name, kind, component, field, objective, status, target_group, planned_hours, evaluation, period_id FROM m_counseling.bk_programs
          WHERE scope_type = $1 AND scope_id = $2 ORDER BY created_at DESC",
     )
     .bind(scope_type.as_str())
@@ -122,7 +123,7 @@ async fn create_program(
     let row = sqlx::query_as::<_, ProgramRow>(
         "INSERT INTO m_counseling.bk_programs (id, scope_type, scope_id, name, kind, component, field, objective, target_group, planned_hours, evaluation)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-         RETURNING id, name, kind, component, field, objective, status, target_group, planned_hours, evaluation",
+         RETURNING id, name, kind, component, field, objective, status, target_group, planned_hours, evaluation, period_id",
     )
     .bind(Uuid::now_v7())
     .bind(scope_type.as_str())

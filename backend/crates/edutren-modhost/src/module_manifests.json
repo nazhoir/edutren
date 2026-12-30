@@ -145,6 +145,10 @@
           "pii": "none"
         },
         {
+          "name": "grd_assessment_rules",
+          "pii": "none"
+        },
+        {
           "name": "grd_components",
           "pii": "none"
         },
@@ -299,6 +303,10 @@
         "description": "Memutuskan permintaan persetujuan."
       },
       {
+        "key": "academic.manage",
+        "description": "Mengelola konfigurasi, pengguna, dan modul."
+      },
+      {
         "key": "academic.portal",
         "description": "Membaca data milik sendiri dari portal wali/siswa.",
         "portal": true
@@ -415,7 +423,7 @@
           {
             "id": "kebijakan-penilaian",
             "label": {
-              "id": "Kebijakan penilaian"
+              "id": "Bobot & KKTP penilaian"
             },
             "route": "/modules/academic/grading-policy",
             "order": 13
@@ -827,7 +835,7 @@
             "id": "kebijakan-penilaian",
             "type": "list",
             "route": "/modules/academic/grading-policy",
-            "entity": "cur_curricula"
+            "entity": "grd_assessment_rules"
           },
           {
             "id": "rombel",
@@ -10839,6 +10847,14 @@
             },
             "route": "/modules/students/students",
             "order": 1
+          },
+          {
+            "id": "wali",
+            "label": {
+              "id": "Orang tua & wali"
+            },
+            "route": "/modules/students/guardians",
+            "order": 2
           },
           {
             "id": "pindah-lembaga",

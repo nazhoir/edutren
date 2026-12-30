@@ -160,6 +160,15 @@ pub fn default_pattern(subject: &str) -> &'static str {
     }
 }
 
+/// Reset period used when the (subject) format is not configured yet. Person numbers
+/// (NIS, NIP) identify a person for good, so they never restart; documents restart monthly.
+pub fn default_reset(subject: &str) -> &'static str {
+    match subject {
+        "STUDENT" | "EMPLOYEE" => "NEVER",
+        _ => "MONTHLY",
+    }
+}
+
 /// Format that applies to `(subject, kind)` in one transaction: the kind-specific
 /// format in the active scope → the subject default in the active scope → the foundation format →
 /// `default_pattern(subject)`. Scope order: the active workspace, then the foundation.
@@ -273,7 +282,7 @@ pub async fn next_number(
         Some((pattern, reset, padding, next)) => (pattern, reset, padding, Some(next)),
         None => (
             default_pattern(subject).to_string(),
-            "MONTHLY".to_string(),
+            default_reset(subject).to_string(),
             5,
             None,
         ),
@@ -318,6 +327,36 @@ pub async fn next_number(
         .await?;
     }
     Ok(render_pattern_at(&pattern, seq, padding as usize, ctx, now))
+}
+
+/// Like [`next_number`], but skips a candidate that `taken_sql` reports as already used
+/// (a number typed by hand before the sequence existed). `taken_sql` must take `$1` = scope id,
+/// `$2` = the candidate number, and return one boolean.
+pub async fn next_unused_number(
+    conn: &mut PgConnection,
+    scope_id: Uuid,
+    foundation_id: Option<Uuid>,
+    subject: &str,
+    taken_sql: &str,
+) -> Result<String, AppError> {
+    loop {
+        let number = next_number(
+            &mut *conn,
+            scope_id,
+            foundation_id,
+            subject,
+            &PatternContext::default(),
+        )
+        .await?;
+        let taken: bool = sqlx::query_scalar(taken_sql)
+            .bind(scope_id)
+            .bind(&number)
+            .fetch_one(&mut *conn)
+            .await?;
+        if !taken {
+            return Ok(number);
+        }
+    }
 }
 
 /// Subjects recognized across the system (`core_number_formats` table).
@@ -498,6 +537,14 @@ mod tests {
         assert_eq!(subject_for_key("invoice"), "INVOICE");
         assert_eq!(subject_for_key("pos_sale"), "POS_SALE");
         assert_eq!(subject_for_key("letter"), "LETTER");
+    }
+
+    #[test]
+    fn person_numbers_never_restart_by_default() {
+        assert_eq!(default_reset("STUDENT"), "NEVER");
+        assert_eq!(default_reset("EMPLOYEE"), "NEVER");
+        assert_eq!(default_reset("INVOICE"), "MONTHLY");
+        assert_eq!(period_key(default_reset("STUDENT"), at(2026, 11)), "ALL");
     }
 
     #[test]

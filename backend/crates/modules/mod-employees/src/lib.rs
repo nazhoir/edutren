@@ -12,6 +12,7 @@ use edutren_core::permissions::{
     Permission, auth_grants, require_permission, require_read_permission,
 };
 use edutren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
+use edutren_shared::numbering::next_unused_number;
 use edutren_shared::{ApiResponse, AppError, AuditEntry, AuditRecorder, FieldError};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
@@ -37,6 +38,9 @@ pub struct CreateRequest {
     /// but not saved, so the list/detail showed "—".
     #[serde(default)]
     pub employment_type: Option<String>,
+    /// Nomor induk pegawai. Empty = issued from the format in menu Nomor induk.
+    #[serde(default)]
+    pub member_number: Option<String>,
     #[serde(default)]
     pub nip: Option<String>,
     #[serde(default)]
@@ -949,6 +953,21 @@ pub async fn issue_employee(
         ),
         None => None,
     };
+    // Nomor induk pegawai: a typed value is kept; an empty one is issued from the format in
+    // menu Nomor induk, skipping numbers already in use.
+    let member_number = match cleaned(req.member_number.as_deref()) {
+        Some(value) => Some(value),
+        None => Some(
+            next_unused_number(
+                &mut tx,
+                scope_id,
+                auth.foundation_id,
+                "EMPLOYEE",
+                "SELECT EXISTS (SELECT 1 FROM m_employees.mod_employees WHERE scope_id = $1 AND member_number = $2)",
+            )
+            .await?,
+        ),
+    };
     let result = sqlx::query(
         r#"
         INSERT INTO m_employees.mod_employees
@@ -957,10 +976,10 @@ pub async fn issue_employee(
              employment_type, nip, nuptk, nidn, functional_position, phone, email,
              nidk, nup, employee_class, workforce_category, employment_status,
              functional_role, started_on, appointed_on, satminkal_type, satminkal_id,
-             satminkal_name, data_verification_status)
+             satminkal_name, data_verification_status, member_number)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,
                 $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26,
-                $27, $28, $29, $30, $31, $32, 'VERIFIED')
+                $27, $28, $29, $30, $31, $32, 'VERIFIED', $33)
         ON CONFLICT (scope_id, nik) DO NOTHING
         "#,
     )
@@ -1018,6 +1037,7 @@ pub async fn issue_employee(
     .bind(satminkal_type.as_deref())
     .bind(req.satminkal_id)
     .bind(cleaned(req.satminkal_name.as_deref()))
+    .bind(member_number)
     .execute(&mut *tx)
     .await?;
     if result.rows_affected() == 0 {
@@ -1198,6 +1218,7 @@ pub async fn update(
         spouse_name: existing.spouse_name.clone(),
         gtk_type: existing.gtk_type.clone(),
         employment_type: existing.employment_type.clone(),
+        member_number: existing.member_number.clone(),
         nip: existing.nip.clone(),
         nuptk: existing.nuptk.clone(),
         nidn: existing.nidn.clone(),
@@ -1851,6 +1872,7 @@ mod tests {
     fn valid_request() -> CreateRequest {
         CreateRequest {
             nik: "3174012308900001".to_string(),
+            member_number: None,
             full_name: "Siti Aminah".to_string(),
             birth_date: "1990-08-23".to_string(),
             education: None,

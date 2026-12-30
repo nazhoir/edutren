@@ -95,7 +95,8 @@ export const students: ModuleUi = {
 				study_group_id: { kind: "entity" },
 				grade: { hidden: true },
 				person_id: { hidden: true },
-				enrolled_on: { required: true },
+				enrolled_on: { required: true, initial: "CURRENT_DATE" },
+				entry_year: { initial: String(new Date().getFullYear()) },
 				advisor_employee_id: {
 					kind: "person",
 					ref: "mod_employees",

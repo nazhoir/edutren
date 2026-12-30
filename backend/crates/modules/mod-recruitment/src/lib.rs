@@ -456,6 +456,7 @@ pub async fn convert(
             spouse_name: details.spouse_name,
             gtk_type: None,
             employment_type: None,
+            member_number: None,
             nip: None,
             nuptk: None,
             nidn: None,

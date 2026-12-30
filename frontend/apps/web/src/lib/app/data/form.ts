@@ -708,13 +708,22 @@ export function repeaterRowPayload(
 	return out;
 }
 
-/** A database default that is computed, e.g. `CURRENT_DATE`; its text is not a value. */
+/**
+ * A database default that is computed, e.g. `CURRENT_DATE` or `CURRENT_DATE + 30` (days);
+ * its text is not a value.
+ */
 function computedDefault(kind: ColumnKind, expression: string): string | null {
 	if (!/^\(*\s*(current_|now\s*\(|[a-z_]+\()/i.test(expression)) return null;
 	if (!/^\(*\s*(current_|now)/i.test(expression)) return "";
 	const now = Date.now();
-	if (kind === "date")
-		return new Date(now + 7 * 3_600_000).toISOString().slice(0, 10);
+	if (kind === "date") {
+		const offset = /current_date\s*\+\s*(\d+)/i.exec(expression);
+		const days = offset ? Number(offset[1]) : 0;
+		// WIB (UTC+7) calendar day, plus the offset in days.
+		return new Date(now + 7 * 3_600_000 + days * 86_400_000)
+			.toISOString()
+			.slice(0, 10);
+	}
 	// Whole minutes: the input shows no seconds.
 	return kind === "datetime"
 		? new Date(now - (now % 60_000)).toISOString()

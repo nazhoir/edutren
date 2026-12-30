@@ -9,6 +9,7 @@
 import { onMount } from "svelte";
 import { goto } from "$app/navigation";
 import { session } from "#lib";
+import { today } from "../../../lib/app/actionFields";
 import FunctionalRoleSelect from "../../../lib/app/data/FunctionalRoleSelect.svelte";
 import { functionalRoleLabel } from "../../../lib/shared/core/functionalRoles";
 import { enumLabel } from "../../../lib/shared/core/labels";
@@ -135,8 +136,8 @@ let form = $state({
 	satminkal_id: "",
 	satminkal_type: "",
 	satminkal_name: "",
-	started_on: "",
-	appointed_on: "",
+	started_on: today(),
+	appointed_on: today(),
 	phone: "",
 	email: "",
 });

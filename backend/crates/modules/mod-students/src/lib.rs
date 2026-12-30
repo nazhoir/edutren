@@ -19,6 +19,7 @@ use edutren_core::{
     refs::reference_in_scope,
     state::AppState,
 };
+use edutren_shared::numbering::next_unused_number;
 use edutren_shared::{ApiResponse, AppError, AuditEntry, AuditRecorder, FieldError};
 use edutren_shared::{KeysetQuery, PaginatedResponse};
 use serde::{Deserialize, Serialize};
@@ -749,6 +750,21 @@ async fn insert_student(
     .await?;
     let grade = grade_name(tx, scope_type.as_str(), scope_id, req.grade.as_deref()).await?;
     let gender = cleaned(req.gender.as_deref()).map(|value| value.to_uppercase());
+    // NIS: a typed value is kept as it is (old data); an empty one is issued from the format
+    // in menu Nomor induk, skipping numbers already in use.
+    let nis = match cleaned(req.nis.as_deref()) {
+        Some(value) => value,
+        None => {
+            next_unused_number(
+                tx,
+                scope_id,
+                auth.foundation_id,
+                "STUDENT",
+                "SELECT EXISTS (SELECT 1 FROM m_students.mod_students WHERE scope_id = $1 AND nis = $2)",
+            )
+            .await?
+        }
+    };
     let result = sqlx::query(
         r#"
         INSERT INTO m_students.mod_students
@@ -766,7 +782,7 @@ async fn insert_student(
     .bind(full_name)
     .bind(birth_date)
     .bind(grade.as_deref())
-    .bind(cleaned(req.nis.as_deref()))
+    .bind(nis)
     .bind(cleaned(req.nisn.as_deref()))
     .bind(gender.as_deref())
     .bind(cleaned(req.birth_place.as_deref()))

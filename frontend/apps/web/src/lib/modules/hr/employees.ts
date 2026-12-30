@@ -72,7 +72,7 @@ export const employees: ModuleUi = {
 				{
 					title: "Kepegawaian",
 					description:
-						"Nomor induk pegawai lembaga terbit otomatis saat SK disetujui; NIY yayasan tetap bila orang yang sama bertugas di lembaga lain.",
+						"Nomor induk pegawai lembaga terbit otomatis saat pegawai disimpan bila kolomnya kosong; NIY yayasan tetap bila orang yang sama bertugas di lembaga lain.",
 					fields: [
 						"gtk_type",
 						"position",
@@ -188,8 +188,16 @@ export const employees: ModuleUi = {
 					options: FUNCTIONAL_ROLES,
 					hint: "Pilih dari daftar, atau tulis nama peran lain.",
 				},
-				started_on: { kind: "date", label: "Mulai bekerja" },
-				appointed_on: { kind: "date", label: "Tanggal penetapan" },
+				started_on: {
+					kind: "date",
+					label: "Mulai bekerja",
+					initial: "CURRENT_DATE",
+				},
+				appointed_on: {
+					kind: "date",
+					label: "Tanggal penetapan",
+					initial: "CURRENT_DATE",
+				},
 				satminkal_type: {
 					kind: "select",
 					label: "Jenis Satminkal",

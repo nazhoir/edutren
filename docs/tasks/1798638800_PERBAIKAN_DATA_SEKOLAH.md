@@ -44,7 +44,7 @@ Lingkungan: PostgreSQL 16 lokal sementara (produksi 17). Peran superuser dan per
 | Browser (Chromium, data contoh): 35 layar sebagai admin Yayasan, admin lembaga, dan guru | tanpa galat API atau skrip |
 | Browser: mutasi + cetak surat, tambah TP, tambah penilaian, isi nilai, form pegawai s.d. langkah 4 | berfungsi |
 
-Gangguan paralel: `personal_data` mengubah ambang login di `core_security_settings` yang dipakai bersama, dan `finish_overdue` melewati baris yang sedang dikunci suite lain.
+Dua gangguan paralel itu ditelusuri dan diperbaiki di [1798642800](1798642800_PERBAIKAN_UJI_PERAN_PRODUKSI.md).
 
 Belum diuji di browser: menyimpan pegawai sampai langkah 5 (butuh unggah ijazah), formulir wali sampai tersimpan, dan mutasi masuk dengan unggahan. Jalur API tambah wali dan riwayat pendidikan diuji `school_data_rules`.
 
@@ -52,4 +52,4 @@ Belum diuji di browser: menyimpan pegawai sampai langkah 5 (butuh unggah ijazah)
 - Ekspor CSV dan ringkasan di ruang Yayasan belum memuat data lembaga.
 - Jalur generik `/rows` tidak memeriksa scope FK pada UPDATE (sudah ada sebelumnya; dicatat, tidak diubah).
 - TP sengaja tidak terikat semester (K-105 butir 2).
-- Empat uji gagal hanya dengan peran produksi, sama persis pada commit `7fde728` sebelum perubahan ini: `classes_and_own_records`, `crud_export`, `portal_and_shop`, `password_reset`. Perlu tugas sendiri.
+- Empat uji gagal hanya dengan peran produksi, sama persis pada commit `7fde728` sebelum perubahan ini. Diperbaiki di [1798642800](1798642800_PERBAIKAN_UJI_PERAN_PRODUKSI.md).

@@ -1171,9 +1171,8 @@ pub async fn submit_attempt(
     require_permission(&auth, Permission::SelfService)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let student_id = auth.current_student(&state.pool).await?;
-    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
-    let attempt = exam_room::own_attempt(&mut tx, &auth, student_id, attempt_id).await?;
-    attempt.require_open()?;
+    let tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let (mut tx, attempt) = exam_room::open_attempt(tx, &auth, student_id, attempt_id).await?;
     // Handing in after the time is allowed, but only what was saved in time counts.
     if attempt.in_time() {
         exam_room::store_answers(&mut tx, &auth, &attempt, req.answers).await?;

@@ -22,9 +22,6 @@ use sqlx::PgPool;
 use tower::ServiceExt;
 use uuid::Uuid;
 
-/// Security settings are a single global row; tests that change it run in turn.
-static SETTINGS_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
-
 const PASSWORD: &str = "Benar-Sekali-2026";
 
 fn bypass() -> TenantContext {
@@ -200,7 +197,7 @@ fn defaults() -> Value {
 
 #[tokio::test]
 async fn ganti_sandi_menegakkan_kebijakan_dan_mencabut_sesi() {
-    let _guard = SETTINGS_LOCK.lock().await;
+    let _guard = common::lock_security_settings().await;
     let Some((state, pool)) = setup().await else {
         return;
     };
@@ -353,7 +350,7 @@ async fn ganti_sandi_menegakkan_kebijakan_dan_mencabut_sesi() {
 
 #[tokio::test]
 async fn setelan_keamanan_hanya_admin_global_teraudit_dan_tervalidasi() {
-    let _guard = SETTINGS_LOCK.lock().await;
+    let _guard = common::lock_security_settings().await;
     let Some((state, pool)) = setup().await else {
         return;
     };
@@ -416,7 +413,7 @@ async fn setelan_keamanan_hanya_admin_global_teraudit_dan_tervalidasi() {
 
 #[tokio::test]
 async fn lockout_login_mengikuti_setelan() {
-    let _guard = SETTINGS_LOCK.lock().await;
+    let _guard = common::lock_security_settings().await;
     let Some((state, pool)) = setup().await else {
         return;
     };

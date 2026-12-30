@@ -288,3 +288,91 @@ async fn role_aplikasi_tanpa_konteks_melihat_nol_baris() {
     })
     .await;
 }
+
+/// Accounts made by a Google or Microsoft sign-in belong to the school as STUDENT or GUARDIAN.
+/// The application role must see them there, and nowhere else.
+#[tokio::test]
+async fn role_aplikasi_melihat_akun_portal_lembaganya_saja() {
+    let Some((_state, pool)) = setup().await else {
+        return;
+    };
+    let [school, other, user] = [(); 3].map(|()| Uuid::now_v7());
+    let kinds = ["GUARDIAN", "INSTITUTION", "STUDENT"];
+    tenant::scope(bypass(), async {
+        for id in [school, other] {
+            sqlx::query(
+                "INSERT INTO core_institutions (id, governance_mode, category, code, name)
+                 VALUES ($1, 'STANDALONE', 'FORMAL', $2, 'Sekolah Akun Portal')",
+            )
+            .bind(id)
+            .bind(format!("AP{}", &id.simple().to_string()[20..]))
+            .execute(&pool)
+            .await
+            .expect("lembaga uji");
+        }
+        sqlx::query(
+            "INSERT INTO core_users (id, email, full_name, password_hash)
+             VALUES ($1, $2, 'Akun Portal', 'x')",
+        )
+        .bind(user)
+        .bind(format!("portal-{user}@uji.test"))
+        .execute(&pool)
+        .await
+        .expect("pengguna uji");
+        for kind in kinds {
+            sqlx::query(
+                "INSERT INTO core_context_memberships
+                     (id, user_id, scope_type, institution_id, role_code)
+                 VALUES ($1, $2, $3, $4, 'GUARDIAN')",
+            )
+            .bind(Uuid::now_v7())
+            .bind(user)
+            .bind(kind)
+            .bind(school)
+            .execute(&pool)
+            .await
+            .expect("keanggotaan uji");
+        }
+    })
+    .await;
+
+    let url = std::env::var("DATABASE_URL").expect("DATABASE_URL");
+    let mut conn = PgConnection::connect(&url).await.expect("koneksi role uji");
+    sqlx::query("SET ROLE edutren_app")
+        .execute(&mut conn)
+        .await
+        .expect("SET ROLE edutren_app");
+    let mut seen = Vec::new();
+    for id in [school, other] {
+        sqlx::query("SELECT set_config('app.current_institution_id', $1, false)")
+            .bind(id.to_string())
+            .execute(&mut conn)
+            .await
+            .expect("set konteks tenant");
+        let rows: Vec<String> = sqlx::query_scalar(
+            "SELECT scope_type FROM core_context_memberships WHERE user_id = $1
+             ORDER BY scope_type",
+        )
+        .bind(user)
+        .fetch_all(&mut conn)
+        .await
+        .expect("baca keanggotaan");
+        seen.push(rows);
+    }
+    drop(conn);
+    tenant::scope(bypass(), async {
+        for sql in [
+            "DELETE FROM core_users WHERE id = ANY($1)",
+            "DELETE FROM core_institutions WHERE id = ANY($1)",
+        ] {
+            sqlx::query(sql)
+                .bind(vec![user, school, other])
+                .execute(&pool)
+                .await
+                .expect("bersihkan akun portal");
+        }
+    })
+    .await;
+    assert_eq!(seen[0], kinds);
+    assert!(seen[1].is_empty(), "lembaga lain: {:?}", seen[1]);
+}

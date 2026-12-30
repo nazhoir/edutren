@@ -29,3 +29,19 @@ pub async fn owner_pool() -> sqlx::PgPool {
         .await
         .expect("koneksi pemilik skema uji")
 }
+
+/// Security settings are one global row and test binaries run side by side. Whoever changes the
+/// row, or counts on its values, holds this lock; it is released when the connection is dropped.
+pub async fn lock_security_settings() -> Option<sqlx::PgConnection> {
+    use sqlx::Connection;
+    let _ = dotenvy::from_filename("../../.env");
+    let url = std::env::var("DATABASE_URL").ok()?;
+    let mut conn = sqlx::PgConnection::connect(&url)
+        .await
+        .expect("koneksi kunci setelan");
+    sqlx::query("SELECT pg_advisory_lock(hashtext('edutren_test_security_settings'))")
+        .execute(&mut conn)
+        .await
+        .expect("kunci setelan keamanan");
+    Some(conn)
+}

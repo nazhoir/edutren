@@ -7,6 +7,9 @@ import {
 	today,
 } from "../../app/actionFields";
 import type { RowAction } from "../../app/actions";
+import { NEXT_STUDENT_STEPS, stepsFrom } from "../transferSteps";
+
+const nextTransferSteps = stepsFrom(NEXT_STUDENT_STEPS);
 
 export const EDUCATION_ACTIONS: Record<string, RowAction[]> = {
 	ind_pkl_placements: [
@@ -480,8 +483,39 @@ export const EDUCATION_ACTIONS: Record<string, RowAction[]> = {
 			tone: "primary",
 			statusColumn: "status",
 			fields: [
-				statusFieldOf("status", "Status", ["APPROVED", "REJECTED", "DONE"]),
+				{
+					...statusFieldOf(
+						"status",
+						"Status",
+						[
+							"SUBMITTED",
+							"APPROVED",
+							"REJECTED",
+							"RECEIVED",
+							"DONE",
+							"CANCELLED",
+						],
+						(row) => nextTransferSteps(row)[0],
+					),
+					allowed: nextTransferSteps,
+				},
 			],
+			hideWhen: (row) => nextTransferSteps(row).length === 0,
+		},
+		{
+			table: "stu_transfers",
+			key: "letter",
+			label: "Cetak surat pindah",
+			statusAction: false,
+			tone: "neutral",
+			statusColumn: "status",
+			permission: "ACADEMIC_READ",
+			request: { method: "get", path: "/api/v1/students/transfers/{id}/letter" },
+			hideWhen: (row) =>
+				row.kind === "IN" ||
+				["REJECTED", "CANCELLED"].includes(String(row.status)),
+			dialog: () => import("./screens/TransferLetter.svelte"),
+			fields: [],
 		},
 	],
 	ppdb_waves: [

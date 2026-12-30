@@ -110,6 +110,7 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
             "kind",
             "name",
             "objective",
+            "period_id",
             "planned_hours",
             "target_group",
         ],
@@ -303,7 +304,7 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
     ),
     (
         "core_guardianships",
-        &["guardian_person_id", "student_person_id"],
+        &["guardian_person_id", "relation", "student_person_id"],
     ),
     (
         "core_idempotency_keys",
@@ -328,7 +329,7 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
     ("core_institution_capabilities", &["capability"]),
     (
         "core_institution_types",
-        &["category", "code", "label", "sort"],
+        &["category", "code", "education_level", "label", "sort"],
     ),
     (
         "core_institutions",
@@ -575,6 +576,7 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
             "marital_status",
             "mother_name",
             "nik",
+            "occupation",
             "owner_foundation_id",
             "owner_institution_id",
             "phone",
@@ -789,6 +791,7 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
         "cur_teaching_modules",
         &[
             "content",
+            "period_id",
             "published_lesson_id",
             "schedule_id",
             "study_group_id",
@@ -1016,6 +1019,10 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "grd_assessment_rules",
+        &["kind", "kktp", "remedial_policy", "weight_pct"],
+    ),
+    (
         "grd_components",
         &[
             "assessed_on",
@@ -1026,6 +1033,7 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
             "remedial_policy",
             "study_group_id",
             "subject",
+            "weight_basis",
             "weight_pct",
         ],
     ),
@@ -1033,6 +1041,7 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
         "grd_learning_objectives",
         &[
             "code",
+            "created_by_employee_id",
             "description",
             "grade_level_id",
             "phase",
@@ -1155,6 +1164,7 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
             "employment_status",
             "ends_on",
             "notes",
+            "period_id",
             "position_id",
             "sk_id",
             "sk_number",
@@ -1202,6 +1212,7 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
             "employee_id",
             "from_unit_id",
             "kind",
+            "period_id",
             "position_label",
             "reason",
             "sk_number",
@@ -1339,7 +1350,13 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
     ("lms_class_announcements", &["body", "course_id", "title"]),
     (
         "lms_courses",
-        &["description", "study_group_id", "subject", "title"],
+        &[
+            "description",
+            "period_id",
+            "study_group_id",
+            "subject",
+            "title",
+        ],
     ),
     (
         "lms_enrollments",
@@ -1529,6 +1546,7 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
             "full_name",
             "gender",
             "highest_education",
+            "last_school_name",
             "marital_status",
             "nik",
             "person_id",
@@ -1627,6 +1645,7 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
             "diploma_number",
             "employee_id",
             "level",
+            "school_name",
             "year_in",
             "year_out",
         ],
@@ -2119,7 +2138,13 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
     ),
     (
         "pst_halaqahs",
-        &["name", "person_id", "schedule_label", "teacher_employee_id"],
+        &[
+            "name",
+            "period_id",
+            "person_id",
+            "schedule_label",
+            "teacher_employee_id",
+        ],
     ),
     (
         "pst_kitab_progress",
@@ -2423,7 +2448,10 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
         "saf_extracurriculars",
         &["coach_employee_id", "name", "person_id", "schedule_note"],
     ),
-    ("saf_student_orgs", &["name", "org_type", "period_label"]),
+    (
+        "saf_student_orgs",
+        &["name", "org_type", "period_id", "period_label"],
+    ),
     (
         "saf_warning_letters",
         &[
@@ -2458,6 +2486,7 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
             "from_unit_id",
             "kind",
             "new_member_number",
+            "period_id",
             "reason",
             "school_name",
             "student_id",

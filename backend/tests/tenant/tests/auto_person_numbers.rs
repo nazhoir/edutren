@@ -140,8 +140,8 @@ fn employee(nik: String, member_number: Option<&str>) -> Value {
         "gtk_type": "GURU",
         "position": "Guru",
         "educations": [
-            {"level": "SD/MI", "year_out": 2002, "diploma_key": "sd.pdf"},
-            {"level": "S1", "year_in": 2008, "year_out": 2012,
+            {"level": "SD/MI", "school_name": "SDN 1", "year_out": 2002, "diploma_key": "sd.pdf"},
+            {"level": "S1", "school_name": "UPI", "year_in": 2008, "year_out": 2012,
              "diploma_number": "1234", "diploma_key": "s1.pdf"}
         ]
     });

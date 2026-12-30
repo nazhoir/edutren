@@ -10,6 +10,15 @@ import {
 	TEACHING,
 } from "./common";
 
+/** The class a teacher works on; subject, grade, and semester follow from it. */
+const ASSIGNMENT_FIELD = {
+	kind: "entity",
+	ref: "edu_teaching_assignments",
+	required: true,
+	formOnly: true,
+	label: "Kelas dan mapel yang diajar",
+} as const;
+
 export const academic: ModuleUi = {
 	code: "academic",
 	label: "SIAKAD",
@@ -316,13 +325,13 @@ export const academic: ModuleUi = {
 		},
 		{
 			key: "kebijakan-penilaian",
-			table: "cur_curricula",
-			label: "Kebijakan penilaian",
-			singular: "Kebijakan",
+			table: "grd_assessment_rules",
+			label: "Bobot & KKTP penilaian",
+			singular: "Aturan penilaian",
 			icon: "shield-check",
 			group: "Pengaturan akademik",
-			custom: "academic/grading-policy",
-			...ACADEMIC_FOUNDATION_MANAGED,
+			custom: "academic/grade-rules",
+			...ACADEMIC,
 		},
 		// ---------------------------------------------------------------- struktur
 		{
@@ -449,7 +458,23 @@ export const academic: ModuleUi = {
 			search: ["description", "code"],
 			sort: { field: "sequence", dir: "asc" },
 			...TEACHING,
-			fields: { description: { kind: "textarea", span: 2 } },
+			teacherOnly: true,
+			description:
+				"Ditulis guru mapel dan dipakai bersama semua guru mapel yang sama di tingkat itu, juga pada tahun berikutnya.",
+			form: [
+				{
+					title: "Tujuan pembelajaran",
+					description:
+						"Mapel, tingkat, dan fase mengikuti kelas yang dipilih. Kode dibuat otomatis bila dikosongkan.",
+					fields: ["assignment_id", "description", "code", "sequence"],
+				},
+			],
+			fields: {
+				assignment_id: ASSIGNMENT_FIELD,
+				description: { kind: "textarea", span: 2 },
+				code: { required: false, placeholder: "Otomatis, mis. TP-4" },
+				created_by_employee_id: { hidden: true },
+			},
 		},
 		// ---------------------------------------------------------------- schedule
 		{
@@ -669,12 +694,27 @@ export const academic: ModuleUi = {
 			],
 			filters: ["study_group_id", "subject", "kind"],
 			...TEACHING,
-			fields: {
-				weight_pct: {
-					label: "Bobot (%)",
-					hint: "Formatif berbobot 0 (tidak masuk nilai rapor).",
+			teacherOnly: true,
+			detailPanel: "academic/score-sheet",
+			form: [
+				{
+					title: "Penilaian",
+					description:
+						"Mapel mengikuti kelas yang Anda ajar. Bobot dan KKTP mengikuti menu Bobot & KKTP penilaian yang diatur admin.",
+					fields: [
+						"assignment_id",
+						"name",
+						"kind",
+						"objective_code",
+						"assessed_on",
+					],
 				},
-				objective_code: { label: "TP yang diukur" },
+			],
+			fields: {
+				assignment_id: ASSIGNMENT_FIELD,
+				kind: { initial: "SUMATIF_LM" },
+				assessed_on: { initial: "CURRENT_DATE" },
+				objective_code: { label: "Tujuan pembelajaran yang diukur" },
 			},
 			children: [
 				{

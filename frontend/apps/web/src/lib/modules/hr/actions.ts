@@ -6,6 +6,9 @@ import {
 	statusFieldOf,
 } from "../../app/actionFields";
 import type { RowAction } from "../../app/actions";
+import { NEXT_EMPLOYEE_STEPS, stepsFrom } from "../transferSteps";
+
+const nextTransferSteps = stepsFrom(NEXT_EMPLOYEE_STEPS);
 
 export const HR_ACTIONS: Record<string, RowAction[]> = {
 	mod_leave_requests: [
@@ -94,8 +97,17 @@ export const HR_ACTIONS: Record<string, RowAction[]> = {
 			tone: "primary",
 			statusColumn: "status",
 			fields: [
-				statusFieldOf("status", "Status", ["APPROVED", "REJECTED", "DONE"]),
+				{
+					...statusFieldOf(
+						"status",
+						"Status",
+						["SUBMITTED", "APPROVED", "REJECTED", "DONE"],
+						(row) => nextTransferSteps(row)[0],
+					),
+					allowed: nextTransferSteps,
+				},
 			],
+			hideWhen: (row) => nextTransferSteps(row).length === 0,
 		},
 	],
 	mod_applicants: [

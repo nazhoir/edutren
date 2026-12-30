@@ -202,6 +202,13 @@ Endpoint berikut dipasang lewat `.merge(...)` di router modul dan baru terdata s
 | list transfers | `AcademicRead` | `GET /students/transfers` | — | Ada (API) |
 | create transfer | `AcademicWrite` | `POST /students/transfers` | — | Ada (API) |
 | update transfer status | `Approve` | `POST /students/transfers/{id}/status` | `NOT_FOUND` | Ada (API) |
+| update transfer | `AcademicWrite` | `PATCH /students/transfers/{id}` | hanya selama `DRAFT` | Ada (API dan UI) |
+| lembaga tujuan mutasi | `AcademicRead` | `GET /students/transfers/targets` | lembaga lain seyayasan yang sejenjang (K-104) | Ada (API dan UI) |
+| surat pindah | `AcademicRead` | `GET /students/transfers/{id}/letter` | `TRANSFER_LETTER_NOT_FOUND` untuk mutasi masuk | Ada (API dan UI) |
+| daftar orang tua/wali | `AcademicRead` | `GET /students/guardians`, `GET /students/guardians/{id}` | — | Ada (API dan UI) |
+| tambah orang tua/wali | `AcademicWrite` | `POST /students/guardians` | — | Ada (API dan UI) |
+| ubah orang tua/wali | `AcademicWrite` | `PATCH /students/guardians/{id}` | — | Ada (API dan UI) |
+| lepas orang tua/wali | `AcademicWrite` | `DELETE /students/guardians/{id}` | hubungan dilepas, data orang tetap | Ada (API dan UI) |
 
 ## 8. Operasi Massal
 
@@ -313,34 +320,44 @@ Siswa non-aktif tidak muncul di pemilih siswa modul lain (tagihan baru, presensi
 | Peran terkait | `OPERATOR` (Operator Data), `STUDENT` (Siswa (portal)), `GUARDIAN` (Wali (portal)), `PPDB_APPLICANT` (Calon Peserta Didik) |
 | UI web generik `/modules/students` | ya |
 | Halaman/layar lain yang memanggil API | — |
-| Jumlah endpoint / tabel | 13 / 4 |
+| Jumlah endpoint / tabel | 21 / 4 |
 
 ### A.2 Endpoint
 
 | Method | Path | Handler | Audiens | Guard | Request | Response | Audit | Idempotency |
 |---|---|---|---|---|---|---|---|---|
-| GET | `/students` | `list` | staff | AcademicRead + AcademicWrite | KeysetQuery | halaman `StudentRow` | — | — |
+| GET | `/students` | `list` | staff | AcademicRead + AcademicWrite | StudentListQuery | halaman `StudentRow` | — | — |
 | POST | `/students` | `create` | staff | AcademicWrite | StudentInput | `StudentRow` | gateway | — |
 | POST | `/students/import` | `import_students` | staff | AcademicWrite | ImportRequest | `ImportReport` | domain + gateway | — |
 | GET | `/students/export` | `export_students` | staff | AcademicRead | KeysetQuery | Response | — | — |
 | GET | `/students/{id}` | `get_one` | staff | AcademicRead + AcademicWrite | path:Uuid | `StudentDetail` | domain + gateway | — |
 | PATCH | `/students/{id}` | `update` | staff | AcademicWrite | UpdateRequest | `StudentDetail` | domain + gateway | — |
 | POST | `/students/{id}/status` | `change_status` | staff | AcademicWrite | StatusRequest | `StudentDetail` | domain + gateway | — |
-| GET | `/students/{id}/guardians` | `list_guardians` | staff | AcademicRead | KeysetQuery | Response | — | — |
-| POST | `/students/{id}/guardians` | `link_guardian` | staff | AcademicWrite | GuardianInput | `Value` | gateway | — |
-| DELETE | `/students/{id}/guardians` | `unlink_guardian` | staff | AcademicWrite | GuardianLink | `Value` | gateway | — |
-| GET | `/students/transfers` | `list_transfers` | staff | AcademicRead | KeysetQuery | halaman `TransferRow` | — | — |
-| POST | `/students/transfers` | `create_transfer` | staff | AcademicWrite | CreateTransferRequest | `TransferRow` | gateway | — |
-| POST | `/students/transfers/{id}/status` | `update_transfer_status` | staff | Approve | UpdateStatusRequest | `TransferRow` | gateway | — |
+| GET | `/students/{id}/guardians` | `list_guardians` | staff | AcademicRead + AcademicWrite | KeysetQuery | Response | — | — |
+| POST | `/students/{id}/guardians` | `link_guardian` | staff | AcademicWrite | GuardianInput | `GuardianRow` | gateway | — |
+| DELETE | `/students/{id}/guardians` | `unlink_guardian` | staff | AcademicWrite | GuardianLink | `Value` | domain + gateway | — |
+| GET | `/students/guardians` | `list` | staff | AcademicRead + AcademicWrite | StudentListQuery | halaman `StudentRow` | — | — |
+| POST | `/students/guardians` | `create` | staff | AcademicWrite | StudentInput | `StudentRow` | gateway | — |
+| GET | `/students/guardians/{id}` | `get_one` | staff | AcademicRead + AcademicWrite | path:Uuid | `StudentDetail` | domain + gateway | — |
+| PATCH | `/students/guardians/{id}` | `update` | staff | AcademicWrite | UpdateRequest | `StudentDetail` | domain + gateway | — |
+| DELETE | `/students/guardians/{id}` | `remove` | staff | AcademicWrite | path:Uuid | `Value` | domain + gateway | — |
+| GET | `/students/transfers` | `list` | staff | AcademicRead + AcademicWrite | StudentListQuery | halaman `StudentRow` | — | — |
+| POST | `/students/transfers` | `create` | staff | AcademicWrite | StudentInput | `StudentRow` | gateway | — |
+| GET | `/students/transfers/targets` | `targets` | staff | AcademicRead | — | daftar `TargetRow` | — | — |
+| PATCH | `/students/transfers/{id}` | `update` | staff | AcademicWrite | UpdateRequest | `StudentDetail` | domain + gateway | — |
+| POST | `/students/transfers/{id}/status` | `update_status` | staff | Approve | StatusRequest | `TransferRow` | domain + gateway | — |
+| GET | `/students/transfers/{id}/letter` | `letter` | staff | AcademicRead | path:Uuid | `TransferLetter` | — | — |
 
 ### A.3 DTO request
 
-**`KeysetQuery`** — dipakai `GET /students`
+**`StudentListQuery`** — dipakai `GET /students`
 
 | Field | Tipe Rust | Wajib | Keterangan |
 |---|---|---|---|
 | `cursor` | `Option<Uuid>` | tidak | — |
 | `limit` | `Option<i64>` | tidak | — |
+| `status` | `Option<String>` | tidak | — |
+| `institution_id` | `Option<Uuid>` | tidak | One institution of the Foundation (Foundation workspace only). |
 
 **`StudentInput`** — dipakai `POST /students`
 
@@ -368,6 +385,13 @@ Siswa non-aktif tidak muncul di pemilih siswa modul lain (tagihan baru, presensi
 | Field | Tipe Rust | Wajib | Keterangan |
 |---|---|---|---|
 | `rows` | `Vec<StudentInput>` | ya | — |
+
+**`KeysetQuery`** — dipakai `GET /students/export`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `cursor` | `Option<Uuid>` | tidak | — |
+| `limit` | `Option<i64>` | tidak | — |
 
 **`UpdateRequest`** — dipakai `PATCH /students/{id}`
 
@@ -402,11 +426,12 @@ Siswa non-aktif tidak muncul di pemilih siswa modul lain (tagihan baru, presensi
 
 | Field | Tipe Rust | Wajib | Keterangan |
 |---|---|---|---|
-| `guardian_person_id` | `Option<Uuid>` | tidak | The guardian person; `nik` is used when the person does not exist yet (created through `edutren_ensure_person`). |
+| `relation` | `Option<String>` | tidak | `AYAH`, `IBU`, or `WALI` (when empty). |
+| `guardian_person_id` | `Option<Uuid>` | tidak | The guardian person; `nik` finds or creates one instead. |
 | `nik` | `Option<String>` | tidak | — |
 | `full_name` | `Option<String>` | tidak | — |
 | `birth_date` | `Option<chrono::NaiveDate>` | tidak | Required with `nik` when that person is not registered yet. |
-| `gender` | `Option<String>` | tidak | `L` or `P`; only used for a person who is not registered yet. |
+| `gender` | `Option<String>` | tidak | `L` or `P`; only used for a guardian who is not registered yet. |
 
 **`GuardianLink`** — dipakai `DELETE /students/{id}/guardians`
 
@@ -414,31 +439,14 @@ Siswa non-aktif tidak muncul di pemilih siswa modul lain (tagihan baru, presensi
 |---|---|---|---|
 | `guardian_person_id` | `Uuid` | ya | — |
 
-**`CreateTransferRequest`** — dipakai `POST /students/transfers`
-
-| Field | Tipe Rust | Wajib | Keterangan |
-|---|---|---|---|
-| `student_id` | `Uuid` | ya | — |
-| `kind` | `String` | ya | — |
-| `from_unit_id` | `Option<Uuid>` | tidak | — |
-| `to_unit_id` | `Option<Uuid>` | tidak | — |
-| `school_name` | `Option<String>` | tidak | — |
-| `reason` | `String` | ya | — |
-| `effective_on` | `Option<NaiveDate>` | tidak | — |
-| `to_group_id` | `Option<Uuid>` | tidak | — |
-| `document_key` | `Option<String>` | tidak | — |
-
-**`UpdateStatusRequest`** — dipakai `POST /students/transfers/{id}/status`
-
-| Field | Tipe Rust | Wajib | Keterangan |
-|---|---|---|---|
-| `status` | `String` | ya | — |
-
 ### A.4 DTO response
 
-- **`StudentRow`**: `id`, `nik`, `full_name`, `birth_date`, `grade`?, `nis`?, `nisn`?, `gender`?, `study_group_id`?, `boarding_status`?, `study_program_id`?, `entry_year`?, `advisor_employee_id`?, `status`, `created_at`, `enrolled_on`?
+- **`StudentRow`**: `id`, `nik`, `full_name`, `birth_date`, `grade`?, `nis`?, `nisn`?, `gender`?, `study_group_id`?, `boarding_status`?, `study_program_id`?, `entry_year`?, `advisor_employee_id`?, `status`, `created_at`, `enrolled_on`?, `institution_id`?, `institution_name`?
 - **`StudentDetail`**: `id`, `scope_type`, `scope_id`, `person_id`?, `nik`, `full_name`, `birth_date`, `birth_place`?, `gender`?, `religion`?, `address`?, `grade`?, `nis`?, `nisn`?, `study_group_id`?, `boarding_status`?, `study_program_id`?, `entry_year`?, `advisor_employee_id`?, `enrolled_on`?, `enrollment_verified_at`?, `status`, `created_at`
-- **`TransferRow`**: `id`, `transfer_number`?, `student_id`, `kind`, `from_unit_id`?, `to_unit_id`?, `school_name`?, `reason`, `effective_on`?, `status`, `to_group_id`?, `document_key`?
+- **`GuardianRow`**: `id`, `student_id`, `student_name`, `guardian_person_id`, `relation`, `is_primary`, `full_name`, `nik`, `birth_date`, `gender`?, `phone`?, `email`?, `occupation`?, `address_line`?, `institution_name`?, `created_at`
+- **`TargetRow`**: `id`, `label`, `hint`?
+- **`TransferRow`**: `id`, `scope_id`, `transfer_number`?, `student_id`, `student_name`, `kind`, `from_unit_id`?, `from_unit_name`?, `to_unit_id`?, `to_unit_name`?, `school_name`?, `reason`, `effective_on`?, `status`, `to_group_id`?, `document_key`?, `period_id`?
+- **`TransferLetter`**: `number`?, `status`, `effective_on`?, `reason`, `destination`?, `institution_name`, `institution_npsn`?, `institution_nsm`?, `student_name`, `nis`?, `nisn`?, `birth_place`?, `birth_date`, `gender`?, `grade`?, `guardian_name`?
 
 ### A.5 Tabel dan kolom
 
@@ -538,6 +546,7 @@ Unik: `UNIQUE (scope_id, registration_number)`
 | `status` | `VARCHAR(20)` | ya | 'DRAFT' | `DRAFT`, `SUBMITTED`, `APPROVED`, `RECEIVED`, `DONE`, `REJECTED`, `CANCELLED` | — |
 | `created_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
 | `updated_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
+| `period_id` | `UUID` | tidak | — | — | — |
 
 ### A.6 Relasi
 
@@ -604,25 +613,24 @@ Unik: `UNIQUE (scope_id, registration_number)`
 | Kode | Aturan | Pesan | Endpoint |
 |---|---|---|---|
 | `EFFECTIVE_ON_IN_FUTURE` | BR-STU-01 | Tanggal berlaku tidak boleh di masa depan. | POST /students/{id}/status |
-| `EMPTY_UPDATE` | — | Tidak ada kolom yang dikirim untuk diubah. | PATCH /students/{id} |
-| `ENROLLED_ON_IN_FUTURE` | BR-STU-01 | Tanggal terdaftar tidak boleh di masa depan. | PATCH /students/{id} |
-| `GRADE_UNKNOWN` | — | Kelas '{name}' bukan tingkat kelas terdaftar; isi teks bebas ditolak. | PATCH /students/{id}; POST /students |
-| `GUARDIAN_ALREADY_LINKED` | — | Wali ini sudah tertaut ke siswa tersebut. | POST /students/{id}/guardians |
-| `GUARDIAN_DATA_INCOMPLETE` | — | Wali belum terdaftar. Lengkapi nama dan tanggal lahirnya. | POST /students/{id}/guardians |
-| `INVALID_BIRTH_DATE` | — | Tanggal lahir harus YYYY-MM-DD. | PATCH /students/{id}; POST /students; POST /students/import |
+| `EMPTY_UPDATE` | — | Tidak ada kolom yang dikirim untuk diubah. | PATCH /students/guardians/{id}; PATCH /students/transfers/{id}; PATCH /students/{id} |
+| `ENROLLED_ON_IN_FUTURE` | BR-STU-01 | Tanggal terdaftar tidak boleh di masa depan. | PATCH /students/guardians/{id}; PATCH /students/transfers/{id}; PATCH /students/{id} |
+| `GRADE_UNKNOWN` | — | Kelas '{name}' bukan tingkat kelas terdaftar; isi teks bebas ditolak. | PATCH /students/guardians/{id}; PATCH /students/transfers/{id}; PATCH /students/{id}; POST /students; POST /students/guardians; POST /students/transfers |
+| `GUARDIAN_NOT_FOUND` | — | Data orang tua atau wali tidak ditemukan pada ruang kerja ini. | DELETE /students/guardians/{id}; DELETE /students/{id}/guardians; POST /students/transfers/{id}/status |
+| `INVALID_BIRTH_DATE` | — | Tanggal lahir harus YYYY-MM-DD. | PATCH /students/guardians/{id}; PATCH /students/transfers/{id}; PATCH /students/{id}; POST /students; POST /students/guardians; POST /students/import; POST /students/transfers; POST /students/{id}/guardians |
 | `INVALID_EFFECTIVE_ON` | — | Tanggal berlaku harus YYYY-MM-DD. | POST /students/{id}/status |
-| `INVALID_ENROLLED_ON` | — | Tanggal terdaftar harus YYYY-MM-DD. | PATCH /students/{id}; POST /students; POST /students/import |
-| `INVALID_ENTRY_YEAR` | BR-STU-01 | Tahun masuk harus lebih dari 0. | PATCH /students/{id} |
-| `INVALID_GENDER` | BR-STU-01 | Jenis kelamin harus L atau P. | PATCH /students/{id}; POST /students; POST /students/import |
-| `INVALID_NIK` | BR-STU-01 | NIK harus 16 digit angka. | POST /students; POST /students/import; POST /students/{id}/guardians |
-| `INVALID_STATUS_TRANSITION` | BR-STU-01 | Status {} tidak dapat diubah menjadi {target}. | POST /students/{id}/status |
-| `NAME_REQUIRED` | BR-STU-01 | Nama wajib diisi bila NIK belum terdaftar sebagai pengguna. | PATCH /students/{id}; POST /students; POST /students/import |
-| `NIK_ALREADY_USED` | — | NIK sudah terdaftar pada ruang kerja ini. | POST /students |
-| `NIK_IMMUTABLE` | BR-STU-01 | NIK tidak dapat diubah; koreksi identitas lewat data orang. | PATCH /students/{id} |
-| `NOT_FOUND` | — | Data mutasi tidak ditemukan. | POST /students/transfers/{id}/status |
+| `INVALID_ENROLLED_ON` | — | Tanggal terdaftar harus YYYY-MM-DD. | PATCH /students/guardians/{id}; PATCH /students/transfers/{id}; PATCH /students/{id}; POST /students; POST /students/guardians; POST /students/import; POST /students/transfers; POST /students/{id}/guardians |
+| `INVALID_ENTRY_YEAR` | BR-STU-01 | Tahun masuk harus lebih dari 0. | PATCH /students/guardians/{id}; PATCH /students/transfers/{id}; PATCH /students/{id} |
+| `INVALID_GENDER` | BR-STU-01 | Jenis kelamin harus L atau P. | PATCH /students/guardians/{id}; PATCH /students/transfers/{id}; PATCH /students/{id}; POST /students; POST /students/guardians; POST /students/import; POST /students/transfers; POST /students/{id}/guardians |
+| `INVALID_NIK` | BR-STU-01 | NIK harus 16 digit angka. | POST /students; POST /students/guardians; POST /students/import; POST /students/transfers; POST /students/{id}/guardians |
+| `INVALID_STATUS_TRANSITION` | BR-STU-01 | Status {} tidak dapat diubah menjadi {target}. | POST /students/transfers/{id}/status; POST /students/{id}/status |
+| `NAME_REQUIRED` | BR-STU-01 | Nama wajib diisi bila NIK belum terdaftar sebagai pengguna. | PATCH /students/guardians/{id}; PATCH /students/transfers/{id}; PATCH /students/{id}; POST /students; POST /students/guardians; POST /students/import; POST /students/transfers; POST /students/{id}/guardians |
+| `NIK_ALREADY_USED` | — | NIK sudah terdaftar pada ruang kerja ini. | POST /students; POST /students/guardians; POST /students/transfers; POST /students/{id}/guardians |
+| `NIK_IMMUTABLE` | BR-STU-01 | NIK tidak dapat diubah; koreksi identitas lewat data orang. | PATCH /students/guardians/{id}; PATCH /students/transfers/{id}; PATCH /students/{id} |
 | `REASON_REQUIRED` | BR-STU-01 | Mutasi keluar atau keluar wajib menyertakan alasan. | POST /students/{id}/status |
-| `STUDENT_NOT_FOUND` | — | Peserta didik tidak ditemukan. | DELETE /students/{id}/guardians; GET /students/{id}; PATCH /students/{id}; POST /students/{id}/guardians; POST /students/{id}/status |
-| `STUDENT_REFERENCE_UNKNOWN` | — | Data rujukan tidak ditemukan pada ruang kerja ini. | PATCH /students/{id}; POST /students |
+| `STUDENT_NOT_FOUND` | — | Peserta didik tidak ditemukan. | DELETE /students/guardians/{id}; DELETE /students/{id}/guardians; GET /students/guardians/{id}; GET /students/{id}; PATCH /students/guardians/{id}; PATCH /students/transfers/{id}; PATCH /students/{id}; POST /students/{id}/status |
+| `STUDENT_REFERENCE_UNKNOWN` | — | Data rujukan tidak ditemukan pada ruang kerja ini. | PATCH /students/guardians/{id}; PATCH /students/transfers/{id}; PATCH /students/{id}; POST /students; POST /students/guardians; POST /students/transfers |
+| `TRANSFER_LETTER_NOT_FOUND` | — | Surat pindah hanya diterbitkan untuk siswa yang pindah dari lembaga ini. | GET /students/transfers/{id}/letter |
 
 ### A.8 Konfigurasi UI web generik
 
@@ -631,7 +639,7 @@ Judul: **Data Siswa** — layar `/students/<key>` dirender `DynamicModuleView`.
 | Key | Layar | Tabel | Tampil di menu |
 |---|---|---|---|
 | `siswa` | Peserta didik | `mod_students` | ya |
-| `wali` | Wali | `core_guardianships` | tidak (tab anak/tautan) |
+| `wali` | Orang tua & wali | `core_guardianships` | ya |
 | `pindah-lembaga` | Pindah lembaga & mutasi | `stu_transfers` | ya |
 | `mutasi` | Daftar mutasi | `stu_transfers` | ya |
 | `alumni` | Alumni & lulusan | `mod_students` | ya |

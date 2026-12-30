@@ -483,6 +483,15 @@ describe("layar hanya menyebut kolom yang ada di basis data", () => {
 describe("form jalur modul cocok dengan isian yang dibaca endpoint", () => {
 	/** Filled by the server or a later step, so the add form leaves them out. */
 	const LEFT_OUT = new Set([
+		// The code numbers a new objective; its place in the list is changed afterwards.
+		"academic/tujuan-pembelajaran.sequence",
+		// The database fills in the semester (K-105).
+		"boarding/halaqah.period_id",
+		"counseling/program.period_id",
+		"elearning/kelas.period_id",
+		"student_affairs/organisasi.period_id",
+		"tahfidz/halaqah.period_id",
+		"teaching_modules/modul.period_id",
 		"boarding/penempatan.ends_on",
 		"cbt/ujian.token",
 		"courses/penilaian.result",

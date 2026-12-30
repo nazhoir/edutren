@@ -181,12 +181,12 @@ target). Audit gateway. Notifikasi (target): wali — poin/SP anak.
 |---|---|---|---|
 | `name` | `String` | ya | — |
 | `org_type` | `String` | ya | — |
-| `period_label` | `String` | ya | — |
+| `period_label` | `String` | tidak | Empty: the current academic year. |
 
 ### A.4 DTO response
 
 - **`ExtracurricularRow`**: `id`, `name`, `coach_employee_id`?, `schedule_note`?, `created_at`
-- **`OrgRow`**: `id`, `name`, `org_type`, `period_label`, `created_at`
+- **`OrgRow`**: `period_id`?, `id`, `name`, `org_type`, `period_label`, `created_at`
 
 ### A.5 Tabel dan kolom
 
@@ -216,6 +216,7 @@ Unik: `UNIQUE (scope_id, name)`
 | `org_type` | `VARCHAR(20)` | ya | — | `OSIS`, `OPPM`, `BEM` | — |
 | `period_label` | `VARCHAR(40)` | ya | — | — | — |
 | `created_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
+| `period_id` | `UUID` | tidak | — | — | — |
 
 Unik: `UNIQUE (scope_id, org_type, period_label)`
 

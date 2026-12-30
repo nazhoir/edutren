@@ -244,7 +244,7 @@ Semua form berstatus API **Ada**, UI **Belum** kecuali disebut lain. Relasi mema
 ### FM-08 Guru pengganti — `POST /academic/schedules/{id}/substitutions`: Pengganti* (`substitute_employee_id`), Tanggal* (`substitute_date`), Alasan (`reason`); galat `ACADEMIC_SCHEDULE_NOT_FOUND`, `ACADEMIC_SUBSTITUTION_DUPLICATE`, `ACADEMIC_DATE_INVALID`.
 
 ### FM-09 Komponen nilai — `POST /academic/grade-components`
-Rombel*, Mapel*, Nama* (`ACADEMIC_COMPONENT_NAME_INVALID`, unik `ACADEMIC_COMPONENT_DUPLICATE`), Bobot % (`weight_pct`, `ACADEMIC_COMPONENT_WEIGHT_INVALID`), KKTP (`kktp`, `ACADEMIC_COMPONENT_KKTP_INVALID`), Kebijakan remedial (`remedial_policy`: Tertinggi/Dibatasi KKM/Rata-rata).
+Kelas dan mapel yang diajar* (`assignment_id`, `ACADEMIC_CLASS_REQUIRED`), Nama* (`ACADEMIC_COMPONENT_NAME_INVALID`, unik `ACADEMIC_COMPONENT_DUPLICATE`), Jenis (`kind`), TP yang diukur (`objective_code`), Tanggal. Hanya guru pengampu. Bobot, KKTP, dan kebijakan remedial disalin dari `GET /academic/grade-rules` (K-105).
 
 ### FM-10 Nilai — `POST /academic/grade-components/{id}/scores` (sel buku nilai)
 Siswa*, Nilai* 0–100 (`ACADEMIC_SCORE_INVALID`), Huruf (`ACADEMIC_LETTER_INVALID`), Narasi, Status DRAFT/FINAL. Simpan ulang = perbarui + log remedial bila nilai berubah.
@@ -340,6 +340,22 @@ Endpoint berikut dipasang lewat `.merge(...)` di router modul dan baru terdata s
 | create course | `AcademicWrite` | `POST /higher_ed/courses` | `INVALID_CREDITS` | Ada (API) |
 | list offerings | `AcademicRead` | `GET /higher_ed/class-offerings` | — | Ada (API) |
 | create offering | `AcademicWrite` | `POST /higher_ed/class-offerings` | — | Ada (API) |
+### 7.1a Penilaian, tujuan pembelajaran, dan aturan bobot (K-105)
+
+Tabel `grd_assessment_rules` menyimpan bobot, KKTP, dan kebijakan remedial per jenis penilaian. Admin mengisinya sekali; penilaian baru menyalin aturan itu.
+
+| Aksi | Izin | Endpoint | Aturan |
+|---|---|---|---|
+| Kelas yang diajar akun | `AcademicRead`/`TeachingRead` | `GET /academic/teaching-assignments/mine` | kelas dengan jam pelajaran berjalan tampil pertama |
+| Ubah penilaian | `TeachingWrite` | `PATCH /academic/grade-components/{id}` | hanya guru pengampu |
+| Hapus penilaian | `TeachingWrite` | `DELETE /academic/grade-components/{id}` | hanya guru pengampu |
+| Baca aturan bobot | `AcademicRead`/`TeachingRead` | `GET /academic/grade-rules` | lembaga → yayasan → bawaan |
+| Simpan aturan bobot | `Manage` | `PUT /academic/grade-rules` | berlaku untuk penilaian baru |
+| Daftar TP | `AcademicRead`/`TeachingRead` | `GET /academic/learning-objectives` | saringan `subject`, `grade_level_id` |
+| Tambah TP | `TeachingWrite` | `POST /academic/learning-objectives` | mapel, tingkat, dan fase dari penugasan guru |
+| Ubah TP | `TeachingWrite` | `PATCH /academic/learning-objectives/{id}` | guru mapel di tingkat itu |
+| Hapus TP | `TeachingWrite` | `DELETE /academic/learning-objectives/{id}` | guru mapel di tingkat itu |
+
 ### 7.2 Cuti akademik dan tracer study
 
 | Aksi | Izin | Endpoint | Ketentuan | Status |
@@ -491,7 +507,7 @@ status apa pun tanpa memeriksa status asal (G-03).
 | Peran terkait | `TEACHER` (Guru) |
 | UI web generik `/modules/academic` | ya |
 | Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/app/data/DynamicModuleView.svelte`, `frontend/apps/web/src/lib/modules/education/report-cards/ReportCardPanel.svelte`, `frontend/apps/web/src/lib/modules/education/screens/SubjectCatalog.svelte`, `frontend/apps/web/src/lib/modules/education/screens/academic/ClassMembers.svelte`, `frontend/apps/web/src/lib/modules/education/screens/marks/CocurricularSheet.svelte`, `frontend/apps/web/src/lib/modules/education/screens/marks/ExtracurricularSheet.svelte`, `frontend/apps/web/src/lib/modules/education/screens/timetable/BellTimes.svelte`, `frontend/apps/web/src/lib/modules/education/screens/timetable/EntryDialog.svelte`, `frontend/apps/web/src/lib/modules/education/screens/timetable/GroupRoster.svelte`, `frontend/apps/web/src/lib/modules/education/screens/timetable/TeachingHours.svelte`, `frontend/apps/web/src/lib/modules/education/screens/timetable/TimetableScreen.svelte`, `frontend/apps/web/src/lib/modules/education/screens/timetable/WeekBoard.svelte`, `frontend/apps/web/src/routes/reports/+page.svelte` |
-| Jumlah endpoint / tabel | 81 / 48 |
+| Jumlah endpoint / tabel | 90 / 49 |
 
 ### A.2 Endpoint
 
@@ -511,19 +527,28 @@ status apa pun tanpa memeriksa status asal (G-03).
 | POST | `/academic/study-groups` | `create_study_group` | staff | AcademicWrite | CreateStudyGroupRequest | `StudyGroupRow` | gateway | — |
 | GET | `/academic/study-groups/{id}/members` | `list_members` | staff | AcademicRead | KeysetQuery | halaman `MemberRow` | — | — |
 | POST | `/academic/study-groups/{id}/members` | `join_group` | staff | AcademicWrite | JoinGroupRequest | `MemberRow` | gateway | — |
-| PATCH | `/academic/study-groups/{id}/members` | `save_class_members` | staff | AcademicWrite | MemberChanges | `ClassRoster` | gateway | — |
+| PATCH | `/academic/study-groups/{id}/members` | `save_class_members` | staff | AcademicWrite | MemberChanges | `ClassRoster` | domain + gateway | — |
 | GET | `/academic/study-groups/{id}/roster` | `show_class_roster` | staff | AcademicRead | path:Uuid | `ClassRoster` | — | — |
 | DELETE | `/academic/study-groups/{id}/members/{student_id}` | `leave_group` | staff | AcademicWrite | — | `Value` | gateway | — |
 | GET | `/academic/grade-components` | `list_components` | staff | TeachingRead | ComponentFilter | halaman `ComponentRow` | — | — |
-| POST | `/academic/grade-components` | `create_component` | staff | TeachingWrite | CreateComponentRequest | `ComponentRow` | gateway | — |
+| POST | `/academic/grade-components` | `create_component` | staff | TeachingWrite | CreateComponentRequest | `ComponentRow` | domain + gateway | — |
+| PATCH | `/academic/grade-components/{id}` | `update_component` | staff | TeachingWrite | UpdateComponentRequest | `ComponentRow` | domain + gateway | — |
+| DELETE | `/academic/grade-components/{id}` | `delete_component` | staff | TeachingWrite | path:Uuid | `Value` | domain + gateway | — |
+| GET | `/academic/grade-rules` | `list_grade_rules` | staff | AcademicRead + TeachingRead | — | daftar `GradeRule` | — | — |
+| PUT | `/academic/grade-rules` | `save_grade_rules` | staff | Manage | SaveGradeRulesRequest | daftar `GradeRule` | domain + gateway | — |
+| GET | `/academic/learning-objectives` | `list_learning_objectives` | staff | AcademicRead + TeachingRead | ObjectiveFilter | halaman `LearningObjectiveRow` | — | — |
+| POST | `/academic/learning-objectives` | `create_learning_objective` | staff | TeachingWrite | CreateObjectiveRequest | `LearningObjectiveRow` | domain + gateway | — |
+| PATCH | `/academic/learning-objectives/{id}` | `update_learning_objective` | staff | TeachingWrite | UpdateObjectiveRequest | `LearningObjectiveRow` | domain + gateway | — |
+| DELETE | `/academic/learning-objectives/{id}` | `delete_learning_objective` | staff | TeachingWrite | path:Uuid | `Value` | domain + gateway | — |
 | GET | `/academic/grade-components/{id}/scores` | `list_scores` | staff | TeachingRead | KeysetQuery | halaman `ScoreRow` | — | — |
-| POST | `/academic/grade-components/{id}/scores` | `upsert_score` | staff | TeachingWrite | ScoreRequest | `ScoreRow` | gateway | — |
+| POST | `/academic/grade-components/{id}/scores` | `upsert_score` | staff | TeachingWrite | ScoreRequest | `ScoreRow` | domain + gateway | — |
 | GET | `/academic/teaching-assignments` | `list_teaching_assignments` | staff | AcademicRead | TeachingAssignmentFilter | halaman `TeachingAssignmentRow` | — | — |
 | POST | `/academic/teaching-assignments` | `create_teaching_assignment` | staff | AcademicWrite | CreateTeachingAssignmentRequest | `TeachingAssignmentRow` | gateway | — |
+| GET | `/academic/teaching-assignments/mine` | `list_my_classes` | staff | AcademicRead + TeachingRead | — | daftar `TaughtClass` | — | — |
 | GET | `/academic/teaching-assignments/{id}/members` | `list_teaching_group_members` | staff | AcademicRead | path:Uuid | daftar `TeachingGroupMemberRow` | — | — |
 | PUT | `/academic/teaching-assignments/{id}/members` | `set_teaching_group_members` | staff | AcademicWrite | SetTeachingGroupMembersRequest | daftar `TeachingGroupMemberRow` | gateway | — |
 | GET | `/academic/teaching-assignments/{id}/roster` | `show_group_roster` | staff | AcademicRead | path:Uuid | `Roster` | — | — |
-| PUT | `/academic/teaching-assignments/{id}/roster` | `save_group_roster` | staff | AcademicWrite | SaveRoster | `Roster` | gateway | — |
+| PUT | `/academic/teaching-assignments/{id}/roster` | `save_group_roster` | staff | AcademicWrite | SaveRoster | `Roster` | domain + gateway | — |
 | GET | `/academic/scores` | `list_all_scores` | staff | TeachingRead | ScoreFilter | halaman `ScoreRow` | — | — |
 | GET | `/academic/remedial-logs` | `list_remedial_logs` | staff | TeachingRead | RemedialFilter | halaman `RemedialRow` | — | — |
 | GET | `/academic/report-templates` | `list_report_templates` | staff | AcademicRead | KeysetQuery | halaman `ReportTemplateRow` | — | — |
@@ -670,15 +695,51 @@ _Struktur tidak ditemukan di crate (tipe bersama atau alias)._
 
 | Field | Tipe Rust | Wajib | Keterangan |
 |---|---|---|---|
-| `study_group_id` | `Uuid` | ya | — |
-| `subject` | `String` | ya | — |
+| `assignment_id` | `Option<Uuid>` | tidak | Teaching assignment of the caller; the class and subject follow from it. |
+| `study_group_id` | `Option<Uuid>` | tidak | — |
+| `subject` | `Option<String>` | tidak | — |
 | `name` | `String` | ya | — |
-| `weight_pct` | `Option<i16>` | tidak | — |
-| `kktp` | `Option<i16>` | tidak | — |
-| `remedial_policy` | `Option<String>` | tidak | — |
 | `kind` | `Option<String>` | tidak | — |
 | `objective_code` | `Option<String>` | tidak | — |
 | `assessed_on` | `Option<NaiveDate>` | tidak | — |
+
+**`UpdateComponentRequest`** — dipakai `PATCH /academic/grade-components/{id}`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `name` | `Option<String>` | tidak | — |
+| `objective_code` | `Option<String>` | tidak | — |
+| `assessed_on` | `Option<NaiveDate>` | tidak | — |
+
+**`SaveGradeRulesRequest`** — dipakai `PUT /academic/grade-rules`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `rules` | `Vec<GradeRuleInput>` | ya | — |
+
+**`ObjectiveFilter`** — dipakai `GET /academic/learning-objectives`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `subject` | `Option<String>` | tidak | — |
+| `grade_level_id` | `Option<Uuid>` | tidak | — |
+
+**`CreateObjectiveRequest`** — dipakai `POST /academic/learning-objectives`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `assignment_id` | `Uuid` | ya | Teaching assignment of the caller; subject, grade, and phase follow from it. |
+| `description` | `String` | ya | — |
+| `code` | `Option<String>` | tidak | Empty: the next `TP-n` of the subject and grade. |
+| `phase` | `Option<String>` | tidak | Only asked when the grade name does not tell the phase. |
+
+**`UpdateObjectiveRequest`** — dipakai `PATCH /academic/learning-objectives/{id}`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `description` | `Option<String>` | tidak | — |
+| `code` | `Option<String>` | tidak | — |
+| `sequence` | `Option<i32>` | tidak | — |
 
 **`ScoreRequest`** — dipakai `POST /academic/grade-components/{id}/scores`
 
@@ -689,6 +750,7 @@ _Struktur tidak ditemukan di crate (tipe bersama atau alias)._
 | `letter` | `Option<String>` | tidak | — |
 | `narrative` | `Option<String>` | tidak | — |
 | `status` | `Option<String>` | tidak | — |
+| `mark` | `Option<String>` | tidak | `TERCAPAI`, `BELUM`, or `PERLU_BIMBINGAN`. |
 
 **`TeachingAssignmentFilter`** — dipakai `GET /academic/teaching-assignments`
 
@@ -993,9 +1055,12 @@ _Struktur tidak ditemukan di crate (tipe bersama atau alias)._
 - **`CurriculumRow`**: `id`, `framework_type`, `name`, `grading_scale_config`, `created_at`, `scope_type`
 - **`StudyGroupRow`**: `id`, `period_id`, `grade_level_id`, `grade_level_name`, `name`, `group_type`, `specialization_id`?, `curriculum_id`?, `homeroom_employee_id`?, `quota`, `member_count`, `created_at`
 - **`MemberRow`**: `student_id`, `full_name`, `joined_on`
-- **`ComponentRow`**: `id`, `study_group_id`, `subject`, `name`, `weight_pct`, `kktp`, `remedial_policy`, `created_at`, `kind`?, `objective_code`?, `assessed_on`?
-- **`ScoreRow`**: `id`, `component_id`, `student_id`, `score`, `letter`?, `narrative`?, `status`, `created_at`, `mark`?
+- **`ComponentRow`**: `id`, `study_group_id`, `subject`, `name`, `weight_pct`, `kktp`, `remedial_policy`, `created_at`, `kind`?, `objective_code`?, `assessed_on`?, `period_id`?
+- **`GradeRule`**: `kind`, `weight_pct`, `kktp`?, `remedial_policy`, `source`
+- **`LearningObjectiveRow`**: `id`, `subject`, `grade_level_id`, `phase`, `code`, `description`, `sequence`?, `created_by_employee_id`?, `created_at`
+- **`ScoreRow`**: `id`, `component_id`, `student_id`, `score`, `letter`?, `narrative`?, `status`, `created_at`, `mark`?, `period_id`?
 - **`TeachingAssignmentRow`**: `id`, `period_id`, `employee_id`, `subject_id`, `study_group_id`, `weekly_hours`, `sk_number`?, `group_label`?, `member_count`, `status`, `created_at`
+- **`TaughtClass`**: `id`, `study_group_id`, `study_group_name`, `subject_id`, `subject`, `grade_level_id`, `grade_level_name`, `period_id`, `period_name`, `kktp_default`, `in_session`, `current_period`
 - **`TeachingGroupMemberRow`**: `id`, `assignment_id`, `student_id`, `full_name`, `nis`?, `created_at`
 - **`RemedialRow`**: `id`, `score_id`, `student_id`, `component_id`, `previous_score`, `raw_score`, `new_score`, `note`?, `source_type`, `created_at`
 - **`ReportTemplateRow`**: `id`, `name`, `format`, `layout`, `created_at`
@@ -1350,6 +1415,22 @@ Unik: `UNIQUE (assignment_id, student_id)`
 
 Unik: `UNIQUE (scope_type, scope_id)`
 
+**`grd_assessment_rules`** — migrasi `20261230000156_guardians_transfers_assessment_rules.sql`; RLS: ya; ------------------------------------------------------------------ konfigurasi penilaian
+
+| Kolom | Tipe | Wajib | Default | Nilai yang diizinkan | Rujukan |
+|---|---|---|---|---|---|
+| `id` | `UUID` | ya | — | — | — |
+| `scope_type` | `VARCHAR(20)` | ya | — | `FOUNDATION`, `INSTITUTION` | — |
+| `scope_id` | `UUID` | ya | — | — | — |
+| `kind` | `VARCHAR(20)` | ya | — | `FORMATIF`, `SUMATIF_LM`, `SAS`, `SAT`, `PRAKTIK` | — |
+| `weight_pct` | `SMALLINT` | ya | — | — | — |
+| `kktp` | `SMALLINT` | tidak | — | — | — |
+| `remedial_policy` | `VARCHAR(20)` | ya | 'HIGHEST' | `HIGHEST`, `CAPPED_KKM`, `AVERAGE` | — |
+| `created_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
+| `updated_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
+
+Unik: `UNIQUE (scope_type, scope_id, kind)`
+
 **`grd_components`** — migrasi `20261209000030_fase4_academic_teaching.sql`; RLS: ya
 
 | Kolom | Tipe | Wajib | Default | Nilai yang diizinkan | Rujukan |
@@ -1367,6 +1448,7 @@ Unik: `UNIQUE (scope_type, scope_id)`
 | `kind` | `VARCHAR(20)` | tidak | — | — | — |
 | `objective_code` | `VARCHAR(40)` | tidak | — | — | — |
 | `assessed_on` | `DATE` | tidak | — | — | — |
+| `weight_basis` | `VARCHAR(8)` | ya | 'OWN' | — | — |
 
 Unik: `UNIQUE (study_group_id, subject, name)`
 
@@ -1379,12 +1461,13 @@ Unik: `UNIQUE (study_group_id, subject, name)`
 | `scope_id` | `UUID` | ya | — | — | — |
 | `subject` | `VARCHAR(100)` | ya | — | — | — |
 | `grade_level_id` | `UUID` | ya | — | — | `edu_grade_levels` |
-| `phase` | `VARCHAR(4)` | ya | — | `D`, `E`, `F` | — |
+| `phase` | `VARCHAR(4)` | ya | — | `A`, `B`, `C`, `D`, `E`, `F` | — |
 | `code` | `VARCHAR(30)` | ya | — | — | — |
 | `description` | `TEXT` | ya | — | — | — |
 | `sequence` | `INTEGER` | tidak | — | — | — |
 | `created_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
 | `updated_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
+| `created_by_employee_id` | `UUID` | tidak | — | — | — |
 
 **`grd_remedial_logs`** — migrasi `20261209000030_fase4_academic_teaching.sql`; RLS: ya
 
@@ -1936,11 +2019,11 @@ Unik: `UNIQUE (scope_id, name)`
 | Kode | Aturan | Pesan | Endpoint |
 |---|---|---|---|
 | `ACADEMIC_ASSIGNMENT_NOT_FOUND` | — | Penugasan mengajar tidak ditemukan pada ruang kerja ini. | GET /academic/teaching-assignments/{id}/members; GET /academic/teaching-assignments/{id}/roster; PUT /academic/teaching-assignments/{id}/members; PUT /academic/teaching-assignments/{id}/roster |
-| `ACADEMIC_COMPONENT_DUPLICATE` | FR-EDU-06 | Komponen penilaian dengan mapel dan nama itu sudah ada. | POST /academic/grade-components |
-| `ACADEMIC_COMPONENT_KKTP_INVALID` | FR-EDU-06 | kktp harus 0-100. | POST /academic/grade-components |
-| `ACADEMIC_COMPONENT_NAME_INVALID` | FR-EDU-06 | Nama komponen wajib diisi, maksimal 80 karakter. | POST /academic/grade-components |
-| `ACADEMIC_COMPONENT_NOT_FOUND` | — | Komponen penilaian tidak ditemukan pada ruang kerja ini. | POST /academic/grade-components/{id}/scores |
-| `ACADEMIC_COMPONENT_WEIGHT_INVALID` | FR-EDU-06 | weight_pct harus 1-100. | POST /academic/grade-components |
+| `ACADEMIC_CLASS_REQUIRED` | FR-EDU-06 | Pilih kelas dan mapel yang Anda ajar. | DELETE /academic/grade-components/{id}; PATCH /academic/grade-components/{id}; POST /academic/grade-components; POST /academic/grade-components/{id}/scores; POST /academic/learning-objectives |
+| `ACADEMIC_COMPONENT_DUPLICATE` | FR-EDU-06 | Penilaian dengan nama itu sudah ada untuk mapel dan kelas ini. | PATCH /academic/grade-components/{id}; POST /academic/grade-components |
+| `ACADEMIC_COMPONENT_HAS_SCORES` | FR-EDU-06 | Penilaian yang sudah berisi nilai tidak dapat dihapus. | DELETE /academic/grade-components/{id} |
+| `ACADEMIC_COMPONENT_NAME_INVALID` | FR-EDU-06 | Nama penilaian wajib diisi, maksimal 80 karakter. | POST /academic/grade-components |
+| `ACADEMIC_COMPONENT_NOT_FOUND` | — | Penilaian tidak ditemukan pada ruang kerja ini. | DELETE /academic/grade-components/{id}; PATCH /academic/grade-components/{id}; POST /academic/grade-components; POST /academic/grade-components/{id}/scores |
 | `ACADEMIC_CURRICULUM_DUPLICATE` | FR-EDU-04 | Nama kurikulum sudah ada pada ruang kerja ini. | POST /academic/curricula |
 | `ACADEMIC_CURRICULUM_NAME_INVALID` | FR-EDU-04 | Nama kurikulum wajib diisi, maksimal 80 karakter. | POST /academic/curricula |
 | `ACADEMIC_CURRICULUM_NOT_FOUND` | — | Kurikulum tidak ditemukan pada ruang kerja ini. | POST /academic/study-groups |
@@ -1949,12 +2032,12 @@ Unik: `UNIQUE (scope_id, name)`
 | `ACADEMIC_GRADE_LEVEL_DUPLICATE` | FR-EDU-04 | Nama tingkat sudah ada pada ruang kerja ini. | POST /academic/grade-levels |
 | `ACADEMIC_GRADE_LEVEL_INVALID` | FR-EDU-04 | Nama tingkat wajib diisi, maksimal 40 karakter. | POST /academic/grade-levels |
 | `ACADEMIC_GRADE_LEVEL_NOT_FOUND` | — | Tingkat tidak ditemukan pada ruang kerja ini. | POST /academic/study-groups |
+| `ACADEMIC_GRADE_RULE_INVALID` | FR-EDU-06 | — | PUT /academic/grade-rules |
 | `ACADEMIC_GRADING_SCALE_INVALID` | FR-EDU-04 | grading_scale_config harus berupa objek JSON. | POST /academic/curricula |
 | `ACADEMIC_GROUP_DUPLICATE` | FR-EDU-04 | Nama rombel sudah ada pada periode ini. | POST /academic/study-groups |
 | `ACADEMIC_GROUP_LABEL_INVALID` | FR-EDU-05 | group_label maksimal 40 karakter. | POST /academic/teaching-assignments |
 | `ACADEMIC_GROUP_MEMBER_CONFLICT` | FR-EDU-05 | — | POST /academic/teaching-assignments; PUT /academic/teaching-assignments/{id}/members; PUT /academic/teaching-assignments/{id}/roster |
 | `ACADEMIC_GROUP_NAME_INVALID` | FR-EDU-04 | Nama rombel wajib diisi, maksimal 40 karakter. | POST /academic/study-groups |
-| `ACADEMIC_GROUP_NOT_FOUND` | — | Rombel tidak ditemukan pada ruang kerja ini. | POST /academic/grade-components |
 | `ACADEMIC_GROUP_QUOTA_INVALID` | FR-EDU-04 | Kuota rombel harus antara 1 dan 200. | POST /academic/study-groups |
 | `ACADEMIC_GROUP_TYPE_INVALID` | FR-EDU-04 | group_type harus PRIMARY_HOMEROOM atau ELECTIVE_MOVING_CLASS. | POST /academic/study-groups |
 | `ACADEMIC_HOMEROOM_NOT_FOUND` | — | Guru wali kelas tidak ditemukan pada ruang kerja ini. | POST /academic/study-groups |
@@ -1962,13 +2045,14 @@ Unik: `UNIQUE (scope_id, name)`
 | `ACADEMIC_LETTER_INVALID` | FR-EDU-06 | letter maksimal 4 karakter. | POST /academic/grade-components/{id}/scores |
 | `ACADEMIC_MEMBERS_INVALID` | FR-EDU-04 | — | PATCH /academic/study-groups/{id}/members |
 | `ACADEMIC_MEMBER_NOT_FOUND` | — | Siswa tidak terdaftar pada rombel ini. | DELETE /academic/study-groups/{id}/members/{student_id} |
+| `ACADEMIC_OBJECTIVE_INVALID` | FR-EDU-06 | Rumusan tujuan pembelajaran wajib diisi, maksimal 2000 karakter. | POST /academic/learning-objectives |
+| `ACADEMIC_OBJECTIVE_NOT_FOUND` | — | Tujuan pembelajaran tidak ditemukan pada ruang kerja ini. | DELETE /academic/learning-objectives/{id}; PATCH /academic/learning-objectives/{id} |
 | `ACADEMIC_PERIOD_DUPLICATE` | FR-EDU-04 | Semester atau periode ini sudah ada: nama yang sama, atau semester yang sama pada tahun ajaran itu. | PATCH /academic/periods/{id}; POST /academic/periods |
 | `ACADEMIC_PERIOD_NAME_INVALID` | FR-EDU-04 | Nama periode wajib diisi, maksimal 60 karakter. | PATCH /academic/periods/{id}; POST /academic/periods |
 | `ACADEMIC_PERIOD_NOT_FOUND` | — | Periode akademik tidak ditemukan. | PATCH /academic/periods/{id}; POST /academic/periods/{id}/activate; POST /academic/study-groups |
 | `ACADEMIC_PERIOD_OUTSIDE_YEAR` | FR-EDU-04 | Rentang semester harus berada di dalam rentang tahun ajaran. | PATCH /academic/periods/{id}; POST /academic/periods |
 | `ACADEMIC_PERIOD_RANGE_INVALID` | FR-EDU-04 | Tanggal selesai harus setelah tanggal mulai. | PATCH /academic/periods/{id}; POST /academic/periods |
 | `ACADEMIC_REFERENCE_NOT_FOUND` | — | {field} tidak ditemukan pada ruang kerja ini. | POST /academic/teaching-assignments |
-| `ACADEMIC_REMEDIAL_POLICY_INVALID` | FR-EDU-06 | remedial_policy tidak dikenal. | POST /academic/grade-components |
 | `ACADEMIC_ROSTER_CLASH` | FR-EDU-05 | Pembagian ini membuat jadwal bentrok. Kelompok tanpa siswa dianggap satu kelas penuh, jadi isi semua kelompok yang jamnya bersamaan. | PUT /academic/teaching-assignments/{id}/roster |
 | `ACADEMIC_ROSTER_INVALID` | FR-EDU-05 | — | PUT /academic/teaching-assignments/{id}/roster |
 | `ACADEMIC_SCORE_INVALID` | FR-EDU-06 | score harus 0-100. | POST /academic/grade-components/{id}/scores |
@@ -1978,7 +2062,6 @@ Unik: `UNIQUE (scope_id, name)`
 | `ACADEMIC_SPECIALIZATION_NOT_FOUND` | — | Peminatan tidak ditemukan pada ruang kerja ini. | POST /academic/study-groups |
 | `ACADEMIC_STUDENT_NOT_FOUND` | — | Siswa tidak ditemukan pada ruang kerja ini. | POST /academic/grade-components/{id}/scores |
 | `ACADEMIC_STUDENT_NOT_IN_GROUP` | FR-EDU-05 | Siswa harus terdaftar sebagai anggota rombel terkait. | POST /academic/teaching-assignments; PUT /academic/teaching-assignments/{id}/members; PUT /academic/teaching-assignments/{id}/roster |
-| `ACADEMIC_SUBJECT_INVALID` | FR-EDU-06 | Mapel wajib diisi, maksimal 80 karakter. | POST /academic/grade-components |
 | `ACADEMIC_TEMPLATE_DUPLICATE` | FR-EDU-06 | Nama template rapor sudah ada pada ruang kerja ini. | POST /academic/report-templates |
 | `ACADEMIC_TEMPLATE_NAME_INVALID` | FR-EDU-06 | Nama template wajib diisi, maksimal 80 karakter. | POST /academic/report-templates |
 | `ACADEMIC_WEEKLY_HOURS_INVALID` | FR-EDU-05 | weekly_hours tidak boleh negatif. | POST /academic/teaching-assignments |
@@ -1990,6 +2073,7 @@ Unik: `UNIQUE (scope_id, name)`
 | `INSTITUTION_OUTSIDE_FOUNDATION` | — | Pilihan memuat lembaga di luar Yayasan ini. | POST /academic/subject-catalog/adopt; PUT /academic/subjects/{id}/institutions |
 | `INVALID_CREDITS` | — | SKS harus antara 1 sampai 12. | POST /higher_ed/courses |
 | `INVALID_DATE_RANGE` | — | Tanggal selesai harus setelah tanggal mulai. | POST /academic/years |
+| `NOT_SUBJECT_TEACHER` | FR-EDU-06 | Penilaian diisi oleh guru yang ditugaskan mengajar mapel dan kelas ini. | DELETE /academic/learning-objectives/{id}; PATCH /academic/learning-objectives/{id} |
 | `PT_ACTIVITY_INVALID` | FR-EDU-01 | Aktivitas MBKM/RPL wajib diisi, maksimal 200 karakter. | POST /higher_ed/kkn/logs; POST /higher_ed/mbkm |
 | `PT_BAP_DUPLICATE` | FR-EDU-01 | BAP untuk jadwal dan tanggal itu sudah ada. | POST /higher_ed/bap |
 | `PT_CODE_INVALID` | FR-EDU-01 | Kode fakultas wajib diisi, maksimal 20 karakter. | POST /higher_ed/faculties; POST /higher_ed/study-programs |
@@ -2011,7 +2095,7 @@ Unik: `UNIQUE (scope_id, name)`
 | `SUBJECT_CATALOG_MANAGED_BY_FOUNDATION` | — | Mapel dari katalog dipilih Yayasan. Lembaga tetap dapat menambah mapelnya sendiri di daftar Mata pelajaran. | POST /academic/subject-catalog/adopt |
 | `SUBJECT_CHOICE_INVALID` | — | — | POST /academic/subjects |
 | `SUBJECT_CODE_TAKEN` | — | Kode {code} sudah dipakai mata pelajaran lain. | POST /academic/subjects |
-| `SUBJECT_FIELD_TOO_LONG` | — | {label} paling banyak {max} karakter. | POST /academic/calendar-events; POST /academic/grade-components; POST /academic/promotions; POST /academic/subjects |
+| `SUBJECT_FIELD_TOO_LONG` | — | {label} paling banyak {max} karakter. | PATCH /academic/grade-components/{id}; PATCH /academic/learning-objectives/{id}; POST /academic/calendar-events; POST /academic/grade-components; POST /academic/learning-objectives; POST /academic/promotions; POST /academic/subjects |
 | `SUBJECT_INSTITUTIONS_EMPTY` | — | Pilih minimal satu lembaga yang akan menampilkan mapel ini. | POST /academic/subject-catalog/adopt |
 | `SUBJECT_IN_USE` | — | Mapel ini sudah dipakai di penugasan atau jadwal {}. Lembaga itu tidak dapat dilepas. | PUT /academic/subjects/{id}/institutions |
 | `SUBJECT_NOT_FOUND` | — | Mata pelajaran tidak ditemukan. | PUT /academic/subjects/{id}/institutions |
@@ -2037,7 +2121,7 @@ Judul: **SIAKAD** — layar `/academic/<key>` dirender `DynamicModuleView`.
 | `ruang` | Ruang | `edu_rooms` | ya |
 | `kalender` | Kalender akademik | `edu_calendar_events` | ya |
 | `agenda` | Daftar agenda | `edu_calendar_events` | tidak (tab anak/tautan) |
-| `kebijakan-penilaian` | Kebijakan penilaian | `cur_curricula` | ya |
+| `kebijakan-penilaian` | Bobot & KKTP penilaian | `grd_assessment_rules` | ya |
 | `rombel` | Rombel | `edu_study_groups` | ya |
 | `anggota-rombel` | Anggota rombel | `edu_study_group_memberships` | tidak (tab anak/tautan) |
 | `tingkat` | Tingkat | `edu_grade_levels` | ya |

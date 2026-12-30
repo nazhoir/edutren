@@ -210,6 +210,7 @@ Notifikasi (target): pelamar — perubahan tahap; HR — lamaran baru.
 | `marital_status` | `Option<String>` | tidak | — |
 | `spouse_name` | `Option<String>` | tidak | — |
 | `highest_education` | `Option<String>` | tidak | — |
+| `last_school_name` | `Option<String>` | tidak | School or university of `highest_education`. |
 | `diploma_number` | `Option<String>` | tidak | — |
 | `diploma_key` | `Option<String>` | tidak | — |
 | `sd_diploma_key` | `Option<String>` | tidak | — |
@@ -253,6 +254,7 @@ Notifikasi (target): pelamar — perubahan tahap; HR — lamaran baru.
 | `diploma_key` | `TEXT` | tidak | — | — | — |
 | `sd_diploma_key` | `TEXT` | tidak | — | — | — |
 | `person_id` | `UUID` | tidak | — | — | `core_persons` |
+| `last_school_name` | `VARCHAR(200)` | tidak | — | — | — |
 
 ### A.6 Relasi
 

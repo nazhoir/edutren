@@ -6,7 +6,7 @@ Ringkasan: **64/64 modul lulus**.
 
 | Modul | Tabel | Rute | manifest | sync | table_parity | permission | write_guard | write_audit | openapi | rls | money | fk_privacy | ui |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| [academic](./academic.md) | 48 | 81 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
+| [academic](./academic.md) | 49 | 90 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [accounting](./accounting.md) | 6 | 10 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [admissions](./admissions.md) | 0 | 7 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [ai_assistant](./ai_assistant.md) | 1 | 4 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
@@ -26,7 +26,7 @@ Ringkasan: **64/64 modul lulus**.
 | [dapodik_emis](./dapodik_emis.md) | 1 | 4 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [discipline](./discipline.md) | 2 | 7 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [elearning](./elearning.md) | 7 | 16 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
-| [employees](./employees.md) | 9 | 29 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
+| [employees](./employees.md) | 9 | 33 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [evote](./evote.md) | 3 | 7 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [expenses](./expenses.md) | 1 | 4 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [front_office](./front_office.md) | 1 | 4 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
@@ -59,7 +59,7 @@ Ringkasan: **64/64 modul lulus**.
 | [repository](./repository.md) | 2 | 9 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [sign](./sign.md) | 2 | 14 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [student_affairs](./student_affairs.md) | 2 | 4 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
-| [students](./students.md) | 4 | 13 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
+| [students](./students.md) | 4 | 21 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [tahfidz](./tahfidz.md) | 0 | 17 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [teaching_modules](./teaching_modules.md) | 1 | 7 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [thesis](./thesis.md) | 0 | 7 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |

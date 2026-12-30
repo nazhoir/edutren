@@ -45,7 +45,9 @@ import {
 	httpApiAdapter,
 	isPending,
 	isReadOnlyTable,
+	decidedAbove,
 	opensRecordPage,
+	overseesInstitutions,
 	readEndpointForTable,
 	staffReadEndpointForTable,
 	UnmappedTableError,
@@ -90,6 +92,9 @@ import {
 import { importBlocked } from "../import/access";
 import { parseGradingScale, validateGradingScale } from "../../modules/education/gradingScale";
 import { DEEP_ROWS, everyPage } from "../shell/pages";
+import SemesterSelect from "./SemesterSelect.svelte";
+import { inSemester, SEMESTER_RULES } from "./semester";
+import { semesterChoice } from "./semesterChoice.svelte";
 import ServerModuleView from "./ServerModuleView.svelte";
 import { pairsProblem } from "./structured";
 import TypedCell from "./TypedCell.svelte";
@@ -246,9 +251,90 @@ const everySection = $derived(
 const sectionFields = $derived(
 	everySection.flatMap((section) => (section.repeater ? [] : section.fields)),
 );
+/** Classes the account teaches, for screens only a teacher fills in; `null` while loading. */
+let taught = $state<Row[] | null>(null);
+$effect(() => {
+	if (!activeView?.teacherOnly) return;
+	taught = null;
+	void session.client
+		.api<Row[]>("/api/v1/academic/teaching-assignments/mine")
+		.then((classes) => (taught = classes))
+		.catch(() => (taught = []));
+});
+/** Objectives of the class chosen in the open form; an assessment measures one of them. */
+let objectives = $state<{ value: string; label: string }[]>([]);
+const chosenClass = $derived.by(() => {
+	if (!formOpen || !activeView?.teacherOnly || table !== "grd_components")
+		return null;
+	const edited = editingId && rows.find((one) => String(one.id) === editingId);
+	return (
+		taught?.find((one) =>
+			edited
+				? one.study_group_id === edited.study_group_id &&
+					String(one.subject).toLowerCase() ===
+						String(edited.subject).toLowerCase()
+				: one.id === formValues.assignment_id,
+		) ?? null
+	);
+});
+$effect(() => {
+	const one = chosenClass;
+	objectives = [];
+	if (!one) return;
+	let stale = false;
+	const query = new URLSearchParams({
+		subject: String(one.subject),
+		grade_level_id: String(one.grade_level_id),
+		limit: "100",
+	});
+	void session.client
+		.api<Row[]>(`/api/v1/academic/learning-objectives?${query}`)
+		.then((found) => {
+			if (stale) return;
+			objectives = found.map(({ code, description }) => ({
+				value: String(code),
+				label: `${code} · ${description}`,
+			}));
+			const picked = untrack(() => formValues.objective_code);
+			if (
+				!untrack(() => editingId) &&
+				picked &&
+				!objectives.some(({ value }) => value === picked)
+			)
+				formValues.objective_code = null;
+		})
+		.catch(() => {});
+	return () => {
+		stale = true;
+	};
+});
+const mayTeachHere = $derived(!activeView?.teacherOnly || Boolean(taught?.length));
+/** Rows of a class or subject someone else teaches are only for reading. */
+function taughtByMe(row: Row): boolean {
+	return (
+		!activeView?.teacherOnly ||
+		Boolean(
+			taught?.some(
+				(one) =>
+					String(one.subject).toLowerCase() ===
+						String(row.subject).toLowerCase() &&
+					(row.study_group_id
+						? one.study_group_id === row.study_group_id
+						: one.grade_level_id === row.grade_level_id),
+			),
+		)
+	);
+}
+const taughtOptions = $derived(
+	(taught ?? []).map((one) => ({
+		value: String(one.id),
+		label: `${one.study_group_name} · ${one.subject} · ${one.period_name}${one.in_session ? " (sedang berlangsung)" : ""}`,
+	})),
+);
 const canCreate = $derived(
 	Boolean(
 		writable &&
+			mayTeachHere &&
 			activeView?.create !== false &&
 			postBase &&
 			maySave(session, table, postBase) &&
@@ -337,7 +423,7 @@ const canDetail = $derived(
 );
 // Workflow actions are derived from real POST routes; empty when the view is read-only.
 const actions = $derived(
-	readonly || !canAct
+	readonly || !canAct || activeView?.rowActions === false
 		? []
 		: activeView
 			? actionsFor(activeView.table, code, session.activeContext, session)
@@ -361,6 +447,19 @@ const sections = $derived(
 							section.fields,
 							Boolean(editingId),
 							editingStatus,
+						).map((field) =>
+							activeView?.teacherOnly && field.name === "assignment_id"
+								? { ...field, kind: "select" as const, options: taughtOptions }
+								: activeView?.teacherOnly && field.name === "objective_code"
+									? {
+											...field,
+											kind: "select" as const,
+											options: objectives,
+											hint: objectives.length
+												? field.hint
+												: "Belum ada TP untuk mapel dan tingkat ini. Tambahkan di menu Tujuan pembelajaran (TP).",
+										}
+									: field,
 						),
 					},
 		)
@@ -373,13 +472,40 @@ const repeaterSections = $derived(
 );
 /** Regular sections; array sections are rendered separately below them. */
 const plainSections = $derived(sections.filter((section) => !section.repeater));
-const tableColumns = $derived(
-	activeView
-		? listColumns(activeView, columns).map((column) =>
-				typedField(activeView, column),
-			)
-		: [],
+/** Foundation admins read the rows of every institution, one column names the institution. */
+const oversees = $derived(!portal && overseesInstitutions(table, scopeType));
+const INSTITUTION_COLUMN = typedField(
+	{ key: "", table: "", label: "", singular: "" },
+	{ name: "institution_name", kind: "text", required: false } as ColumnDef,
 );
+const tableColumns = $derived.by((): TypedField[] => {
+	if (!activeView) return [];
+	const listed = listColumns(activeView, columns).map((column) =>
+		typedField(activeView, column),
+	);
+	if (!oversees) return listed;
+	// Classes and other rows of an institution cannot be named here, unless the list sends the name.
+	const named = listed.filter(
+		({ name, ref }) =>
+			!ref ||
+			rows.some((row) => row[name.replace(/_(id|by)$/, "_name")] != null),
+	);
+	return rows.some((row) => "institution_name" in row)
+		? [...named.slice(0, 1), INSTITUTION_COLUMN, ...named.slice(1)]
+		: named;
+});
+let institutions = $state<{ id: string; label: string }[]>([]);
+let institutionId = $state("");
+$effect(() => {
+	if (!oversees) return;
+	void session.client
+		.api<typeof institutions>("/api/v1/refs/institutions?limit=100")
+		.then((all) => (institutions = all))
+		.catch(() => (institutions = []));
+});
+/** Lists of dated work show one semester at a time. */
+const bySemester = $derived(!portal && table in SEMESTER_RULES);
+const semester = $derived(bySemester ? semesterChoice.selected : undefined);
 const detailFields = $derived(
 	activeView
 		? columns
@@ -391,7 +517,10 @@ const detailFields = $derived(
 							: !SYSTEM_COLUMNS.has(column.name)),
 				)
 				.map((column) => typedField(activeView, column))
-				.filter((field) => !(field.hidden && field.column.kind === "json"))
+				.filter(
+					(field) =>
+						!field.formOnly && !(field.hidden && field.column.kind === "json"),
+				)
 		: [],
 );
 const title = $derived(
@@ -482,13 +611,29 @@ const SKIP_COLS = new Set([
  * only be read from the institution; edit/delete/actions stay in the Foundation workspace.
  */
 function isInherited(row: Row): boolean {
-	return scopeType === "INSTITUTION" && row.scope_type === "FOUNDATION";
+	return (
+		(scopeType === "INSTITUTION" && row.scope_type === "FOUNDATION") ||
+		// The other way round: the Foundation only reads what belongs to an institution (K-101).
+		(oversees &&
+			(row.institution_id != null ||
+				(row.scope_id != null &&
+					row.scope_id !== session.activeContext?.foundation_id)))
+	);
 }
+const inheritedNote = $derived(
+	oversees
+		? "Data ini milik lembaga; ubah dari ruang kerja lembaganya."
+		: "Data ini milik Yayasan; ubah dari ruang kerja Yayasan.",
+);
 
 const filteredRows = $derived.by(() => {
 	const needle = search.trim().toLowerCase();
-	if (!needle) return rows;
-	return rows.filter((row) => rowMatches(row, needle, tableColumns, SKIP_COLS));
+	const chosen = semester;
+	const inPeriod = chosen
+		? rows.filter((row) => inSemester(table, row, chosen, semesterChoice.all))
+		: rows;
+	if (!needle) return inPeriod;
+	return inPeriod.filter((row) => rowMatches(row, needle, tableColumns, SKIP_COLS));
 });
 
 function rowLink(row: Row): string | null {
@@ -510,16 +655,19 @@ function rowLink(row: Row): string | null {
  */
 async function fetchRows(view: ViewConfig, from?: string | null) {
 	const q = search.trim() || undefined;
+	// The semester is matched here, so its rows may lie on a later page as well.
+	const deep = Boolean(q || semester);
 	return everyPage(
 		async (cursor) => {
 			const res = await httpApiAdapter.listRows(view, {
 				q,
 				cursor,
-				limit: q ? 100 : undefined,
+				limit: deep ? 100 : undefined,
+				filters: oversees ? { institution_id: institutionId } : undefined,
 			});
 			return { items: res.items, next: res.nextCursor };
 		},
-		q ? DEEP_ROWS : 1,
+		deep ? DEEP_ROWS : 1,
 		from,
 	);
 }
@@ -530,6 +678,8 @@ async function loadView() {
 	loading = true;
 	error = null;
 	try {
+		if (bySemester) await semesterChoice.load();
+		if (token !== loadToken) return;
 		const { items, next } = await fetchRows(activeView);
 		if (token !== loadToken) return;
 		rows = items;
@@ -663,6 +813,9 @@ function openCreate() {
 	editingId = null;
 	unread = new Set();
 	formValues = initialValues(sections);
+	// The lesson going on now comes first, so a teacher in class has nothing to choose.
+	if (activeView?.teacherOnly && taughtOptions.length)
+		formValues.assignment_id = taughtOptions[0].value;
 	fieldErrors = {};
 	needsDisposition = false;
 	dispEmployeeId = "";
@@ -689,7 +842,7 @@ async function openEdit(row: Row) {
 	notice = null;
 	refused = null;
 	if (isInherited(row)) {
-		refused = "Data ini milik Yayasan; ubah dari ruang kerja Yayasan.";
+		refused = inheritedNote;
 		return;
 	}
 	if (foundationManaged) {
@@ -970,7 +1123,7 @@ async function handleDelete(row: Row) {
 	notice = null;
 	refused = null;
 	if (isInherited(row)) {
-		refused = "Data ini milik Yayasan; hapus dari ruang kerja Yayasan.";
+		refused = inheritedNote;
 		return;
 	}
 	if (foundationManaged) {
@@ -1060,7 +1213,7 @@ async function submitAction(values: Record<string, unknown>) {
 }
 
 function rowActions(row: Row): RowAction[] {
-	if (isInherited(row)) return [];
+	if (isInherited(row) && !decidedAbove(table, scopeType)) return [];
 	return actionsForRow(actions, row);
 }
 
@@ -1088,6 +1241,7 @@ $effect(() => {
 		sheetOpen = false;
 		editingId = null;
 		detailRow = null;
+		institutionId = "";
 		actionFailed = null;
 		refused = null;
 	}
@@ -1169,6 +1323,10 @@ $effect(() => {
 			<Banner tone="warning" icon="lock">Data ini dikelola Yayasan. Lembaga hanya dapat melihat dan memakainya.</Banner>
 		{/if}
 
+		{#if activeView?.teacherOnly && taught && !taught.length && !readonly}
+			<Banner tone="info">{activeView.label} diisi oleh guru yang ditugaskan mengajar mapel dan kelasnya. Akun ini hanya melihat.</Banner>
+		{/if}
+
 		{#if notice}<Banner tone="success" onDismiss={() => (notice = null)}>{notice}</Banner>{/if}
 
 		{#if activeView}
@@ -1188,6 +1346,16 @@ $effect(() => {
 						class={searchClass}
 					/>
 				</div>
+				{#if oversees && institutions.length}
+					<label class="flex items-center gap-2 text-sm text-slate-600">
+						Lembaga
+						<select class="{controlClass} w-auto" bind:value={institutionId} onchange={() => void loadView()}>
+							<option value="">Semua lembaga</option>
+							{#each institutions as one (one.id)}<option value={one.id}>{one.label}</option>{/each}
+						</select>
+					</label>
+				{/if}
+				{#if bySemester}<SemesterSelect />{/if}
 				<p class="text-sm text-slate-600 tabular-nums" aria-live="polite">
 					{loading ? "Memuat…" : `${filteredRows.length}${nextCursor ? "+" : ""} data`}
 				</p>
@@ -1212,14 +1380,16 @@ $effect(() => {
 			<LoadingState label="Memuat data…" />
 		{:else if filteredRows.length === 0}
 			<EmptyState
-				title={search.trim() ? "Tidak ada yang cocok" : `Belum ada ${noun}`}
+				title={search.trim()
+					? "Tidak ada yang cocok"
+					: `Belum ada ${noun}${semester ? " pada semester ini" : ""}`}
 				description={search.trim()
 					? nextCursor
 						? `Tidak ada "${search.trim()}" pada ${num(rows.length)} data yang sudah diperiksa.`
 						: `Tidak ada data yang memuat "${search.trim()}". Coba kata lain.`
 					: canCreate
 						? `Mulai dengan menambahkan ${noun} pertama.`
-						: "Data akan tampil di sini setelah diisi."}
+						: (activeView.emptyHint ?? "Data akan tampil di sini setelah diisi.")}
 			>
 				{#if search.trim()}
 					{#if nextCursor}
@@ -1252,7 +1422,7 @@ $effect(() => {
 								{#each tableColumns as column, columnIndex (column.name)}
 									<td class="px-4 py-2.5 text-slate-800">
 										<TypedCell field={column} {row} />
-										{#if columnIndex === 0 && isInherited(row)}
+										{#if columnIndex === 0 && isInherited(row) && !oversees}
 											<span
 												class="ml-2 inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800"
 												title="Data dasar akademik milik Yayasan; hanya baca di lembaga"
@@ -1294,7 +1464,7 @@ $effect(() => {
 													<Icon name="eye" size={15} />
 												</button>
 											{/if}
-											{#if canEdit && !isInherited(row)}
+											{#if canEdit && !isInherited(row) && taughtByMe(row)}
 												<button
 													type="button"
 													onclick={() => openEdit(row)}
@@ -1305,7 +1475,7 @@ $effect(() => {
 													<Icon name="edit" size={15} />
 												</button>
 											{/if}
-											{#if canDelete && !isInherited(row)}
+											{#if canDelete && !isInherited(row) && taughtByMe(row)}
 												<button
 													type="button"
 													onclick={() => void handleDelete(row)}

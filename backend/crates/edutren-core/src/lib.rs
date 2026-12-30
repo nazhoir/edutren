@@ -40,6 +40,7 @@ pub mod org_join;
 pub mod org_units;
 pub mod outbound;
 pub mod outbox;
+pub mod oversight;
 pub mod partner_api;
 pub mod people;
 pub mod permissions;

@@ -433,6 +433,7 @@ Unik: `UNIQUE (halaqah_id, student_id)`
 | `created_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
 | `updated_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
 | `person_id` | `UUID` | tidak | — | — | `core_persons` |
+| `period_id` | `UUID` | tidak | — | — | — |
 
 **`pst_kitab_progress`** — migrasi `20261210000039_boarding_pesantren_full.sql`; RLS: ya
 

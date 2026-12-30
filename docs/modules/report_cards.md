@@ -188,14 +188,14 @@ Mengambil nilai dari `academic`. Audit gateway mencatat setiap endpoint tulis.
 | DELETE | `/academic/cocurricular/{id}` | `delete_cocurricular` | staff | TeachingWrite | path:Uuid | `Value` | gateway | — |
 | GET | `/academic/cocurricular/themes` | `list_cocurricular_themes` | staff | TeachingRead | — | daftar `String` | — | — |
 | GET | `/academic/cocurricular/sheet` | `show_cocurricular_sheet` | staff | TeachingRead | CocurricularSheetQuery | `Sheet` | — | — |
-| POST | `/academic/cocurricular/sheet` | `save_cocurricular_sheet` | staff | TeachingWrite | CocurricularSheetRequest | `Sheet` | gateway | — |
+| POST | `/academic/cocurricular/sheet` | `save_cocurricular_sheet` | staff | TeachingWrite | CocurricularSheetRequest | `Sheet` | domain + gateway | — |
 | GET | `/academic/extracurricular-grades` | `list_extracurricular_grades` | staff | TeachingRead | ListQuery | halaman `Value` | — | — |
 | POST | `/academic/extracurricular-grades` | `create_extracurricular_grade` | staff | TeachingWrite | ExtracurricularGradeRequest | `Value` | gateway | — |
 | GET | `/academic/extracurricular-grades/{id}` | `show_extracurricular_grade` | staff | TeachingRead | path:Uuid | `Value` | — | — |
 | PATCH | `/academic/extracurricular-grades/{id}` | `update_extracurricular_grade` | staff | TeachingWrite | ExtracurricularGradeRequest | `Value` | gateway | — |
 | DELETE | `/academic/extracurricular-grades/{id}` | `delete_extracurricular_grade` | staff | TeachingWrite | path:Uuid | `Value` | gateway | — |
 | GET | `/academic/extracurricular-grades/sheet` | `show_extracurricular_sheet` | staff | TeachingRead | ExtracurricularSheetQuery | `Sheet` | — | — |
-| POST | `/academic/extracurricular-grades/sheet` | `save_extracurricular_sheet` | staff | TeachingWrite | ExtracurricularSheetRequest | `Sheet` | gateway | — |
+| POST | `/academic/extracurricular-grades/sheet` | `save_extracurricular_sheet` | staff | TeachingWrite | ExtracurricularSheetRequest | `Sheet` | domain + gateway | — |
 | GET | `/academic/report-cards/class` | `show_class_cards` | staff | AcademicRead | ClassCardsQuery | `ClassCards` | — | — |
 | POST | `/academic/report-cards/publish` | `publish_class_cards` | staff | AcademicWrite | PublishCardsRequest | `Value` | gateway | — |
 | POST | `/academic/report-cards/{id}/status` | `set_card_status` | staff | AcademicWrite | CardStatusRequest | `ReportCardRow` | gateway | — |

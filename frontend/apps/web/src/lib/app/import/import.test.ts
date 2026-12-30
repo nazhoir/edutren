@@ -211,8 +211,10 @@ describe("template and filled file", () => {
 		expect(parsed.ignored).toEqual(["Catatan"]);
 		expect(parsed.rows.map((r) => r.line)).toEqual([2, 4]);
 		expect(parsed.rows[0]).toMatchObject({
-			path: "/api/v1/students/mod_students-0/guardians",
+			path: "/api/v1/students/guardians",
 			body: {
+				student_id: "mod_students-0",
+				relation: "WALI",
 				nik: "3512150312800001",
 				full_name: "Ahmad",
 				birth_date: "1980-12-31",

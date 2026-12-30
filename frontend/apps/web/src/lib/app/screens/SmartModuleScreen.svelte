@@ -20,6 +20,9 @@ import {
 	Tabs,
 } from "../../shared/ui/index";
 import { controlClass, searchClass } from "../../shared/ui/form/control";
+import SemesterSelect from "../data/SemesterSelect.svelte";
+import { inSemester, SEMESTER_RULES } from "../data/semester";
+import { semesterChoice } from "../data/semesterChoice.svelte";
 import { httpApiAdapter, staffReadEndpointForTable } from "../adapter";
 import { cellText, rowMatches } from "../data/cellText";
 import { fallbackView, isSummaryScreen } from "../customScreens";
@@ -152,9 +155,17 @@ const statusOptions = $derived.by(() => {
 	return [...seen].sort();
 });
 
+const bySemester = $derived(
+	!portal && Boolean(effectiveView && effectiveView.table in SEMESTER_RULES),
+);
+
 const filtered = $derived.by(() => {
 	const term = query.trim().toLowerCase();
+	const semester = bySemester ? semesterChoice.selected : undefined;
+	const table = effectiveView?.table ?? "";
 	return rows.filter((r) => {
+		if (semester && !inSemester(table, r, semester, semesterChoice.all))
+			return false;
 		if (
 			statusFilter !== "ALL" &&
 			statusField &&
@@ -328,6 +339,7 @@ async function load(more = false) {
 	}
 	try {
 		const view = effectiveView;
+		if (bySemester) await semesterChoice.load();
 		// The totals above the list are only right when the whole list is read.
 		const { items, next } = await everyPage(
 			async (cursor) => {
@@ -403,6 +415,7 @@ const relatedLinks = $derived(
 			{#if spec.printable}
 				<Button size="sm" variant="secondary" icon="printer" onclick={() => window.print()}>Cetak</Button>
 			{/if}
+			{#if bySemester}<SemesterSelect />{/if}
 			{#each relatedLinks as link (link.key)}
 				{#if !portal}
 					<Button size="sm" variant="ghost" href={viewHref(code, link.key)}>{link.label}</Button>

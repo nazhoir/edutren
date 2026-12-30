@@ -1,5 +1,7 @@
 pub mod admission;
+pub mod guardians;
 pub mod ppdb;
+pub mod transfers;
 
 pub use admission::public_router;
 
@@ -16,6 +18,7 @@ use edutren_core::{
     classes,
     db::begin_tenant_tx,
     middleware::AuthContext,
+    oversight,
     refs::reference_in_scope,
     state::AppState,
 };
@@ -152,6 +155,20 @@ pub struct StudentRow {
     pub status: String,
     pub created_at: chrono::DateTime<chrono::Utc>,
     pub enrolled_on: Option<chrono::NaiveDate>,
+    /// The institution that owns the row (filled in the Foundation workspace too).
+    #[sqlx(default)]
+    pub institution_id: Option<Uuid>,
+    #[sqlx(default)]
+    pub institution_name: Option<String>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub struct StudentListQuery {
+    pub cursor: Option<Uuid>,
+    pub limit: Option<i64>,
+    pub status: Option<String>,
+    /// One institution of the Foundation (Foundation workspace only).
+    pub institution_id: Option<Uuid>,
 }
 
 /// Details of one student for the detail page (`GET /api/v1/students/{id}`).
@@ -196,175 +213,72 @@ pub fn router() -> Router<AppState> {
                 .delete(unlink_guardian),
         )
         .merge(ppdb::router())
+        .merge(guardians::router())
+        .merge(transfers::router())
 }
 
-/// A student's guardians: `core_guardianships` relations + name & NIK from `core_persons`.
+/// Parents and guardians of one student; same rows as `GET /guardians?student_id=`.
 pub async fn list_guardians(
-    State(state): State<AppState>,
+    state: State<AppState>,
     auth: AuthContext,
     axum::extract::Path(student_id): axum::extract::Path<Uuid>,
     Query(page): Query<KeysetQuery>,
-) -> Result<Json<PaginatedResponse<serde_json::Value>>, AppError> {
+) -> Result<Json<PaginatedResponse<guardians::GuardianRow>>, AppError> {
     require_permission(&auth, Permission::AcademicRead)?;
-    let (scope_type, scope_id) = auth.active_module_scope()?;
-    let limit = page.clamped_limit();
-    let rows = sqlx::query(
-        r#"
-        SELECT jsonb_build_object(
-                   'guardian_person_id', g.guardian_person_id,
-                   'full_name', p.full_name,
-                   'nik', p.nik,
-                   'student_id', s.id,
-                   'student_person_id', s.person_id,
-                   'created_at', g.created_at
-               ) AS row
-        FROM core_guardianships g
-        JOIN core_persons p ON p.id = g.guardian_person_id
-        JOIN m_students.mod_students s ON s.person_id = g.student_person_id
-        WHERE s.id = $1 AND s.scope_type = $2 AND s.scope_id = $3
-        AND ($4::uuid IS NULL OR (p.full_name, p.id) > (SELECT c.full_name, c.id FROM core_persons c WHERE c.id = $4))
-        ORDER BY p.full_name, p.id LIMIT $5
-        "#,
+    guardians::list(
+        state,
+        auth,
+        Query(guardians::GuardianListQuery {
+            cursor: page.cursor,
+            limit: page.limit,
+            student_id: Some(student_id),
+            institution_id: None,
+        }),
     )
-    .bind(student_id)
-    .bind(scope_type.as_str())
-    .bind(scope_id)
-    .bind(page.cursor)
-    .bind(limit + 1)
-    .fetch_all(&state.pool)
-    .await?
-    .into_iter()
-    .map(|row| sqlx::Row::get::<serde_json::Value, _>(&row, "row"))
-    .collect();
-    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
-        row["guardian_person_id"]
-            .as_str()
-            .and_then(|id| id.parse().ok())
-            .unwrap_or_default()
-    })))
+    .await
 }
 
 #[derive(Debug, Deserialize)]
 pub struct GuardianInput {
-    /// The guardian person; `nik` is used when the person does not exist yet (created through `edutren_ensure_person`).
+    /// `AYAH`, `IBU`, or `WALI` (when empty).
+    pub relation: Option<String>,
+    /// The guardian person; `nik` finds or creates one instead.
     pub guardian_person_id: Option<Uuid>,
     pub nik: Option<String>,
     pub full_name: Option<String>,
     /// Required with `nik` when that person is not registered yet.
     pub birth_date: Option<chrono::NaiveDate>,
-    /// `L` or `P`; only used for a person who is not registered yet.
+    /// `L` or `P`; only used for a guardian who is not registered yet.
     pub gender: Option<String>,
 }
 
-/// Link a guardian to a student. The guardian and student must be in the same institution.
+/// Link a guardian to a student: `POST /guardians` with the student in the path.
 pub async fn link_guardian(
-    State(state): State<AppState>,
+    state: State<AppState>,
     auth: AuthContext,
     axum::extract::Path(student_id): axum::extract::Path<Uuid>,
     Json(req): Json<GuardianInput>,
-) -> Result<Json<ApiResponse<serde_json::Value>>, AppError> {
+) -> Result<Json<ApiResponse<guardians::GuardianRow>>, AppError> {
     require_permission(&auth, Permission::AcademicWrite)?;
-    let (scope_type, scope_id) = auth.active_module_scope()?;
-    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
-    let student_person: Option<Uuid> = sqlx::query_scalar(
-        "SELECT person_id FROM m_students.mod_students
-         WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+    guardians::create(
+        state,
+        auth,
+        Json(guardians::CreateGuardianRequest {
+            student_id,
+            relation: cleaned(req.relation.as_deref()).unwrap_or_else(|| "WALI".to_string()),
+            guardian_person_id: req.guardian_person_id,
+            nik: req.nik,
+            full_name: req.full_name,
+            birth_date: req.birth_date,
+            gender: req.gender,
+            phone: None,
+            email: None,
+            occupation: None,
+            address_line: None,
+            is_primary: None,
+        }),
     )
-    .bind(student_id)
-    .bind(scope_type.as_str())
-    .bind(scope_id)
-    .fetch_optional(&mut *tx)
-    .await?
-    .flatten();
-    let student_person = student_person.ok_or_else(|| {
-        AppError::not_found(
-            "STUDENT_NOT_FOUND",
-            "Siswa tidak ditemukan pada ruang kerja ini.",
-        )
-    })?;
-
-    let guardian_person_id = match req.guardian_person_id {
-        Some(id) => id,
-        None => {
-            let nik = req.nik.as_deref().map(str::trim).unwrap_or_default();
-            if nik.len() != 16 || !nik.bytes().all(|b| b.is_ascii_digit()) {
-                return Err(AppError::validation(
-                    "INVALID_NIK",
-                    Some("BR-STU-01"),
-                    "Pilih wali yang sudah terdaftar atau isi NIK 16 digit.",
-                    vec![FieldError {
-                        field: "guardian_person_id".to_string(),
-                        issue: "Wali wajib dipilih.".to_string(),
-                    }],
-                ));
-            }
-            let full_name = req.full_name.as_deref().map(str::trim).unwrap_or_default();
-            let gender = req.gender.as_deref().map(str::trim).unwrap_or_default();
-            let mut missing = Vec::new();
-            let registered: bool = sqlx::query_scalar(
-                "SELECT EXISTS (SELECT 1 FROM core_persons WHERE nik = $1 AND deleted_at IS NULL)",
-            )
-            .bind(nik)
-            .fetch_one(&mut *tx)
-            .await?;
-            if !registered {
-                if full_name.is_empty() || full_name.chars().count() > 200 {
-                    missing.push(("full_name", "Nama wali wajib diisi, maksimal 200 karakter."));
-                }
-                if req.birth_date.is_none() {
-                    missing.push(("birth_date", "Tanggal lahir wali wajib diisi."));
-                }
-                if !matches!(gender, "" | "L" | "P") {
-                    missing.push(("gender", "Jenis kelamin diisi L atau P."));
-                }
-            }
-            if !missing.is_empty() {
-                return Err(AppError::validation(
-                    "GUARDIAN_DATA_INCOMPLETE",
-                    None,
-                    "Wali belum terdaftar. Lengkapi nama dan tanggal lahirnya.",
-                    missing
-                        .into_iter()
-                        .map(|(field, issue)| FieldError {
-                            field: field.to_string(),
-                            issue: issue.to_string(),
-                        })
-                        .collect(),
-                ));
-            }
-            sqlx::query_scalar("SELECT edutren_ensure_person($1, $2, $3, $4, $5, $6, '', $7)")
-                .bind(Uuid::now_v7())
-                .bind(auth.foundation_id)
-                .bind(auth.institution_id)
-                .bind(nik)
-                .bind(full_name)
-                .bind(req.birth_date)
-                .bind(gender)
-                .fetch_one(&mut *tx)
-                .await?
-        }
-    };
-
-    let inserted = sqlx::query(
-        "INSERT INTO core_guardianships (guardian_person_id, student_person_id)
-         VALUES ($1, $2) ON CONFLICT DO NOTHING",
-    )
-    .bind(guardian_person_id)
-    .bind(student_person)
-    .execute(&mut *tx)
-    .await?;
-    if inserted.rows_affected() == 0 {
-        return Err(AppError::conflict(
-            "GUARDIAN_ALREADY_LINKED",
-            None,
-            "Wali ini sudah tertaut ke siswa tersebut.",
-        ));
-    }
-    tx.commit().await?;
-    Ok(Json(ApiResponse::new(serde_json::json!({
-        "student_id": student_id,
-        "guardian_person_id": guardian_person_id
-    }))))
+    .await
 }
 
 /// Unlink a guardian from a student (`DELETE /{id}/guardians?guardian_person_id=`).
@@ -376,35 +290,24 @@ pub async fn unlink_guardian(
 ) -> Result<Json<ApiResponse<serde_json::Value>>, AppError> {
     require_permission(&auth, Permission::AcademicWrite)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
-    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
-    let student_person: Option<Uuid> = sqlx::query_scalar(
-        "SELECT person_id FROM m_students.mod_students
-         WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+    let bond: Option<Uuid> = sqlx::query_scalar(
+        "SELECT g.id FROM core_guardianships g
+         JOIN m_students.mod_students s ON s.person_id = g.student_person_id
+         WHERE g.guardian_person_id = $1 AND s.id = $2 AND s.scope_type = $3 AND s.scope_id = $4",
     )
+    .bind(link.guardian_person_id)
     .bind(student_id)
     .bind(scope_type.as_str())
     .bind(scope_id)
-    .fetch_optional(&mut *tx)
-    .await?
-    .flatten();
-    let Some(student_person) = student_person else {
-        return Err(AppError::not_found(
-            "STUDENT_NOT_FOUND",
-            "Siswa tidak ditemukan pada ruang kerja ini.",
-        ));
-    };
-    sqlx::query(
-        "DELETE FROM core_guardianships
-         WHERE guardian_person_id = $1 AND student_person_id = $2",
-    )
-    .bind(link.guardian_person_id)
-    .bind(student_person)
-    .execute(&mut *tx)
+    .fetch_optional(&state.pool)
     .await?;
-    tx.commit().await?;
-    Ok(Json(ApiResponse::new(
-        serde_json::json!({ "unlinked": true }),
-    )))
+    let bond = bond.ok_or_else(|| {
+        AppError::not_found(
+            "GUARDIAN_NOT_FOUND",
+            "Data orang tua atau wali tidak ditemukan pada ruang kerja ini.",
+        )
+    })?;
+    guardians::remove(State(state), auth, axum::extract::Path(bond)).await
 }
 
 #[derive(Debug, Deserialize)]
@@ -524,31 +427,40 @@ async fn grade_name(
 pub async fn list(
     State(state): State<AppState>,
     auth: AuthContext,
-    Query(page): Query<KeysetQuery>,
+    Query(page): Query<StudentListQuery>,
 ) -> Result<Json<PaginatedResponse<StudentRow>>, AppError> {
     require_read_permission(&auth, &[Permission::AcademicRead])?;
 
-    let (scope_type, scope_id) = auth.active_module_scope()?;
-    let limit = page.clamped_limit();
-    let rows = sqlx::query_as::<_, StudentRow>(
+    let scope = oversight::read_scope(&state.pool, &auth, page.institution_id).await?;
+    let limit = page.limit.unwrap_or(25).clamp(1, 100);
+    let status = cleaned(page.status.as_deref()).map(|value| value.to_uppercase());
+    let mut tx = scope.begin(&state.pool, &auth).await?;
+    let rows = sqlx::query_as::<_, StudentRow>(&format!(
         r#"
         SELECT id, nik, full_name, birth_date, grade, nis, nisn, gender,
                study_group_id, boarding_status, study_program_id, entry_year,
-               advisor_employee_id, status, created_at, enrolled_on
-        FROM m_students.mod_students
-        WHERE scope_type = $1 AND scope_id = $2
-        AND ($3::uuid IS NULL OR (created_at, id) < (SELECT created_at, id FROM m_students.mod_students WHERE id = $3))
-        ORDER BY created_at DESC, id DESC LIMIT $4
+               advisor_employee_id, status, created_at, enrolled_on,
+               CASE WHEN scope_type = 'INSTITUTION' THEN scope_id END AS institution_id,
+               (SELECT i.name FROM core_institutions i WHERE i.id = s.scope_id) AS institution_name
+        FROM m_students.mod_students s
+        WHERE {}
+          AND ($4::uuid IS NULL OR (created_at, id) < (SELECT created_at, id FROM m_students.mod_students WHERE id = $4))
+          AND ($5::text IS NULL OR status = $5)
+        ORDER BY created_at DESC, id DESC LIMIT $6
         "#,
-    )
-    .bind(scope_type.as_str())
-    .bind(scope_id)
+        oversight::scope_filter("s", 3)
+    ))
+    .bind(scope.scope_type.as_str())
+    .bind(scope.own_id)
+    .bind(&scope.institutions)
     .bind(page.cursor)
+    .bind(status)
     .bind(limit + 1)
-    .fetch_all(&state.pool)
+    .fetch_all(&mut *tx)
     .await?;
+    tx.commit().await?;
     // F1.06: the full NIK in the list is only for `AcademicWrite` holders.
-    let rows = if auth_grants(&auth, Permission::AcademicWrite) {
+    let rows = if auth_grants(&auth, Permission::AcademicWrite) && scope.institutions.is_empty() {
         rows
     } else {
         rows.into_iter()

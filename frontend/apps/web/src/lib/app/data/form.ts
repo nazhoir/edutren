@@ -332,6 +332,8 @@ export interface TypedField {
 	refBy?: RefBy;
 	/** List to pick from when it is narrower than the whole target table. */
 	endpoint?: string;
+	notOwn?: boolean;
+	formOnly?: boolean;
 	placeholder?: string;
 	hint?: string;
 	min?: number;
@@ -430,7 +432,12 @@ export function acceptedFields(
 			return [needed ? { ...field, required: true } : field];
 		}
 		// The list already shows the status, and the row's own buttons change it.
-		if (!editing || field.name === "status" || field.name === "stage")
+		if (
+			!editing ||
+			field.formOnly ||
+			field.name === "status" ||
+			field.name === "stage"
+		)
 			return [];
 		return [
 			{
@@ -477,6 +484,9 @@ export function typedField(view: ViewConfig, column: ColumnDef): TypedField {
 		options,
 		ref: override.refBy ? undefined : (override.ref ?? refOf(column)),
 		refBy: override.refBy,
+		endpoint: override.endpoint,
+		notOwn: override.notOwn,
+		formOnly: override.formOnly,
 		placeholder: override.placeholder,
 		hint: override.hint,
 		min:

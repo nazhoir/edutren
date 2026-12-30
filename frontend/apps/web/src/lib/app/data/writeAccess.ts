@@ -5,6 +5,11 @@ import { facetOfTable } from "../../modules/facets";
 
 /** Same permission as the write routes of the table in the backend module. */
 const STAFF_TABLES: Record<string, Permission> = {
+	core_guardianships: "ACADEMIC_WRITE",
+	stu_transfers: "ACADEMIC_WRITE",
+	hr_transfers: "HR_WRITE",
+	grd_learning_objectives: "TEACHING_WRITE",
+	grd_components: "TEACHING_WRITE",
 	rpt_cocurricular: "TEACHING_WRITE",
 	rpt_extracurricular_grades: "TEACHING_WRITE",
 	pst_kitab_progress: "TEACHING_WRITE",

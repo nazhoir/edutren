@@ -30,6 +30,7 @@ use sqlx::FromRow;
 use uuid::Uuid;
 
 mod assessment;
+mod grading;
 mod periods;
 mod portal;
 mod report_cards;
@@ -40,6 +41,7 @@ mod structure;
 mod teaching_assignments;
 
 pub use assessment::*;
+pub use grading::*;
 pub use periods::*;
 pub use portal::*;
 pub use report_cards::*;
@@ -93,6 +95,19 @@ pub fn router() -> Router<AppState> {
             get(list_components).post(create_component),
         )
         .route(
+            "/grade-components/{id}",
+            axum::routing::patch(update_component).delete(delete_component),
+        )
+        .route("/grade-rules", get(list_grade_rules).put(save_grade_rules))
+        .route(
+            "/learning-objectives",
+            get(list_learning_objectives).post(create_learning_objective),
+        )
+        .route(
+            "/learning-objectives/{id}",
+            axum::routing::patch(update_learning_objective).delete(delete_learning_objective),
+        )
+        .route(
             "/grade-components/{id}/scores",
             get(list_scores).post(upsert_score),
         )
@@ -100,6 +115,7 @@ pub fn router() -> Router<AppState> {
             "/teaching-assignments",
             get(list_teaching_assignments).post(create_teaching_assignment),
         )
+        .route("/teaching-assignments/mine", get(list_my_classes))
         .route(
             "/teaching-assignments/{id}/members",
             get(list_teaching_group_members).put(set_teaching_group_members),

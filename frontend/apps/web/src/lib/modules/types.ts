@@ -105,8 +105,17 @@ export interface ViewConfig {
 	detailPath?: string;
 	/** Not shown in the menu (only as a child tab / link target). */
 	hidden?: boolean;
-	/** Default row filter (e.g. students only). */
-	scope?: (row: Row) => boolean;
+	/** Fixed query of the list, e.g. only graduates (`{ status: "GRADUATED" }`). */
+	query?: Record<string, string>;
+	/** `false` hides the workflow buttons of the table on a view that is only for reading. */
+	rowActions?: false;
+	/**
+	 * Only the teacher of the class fills this in (K-105): the form offers the classes the account
+	 * teaches, the lesson going on now first, and accounts that teach nothing only look.
+	 */
+	teacherOnly?: boolean;
+	/** Said instead of the usual text when the list is empty. */
+	emptyHint?: string;
 	/** Sensitive data: show an access warning. */
 	sensitive?: string;
 	/** The add button label. */

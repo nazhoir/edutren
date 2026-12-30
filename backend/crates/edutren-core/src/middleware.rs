@@ -152,20 +152,39 @@ impl ClientPlatform {
 /// Sets up the tenant context (RLS) for the whole request from the JWT claims.
 /// Public routes without a token run without context; queries that are really public
 /// use `begin_system_tx` to bypass RLS deliberately.
-pub async fn tenant_scope(State(state): State<AppState>, req: Request, next: Next) -> Response {
-    let tenant = req
+pub async fn tenant_scope(
+    State(state): State<AppState>,
+    mut req: Request,
+    next: Next,
+) -> Result<Response, AppError> {
+    let claims = req
         .headers()
         .get(axum::http::header::AUTHORIZATION)
         .and_then(|value| value.to_str().ok())
         .and_then(|value| value.strip_prefix("Bearer "))
-        .and_then(|token| decode_access_claims(&state.config, token))
+        .and_then(|token| decode_access_claims(&state.config, token));
+    let mut tenant = claims
+        .as_ref()
         .map(|claims| crate::tenant::TenantContext {
             foundation_id: claims.foundation_id,
             institution_id: claims.institution_id,
             bypass: claims.is_superadmin,
         })
         .unwrap_or_default();
-    crate::tenant::scope(tenant, next.run(req)).await
+    if let Some(claims) = &claims
+        && let Some(institution) = crate::oversight::institution_of_request(
+            &state.pool,
+            claims,
+            req.method(),
+            req.uri().path(),
+        )
+        .await?
+    {
+        tenant.institution_id = Some(institution);
+        req.extensions_mut()
+            .insert(crate::oversight::InstitutionView(institution));
+    }
+    Ok(crate::tenant::scope(tenant, next.run(req)).await)
 }
 
 /// Public routes without login (document verification, website, OAI) read cross-tenant
@@ -344,7 +363,7 @@ impl FromRequestParts<AppState> for AuthContext {
             .and_then(|v| v.to_str().ok())
             .map(str::to_string);
 
-        let ctx = AuthContext {
+        let mut ctx = AuthContext {
             user_id: claims.sub,
             ctx_type: claims.ctx_type,
             ctx_id: claims.ctx_id,
@@ -390,6 +409,10 @@ impl FromRequestParts<AppState> for AuthContext {
                 Some("NFR-SEC-02"),
                 "Token ini tidak berlaku pada domain ruang kerja tersebut.",
             ));
+        }
+
+        if let Some(view) = parts.extensions.get::<crate::oversight::InstitutionView>() {
+            crate::oversight::enter(&mut ctx, *view);
         }
 
         Ok(ctx)

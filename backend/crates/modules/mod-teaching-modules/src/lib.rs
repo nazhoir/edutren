@@ -106,6 +106,8 @@ impl CreateRequest {
 
 #[derive(Debug, Serialize, FromRow)]
 pub struct TeachingModuleRow {
+    /// Semester of the class.
+    pub period_id: Option<Uuid>,
     pub id: Uuid,
     pub study_group_id: Uuid,
     pub schedule_id: Option<Uuid>,
@@ -130,7 +132,7 @@ pub async fn list(
     let rows = sqlx::query_as::<_, TeachingModuleRow>(
         r#"
         SELECT id, study_group_id, schedule_id, subject, title, content, status,
-               published_lesson_id, created_at, updated_at
+               published_lesson_id, period_id, created_at, updated_at
         FROM m_teaching_modules.cur_teaching_modules
         WHERE scope_type = $1 AND scope_id = $2
         AND ($3::uuid IS NULL OR (created_at, id) < (SELECT created_at, id FROM m_teaching_modules.cur_teaching_modules WHERE id = $3))
@@ -251,7 +253,7 @@ async fn fetch(
     Ok(sqlx::query_as::<_, TeachingModuleRow>(
         r#"
         SELECT id, study_group_id, schedule_id, subject, title, content, status,
-               published_lesson_id, created_at, updated_at
+               published_lesson_id, period_id, created_at, updated_at
         FROM m_teaching_modules.cur_teaching_modules WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )

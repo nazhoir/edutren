@@ -11,7 +11,10 @@ import { goto } from "$app/navigation";
 import { session } from "#lib";
 import { today } from "../../../lib/app/actionFields";
 import FunctionalRoleSelect from "../../../lib/app/data/FunctionalRoleSelect.svelte";
-import { functionalRoleLabel } from "../../../lib/shared/core/functionalRoles";
+import {
+	FUNCTIONAL_POSITION_HINT,
+	functionalRoleLabel,
+} from "../../../lib/shared/core/functionalRoles";
 import { enumLabel } from "../../../lib/shared/core/labels";
 import Banner from "../../../lib/shared/ui/Banner.svelte";
 import Button from "../../../lib/shared/ui/Button.svelte";
@@ -32,11 +35,12 @@ type PersonLookup = {
 };
 
 type EmployeeRef = { id: string; nik: string; full_name: string };
-type OrgUnit = { id: string; name: string; code: string; kind: string };
+type InstitutionRef = { id: string; label: string };
 type CreatedEmployee = { id: string; full_name: string };
 
 type EducationRow = {
 	level: string;
+	school_name: string;
 	year_in: string;
 	year_out: string;
 	diploma_number: string;
@@ -65,10 +69,6 @@ const EMPLOYEE_CLASSES = [
 	{ value: "PERGURUAN_TINGGI", label: "Perguruan tinggi" },
 	{ value: "LAINNYA", label: "Lainnya" },
 ];
-const WORKFORCE_CATEGORIES = [
-	{ value: "PENDIDIK", label: "Pendidik" },
-	{ value: "TENAGA_KEPENDIDIKAN", label: "Tenaga kependidikan" },
-];
 const EMPLOYMENT_STATUSES = [
 	"GTY",
 	"PTY",
@@ -84,14 +84,13 @@ const EMPLOYMENT_STATUSES = [
 	"LAINNYA",
 ];
 const SATMINKAL_TYPES = [
-	{ value: "FOUNDATION", label: "Yayasan" },
 	{ value: "INSTITUTION", label: "Lembaga" },
 	{ value: "EXTERNAL", label: "Instansi eksternal" },
 ];
 const STEPS = [
 	{ title: "Cek NIK", hint: "Tarikan profil orang bila NIK sudah terdaftar." },
 	{ title: "Biodata", hint: "Identitas pribadi dan kontak." },
-	{ title: "Kepegawaian", hint: "Klasifikasi lima atribut dan penempatan." },
+	{ title: "Kepegawaian", hint: "Klasifikasi dan penempatan." },
 	{ title: "Pendidikan", hint: "Minimal dua jenjang; ijazah SLTA ke atas wajib." },
 	{ title: "Tinjau", hint: "Periksa sebelum menyimpan." },
 ];
@@ -110,7 +109,13 @@ let fieldErrors = $state<Record<string, string>>({});
 let nikChecked = $state("");
 let person = $state<PersonLookup | null>(null);
 let existingEmployee = $state<EmployeeRef | null>(null);
-let units = $state<OrgUnit[]>([]);
+/** Institutions to choose from; only the Foundation workspace has a choice. */
+let institutions = $state<InstitutionRef[]>([]);
+const ownInstitution = $derived(
+	session.activeContext?.scope_type === "INSTITUTION"
+		? session.activeContext
+		: null,
+);
 
 let form = $state({
 	nik: "",
@@ -122,19 +127,17 @@ let form = $state({
 	spouse_name: "",
 	gtk_type: "",
 	employee_class: "",
-	workforce_category: "",
 	employment_status: "",
 	functional_role: "",
 	functional_position: "",
 	position: "",
-	education: "",
 	nip: "",
 	nuptk: "",
 	nidn: "",
 	nidk: "",
 	nup: "",
 	satminkal_id: "",
-	satminkal_type: "",
+	satminkal_type: "INSTITUTION",
 	satminkal_name: "",
 	started_on: today(),
 	appointed_on: today(),
@@ -147,6 +150,7 @@ let educations = $state<EducationRow[]>([blankEducation(), blankEducation()]);
 function blankEducation(): EducationRow {
 	return {
 		level: "",
+		school_name: "",
 		year_in: "",
 		year_out: "",
 		diploma_number: "",
@@ -184,16 +188,25 @@ function serverFieldErrors(err: unknown): Record<string, string> {
 }
 
 onMount(() => {
-	void loadUnits();
+	if (!ownInstitution) void loadInstitutions();
 });
 
-async function loadUnits() {
+async function loadInstitutions() {
 	try {
-		units = await apiData<OrgUnit[]>("/org-units");
-	} catch {
-		// The unit list is optional; the satminkal can still be filled in manually.
+		institutions = await apiData<InstitutionRef[]>("/refs/institutions?limit=100");
+	} catch (err) {
+		error = `Daftar lembaga gagal dimuat: ${messageOf(err)}`;
 	}
 }
+
+/** The home unit by name; only an outside employer is typed. */
+const satminkalName = $derived(
+	form.satminkal_type === "EXTERNAL"
+		? form.satminkal_name.trim()
+		: ownInstitution
+			? ownInstitution.workspace_name
+			: (institutions.find((row) => row.id === form.satminkal_id)?.label ?? ""),
+);
 
 // ----------------------------------------------------------------- Step 1 --
 async function checkNik() {
@@ -266,6 +279,9 @@ function validKepegawaian(): boolean {
 	if (!["GURU", "TENDIK"].includes(form.gtk_type)) {
 		errors.gtk_type = "Jenis GTK wajib dipilih (Guru atau Tenaga kependidikan).";
 	}
+	if (form.satminkal_type === "EXTERNAL" && !form.satminkal_name.trim()) {
+		errors.satminkal_name = "Nama instansi wajib diisi untuk Satminkal eksternal.";
+	}
 	fieldErrors = errors;
 	return Object.keys(errors).length === 0;
 }
@@ -284,7 +300,14 @@ function validEducations(): boolean {
 				"Wajib memiliki pendidikan terakhir SLTA/sederajat ke atas.";
 		}
 	}
-	rows.forEach((row, index) => {
+	rows.forEach((row) => {
+		// Blank rows are skipped on save, so point at the row as it stands on the screen.
+		const index = educations.indexOf(row);
+		if (!row.level) errors[`educations[${index}].level`] = "Jenjang wajib dipilih.";
+		if (!row.school_name.trim()) {
+			errors[`educations[${index}].school_name`] =
+				"Nama sekolah/lembaga/perguruan tinggi wajib diisi.";
+		}
 		if (!row.year_out) {
 			errors[`educations[${index}].year_out`] = "Tahun lulus wajib diisi.";
 		}
@@ -308,9 +331,14 @@ function validEducations(): boolean {
 
 function filledEducations(): EducationRow[] {
 	return educations.filter((row) =>
-		[row.level, row.year_in, row.year_out, row.diploma_number].some(
-			(value) => value.trim() !== "",
-		),
+		[
+			row.level,
+			row.school_name,
+			row.year_in,
+			row.year_out,
+			row.diploma_number,
+			row.diploma_key,
+		].some((value) => String(value ?? "").trim() !== ""),
 	);
 }
 
@@ -370,14 +398,6 @@ function clearDiploma(index: number) {
 	educations = rows;
 }
 
-function fillSatminkal(id: string) {
-	form.satminkal_id = id;
-	const unit = units.find((row) => row.id === id);
-	if (!unit) return;
-	form.satminkal_name = unit.name;
-	form.satminkal_type = unit.kind === "YAYASAN" ? "FOUNDATION" : "INSTITUTION";
-}
-
 // ------------------------------------------------------------------- Save --
 function payload(): Record<string, unknown> {
 	const clean = (value: string) => {
@@ -386,6 +406,7 @@ function payload(): Record<string, unknown> {
 	};
 	const rows = filledEducations().map((row) => ({
 		level: row.level,
+		school_name: clean(row.school_name),
 		year_in: row.year_in ? Number(row.year_in) : null,
 		year_out: row.year_out ? Number(row.year_out) : null,
 		diploma_number: clean(row.diploma_number),
@@ -401,26 +422,34 @@ function payload(): Record<string, unknown> {
 		spouse_name: clean(form.spouse_name),
 		gtk_type: form.gtk_type,
 		employee_class: clean(form.employee_class),
-		workforce_category: clean(form.workforce_category),
 		employment_status: clean(form.employment_status),
 		functional_role: clean(form.functional_role),
 		functional_position: clean(form.functional_position),
 		position: clean(form.position),
-		education: clean(form.education),
 		nip: clean(form.nip),
 		nuptk: clean(form.nuptk),
 		nidn: clean(form.nidn),
 		nidk: clean(form.nidk),
 		nup: clean(form.nup),
-		satminkal_id: clean(form.satminkal_id),
-		satminkal_type: clean(form.satminkal_type),
-		satminkal_name: clean(form.satminkal_name),
+		...satminkal(),
 		started_on: clean(form.started_on),
 		appointed_on: clean(form.appointed_on),
 		phone: clean(form.phone),
 		email: clean(form.email),
 		educations: rows,
 	};
+}
+
+/** The server fills an institution's own name and id; only the exceptions are sent. */
+function satminkal(): Record<string, unknown> {
+	if (form.satminkal_type === "EXTERNAL")
+		return {
+			satminkal_type: "EXTERNAL",
+			satminkal_name: form.satminkal_name.trim(),
+		};
+	return form.satminkal_id && !ownInstitution
+		? { satminkal_type: "INSTITUTION", satminkal_id: form.satminkal_id }
+		: {};
 }
 
 async function save() {
@@ -452,12 +481,12 @@ const reviewRows = $derived([
 	["Tempat / tanggal lahir", [form.birth_place, form.birth_date].filter(Boolean).join(", ")],
 	["Jenis kelamin", form.gender === "P" ? "Perempuan" : form.gender === "L" ? "Laki-laki" : "—"],
 	["Status perkawinan", form.marital_status || "—"],
-	["Jenis GTK", form.gtk_type || "—"],
+	["Jenis GTK", enumLabel(form.gtk_type)],
 	["Jenis pegawai", enumLabel(form.employee_class)],
-	["Kategori tenaga kerja", enumLabel(form.workforce_category)],
 	["Status kepegawaian", enumLabel(form.employment_status)],
 	["Peran fungsional", functionalRoleLabel(form.functional_role)],
-	["Satminkal", form.satminkal_name || "—"],
+	["Jabatan fungsional", form.functional_position || "—"],
+	["Satminkal", satminkalName || "—"],
 	["Mulai bekerja", form.started_on || "—"],
 	["Tanggal penetapan", form.appointed_on || "—"],
 	["Telepon / e-mail", [form.phone, form.email].filter(Boolean).join(" · ") || "—"],
@@ -646,15 +675,6 @@ const reviewRows = $derived([
 						</select>
 					</label>
 					<label class={fieldLabelClass}>
-						<span class={fieldLabelTextClass}>Kategori tenaga kerja</span>
-						<select class={controlClass} bind:value={form.workforce_category}>
-							<option value="">— Belum ditetapkan —</option>
-							{#each WORKFORCE_CATEGORIES as option}
-								<option value={option.value}>{option.label}</option>
-							{/each}
-						</select>
-					</label>
-					<label class={fieldLabelClass}>
 						<span class={fieldLabelTextClass}>Status kepegawaian</span>
 						<select class={controlClass} bind:value={form.employment_status}>
 							<option value="">— Belum ditetapkan —</option>
@@ -663,18 +683,15 @@ const reviewRows = $derived([
 							{/each}
 						</select>
 					</label>
-					<FunctionalRoleSelect bind:value={form.functional_role} />
+					<FunctionalRoleSelect bind:value={form.functional_role} gtkType={form.gtk_type} />
 					<label class={fieldLabelClass}>
 						<span class={fieldLabelTextClass}>Jabatan fungsional</span>
 						<input class={controlClass} bind:value={form.functional_position} />
+						<span class="text-xs font-normal text-slate-500">{FUNCTIONAL_POSITION_HINT}</span>
 					</label>
 					<label class={fieldLabelClass}>
 						<span class={fieldLabelTextClass}>Jabatan / tugas (data lama)</span>
 						<input class={controlClass} bind:value={form.position} />
-					</label>
-					<label class={fieldLabelClass}>
-						<span class={fieldLabelTextClass}>Pendidikan terakhir (ringkas)</span>
-						<input class={controlClass} bind:value={form.education} />
 					</label>
 					<label class={fieldLabelClass}>
 						<span class={fieldLabelTextClass}>NIP</span>
@@ -697,31 +714,36 @@ const reviewRows = $derived([
 						<input class={controlClass} bind:value={form.nup} />
 					</label>
 					<label class={fieldLabelClass}>
-						<span class={fieldLabelTextClass}>Unit Satminkal</span>
-						<select
-							class={controlClass}
-							value={form.satminkal_id}
-							onchange={(event) => fillSatminkal(event.currentTarget.value)}
-						>
-							<option value="">— Tidak ditentukan —</option>
-							{#each units as unit}
-								<option value={unit.id}>{unit.name} ({unit.kind})</option>
-							{/each}
-						</select>
-					</label>
-					<label class={fieldLabelClass}>
 						<span class={fieldLabelTextClass}>Jenis Satminkal</span>
 						<select class={controlClass} bind:value={form.satminkal_type}>
-							<option value="">—</option>
 							{#each SATMINKAL_TYPES as option}
 								<option value={option.value}>{option.label}</option>
 							{/each}
 						</select>
 					</label>
-					<label class={fieldLabelClass}>
-						<span class={fieldLabelTextClass}>Nama Satminkal</span>
-						<input class={controlClass} bind:value={form.satminkal_name} />
-					</label>
+					{#if form.satminkal_type === "EXTERNAL"}
+						<label class={fieldLabelClass}>
+							<span class={fieldLabelTextClass}>Nama instansi Satminkal *</span>
+							<input class={controlClass} maxlength="200" placeholder="Mis. SMP Negeri 1 Contoh" bind:value={form.satminkal_name} />
+							{#if fieldErrors.satminkal_name}<span class="text-sm text-rose-700">{fieldErrors.satminkal_name}</span>{/if}
+						</label>
+					{:else if ownInstitution}
+						<label class={fieldLabelClass}>
+							<span class={fieldLabelTextClass}>Satminkal</span>
+							<input class={controlClass} value={ownInstitution.workspace_name} disabled />
+							<span class="text-xs font-normal text-slate-500">Terisi otomatis dari lembaga aktif.</span>
+						</label>
+					{:else}
+						<label class={fieldLabelClass}>
+							<span class={fieldLabelTextClass}>Satminkal</span>
+							<select class={controlClass} bind:value={form.satminkal_id}>
+								<option value="">— Belum ditetapkan —</option>
+								{#each institutions as row (row.id)}
+									<option value={row.id}>{row.label}</option>
+								{/each}
+							</select>
+						</label>
+					{/if}
 					<label class={fieldLabelClass}>
 						<span class={fieldLabelTextClass}>Mulai bekerja (TMT)</span>
 						<input type="date" class={controlClass} bind:value={form.started_on} />
@@ -732,8 +754,7 @@ const reviewRows = $derived([
 					</label>
 				</div>
 				<p class="mt-3 text-xs text-slate-500">
-					Lima atribut disimpan terpisah: jenis pegawai, kategori tenaga kerja, peran
-					fungsional, status kepegawaian, dan status hidup. Status hidup awal mengikuti
+					Kategori tenaga kerja mengikuti Jenis GTK. Status hidup awal mengikuti
 					mode tata kelola; SK dan penugasan dicatat dari halaman detail.
 				</p>
 			{:else if step === 3}
@@ -742,7 +763,7 @@ const reviewRows = $derived([
 				{/if}
 				<div class="grid gap-3">
 					{#each educations as row, index}
-						<div class="grid gap-2 rounded-md border border-slate-200 p-3 sm:grid-cols-2 lg:grid-cols-5">
+						<div class="grid gap-2 rounded-md border border-slate-200 p-3 sm:grid-cols-2 lg:grid-cols-3">
 							<label class={fieldLabelClass}>
 								<span class={fieldLabelTextClass}>Jenjang *</span>
 								<select class={controlClass} bind:value={row.level}>
@@ -751,6 +772,16 @@ const reviewRows = $derived([
 										<option value={level}>{level}</option>
 									{/each}
 								</select>
+								{#if fieldErrors[`educations[${index}].level`]}
+									<span class="text-sm text-rose-700">{fieldErrors[`educations[${index}].level`]}</span>
+								{/if}
+							</label>
+							<label class={fieldLabelClass}>
+								<span class={fieldLabelTextClass}>Nama sekolah/lembaga/PT *</span>
+								<input class={controlClass} maxlength="200" bind:value={row.school_name} />
+								{#if fieldErrors[`educations[${index}].school_name`]}
+									<span class="text-sm text-rose-700">{fieldErrors[`educations[${index}].school_name`]}</span>
+								{/if}
 							</label>
 							<label class={fieldLabelClass}>
 								<span class={fieldLabelTextClass}>Tahun masuk</span>
@@ -793,7 +824,7 @@ const reviewRows = $derived([
 									<span class="text-sm text-rose-700">{fieldErrors[`educations[${index}].diploma_key`]}</span>
 								{/if}
 							</div>
-							<div class="sm:col-span-2 lg:col-span-5">
+							<div class="sm:col-span-2 lg:col-span-3">
 								<Button
 									variant="secondary"
 									icon="trash"
@@ -812,7 +843,8 @@ const reviewRows = $derived([
 					</div>
 				</div>
 				<p class="mt-3 text-xs text-slate-500">
-					Minimal dua riwayat (SD/MI dan SLTA ke atas). Nomor dan scan ijazah
+					Pendidikan terakhir diambil dari jenjang tertinggi di sini. Minimal dua
+					riwayat (SD/MI dan SLTA ke atas). Nomor dan scan ijazah
 					wajib untuk SLTA ke atas; tahun masuk wajib untuk D3/S1/S2/S3. Berkas maksimum
 					2 MB.
 				</p>
@@ -835,7 +867,7 @@ const reviewRows = $derived([
 						<ul class="grid gap-1 text-sm">
 							{#each filledEducations() as row}
 								<li>
-									{row.level} — lulus {row.year_out || "—"}
+									{row.level} · {row.school_name}, lulus {row.year_out || "—"}
 									{row.diploma_number ? ` · ijazah ${row.diploma_number}` : ""}
 									{row.diploma_key ? " · berkas terunggah" : ""}
 								</li>

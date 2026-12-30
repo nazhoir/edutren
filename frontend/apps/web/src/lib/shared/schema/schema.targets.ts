@@ -211,7 +211,7 @@ export const REVISION_TABLES: Record<string, Table> = {
 	grd_learning_objectives: t("grd_learning_objectives", "academic", [
 		c("subject", "text", req),
 		c("grade_level_id", "uuid", { ...req, ...ref("edu_grade_levels") }),
-		c("phase", "enum", { ...req, ...e(["D", "E", "F"]) }),
+		c("phase", "enum", { ...req, ...e(["A", "B", "C", "D", "E", "F"]) }),
 		c("code", "text", req),
 		c("description", "text", req),
 		c("sequence", "int"),
@@ -937,17 +937,7 @@ export const REVISION_COLUMNS: Record<string, Col[]> = {
 	mod_employees: [
 		c("member_number", "text"),
 		c("nidn", "text"),
-		c(
-			"functional_position",
-			"enum",
-			e([
-				"TENAGA_PENGAJAR",
-				"ASISTEN_AHLI",
-				"LEKTOR",
-				"LEKTOR_KEPALA",
-				"GURU_BESAR",
-			]),
-		),
+		c("functional_position", "text"),
 	],
 	// Dihitung server dari langkah persetujuan aktif; tidak disimpan di tabel.
 	mod_approval_requests: [c("approver_role", "text", { target: false })],
@@ -962,7 +952,17 @@ export const REVISION_COLUMNS: Record<string, Col[]> = {
 		c("semester", "enum", e(["GANJIL", "GENAP"])),
 	],
 	edu_schedules: [c("subject_id", "uuid", ref("edu_subjects"))],
+	grd_learning_objectives: [
+		c("assignment_id", "uuid", {
+			...ref("edu_teaching_assignments"),
+			target: false,
+		}),
+	],
 	grd_components: [
+		c("assignment_id", "uuid", {
+			...ref("edu_teaching_assignments"),
+			target: false,
+		}),
 		c("kind", "enum", e(["FORMATIF", "SUMATIF_LM", "SAS", "SAT", "PRAKTIK"])),
 		c("objective_code", "text"),
 		c("assessed_on", "date"),

@@ -1,4 +1,8 @@
-import { FUNCTIONAL_ROLES } from "../../shared/core/functionalRoles";
+import {
+	FUNCTIONAL_POSITION_HINT,
+	FUNCTIONAL_ROLES,
+	ROLE_HINT,
+} from "../../shared/core/functionalRoles";
 import type { ModuleUi } from "../types";
 import { EDUCATION_LEVELS, GENDER, GTK_TYPES, MARITAL } from "./common";
 
@@ -84,20 +88,16 @@ export const employees: ModuleUi = {
 						"nidk",
 						"nup",
 						"employee_class",
-						"workforce_category",
 						"employment_status",
 						"functional_role",
 						"functional_position",
-						"education",
 					],
 				},
 				{
 					title: "Penempatan & tanggal",
 					description:
-						"Satminkal adalah unit induk tempat pegawai sehari-hari; penugasan lintas unit dicatat di tab Penugasan.",
+						"Satminkal mengikuti lembaga ini; untuk satminkal di luar yayasan ubah dari halaman detail pegawai.",
 					fields: [
-						"satminkal_type",
-						"satminkal_name",
 						"started_on",
 						"appointed_on",
 					],
@@ -113,6 +113,7 @@ export const employees: ModuleUi = {
 						table: "mod_employee_educations",
 						fields: [
 							"level",
+							"school_name",
 							"year_in",
 							"year_out",
 							"diploma_number",
@@ -143,7 +144,11 @@ export const employees: ModuleUi = {
 					hint: "Guru mengajar; tenaga kependidikan mendukung administrasi, laboratorium, perpustakaan, atau layanan lain.",
 				},
 				position: { label: "Jabatan / tugas" },
-				education: { label: "Pendidikan terakhir" },
+				education: {
+					label: "Pendidikan terakhir",
+					readonly: true,
+					hint: "Mengikuti jenjang tertinggi di riwayat pendidikan.",
+				},
 				employee_class: {
 					kind: "select",
 					label: "Jenis pegawai",
@@ -153,10 +158,12 @@ export const employees: ModuleUi = {
 						{ value: "PERGURUAN_TINGGI", label: "Perguruan tinggi" },
 						{ value: "LAINNYA", label: "Lainnya" },
 					],
-					hint: "Berbeda dari kategori tenaga kerja dan status kepegawaian.",
+					hint: "Berbeda dari status kepegawaian.",
 				},
 				workforce_category: {
 					kind: "select",
+					readonly: true,
+					hint: "Mengikuti jenis GTK.",
 					label: "Kategori tenaga kerja",
 					options: [
 						{ value: "PENDIDIK", label: "Pendidik" },
@@ -186,8 +193,9 @@ export const employees: ModuleUi = {
 					kind: "text",
 					label: "Peran fungsional",
 					options: FUNCTIONAL_ROLES,
-					hint: "Pilih dari daftar, atau tulis nama peran lain.",
+					hint: `${ROLE_HINT} Pilih dari daftar, atau tulis nama peran lain.`,
 				},
+				functional_position: { hint: FUNCTIONAL_POSITION_HINT },
 				started_on: {
 					kind: "date",
 					label: "Mulai bekerja",
@@ -202,7 +210,6 @@ export const employees: ModuleUi = {
 					kind: "select",
 					label: "Jenis Satminkal",
 					options: [
-						{ value: "FOUNDATION", label: "Yayasan" },
 						{ value: "INSTITUTION", label: "Lembaga" },
 						{ value: "EXTERNAL", label: "Instansi eksternal" },
 					],
@@ -246,6 +253,7 @@ export const employees: ModuleUi = {
 					label: "Riwayat pendidikan",
 					columns: [
 						"level",
+						"school_name",
 						"year_in",
 						"year_out",
 						"diploma_number",
@@ -379,9 +387,27 @@ export const employees: ModuleUi = {
 					kind: "entity",
 					ref: "core_institutions",
 					label: "Ke lembaga",
+					notOwn: true,
 				},
+				effective_on: { initial: "CURRENT_DATE" },
 				position_label: { label: "Tugas di lembaga tujuan" },
 			},
+			form: [
+				{
+					title: "Mutasi pegawai",
+					description:
+						"Lembaga asal mengikuti lembaga yang sedang dibuka.",
+					fields: [
+						"employee_id",
+						"kind",
+						"to_unit_id",
+						"position_label",
+						"effective_on",
+						"sk_number",
+						"reason",
+					],
+				},
+			],
 			createLabel: "Ajukan mutasi",
 		},
 		{
@@ -399,6 +425,7 @@ export const employees: ModuleUi = {
 					required: true,
 					options: EDUCATION_LEVELS,
 				},
+				school_name: { label: "Nama sekolah/perguruan tinggi", required: true },
 				year_in: { kind: "number", label: "Tahun masuk" },
 				year_out: { kind: "number", label: "Tahun lulus" },
 				diploma_number: { label: "Nomor ijazah" },

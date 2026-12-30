@@ -9,6 +9,7 @@ import FileInput from "../../shared/ui/form/FileInput.svelte";
 import MoneyInput from "../../shared/ui/form/MoneyInput.svelte";
 import PercentInput from "../../shared/ui/form/PercentInput.svelte";
 import { Button, Icon } from "../../shared/ui/index";
+import { session } from "#lib";
 import EntityPicker from "./EntityPicker.svelte";
 import { refIn, type TypedField } from "./form";
 import GradingScaleEditor from "../../modules/education/GradingScaleEditor.svelte";
@@ -288,6 +289,7 @@ const typedCode = (text: string) =>
 				{id}
 				table={ref ?? ""}
 				endpoint={field.endpoint}
+				exclude={field.notOwn ? session.activeContext?.institution_id : null}
 				{value}
 				onChange={(v) => onChange(v)}
 				disabled={field.readonly || !ref}

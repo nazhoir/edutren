@@ -4,10 +4,10 @@ import type { ModuleMeta, TableDef } from "../core/types";
 
 export const MODULE_META: ModuleMeta[] = [
 	{"code": "invoicing", "name": "Tagihan", "summary": "Tagihan SPP/Syahriah/UKT, Single Invoice lintas unit, & Payment Gateway", "category": "Finance", "categoryRank": 0, "tier": "core", "dependsOn": ["students"], "roles": [{"code": "FINANCE", "label": "Keuangan / Tagihan"}], "prefixes": ["/invoicing", "/portal/invoicing", "/public"], "routeCount": 25, "tables": ["mod_billing_items", "mod_billing_runs", "mod_invoice_adjustments", "mod_invoice_allocations", "mod_invoice_ledgers", "mod_invoice_payment_charges", "mod_invoice_payments", "mod_invoices"]},
-	{"code": "employees", "name": "GTK", "summary": "Direktori SDM/GTK berbasis NIK, riwayat pendidikan/ijazah, & SK", "category": "HumanResources", "categoryRank": 2, "tier": "core", "dependsOn": [], "roles": [{"code": "HR", "label": "SDM"}, {"code": "STAFF", "label": "Staf Tata Usaha"}], "prefixes": ["/employees", "/portal/employees"], "routeCount": 29, "tables": ["hr_employment_status_history", "hr_employment_statuses", "hr_functional_roles", "hr_position_assignments", "hr_positions", "hr_sk_documents", "hr_transfers", "mod_employee_educations", "mod_employees"]},
+	{"code": "employees", "name": "GTK", "summary": "Direktori SDM/GTK berbasis NIK, riwayat pendidikan/ijazah, & SK", "category": "HumanResources", "categoryRank": 2, "tier": "core", "dependsOn": [], "roles": [{"code": "HR", "label": "SDM"}, {"code": "STAFF", "label": "Staf Tata Usaha"}], "prefixes": ["/employees", "/portal/employees"], "routeCount": 33, "tables": ["hr_employment_status_history", "hr_employment_statuses", "hr_functional_roles", "hr_position_assignments", "hr_positions", "hr_sk_documents", "hr_transfers", "mod_employee_educations", "mod_employees"]},
 	{"code": "approvals", "name": "Persetujuan", "summary": "Mesin alur persetujuan dinamis berjenjang lintas unit", "category": "Governance", "categoryRank": 3, "tier": "core", "dependsOn": [], "roles": [{"code": "PRINCIPAL", "label": "Kepala Sekolah"}], "prefixes": ["/approvals"], "routeCount": 8, "tables": ["mod_approval_categories", "mod_approval_policies", "mod_approval_requests", "mod_approval_steps"]},
-	{"code": "students", "name": "Data Siswa", "summary": "Buku induk peserta didik berbasis NIK & PPDB Hibrida tersentral/terpisah", "category": "Education", "categoryRank": 5, "tier": "core", "dependsOn": [], "roles": [{"code": "OPERATOR", "label": "Operator Data"}, {"code": "STUDENT", "label": "Siswa (portal)"}, {"code": "GUARDIAN", "label": "Wali (portal)"}, {"code": "PPDB_APPLICANT", "label": "Calon Peserta Didik"}], "prefixes": ["/students"], "routeCount": 13, "tables": ["mod_students", "ppdb_applications", "ppdb_waves", "stu_transfers"]},
-	{"code": "academic", "name": "SIAKAD", "summary": "Multi-Level/Peminatan/Rombel/Prodi, Multi-Kurikulum, Jadwal, Nilai, Rapor, TA, & KKN", "category": "Education", "categoryRank": 5, "tier": "core", "dependsOn": ["students", "employees"], "roles": [{"code": "TEACHER", "label": "Guru"}], "prefixes": ["/academic", "/higher_ed", "/portal/academic"], "routeCount": 81, "tables": ["cur_curricula", "edu_academic_periods", "edu_academic_years", "edu_calendar_events", "edu_grade_levels", "edu_promotion_batches", "edu_promotion_items", "edu_rooms", "edu_schedule_substitutions", "edu_schedules", "edu_specializations", "edu_study_group_memberships", "edu_study_groups", "edu_subject_adoptions", "edu_subjects", "edu_teaching_assignments", "edu_teaching_group_members", "edu_time_slots", "edu_timetable_settings", "grd_components", "grd_learning_objectives", "grd_remedial_logs", "grd_scores", "pt_academic_leaves", "pt_bap_logs", "pt_ceremonies", "pt_class_offerings", "pt_concentrations", "pt_courses", "pt_faculties", "pt_grades", "pt_kkn_batches", "pt_kkn_daily_logs", "pt_kkn_groups", "pt_krs_entries", "pt_krs_items", "pt_mbkm_rpl_conversions", "pt_student_semesters", "pt_study_programs", "pt_theses", "pt_tracer_studies", "pt_yudisium_graduations", "rpt_cards", "rpt_cocurricular", "rpt_dispensations", "rpt_extracurricular_grades", "rpt_report_periods", "rpt_templates"]},
+	{"code": "students", "name": "Data Siswa", "summary": "Buku induk peserta didik berbasis NIK & PPDB Hibrida tersentral/terpisah", "category": "Education", "categoryRank": 5, "tier": "core", "dependsOn": [], "roles": [{"code": "OPERATOR", "label": "Operator Data"}, {"code": "STUDENT", "label": "Siswa (portal)"}, {"code": "GUARDIAN", "label": "Wali (portal)"}, {"code": "PPDB_APPLICANT", "label": "Calon Peserta Didik"}], "prefixes": ["/students"], "routeCount": 21, "tables": ["mod_students", "ppdb_applications", "ppdb_waves", "stu_transfers"]},
+	{"code": "academic", "name": "SIAKAD", "summary": "Multi-Level/Peminatan/Rombel/Prodi, Multi-Kurikulum, Jadwal, Nilai, Rapor, TA, & KKN", "category": "Education", "categoryRank": 5, "tier": "core", "dependsOn": ["students", "employees"], "roles": [{"code": "TEACHER", "label": "Guru"}], "prefixes": ["/academic", "/higher_ed", "/portal/academic"], "routeCount": 90, "tables": ["cur_curricula", "edu_academic_periods", "edu_academic_years", "edu_calendar_events", "edu_grade_levels", "edu_promotion_batches", "edu_promotion_items", "edu_rooms", "edu_schedule_substitutions", "edu_schedules", "edu_specializations", "edu_study_group_memberships", "edu_study_groups", "edu_subject_adoptions", "edu_subjects", "edu_teaching_assignments", "edu_teaching_group_members", "edu_time_slots", "edu_timetable_settings", "grd_assessment_rules", "grd_components", "grd_learning_objectives", "grd_remedial_logs", "grd_scores", "pt_academic_leaves", "pt_bap_logs", "pt_ceremonies", "pt_class_offerings", "pt_concentrations", "pt_courses", "pt_faculties", "pt_grades", "pt_kkn_batches", "pt_kkn_daily_logs", "pt_kkn_groups", "pt_krs_entries", "pt_krs_items", "pt_mbkm_rpl_conversions", "pt_student_semesters", "pt_study_programs", "pt_theses", "pt_tracer_studies", "pt_yudisium_graduations", "rpt_cards", "rpt_cocurricular", "rpt_dispensations", "rpt_extracurricular_grades", "rpt_report_periods", "rpt_templates"]},
 	{"code": "accounting", "name": "Akuntansi", "summary": "Buku besar ISAK 35 & SAK EP, RAPBS/RKAS, serta SPJ BOS (ARKAS/ERKAM)", "category": "Finance", "categoryRank": 0, "tier": "plugin", "dependsOn": ["invoicing"], "roles": [{"code": "TREASURER", "label": "Bendahara"}], "prefixes": ["/accounting"], "routeCount": 10, "tables": ["mod_accounts", "mod_budgets", "mod_journal_account_mappings", "mod_journal_lines", "mod_journal_sources", "mod_journals"]},
 	{"code": "installments", "name": "Cicilan & Tunggakan", "summary": "Rencana cicilan tagihan, jadwal jatuh tempo, dan pantauan tunggakan", "category": "Finance", "categoryRank": 0, "tier": "plugin", "dependsOn": ["invoicing"], "roles": [], "prefixes": ["/installments"], "routeCount": 6, "tables": ["ins_plans", "ins_schedules"]},
 	{"code": "cashless_card", "name": "Kartu Non-Tunai & Uang Saku", "summary": "Kartu, gelang, atau QR untuk jajan dengan batas belanja harian dari wali", "category": "Finance", "categoryRank": 0, "tier": "plugin", "dependsOn": ["wallet"], "roles": [], "prefixes": ["/wallet"], "routeCount": 2, "tables": []},
@@ -51,7 +51,7 @@ export const MODULE_META: ModuleMeta[] = [
 	{"code": "permits", "name": "Perizinan & Kunjungan", "summary": "Izin keluar, izin pulang dengan kode QR, dan jadwal kunjungan wali", "category": "Education", "categoryRank": 5, "tier": "plugin", "dependsOn": ["boarding"], "roles": [], "prefixes": ["/boarding"], "routeCount": 7, "tables": []},
 	{"code": "discipline", "name": "Poin Pelanggaran & Pengasuhan", "summary": "Poin pelanggaran dan prestasi, batas sanksi, dan surat peringatan", "category": "Education", "categoryRank": 5, "tier": "plugin", "dependsOn": ["students"], "roles": [], "prefixes": ["/discipline", "/portal/discipline"], "routeCount": 7, "tables": ["saf_discipline_points", "saf_warning_letters"]},
 	{"code": "attendance", "name": "Presensi", "summary": "Presensi QR/RFID, GPS Selfie, Fingerprint, & Wajah AI (group photo)", "category": "Education", "categoryRank": 5, "tier": "plugin", "dependsOn": [], "roles": [], "prefixes": ["/attendance", "/portal/attendance"], "routeCount": 7, "tables": ["mod_attendance"]},
-	{"code": "report_cards", "name": "Rapor", "summary": "Rapor format Kurikulum Merdeka, RDM madrasah, dan diniyah pesantren dari satu data nilai", "category": "Education", "categoryRank": 5, "tier": "plugin", "dependsOn": ["academic"], "roles": [], "prefixes": ["/academic"], "routeCount": 26, "tables": []},
+	{"code": "report_cards", "name": "Rapor", "summary": "Rapor format Kurikulum Merdeka, RDM madrasah, dan diniyah pesantren dari satu data nilai", "category": "Education", "categoryRank": 5, "tier": "plugin", "dependsOn": ["academic"], "roles": [], "prefixes": ["/academic"], "routeCount": 30, "tables": []},
 	{"code": "tahfidz", "name": "Tahfidz & Hafalan", "summary": "Setoran hafalan, halaqah, murajaah, target juz, dan ujian tahfidz", "category": "Education", "categoryRank": 5, "tier": "plugin", "dependsOn": ["boarding"], "roles": [], "prefixes": ["/boarding"], "routeCount": 17, "tables": []},
 	{"code": "lecturer_workload", "name": "BKD Dosen", "summary": "Laporan beban kerja dosen dari data mengajar, penelitian, dan publikasi", "category": "HigherEducation", "categoryRank": 6, "tier": "plugin", "dependsOn": ["lppm_activities"], "roles": [], "prefixes": ["/lppm"], "routeCount": 2, "tables": []},
 	{"code": "pddikti_connector", "name": "Konektor Neo Feeder", "summary": "Sinkronisasi API dua arah Neo Feeder PDDIKTI & EMIS Pendis + Excel", "category": "HigherEducation", "categoryRank": 6, "tier": "plugin", "dependsOn": ["academic"], "roles": [], "prefixes": ["/pddikti"], "routeCount": 9, "tables": ["pddikti_entity_mappings", "pddikti_sync_configs", "pddikti_sync_jobs"]},
@@ -238,6 +238,7 @@ export const TABLES: Record<string, TableDef> = {
 		{"name": "tmt", "sql": "DATE", "kind": "date", "required": false},
 		{"name": "decided_on", "sql": "DATE", "kind": "date", "required": false},
 		{"name": "notes", "sql": "TEXT", "kind": "text", "required": false},
+		{"name": "period_id", "sql": "UUID", "kind": "uuid", "required": false},
 	] },
 	hr_positions: { name: "hr_positions", module: "employees", unique: [], columns: [
 		{"name": "id", "sql": "UUID", "kind": "uuid", "required": true, "notNull": true},
@@ -299,6 +300,7 @@ export const TABLES: Record<string, TableDef> = {
 		{"name": "status", "sql": "VARCHAR(20)", "kind": "enum", "required": false, "notNull": true, "default": "'DRAFT'", "enum": ["DRAFT", "SUBMITTED", "APPROVED", "DONE", "REJECTED"]},
 		{"name": "created_at", "sql": "TIMESTAMPTZ", "kind": "datetime", "required": false, "notNull": true, "default": "NOW()"},
 		{"name": "updated_at", "sql": "TIMESTAMPTZ", "kind": "datetime", "required": false, "notNull": true, "default": "NOW()"},
+		{"name": "period_id", "sql": "UUID", "kind": "uuid", "required": false},
 	] },
 	mod_employee_educations: { name: "mod_employee_educations", module: "employees", unique: ["UNIQUE (employee_id, level)"], columns: [
 		{"name": "id", "sql": "UUID", "kind": "uuid", "required": true, "notNull": true},
@@ -311,6 +313,7 @@ export const TABLES: Record<string, TableDef> = {
 		{"name": "diploma_number", "sql": "TEXT", "kind": "text", "required": false},
 		{"name": "diploma_key", "sql": "TEXT", "kind": "text", "required": false},
 		{"name": "created_at", "sql": "TIMESTAMPTZ", "kind": "datetime", "required": false, "notNull": true, "default": "NOW()"},
+		{"name": "school_name", "sql": "VARCHAR(200)", "kind": "text", "required": false},
 	] },
 	mod_employees: { name: "mod_employees", module: "employees", unique: ["UNIQUE (scope_id, nik)"], columns: [
 		{"name": "id", "sql": "UUID", "kind": "uuid", "required": true, "notNull": true},
@@ -479,6 +482,7 @@ export const TABLES: Record<string, TableDef> = {
 		{"name": "status", "sql": "VARCHAR(20)", "kind": "enum", "required": false, "notNull": true, "default": "'DRAFT'", "enum": ["DRAFT", "SUBMITTED", "APPROVED", "RECEIVED", "DONE", "REJECTED", "CANCELLED"]},
 		{"name": "created_at", "sql": "TIMESTAMPTZ", "kind": "datetime", "required": false, "notNull": true, "default": "NOW()"},
 		{"name": "updated_at", "sql": "TIMESTAMPTZ", "kind": "datetime", "required": false, "notNull": true, "default": "NOW()"},
+		{"name": "period_id", "sql": "UUID", "kind": "uuid", "required": false},
 	] },
 	cur_curricula: { name: "cur_curricula", module: "academic", unique: ["UNIQUE (scope_id, name)"], columns: [
 		{"name": "id", "sql": "UUID", "kind": "uuid", "required": true, "notNull": true},
@@ -728,6 +732,17 @@ export const TABLES: Record<string, TableDef> = {
 		{"name": "updated_at", "sql": "TIMESTAMPTZ", "kind": "datetime", "required": false, "notNull": true, "default": "NOW()"},
 		{"name": "teacher_codes", "sql": "JSONB", "kind": "json", "required": false, "notNull": true, "default": "'{}'"},
 	] },
+	grd_assessment_rules: { name: "grd_assessment_rules", module: "academic", unique: ["UNIQUE (scope_type, scope_id, kind)"], columns: [
+		{"name": "id", "sql": "UUID", "kind": "uuid", "required": true, "notNull": true},
+		{"name": "scope_type", "sql": "VARCHAR(20)", "kind": "enum", "required": true, "notNull": true, "enum": ["FOUNDATION", "INSTITUTION"]},
+		{"name": "scope_id", "sql": "UUID", "kind": "uuid", "required": true, "notNull": true},
+		{"name": "kind", "sql": "VARCHAR(20)", "kind": "enum", "required": true, "notNull": true, "enum": ["FORMATIF", "SUMATIF_LM", "SAS", "SAT", "PRAKTIK"]},
+		{"name": "weight_pct", "sql": "SMALLINT", "kind": "int", "required": true, "notNull": true},
+		{"name": "kktp", "sql": "SMALLINT", "kind": "int", "required": false},
+		{"name": "remedial_policy", "sql": "VARCHAR(20)", "kind": "enum", "required": false, "notNull": true, "default": "'HIGHEST'", "enum": ["HIGHEST", "CAPPED_KKM", "AVERAGE"]},
+		{"name": "created_at", "sql": "TIMESTAMPTZ", "kind": "datetime", "required": false, "notNull": true, "default": "NOW()"},
+		{"name": "updated_at", "sql": "TIMESTAMPTZ", "kind": "datetime", "required": false, "notNull": true, "default": "NOW()"},
+	] },
 	grd_components: { name: "grd_components", module: "academic", unique: ["UNIQUE (study_group_id, subject, name)"], columns: [
 		{"name": "id", "sql": "UUID", "kind": "uuid", "required": true, "notNull": true},
 		{"name": "scope_type", "sql": "VARCHAR(20)", "kind": "enum", "required": true, "notNull": true, "enum": ["FOUNDATION", "INSTITUTION"]},
@@ -742,6 +757,7 @@ export const TABLES: Record<string, TableDef> = {
 		{"name": "kind", "sql": "VARCHAR(20)", "kind": "text", "required": false},
 		{"name": "objective_code", "sql": "VARCHAR(40)", "kind": "text", "required": false},
 		{"name": "assessed_on", "sql": "DATE", "kind": "date", "required": false},
+		{"name": "weight_basis", "sql": "VARCHAR(8)", "kind": "text", "required": false, "notNull": true, "default": "'OWN'"},
 	] },
 	grd_learning_objectives: { name: "grd_learning_objectives", module: "academic", unique: [], columns: [
 		{"name": "id", "sql": "UUID", "kind": "uuid", "required": true, "notNull": true},
@@ -749,12 +765,13 @@ export const TABLES: Record<string, TableDef> = {
 		{"name": "scope_id", "sql": "UUID", "kind": "uuid", "required": true, "notNull": true},
 		{"name": "subject", "sql": "VARCHAR(100)", "kind": "text", "required": true, "notNull": true},
 		{"name": "grade_level_id", "sql": "UUID", "kind": "uuid", "required": true, "notNull": true, "ref": "edu_grade_levels"},
-		{"name": "phase", "sql": "VARCHAR(4)", "kind": "enum", "required": true, "notNull": true, "enum": ["D", "E", "F"]},
+		{"name": "phase", "sql": "VARCHAR(4)", "kind": "enum", "required": true, "notNull": true, "enum": ["A", "B", "C", "D", "E", "F"]},
 		{"name": "code", "sql": "VARCHAR(30)", "kind": "text", "required": true, "notNull": true},
 		{"name": "description", "sql": "TEXT", "kind": "text", "required": true, "notNull": true},
 		{"name": "sequence", "sql": "INTEGER", "kind": "int", "required": false},
 		{"name": "created_at", "sql": "TIMESTAMPTZ", "kind": "datetime", "required": false, "notNull": true, "default": "NOW()"},
 		{"name": "updated_at", "sql": "TIMESTAMPTZ", "kind": "datetime", "required": false, "notNull": true, "default": "NOW()"},
+		{"name": "created_by_employee_id", "sql": "UUID", "kind": "uuid", "required": false},
 	] },
 	grd_remedial_logs: { name: "grd_remedial_logs", module: "academic", unique: [], columns: [
 		{"name": "id", "sql": "UUID", "kind": "uuid", "required": true, "notNull": true},
@@ -1831,6 +1848,7 @@ export const TABLES: Record<string, TableDef> = {
 		{"name": "diploma_key", "sql": "TEXT", "kind": "text", "required": false},
 		{"name": "sd_diploma_key", "sql": "TEXT", "kind": "text", "required": false},
 		{"name": "person_id", "sql": "UUID", "kind": "uuid", "required": false, "ref": "core_persons"},
+		{"name": "last_school_name", "sql": "VARCHAR(200)", "kind": "text", "required": false},
 	] },
 	mod_id_card_assets: { name: "mod_id_card_assets", module: "id_cards", unique: [], columns: [
 		{"name": "id", "sql": "UUID", "kind": "uuid", "required": true, "notNull": true},
@@ -2146,6 +2164,7 @@ export const TABLES: Record<string, TableDef> = {
 		{"name": "description", "sql": "TEXT", "kind": "text", "required": false},
 		{"name": "status", "sql": "VARCHAR(20)", "kind": "enum", "required": false, "notNull": true, "default": "'ACTIVE'", "enum": ["DRAFT", "ACTIVE", "ARCHIVED"]},
 		{"name": "created_at", "sql": "TIMESTAMPTZ", "kind": "datetime", "required": false, "notNull": true, "default": "NOW()"},
+		{"name": "period_id", "sql": "UUID", "kind": "uuid", "required": false},
 	] },
 	lms_enrollments: { name: "lms_enrollments", module: "elearning", unique: ["UNIQUE (course_id, student_id)"], columns: [
 		{"name": "id", "sql": "UUID", "kind": "uuid", "required": true, "notNull": true},
@@ -2487,6 +2506,7 @@ export const TABLES: Record<string, TableDef> = {
 		{"name": "created_at", "sql": "TIMESTAMPTZ", "kind": "datetime", "required": false, "notNull": true, "default": "NOW()"},
 		{"name": "updated_at", "sql": "TIMESTAMPTZ", "kind": "datetime", "required": false, "notNull": true, "default": "NOW()"},
 		{"name": "person_id", "sql": "UUID", "kind": "uuid", "required": false, "ref": "core_persons"},
+		{"name": "period_id", "sql": "UUID", "kind": "uuid", "required": false},
 	] },
 	pst_kitab_progress: { name: "pst_kitab_progress", module: "boarding", unique: [], columns: [
 		{"name": "id", "sql": "UUID", "kind": "uuid", "required": true, "notNull": true},
@@ -2680,6 +2700,7 @@ export const TABLES: Record<string, TableDef> = {
 		{"name": "evaluation", "sql": "TEXT", "kind": "text", "required": false},
 		{"name": "created_at", "sql": "TIMESTAMPTZ", "kind": "datetime", "required": false, "notNull": true, "default": "NOW()"},
 		{"name": "updated_at", "sql": "TIMESTAMPTZ", "kind": "datetime", "required": false, "notNull": true, "default": "NOW()"},
+		{"name": "period_id", "sql": "UUID", "kind": "uuid", "required": false},
 	] },
 	bk_referrals: { name: "bk_referrals", module: "counseling", unique: [], columns: [
 		{"name": "id", "sql": "UUID", "kind": "uuid", "required": true, "notNull": true},
@@ -2825,6 +2846,7 @@ export const TABLES: Record<string, TableDef> = {
 		{"name": "org_type", "sql": "VARCHAR(20)", "kind": "enum", "required": true, "notNull": true, "enum": ["OSIS", "OPPM", "BEM"]},
 		{"name": "period_label", "sql": "VARCHAR(40)", "kind": "text", "required": true, "notNull": true},
 		{"name": "created_at", "sql": "TIMESTAMPTZ", "kind": "datetime", "required": false, "notNull": true, "default": "NOW()"},
+		{"name": "period_id", "sql": "UUID", "kind": "uuid", "required": false},
 	] },
 	crs_assessments: { name: "crs_assessments", module: "courses", unique: ["UNIQUE (enrollment_id, unit_id)"], columns: [
 		{"name": "id", "sql": "UUID", "kind": "uuid", "required": true, "notNull": true},
@@ -2958,6 +2980,7 @@ export const TABLES: Record<string, TableDef> = {
 		{"name": "published_lesson_id", "sql": "UUID", "kind": "uuid", "required": false},
 		{"name": "created_at", "sql": "TIMESTAMPTZ", "kind": "datetime", "required": false, "notNull": true, "default": "NOW()"},
 		{"name": "updated_at", "sql": "TIMESTAMPTZ", "kind": "datetime", "required": false, "notNull": true, "default": "NOW()"},
+		{"name": "period_id", "sql": "UUID", "kind": "uuid", "required": false},
 	] },
 	saf_discipline_points: { name: "saf_discipline_points", module: "discipline", unique: [], columns: [
 		{"name": "id", "sql": "UUID", "kind": "uuid", "required": true, "notNull": true},

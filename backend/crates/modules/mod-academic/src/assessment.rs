@@ -7,15 +7,23 @@ pub struct ComponentFilter {
     pub study_group_id: Option<Uuid>,
 }
 
+/// A teacher adds an assessment to a class they teach. Weight, KKTP, and remedial policy come from
+/// the assessment rules of the workspace.
 #[derive(Debug, Deserialize)]
 pub struct CreateComponentRequest {
-    pub study_group_id: Uuid,
-    pub subject: String,
+    /// Teaching assignment of the caller; the class and subject follow from it.
+    pub assignment_id: Option<Uuid>,
+    pub study_group_id: Option<Uuid>,
+    pub subject: Option<String>,
     pub name: String,
-    pub weight_pct: Option<i16>,
-    pub kktp: Option<i16>,
-    pub remedial_policy: Option<String>,
     pub kind: Option<String>,
+    pub objective_code: Option<String>,
+    pub assessed_on: Option<NaiveDate>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct UpdateComponentRequest {
+    pub name: Option<String>,
     pub objective_code: Option<String>,
     pub assessed_on: Option<NaiveDate>,
 }
@@ -33,6 +41,35 @@ pub struct ComponentRow {
     pub kind: Option<String>,
     pub objective_code: Option<String>,
     pub assessed_on: Option<NaiveDate>,
+    /// Semester of the class.
+    pub period_id: Option<Uuid>,
+}
+
+const COMPONENT_COLUMNS: &str = "id, study_group_id, subject, name, weight_pct, kktp, \
+     remedial_policy, created_at, kind, objective_code, assessed_on, \
+     (SELECT g.period_id FROM m_academic.edu_study_groups g WHERE g.id = study_group_id) AS period_id";
+
+async fn component_in(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    auth: &AuthContext,
+    id: Uuid,
+) -> Result<ComponentRow, AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    sqlx::query_as::<_, ComponentRow>(&format!(
+        "SELECT {COMPONENT_COLUMNS} FROM m_academic.grd_components
+         WHERE id = $1 AND scope_type = $2 AND scope_id = $3 FOR UPDATE"
+    ))
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_optional(&mut **tx)
+    .await?
+    .ok_or_else(|| {
+        AppError::not_found(
+            "ACADEMIC_COMPONENT_NOT_FOUND",
+            "Penilaian tidak ditemukan pada ruang kerja ini.",
+        )
+    })
 }
 
 pub async fn list_components(
@@ -45,16 +82,16 @@ pub async fn list_components(
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let limit = page.clamped_limit();
-    let rows = sqlx::query_as::<_, ComponentRow>(
+    let rows = sqlx::query_as::<_, ComponentRow>(&format!(
         r#"
-        SELECT id, study_group_id, subject, name, weight_pct, kktp, remedial_policy, created_at, kind, objective_code, assessed_on
+        SELECT {COMPONENT_COLUMNS}
         FROM m_academic.grd_components
         WHERE scope_type = $1 AND scope_id = $2
           AND ($3::uuid IS NULL OR study_group_id = $3)
         AND ($4::uuid IS NULL OR (subject, name, id) > (SELECT subject, name, id FROM m_academic.grd_components WHERE id = $4))
         ORDER BY subject, name, id LIMIT $5
-        "#,
-    )
+        "#
+    ))
     .bind(scope_type.as_str())
     .bind(scope_id)
     .bind(filter.study_group_id)
@@ -67,134 +104,207 @@ pub async fn list_components(
     })))
 }
 
+fn component_name(value: &str) -> Result<String, AppError> {
+    clean_text(value, 80).ok_or_else(|| {
+        AppError::validation(
+            "ACADEMIC_COMPONENT_NAME_INVALID",
+            Some("FR-EDU-06"),
+            "Nama penilaian wajib diisi, maksimal 80 karakter.",
+            vec![FieldError {
+                field: "name".to_string(),
+                issue: value.to_string(),
+            }],
+        )
+    })
+}
+
+fn duplicate_component() -> AppError {
+    AppError::conflict(
+        "ACADEMIC_COMPONENT_DUPLICATE",
+        Some("FR-EDU-06"),
+        "Penilaian dengan nama itu sudah ada untuk mapel dan kelas ini.",
+    )
+}
+
 pub async fn create_component(
     State(state): State<AppState>,
     auth: AuthContext,
     Json(req): Json<CreateComponentRequest>,
 ) -> Result<Json<ApiResponse<ComponentRow>>, AppError> {
     require_permission(&auth, Permission::TeachingWrite)?;
-    let subject = clean_text(&req.subject, 80).ok_or_else(|| {
-        AppError::validation(
-            "ACADEMIC_SUBJECT_INVALID",
-            Some("FR-EDU-06"),
-            "Mapel wajib diisi, maksimal 80 karakter.",
-            vec![FieldError {
-                field: "subject".to_string(),
-                issue: req.subject.clone(),
-            }],
-        )
-    })?;
-    let name = clean_text(&req.name, 80).ok_or_else(|| {
-        AppError::validation(
-            "ACADEMIC_COMPONENT_NAME_INVALID",
-            Some("FR-EDU-06"),
-            "Nama komponen wajib diisi, maksimal 80 karakter.",
-            vec![FieldError {
-                field: "name".to_string(),
-                issue: req.name.clone(),
-            }],
-        )
-    })?;
-    let weight_pct = req.weight_pct.unwrap_or(100);
-    if !(1..=100).contains(&weight_pct) {
-        return Err(AppError::validation(
-            "ACADEMIC_COMPONENT_WEIGHT_INVALID",
-            Some("FR-EDU-06"),
-            "weight_pct harus 1-100.",
-            vec![FieldError {
-                field: "weight_pct".to_string(),
-                issue: weight_pct.to_string(),
-            }],
-        ));
-    }
-    let kktp = req.kktp.unwrap_or(75);
-    if !(0..=100).contains(&kktp) {
-        return Err(AppError::validation(
-            "ACADEMIC_COMPONENT_KKTP_INVALID",
-            Some("FR-EDU-06"),
-            "kktp harus 0-100.",
-            vec![FieldError {
-                field: "kktp".to_string(),
-                issue: kktp.to_string(),
-            }],
-        ));
-    }
-    let remedial_policy = match req.remedial_policy.as_deref() {
-        None => "HIGHEST",
-        Some(value) => normalize_remedial_policy(value).ok_or_else(|| {
-            AppError::validation(
-                "ACADEMIC_REMEDIAL_POLICY_INVALID",
-                Some("FR-EDU-06"),
-                "remedial_policy tidak dikenal.",
-                vec![FieldError {
-                    field: "remedial_policy".to_string(),
-                    issue: value.to_string(),
-                }],
-            )
-        })?,
-    };
-
+    let name = component_name(&req.name)?;
+    let kind = parse_allowed(
+        req.kind.as_deref().unwrap_or("FORMATIF"),
+        &ASSESSMENT_KINDS,
+        "ACADEMIC_COMPONENT_KIND_INVALID",
+        "kind",
+    )?;
+    let objective =
+        edutren_core::input::optional_text(req.objective_code.as_deref(), "objective_code", 40)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let teacher = teacher_of(&state, &auth).await?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
-    if !scoped_exists(
+    let class = taught_class(
         &mut tx,
-        "m_academic.edu_study_groups",
+        &auth,
+        teacher,
+        req.assignment_id,
         req.study_group_id,
-        scope_type.as_str(),
-        scope_id,
+        req.subject.as_deref(),
     )
-    .await?
-    {
-        return Err(AppError::not_found(
-            "ACADEMIC_GROUP_NOT_FOUND",
-            "Rombel tidak ditemukan pada ruang kerja ini.",
-        ));
-    }
+    .await?;
+    let rule = rule_for(&mut tx, &auth, kind, class.kktp_default).await?;
 
     let id = Uuid::now_v7();
     let inserted = sqlx::query(
         r#"
         INSERT INTO m_academic.grd_components
-            (id, scope_type, scope_id, study_group_id, subject, name, weight_pct, kktp, remedial_policy, kind, objective_code, assessed_on)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+            (id, scope_type, scope_id, study_group_id, subject, name, weight_pct, kktp,
+             remedial_policy, kind, objective_code, assessed_on, weight_basis)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, COALESCE($12, CURRENT_DATE), 'KIND')
         ON CONFLICT (study_group_id, subject, name) DO NOTHING
         "#,
     )
     .bind(id)
     .bind(scope_type.as_str())
     .bind(scope_id)
-    .bind(req.study_group_id)
-    .bind(&subject)
+    .bind(class.study_group_id)
+    .bind(&class.subject)
     .bind(&name)
-    .bind(weight_pct)
-    .bind(kktp)
-    .bind(remedial_policy)
-    .bind(edutren_core::input::optional_text(req.kind.as_deref(), "kind", 20)?.map(|v| v.to_ascii_uppercase()))
-    .bind(edutren_core::input::optional_text(req.objective_code.as_deref(), "objective_code", 40)?)
+    .bind(rule.weight_pct)
+    .bind(rule.kktp)
+    .bind(&rule.remedial_policy)
+    .bind(kind)
+    .bind(objective)
     .bind(req.assessed_on)
     .execute(&mut *tx)
     .await?;
     if inserted.rows_affected() == 0 {
-        return Err(AppError::conflict(
-            "ACADEMIC_COMPONENT_DUPLICATE",
-            Some("FR-EDU-06"),
-            "Komponen penilaian dengan mapel dan nama itu sudah ada.",
-        ));
+        return Err(duplicate_component());
     }
+    let row = component_in(&mut tx, &auth, id).await?;
+    record_change(
+        &mut tx,
+        &auth,
+        "grd_components",
+        id,
+        "CREATED",
+        None,
+        serde_json::to_value(&row).ok(),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(Json(ApiResponse::new(row)))
+}
 
-    let row = sqlx::query_as::<_, ComponentRow>(
-        r#"
-        SELECT id, study_group_id, subject, name, weight_pct, kktp, remedial_policy, created_at, kind, objective_code, assessed_on
-        FROM m_academic.grd_components WHERE id = $1 AND scope_type = $2 AND scope_id = $3
-        "#,
+/// `PATCH /grade-components/{id}`: the teacher corrects the name, objective, or date.
+pub async fn update_component(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(id): Path<Uuid>,
+    Json(req): Json<UpdateComponentRequest>,
+) -> Result<Json<ApiResponse<ComponentRow>>, AppError> {
+    require_permission(&auth, Permission::TeachingWrite)?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let name = req.name.as_deref().map(component_name).transpose()?;
+    let objective =
+        edutren_core::input::optional_text(req.objective_code.as_deref(), "objective_code", 40)?;
+    let teacher = teacher_of(&state, &auth).await?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let before = component_in(&mut tx, &auth, id).await?;
+    ensure_teaches(
+        &mut tx,
+        &auth,
+        teacher,
+        before.study_group_id,
+        &before.subject,
+    )
+    .await?;
+    let updated = sqlx::query(
+        "UPDATE m_academic.grd_components SET name = COALESCE($4, name),
+            objective_code = CASE WHEN $5 THEN $6 ELSE objective_code END,
+            assessed_on = COALESCE($7, assessed_on)
+         WHERE id = $1 AND scope_type = $2 AND scope_id = $3
+           AND NOT EXISTS (SELECT 1 FROM m_academic.grd_components o
+                           WHERE o.study_group_id = $8 AND o.subject = $9 AND o.name = $4 AND o.id <> $1)",
     )
     .bind(id)
     .bind(scope_type.as_str())
     .bind(scope_id)
-    .fetch_one(&mut *tx)
+    .bind(&name)
+    .bind(req.objective_code.is_some())
+    .bind(objective)
+    .bind(req.assessed_on)
+    .bind(before.study_group_id)
+    .bind(&before.subject)
+    .execute(&mut *tx)
+    .await?;
+    if updated.rows_affected() == 0 {
+        return Err(duplicate_component());
+    }
+    let row = component_in(&mut tx, &auth, id).await?;
+    record_change(
+        &mut tx,
+        &auth,
+        "grd_components",
+        id,
+        "UPDATED",
+        serde_json::to_value(&before).ok(),
+        serde_json::to_value(&row).ok(),
+    )
     .await?;
     tx.commit().await?;
     Ok(Json(ApiResponse::new(row)))
+}
+
+/// `DELETE /grade-components/{id}`: only while no mark was entered.
+pub async fn delete_component(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(id): Path<Uuid>,
+) -> Result<Json<ApiResponse<Value>>, AppError> {
+    require_permission(&auth, Permission::TeachingWrite)?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let teacher = teacher_of(&state, &auth).await?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let before = component_in(&mut tx, &auth, id).await?;
+    ensure_teaches(
+        &mut tx,
+        &auth,
+        teacher,
+        before.study_group_id,
+        &before.subject,
+    )
+    .await?;
+    let deleted = sqlx::query(
+        "DELETE FROM m_academic.grd_components
+         WHERE id = $1 AND scope_type = $2 AND scope_id = $3
+           AND NOT EXISTS (SELECT 1 FROM m_academic.grd_scores s WHERE s.component_id = $1)",
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .execute(&mut *tx)
+    .await?;
+    if deleted.rows_affected() == 0 {
+        return Err(AppError::conflict(
+            "ACADEMIC_COMPONENT_HAS_SCORES",
+            Some("FR-EDU-06"),
+            "Penilaian yang sudah berisi nilai tidak dapat dihapus.",
+        ));
+    }
+    record_change(
+        &mut tx,
+        &auth,
+        "grd_components",
+        id,
+        "DELETED",
+        serde_json::to_value(&before).ok(),
+        None,
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(Json(ApiResponse::new(json!({ "id": id, "deleted": true }))))
 }
 
 #[derive(Debug, Deserialize)]
@@ -204,6 +314,8 @@ pub struct ScoreRequest {
     pub letter: Option<String>,
     pub narrative: Option<String>,
     pub status: Option<String>,
+    /// `TERCAPAI`, `BELUM`, or `PERLU_BIMBINGAN`.
+    pub mark: Option<String>,
 }
 
 #[derive(Debug, Serialize, FromRow)]
@@ -217,7 +329,15 @@ pub struct ScoreRow {
     pub status: String,
     pub created_at: DateTime<Utc>,
     pub mark: Option<String>,
+    /// Semester of the class.
+    pub period_id: Option<Uuid>,
 }
+
+const SCORE_COLUMNS: &str = "id, component_id, student_id, score::float8 AS score, letter, \
+     narrative, status, created_at, mark, \
+     (SELECT g.period_id FROM m_academic.grd_components c \
+      JOIN m_academic.edu_study_groups g ON g.id = c.study_group_id \
+      WHERE c.id = component_id) AS period_id";
 
 pub async fn list_scores(
     State(state): State<AppState>,
@@ -229,15 +349,15 @@ pub async fn list_scores(
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let limit = page.clamped_limit();
-    let rows = sqlx::query_as::<_, ScoreRow>(
+    let rows = sqlx::query_as::<_, ScoreRow>(&format!(
         r#"
-        SELECT id, component_id, student_id, score::float8 AS score, letter, narrative, status, created_at, mark
+        SELECT {SCORE_COLUMNS}
         FROM m_academic.grd_scores
         WHERE component_id = $1 AND scope_type = $2 AND scope_id = $3
         AND ($4::uuid IS NULL OR (student_id, id) > (SELECT student_id, id FROM m_academic.grd_scores WHERE id = $4))
         ORDER BY student_id, id LIMIT $5
-        "#,
-    )
+        "#
+    ))
     .bind(component_id)
     .bind(scope_type.as_str())
     .bind(scope_id)
@@ -265,17 +385,17 @@ pub async fn list_all_scores(
     require_permission(&auth, Permission::TeachingRead)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let limit = page.clamped_limit();
-    let rows = sqlx::query_as::<_, ScoreRow>(
+    let rows = sqlx::query_as::<_, ScoreRow>(&format!(
         r#"
-        SELECT id, component_id, student_id, score::float8 AS score, letter, narrative, status, created_at, mark
+        SELECT {SCORE_COLUMNS}
         FROM m_academic.grd_scores
         WHERE scope_type = $1 AND scope_id = $2
           AND ($3::uuid IS NULL OR component_id = $3)
           AND ($4::uuid IS NULL OR student_id = $4)
         AND ($5::uuid IS NULL OR (created_at, id) < (SELECT created_at, id FROM m_academic.grd_scores WHERE id = $5))
         ORDER BY created_at DESC, id DESC LIMIT $6
-        "#,
-    )
+        "#
+    ))
     .bind(scope_type.as_str())
     .bind(scope_id)
     .bind(filter.component_id)
@@ -612,12 +732,12 @@ pub(super) async fn write_score_in_tx(
         .await?;
     }
 
-    let row = sqlx::query_as::<_, ScoreRow>(
+    let row = sqlx::query_as::<_, ScoreRow>(&format!(
         r#"
-        SELECT id, component_id, student_id, score::float8 AS score, letter, narrative, status, created_at, mark
+        SELECT {SCORE_COLUMNS}
         FROM m_academic.grd_scores WHERE id = $1 AND scope_type = $2 AND scope_id = $3
-        "#,
-    )
+        "#
+    ))
     .bind(id)
     .bind(write.scope_type)
     .bind(write.scope_id)
@@ -750,11 +870,27 @@ pub async fn upsert_score(
         )?,
     };
 
+    let mark = req
+        .mark
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(|value| {
+            parse_allowed(
+                value,
+                &["TERCAPAI", "BELUM", "PERLU_BIMBINGAN"],
+                "ACADEMIC_SCORE_MARK_INVALID",
+                "mark",
+            )
+        })
+        .transpose()?;
+
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let teacher = teacher_of(&state, &auth).await?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
-    let component: Option<(i16, String)> = sqlx::query_as(
+    let component: Option<(i16, String, Uuid, String)> = sqlx::query_as(
         r#"
-        SELECT kktp, remedial_policy
+        SELECT kktp, remedial_policy, study_group_id, subject
         FROM m_academic.grd_components
         WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
@@ -764,12 +900,13 @@ pub async fn upsert_score(
     .bind(scope_id)
     .fetch_optional(&mut *tx)
     .await?;
-    let Some((kktp, policy)) = component else {
+    let Some((kktp, policy, study_group_id, subject)) = component else {
         return Err(AppError::not_found(
             "ACADEMIC_COMPONENT_NOT_FOUND",
             "Komponen penilaian tidak ditemukan pada ruang kerja ini.",
         ));
     };
+    ensure_teaches(&mut tx, &auth, teacher, study_group_id, &subject).await?;
     if !edutren_core::people::student_in_scope(&mut *tx, scope_type, scope_id, req.student_id)
         .await?
     {
@@ -779,7 +916,7 @@ pub async fn upsert_score(
         ));
     }
 
-    let row = write_score_in_tx(
+    let mut row = write_score_in_tx(
         &mut tx,
         &ScoreWrite {
             scope_type: scope_type.as_str(),
@@ -795,6 +932,35 @@ pub async fn upsert_score(
         },
         kktp,
         &policy,
+    )
+    .await?;
+    if mark.is_some() {
+        sqlx::query(
+            "UPDATE m_academic.grd_scores SET mark = $4
+             WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+        )
+        .bind(row.id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
+        .bind(mark)
+        .execute(&mut *tx)
+        .await?;
+        row.mark = mark.map(str::to_string);
+    }
+    record_change(
+        &mut tx,
+        &auth,
+        "grd_scores",
+        row.id,
+        "SCORE_SAVED",
+        None,
+        Some(json!({
+            "component_id": component_id,
+            "student_id": req.student_id,
+            "entered": req.score,
+            "score": row.score,
+            "status": row.status,
+        })),
     )
     .await?;
     tx.commit().await?;

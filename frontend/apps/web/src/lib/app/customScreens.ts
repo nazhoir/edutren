@@ -102,7 +102,8 @@ export const CUSTOM_SCREENS: Record<
 	"academic/setup": () => import("../modules/education/screens/AcademicSetup.svelte"),
 	"academic/subject-catalog": () => import("../modules/education/screens/SubjectCatalog.svelte"),
 	"academic/workload": smartScreen,
-	"academic/grading-policy": smartScreen,
+	"academic/grade-rules": () =>
+		import("../modules/education/screens/GradeRules.svelte"),
 	"academic/assessment": smartScreen,
 	"academic/gradebook": smartScreen,
 	"academic/report-periods": smartScreen,
@@ -118,6 +119,8 @@ export const DETAIL_PANELS: Record<
 	Loader<DetailPanelProps & Record<string, unknown>>
 > = {
 	// Dedicated hero detail panels
+	"academic/score-sheet": () =>
+		import("../modules/education/panels/ScoreSheetPanel.svelte"),
 	"academic/report-card": () =>
 		import("../modules/education/report-cards/ReportCardPanel.svelte"),
 	"letters/preview": () => import("../modules/governance/letters/LetterPrintPanel.svelte"),

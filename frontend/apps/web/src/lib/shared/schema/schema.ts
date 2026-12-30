@@ -41,6 +41,14 @@ Object.assign(TONES, {
 	...REVISION_TONES,
 });
 
+/** A column without a CHECK is generated as plain text; its fixed choices are declared by hand. */
+function adoptChoices(table: SchemaTable, declared: SchemaColumn) {
+	const column = table.columns.find(({ name }) => name === declared.name);
+	if (column?.kind !== "text" || column.enum || !declared.enum) return;
+	column.kind = "enum";
+	column.enum = declared.enum;
+}
+
 function build(): Record<string, SchemaTable> {
 	const out: Record<string, SchemaTable> = {};
 	for (const table of [
@@ -69,8 +77,8 @@ function build(): Record<string, SchemaTable> {
 		}
 		const names = new Set(existing.columns.map((column) => column.name));
 		for (const column of table.columns) {
-			if (names.has(column.name)) continue;
-			existing.columns.push({ ...column });
+			if (names.has(column.name)) adoptChoices(existing, column);
+			else existing.columns.push({ ...column });
 		}
 	}
 	for (const [name, cols] of [
@@ -80,8 +88,9 @@ function build(): Record<string, SchemaTable> {
 		const table = out[name];
 		if (!table) continue;
 		for (const col of cols as ExtColumnDef[]) {
-			if (!table.columns.some((existing) => existing.name === col.name))
-				table.columns.push({ ...col, target: col.target ?? true });
+			if (table.columns.some((existing) => existing.name === col.name))
+				adoptChoices(table, col);
+			else table.columns.push({ ...col, target: col.target ?? true });
 		}
 	}
 	for (const [name, spec] of Object.entries(STATUS_ENUMS)) {

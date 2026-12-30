@@ -21,6 +21,8 @@ use uuid::Uuid;
 
 #[derive(Debug, Serialize, FromRow)]
 pub struct HalaqahRow {
+    /// Semester the halaqah started in.
+    pub period_id: Option<Uuid>,
     pub id: Uuid,
     pub name: String,
     pub teacher_employee_id: Option<Uuid>,
@@ -87,7 +89,7 @@ async fn list_halaqahs(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let rows = sqlx::query_as::<_, HalaqahRow>(
-        "SELECT id, name, teacher_employee_id, schedule_label, status FROM m_boarding.pst_halaqahs
+        "SELECT id, name, teacher_employee_id, schedule_label, status, period_id FROM m_boarding.pst_halaqahs
          WHERE scope_type = $1 AND scope_id = $2 ORDER BY name",
     )
     .bind(scope_type.as_str())
@@ -109,7 +111,7 @@ async fn create_halaqah(
     let row = sqlx::query_as::<_, HalaqahRow>(
         "INSERT INTO m_boarding.pst_halaqahs (id, scope_type, scope_id, name, teacher_employee_id, schedule_label)
          VALUES ($1, $2, $3, $4, $5, $6)
-         RETURNING id, name, teacher_employee_id, schedule_label, status",
+         RETURNING id, name, teacher_employee_id, schedule_label, status, period_id",
     )
     .bind(Uuid::now_v7())
     .bind(scope_type.as_str())

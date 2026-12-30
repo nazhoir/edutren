@@ -27,6 +27,9 @@ pub struct ApplicantRequest {
     pub marital_status: Option<String>,
     pub spouse_name: Option<String>,
     pub highest_education: Option<String>,
+    /// School or university of `highest_education`.
+    #[serde(default)]
+    pub last_school_name: Option<String>,
     pub diploma_number: Option<String>,
     pub diploma_key: Option<String>,
     pub sd_diploma_key: Option<String>,
@@ -60,6 +63,7 @@ struct ConversionDetails {
     marital_status: Option<String>,
     spouse_name: Option<String>,
     highest_education: Option<String>,
+    last_school_name: Option<String>,
     diploma_number: Option<String>,
     diploma_key: Option<String>,
     sd_diploma_key: Option<String>,
@@ -211,8 +215,8 @@ pub async fn create(
         INSERT INTO m_recruitment.mod_applicants
             (id, scope_type, scope_id, full_name, email, phone, position, nik, birth_date, source,
              birth_place, gender, marital_status, spouse_name, highest_education,
-             diploma_number, diploma_key, sd_diploma_key)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+             diploma_number, diploma_key, sd_diploma_key, last_school_name)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
         "#,
     )
     .bind(id)
@@ -284,6 +288,12 @@ pub async fn create(
     )
     .bind(
         req.sd_diploma_key
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty()),
+    )
+    .bind(
+        req.last_school_name
             .as_deref()
             .map(str::trim)
             .filter(|s| !s.is_empty()),
@@ -371,7 +381,8 @@ pub async fn convert(
     let details: ConversionDetails = sqlx::query_as(
         r#"
         SELECT nik, birth_date, birth_place, gender, marital_status, spouse_name,
-               highest_education, diploma_number, diploma_key, sd_diploma_key
+               highest_education, diploma_number, diploma_key, sd_diploma_key,
+               last_school_name
         FROM m_recruitment.mod_applicants WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
@@ -388,6 +399,7 @@ pub async fn convert(
         marital_status: None,
         spouse_name: None,
         highest_education: None,
+        last_school_name: None,
         diploma_number: None,
         diploma_key: None,
         sd_diploma_key: None,
@@ -446,7 +458,6 @@ pub async fn convert(
             nik,
             full_name: applicant.full_name.clone(),
             birth_date,
-            education: Some(highest_education.clone()),
             position: Some(applicant.position.clone()),
             birth_place,
             gender,
@@ -479,6 +490,7 @@ pub async fn convert(
                     level: "SD/MI".to_string(),
                     year_in: None,
                     year_out: Some(graduation_year - 12),
+                    school_name: None,
                     diploma_number: None,
                     diploma_key: details.sd_diploma_key,
                 },
@@ -486,6 +498,7 @@ pub async fn convert(
                     level: highest_education,
                     year_in: Some(graduation_year - 4),
                     year_out: Some(graduation_year),
+                    school_name: details.last_school_name,
                     diploma_number: details.diploma_number,
                     diploma_key: details.diploma_key,
                 },

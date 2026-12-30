@@ -8,6 +8,11 @@ import { onMount } from "svelte";
 import { session } from "#lib";
 import { page } from "$app/state";
 import FunctionalRoleSelect from "../../../lib/app/data/FunctionalRoleSelect.svelte";
+import EducationPanel from "../../../lib/modules/hr/panels/EducationPanel.svelte";
+import {
+	categoryOfGtk,
+	FUNCTIONAL_POSITION_HINT,
+} from "../../../lib/shared/core/functionalRoles";
 import { dateId, dateTimeId } from "../../../lib/shared/core/format";
 import {
 	controlClass,
@@ -30,6 +35,8 @@ import {
 
 type Employee = {
 	id: string;
+	scope_type: string;
+	scope_id: string;
 	nik: string;
 	full_name: string;
 	birth_place: string | null;
@@ -54,6 +61,7 @@ type Employee = {
 	started_on: string | null;
 	appointed_on: string | null;
 	satminkal_type: string | null;
+	satminkal_id: string | null;
 	satminkal_name: string | null;
 	functional_position: string | null;
 	phone: string | null;
@@ -134,8 +142,20 @@ type OrgUnit = {
 };
 
 const id = $derived(page.params.id ?? "");
+/** The Foundation reads the employees of its institutions; each institution changes its own. */
+const ownRow = $derived.by(() => {
+	const active = session.activeContext;
+	if (!employee || !active) return true;
+	return (
+		employee.scope_id ===
+		(active.scope_type === "INSTITUTION"
+			? active.institution_id
+			: active.foundation_id)
+	);
+});
 const canWrite = $derived(
-	session.featureAccess("employees", undefined, "edit") !== false &&
+	ownRow &&
+		session.featureAccess("employees", undefined, "edit") !== false &&
 		(session.isSuperadmin || session.permissions.includes("HR_WRITE")),
 );
 
@@ -151,16 +171,19 @@ let skDocuments = $state<SkDocument[]>([]);
 let history = $state<History | null>(null);
 let positions = $state<Position[]>([]);
 let orgUnits = $state<OrgUnit[]>([]);
+/** Institutions to choose the Satminkal from; an institution workspace only has itself. */
+let institutions = $state<{ id: string; label: string }[]>([]);
+const ownInstitution = $derived(
+	session.activeContext?.scope_type === "INSTITUTION"
+		? session.activeContext
+		: null,
+);
 
 const EMPLOYEE_CLASSES = [
 	{ value: "YAYASAN", label: "Yayasan" },
 	{ value: "SATUAN_PENDIDIKAN", label: "Satuan pendidikan" },
 	{ value: "PERGURUAN_TINGGI", label: "Perguruan tinggi" },
 	{ value: "LAINNYA", label: "Lainnya" },
-];
-const WORKFORCE_CATEGORIES = [
-	{ value: "PENDIDIK", label: "Pendidik" },
-	{ value: "TENAGA_KEPENDIDIKAN", label: "Tenaga kependidikan" },
 ];
 const EMPLOYMENT_STATUSES = [
 	"GTY",
@@ -274,6 +297,16 @@ async function load() {
 	}
 }
 
+/** The last education follows the history; unsaved fields on the profile form stay. */
+async function refreshEducation() {
+	try {
+		const fresh = await apiData<Employee>(`/employees/${encodeURIComponent(id)}`);
+		if (employee) employee = { ...employee, education: fresh.education };
+	} catch {
+		// The profile is read again with the next save.
+	}
+}
+
 async function loadReferences() {
 	try {
 		const [positionRows, unitRows] = await Promise.all([
@@ -282,6 +315,10 @@ async function loadReferences() {
 		]);
 		positions = positionRows;
 		orgUnits = unitRows;
+		if (!ownInstitution)
+			institutions = await apiData<typeof institutions>(
+				"/refs/institutions?limit=100",
+			);
 	} catch {
 		// Optional reference; the form can still be filled in manually.
 	}
@@ -300,7 +337,6 @@ type ProfileForm = {
 	gender: string;
 	marital_status: string;
 	spouse_name: string;
-	education: string;
 	position: string;
 	gtk_type: string;
 	employment_type: string;
@@ -311,13 +347,13 @@ type ProfileForm = {
 	nidk: string;
 	nup: string;
 	employee_class: string;
-	workforce_category: string;
 	employment_status: string;
 	functional_role: string;
 	functional_position: string;
 	started_on: string;
 	appointed_on: string;
 	satminkal_type: string;
+	satminkal_id: string;
 	satminkal_name: string;
 	phone: string;
 	email: string;
@@ -334,7 +370,6 @@ function blankProfile(): ProfileForm {
 		gender: "",
 		marital_status: "",
 		spouse_name: "",
-		education: "",
 		position: "",
 		gtk_type: "",
 		employment_type: "",
@@ -345,13 +380,13 @@ function blankProfile(): ProfileForm {
 		nidk: "",
 		nup: "",
 		employee_class: "",
-		workforce_category: "",
 		employment_status: "",
 		functional_role: "",
 		functional_position: "",
 		started_on: "",
 		appointed_on: "",
 		satminkal_type: "",
+		satminkal_id: "",
 		satminkal_name: "",
 		phone: "",
 		email: "",
@@ -368,7 +403,6 @@ function resetForms(row: Employee | null) {
 		gender: row.gender ?? "",
 		marital_status: row.marital_status ?? "",
 		spouse_name: row.spouse_name ?? "",
-		education: row.education ?? "",
 		position: row.position ?? "",
 		gtk_type: row.gtk_type ?? "",
 		employment_type: row.employment_type ?? "",
@@ -379,13 +413,15 @@ function resetForms(row: Employee | null) {
 		nidk: row.nidk ?? "",
 		nup: row.nup ?? "",
 		employee_class: row.employee_class ?? "",
-		workforce_category: row.workforce_category ?? "",
 		employment_status: row.employment_status ?? "",
 		functional_role: row.functional_role ?? "",
 		functional_position: row.functional_position ?? "",
 		started_on: row.started_on ?? "",
 		appointed_on: row.appointed_on ?? "",
-		satminkal_type: row.satminkal_type ?? "",
+		// Older rows may name a Foundation, which is not a Satminkal.
+		satminkal_type:
+			row.satminkal_type === "FOUNDATION" ? "" : (row.satminkal_type ?? ""),
+		satminkal_id: row.satminkal_id ?? "",
 		satminkal_name: row.satminkal_name ?? "",
 		phone: row.phone ?? "",
 		email: row.email ?? "",
@@ -409,7 +445,6 @@ async function saveProfile() {
 			["gender", "gender"],
 			["marital_status", "marital_status"],
 			["spouse_name", "spouse_name"],
-			["education", "education"],
 			["position", "position"],
 			["gtk_type", "gtk_type"],
 			["employment_type", "employment_type"],
@@ -420,14 +455,11 @@ async function saveProfile() {
 			["nidk", "nidk"],
 			["nup", "nup"],
 			["employee_class", "employee_class"],
-			["workforce_category", "workforce_category"],
 			["employment_status", "employment_status"],
 			["functional_role", "functional_role"],
 			["functional_position", "functional_position"],
 			["started_on", "started_on"],
 			["appointed_on", "appointed_on"],
-			["satminkal_type", "satminkal_type"],
-			["satminkal_name", "satminkal_name"],
 			["phone", "phone"],
 			["email", "email"],
 		];
@@ -435,6 +467,29 @@ async function saveProfile() {
 			const next = current[formKey];
 			const prev = (original[rowKey] as string | null | undefined) ?? "";
 			if (next !== prev) payload[formKey] = next === "" ? null : next;
+		}
+		if (current.satminkal_type === "EXTERNAL") {
+			if (!current.satminkal_name.trim()) {
+				error = "Nama instansi wajib diisi untuk Satminkal eksternal.";
+				return;
+			}
+			if (
+				original.satminkal_type !== "EXTERNAL" ||
+				current.satminkal_name.trim() !== original.satminkal_name
+			) {
+				payload.satminkal_type = "EXTERNAL";
+				payload.satminkal_name = current.satminkal_name.trim();
+			}
+		} else if (current.satminkal_type === "INSTITUTION") {
+			// The server reads the name from the institution itself.
+			if (
+				original.satminkal_type !== "INSTITUTION" ||
+				(current.satminkal_id && current.satminkal_id !== original.satminkal_id)
+			) {
+				payload.satminkal_type = "INSTITUTION";
+				payload.satminkal_id =
+					(ownInstitution?.institution_id ?? current.satminkal_id) || null;
+			}
 		}
 		if (
 			current.data_verification_status !== original.data_verification_status
@@ -890,6 +945,13 @@ const issuedAssignments = $derived(
 		Memuat data pegawai…
 	</div>
 {:else if employee}
+	{#if !ownRow}
+		<div class="mb-4">
+			<Banner tone="info" icon="lock">
+				Pegawai ini dikelola lembaganya. Yayasan hanya dapat melihat datanya.
+			</Banner>
+		</div>
+	{/if}
 	<section class="mb-5 grid grid-cols-2 gap-3 rounded-xl border border-slate-200 bg-white p-4 lg:grid-cols-4">
 		<div>
 			<p class="text-xs text-slate-500">Status hidup</p>
@@ -914,6 +976,7 @@ const issuedAssignments = $derived(
 	<Tabs
 		tabs={[
 			{ key: "biodata", label: "Biodata & klasifikasi" },
+			{ key: "pendidikan", label: "Riwayat pendidikan" },
 			{ key: "penugasan", label: "Penugasan", count: assignments.length },
 			{ key: "sk", label: "SK", count: skDocuments.length },
 			{ key: "riwayat", label: "Riwayat" },
@@ -948,8 +1011,8 @@ const issuedAssignments = $derived(
 			<section class="rounded-xl border border-slate-200 bg-white p-5">
 				<h2 class="text-base font-semibold text-slate-900">Klasifikasi kepegawaian</h2>
 				<p class="mt-1 text-sm text-slate-600">
-					Lima atribut terpisah: jenis pegawai, kategori tenaga kerja, peran fungsional,
-					status kepegawaian, dan status hidup.
+					Kategori tenaga kerja mengikuti Jenis GTK. Status hidup diubah lewat tombol Ubah
+					status.
 				</p>
 				<div class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
 					<label class={fieldLabelClass}>
@@ -962,13 +1025,17 @@ const issuedAssignments = $derived(
 						</select>
 					</label>
 					<label class={fieldLabelClass}>
-						<span class={fieldLabelTextClass}>Kategori tenaga kerja</span>
-						<select class={controlClass} bind:value={profileForm.workforce_category} disabled={!canWrite}>
-							<option value="">— Belum ditetapkan —</option>
-							{#each WORKFORCE_CATEGORIES as option (option.value)}
-								<option value={option.value}>{option.label}</option>
-							{/each}
+						<span class={fieldLabelTextClass}>Jenis GTK</span>
+						<select class={controlClass} bind:value={profileForm.gtk_type} disabled={!canWrite}>
+							<option value="">Tidak diisi</option>
+							<option value="GURU">Guru</option>
+							<option value="TENDIK">Tenaga kependidikan</option>
 						</select>
+						{#if profileForm.gtk_type}
+							<span class="text-xs font-normal text-slate-500">
+								Kategori tenaga kerja: {enumLabel(categoryOfGtk(profileForm.gtk_type))}
+							</span>
+						{/if}
 					</label>
 					<label class={fieldLabelClass}>
 						<span class={fieldLabelTextClass}>Status kepegawaian</span>
@@ -979,7 +1046,12 @@ const issuedAssignments = $derived(
 							{/each}
 						</select>
 					</label>
-					<FunctionalRoleSelect bind:value={profileForm.functional_role} disabled={!canWrite} />
+					<FunctionalRoleSelect bind:value={profileForm.functional_role} gtkType={profileForm.gtk_type} disabled={!canWrite} />
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>Jabatan fungsional</span>
+						<input class={controlClass} bind:value={profileForm.functional_position} disabled={!canWrite} />
+						<span class="text-xs font-normal text-slate-500">{FUNCTIONAL_POSITION_HINT}</span>
+					</label>
 					<label class={fieldLabelClass}>
 						<span class={fieldLabelTextClass}>Mulai bekerja</span>
 						<input type="date" class={controlClass} bind:value={profileForm.started_on} disabled={!canWrite} />
@@ -991,16 +1063,39 @@ const issuedAssignments = $derived(
 					<label class={fieldLabelClass}>
 						<span class={fieldLabelTextClass}>Jenis Satminkal</span>
 						<select class={controlClass} bind:value={profileForm.satminkal_type} disabled={!canWrite}>
-							<option value="">Tidak diisi</option>
-							<option value="FOUNDATION">Yayasan</option>
+							{#if !profileForm.satminkal_type}<option value="">Belum ditetapkan</option>{/if}
 							<option value="INSTITUTION">Lembaga</option>
 							<option value="EXTERNAL">Instansi eksternal</option>
 						</select>
 					</label>
-					<label class={fieldLabelClass}>
-						<span class={fieldLabelTextClass}>Nama Satminkal</span>
-						<input class={controlClass} bind:value={profileForm.satminkal_name} disabled={!canWrite} />
-					</label>
+					{#if profileForm.satminkal_type === "EXTERNAL"}
+						<label class={fieldLabelClass}>
+							<span class={fieldLabelTextClass}>Nama instansi Satminkal</span>
+							<input class={controlClass} maxlength="200" bind:value={profileForm.satminkal_name} disabled={!canWrite} />
+						</label>
+					{:else if profileForm.satminkal_type === "INSTITUTION" && canWrite && !ownInstitution}
+						<label class={fieldLabelClass}>
+							<span class={fieldLabelTextClass}>Satminkal</span>
+							<select class={controlClass} bind:value={profileForm.satminkal_id}>
+								<option value="">— Pilih lembaga —</option>
+								{#each institutions as row (row.id)}
+									<option value={row.id}>{row.label}</option>
+								{/each}
+							</select>
+						</label>
+					{:else if profileForm.satminkal_type === "INSTITUTION"}
+						<label class={fieldLabelClass}>
+							<span class={fieldLabelTextClass}>Satminkal</span>
+							<input
+								class={controlClass}
+								value={employee.satminkal_type === "INSTITUTION"
+									? (employee.satminkal_name ?? "")
+									: (ownInstitution?.workspace_name ?? "")}
+								disabled
+							/>
+							<span class="text-xs font-normal text-slate-500">Terisi otomatis dari lembaga.</span>
+						</label>
+					{/if}
 					<label class={fieldLabelClass}>
 						<span class={fieldLabelTextClass}>Verifikasi data</span>
 						<select class={controlClass} bind:value={profileForm.data_verification_status} disabled={!canWrite}>
@@ -1050,20 +1145,13 @@ const issuedAssignments = $derived(
 						<input class={controlClass} bind:value={profileForm.spouse_name} disabled={!canWrite} />
 					</label>
 					<label class={fieldLabelClass}>
-						<span class={fieldLabelTextClass}>Jenis GTK</span>
-						<select class={controlClass} bind:value={profileForm.gtk_type} disabled={!canWrite}>
-							<option value="">Tidak diisi</option>
-							<option value="GURU">Guru</option>
-							<option value="TENDIK">Tenaga kependidikan</option>
-						</select>
-					</label>
-					<label class={fieldLabelClass}>
 						<span class={fieldLabelTextClass}>Jabatan (data lama)</span>
 						<input class={controlClass} bind:value={profileForm.position} disabled={!canWrite} />
 					</label>
 					<label class={fieldLabelClass}>
 						<span class={fieldLabelTextClass}>Pendidikan terakhir</span>
-						<input class={controlClass} bind:value={profileForm.education} disabled={!canWrite} />
+						<input class={controlClass} value={employee.education ?? "—"} disabled />
+						<span class="text-xs font-normal text-slate-500">Diambil dari tab Riwayat pendidikan.</span>
 					</label>
 					<label class={fieldLabelClass}>
 						<span class={fieldLabelTextClass}>Telepon</span>
@@ -1107,6 +1195,8 @@ const issuedAssignments = $derived(
 				{/if}
 			</section>
 		</form>
+	{:else if tab === "pendidikan"}
+		<EducationPanel employeeId={id} {canWrite} onChange={() => void refreshEducation()} />
 	{:else if tab === "penugasan"}
 		<section class="rounded-xl border border-slate-200 bg-white">
 			<div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-3">

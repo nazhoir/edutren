@@ -139,11 +139,14 @@ pub async fn create_extracurricular(
 pub struct CreateOrgRequest {
     pub name: String,
     pub org_type: String,
+    /// Empty: the current academic year.
+    #[serde(default)]
     pub period_label: String,
 }
 
 #[derive(Debug, Serialize, FromRow)]
 pub struct OrgRow {
+    pub period_id: Option<Uuid>,
     pub id: Uuid,
     pub name: String,
     pub org_type: String,
@@ -163,7 +166,7 @@ pub async fn list_orgs(
     // period_label DESC, name ASC, id ASC: the cursor is compared part by part.
     let rows = sqlx::query_as::<_, OrgRow>(
         r#"
-        SELECT id, name, org_type, period_label, created_at
+        SELECT id, name, org_type, period_label, period_id, created_at
         FROM m_student_affairs.saf_student_orgs
         WHERE scope_type = $1 AND scope_id = $2
           AND ($3::uuid IS NULL OR period_label < (
@@ -211,7 +214,15 @@ pub async fn create_org(
         None,
         "Nilai tidak dikenal.",
     )?;
-    let period_label = clean_text(&req.period_label, 40).ok_or_else(|| {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let period_label = if req.period_label.trim().is_empty() {
+        // Without a period the organisation serves the current academic year.
+        edutren_core::refs::current_academic_year(&state.pool, scope_type.as_str(), scope_id)
+            .await?
+    } else {
+        clean_text(&req.period_label, 40)
+    }
+    .ok_or_else(|| {
         invalid(
             "period_label",
             "SAF_PERIOD_INVALID",
@@ -220,7 +231,6 @@ pub async fn create_org(
             &req.period_label,
         )
     })?;
-    let (scope_type, scope_id) = auth.active_module_scope()?;
     let id = Uuid::now_v7();
     let inserted = sqlx::query(
         r#"
@@ -245,7 +255,7 @@ pub async fn create_org(
         ));
     }
     let row = sqlx::query_as::<_, OrgRow>(
-        "SELECT id, name, org_type, period_label, created_at FROM m_student_affairs.saf_student_orgs WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+        "SELECT id, name, org_type, period_label, period_id, created_at FROM m_student_affairs.saf_student_orgs WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
     )
     .bind(id)
     .bind(scope_type.as_str())

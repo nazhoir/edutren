@@ -40,6 +40,8 @@ while IFS= read -r file; do
     backend/migrations/*)
       backend_full=true
       migrations_changed=true ;;
+    infra/postgres/*)
+      backend_full=true ;;
     backend/crates/edutren-core/* | backend/crates/edutren-shared/* | backend/crates/edutren-auth/* \
     | backend/crates/edutren-licensing/* | backend/crates/edutren-modhost/* \
     | backend/crates/edutren-identity/* | backend/crates/edutren-module-gateway/* | backend/crates/edutren-api/* | backend/crates/module-host/* | backend/bins/* | backend/tests/*)

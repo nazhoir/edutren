@@ -202,6 +202,51 @@ jobs:
         env:
           APP_MODE: migrate
 
+  # The tenant suite again with the roles of a real installation: edutren_app (subject to RLS)
+  # runs the queries, edutren_migrator owns the schema. The superuser of the job above ignores
+  # RLS policies, so rows hidden from the application would go unnoticed there.
+  backend-prod-roles:
+    runs-on: ubuntu-latest
+    needs: detect-changes
+    if: needs.detect-changes.outputs.backend_any == 'true'
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: edutren
+          POSTGRES_PASSWORD: edutren_dev_password
+          POSTGRES_DB: edutren_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U edutren -d edutren_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://edutren_app:ci_only_app_password@localhost:5432/edutren_test
+      EDUTREN_TEST_MIGRATE_URL: postgres://edutren_migrator:ci_only_migrator_password@localhost:5432/edutren_test
+      JWT_ACCESS_SECRET: ci_only_access_secret_at_least_32_bytes_long
+      JWT_REFRESH_SECRET: ci_only_refresh_secret_at_least_32_bytes_long
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend
+      - name: Create the database roles
+        run: sh infra/postgres/init-rls-roles.sh
+        env:
+          PGHOST: localhost
+          PGPASSWORD: edutren_dev_password
+          POSTGRES_USER: edutren
+          POSTGRES_DB: edutren_test
+          EDUTREN_APP_PASSWORD: ci_only_app_password
+          EDUTREN_MIGRATOR_PASSWORD: ci_only_migrator_password
+      - name: Tenant tests as the application role
+        working-directory: backend
+        run: cargo test -p edutren-tenant-tests --no-fail-fast
+
   frontend:
     runs-on: ubuntu-latest
     needs: detect-changes

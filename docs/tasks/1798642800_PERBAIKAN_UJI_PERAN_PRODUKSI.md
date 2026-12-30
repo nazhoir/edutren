@@ -33,5 +33,8 @@ Lingkungan: PostgreSQL 16 lokal sementara (produksi 17).
 | `auth_policy`, `mfa_totp`, `personal_data`, `portal_and_shop` bersamaan, 3 kali | lulus semua |
 | `make check` | OK |
 
-## Catatan
-- CI menjalankan suite tenant hanya sebagai superuser, sehingga kegagalan RLS seperti ini tidak terlihat di sana.
+## Uji Peran Produksi di CI (disetujui pemilik 2026-12-31)
+- Job `backend-prod-roles` di `.github/workflows/ci.yml`: suite tenant dijalankan sebagai `edutren_app`, migrasi sebagai `edutren_migrator`. Peran dibuat oleh `infra/postgres/init-rls-roles.sh`, skrip yang sama dengan pemasangan Docker.
+- Berjalan pada setiap perubahan backend, termasuk perubahan satu modul saja, dan pada perubahan `infra/postgres/`.
+- Dicoba lokal dengan langkah yang sama di server PostgreSQL 16 baru: `cargo test -p edutren-tenant-tests --no-fail-fast` lulus semua. Dengan kebijakan RLS lama dipasang kembali, `password_reset` dan `cross_tenant` gagal seperti seharusnya.
+- Belum dijalankan di GitHub: CI berjalan pada pull request atau push ke `main`.

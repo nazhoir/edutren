@@ -19,6 +19,7 @@ const {
 	showPageNumbers = false,
 	pageNumberLabel = "Halaman 1",
 	fitHeight = false,
+	preview = true,
 }: {
 	layout: ResolvedLayout;
 	children: Snippet;
@@ -33,6 +34,8 @@ const {
 	pageNumberLabel?: string;
 	/** Paper from a roll: the page ends where the content ends. */
 	fitHeight?: boolean;
+	/** Off when the page already shows the content its own way; only the printed copy is made. */
+	preview?: boolean;
 } = $props();
 
 const MM = 96 / 25.4;
@@ -100,6 +103,7 @@ function portal(node: HTMLElement) {
 	</div>
 {/snippet}
 
+{#if preview}
 <div class="rounded-xl border border-slate-200 bg-slate-100 p-2 sm:p-4">
 	<div class="w-full" bind:clientWidth={available}></div>
 	<div
@@ -119,6 +123,7 @@ function portal(node: HTMLElement) {
 		</div>
 	</div>
 </div>
+{/if}
 
 <div class="edutren-print-root" use:portal aria-hidden="true">
 	{@render paper(false)}
@@ -202,8 +207,10 @@ function portal(node: HTMLElement) {
 	:global(.edutren-print-root) {
 		display: none;
 	}
+	/* This stylesheet stays loaded after the sheet is gone. Without `:has`, a page that prints itself
+	   would then come out blank. */
 	@media print {
-		:global(body > *:not(.edutren-print-root)) {
+		:global(body:has(> .edutren-print-root) > *:not(.edutren-print-root)) {
 			display: none !important;
 		}
 		:global(.edutren-print-root) {

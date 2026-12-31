@@ -1,12 +1,18 @@
 <script lang="ts">
-// Printable leave permit card for `edu_leave_permits`. The QR opens this permit, so the gate
+// Printable leave permit card for `edu_leave_permits`; only the card goes on paper. The QR opens this permit, so the gate
 // officer sees its current status and can record the return from their own phone.
+import { onMount } from "svelte";
+import { session } from "#lib";
 import { page } from "$app/state";
+import { loadPrintProfile } from "../../../print/loadProfile";
+import PrintSheet from "../../../print/PrintSheet.svelte";
+import { defaultProfile, resolveLayout } from "../../../print/profile";
 import { dateTimeShortId } from "../../../shared/core/format";
 import type { Row } from "../../../shared/core/index";
+import { enumLabel } from "../../../shared/core/labels";
 import { Button } from "../../../shared/ui/index";
 import QrCode from "../../../shared/ui/QrCode.svelte";
-import { relationLabel } from "../../../app/data/relationLabels.svelte";
+import { relationLabel, relationPending } from "../../../app/data/relationLabels.svelte";
 import { viewHref } from "../../../app/viewSlugs";
 
 const { code, viewKey, row }: { code: string; viewKey: string; row: Row } =
@@ -16,6 +22,20 @@ const usable = $derived(row.status === "APPROVED");
 const student = $derived(
 	relationLabel("mod_students", row.student_id) ?? "Santri",
 );
+const naming = $derived(relationPending("mod_students", row.student_id));
+const facts = $derived([
+	["Nama", student],
+	...(row.kind ? [["Jenis", enumLabel(row.kind)]] : []),
+	["Keperluan", String(row.purpose ?? "–")],
+	["Mulai izin", row.starts_at ? dateTimeShortId(row.starts_at) : "–"],
+	["Batas kembali", row.ends_at ? dateTimeShortId(row.ends_at) : "–"],
+]);
+
+let profile = $state(defaultProfile());
+const layout = $derived(resolveLayout(profile, "general"));
+onMount(async () => {
+	profile = await loadPrintProfile();
+});
 </script>
 
 <section class="space-y-4 rounded-xl border border-slate-200 bg-white p-5">
@@ -29,7 +49,7 @@ const student = $derived(
 			</p>
 		</div>
 		{#if usable}
-			<Button size="sm" variant="secondary" icon="printer" onclick={() => window.print()}>Cetak kartu</Button>
+			<Button size="sm" variant="secondary" icon="printer" disabled={naming} onclick={() => window.print()}>Cetak kartu</Button>
 		{/if}
 	</div>
 	{#if usable}
@@ -46,3 +66,71 @@ const student = $derived(
 		</div>
 	{/if}
 </section>
+
+{#if usable}
+	<PrintSheet {layout} letterhead={false} preview={false}>
+		<div class="permit">
+			<div class="head">
+				<strong>{session.activeContext?.workspace_name ?? ""}</strong>
+				<span>KARTU IZIN</span>
+			</div>
+			<div class="body">
+				<div class="qr"><QrCode value={link} label={`Kode QR izin ${student}`} /></div>
+				<table>
+					<tbody>
+						{#each facts as [name, value] (name)}
+							<tr><td class="name">{name}</td><td class:strong={name === "Nama" || name === "Batas kembali"}>{value}</td></tr>
+						{/each}
+					</tbody>
+				</table>
+			</div>
+			<p class="note">Tunjukkan kartu ini kepada petugas gerbang saat keluar dan saat kembali.</p>
+		</div>
+	</PrintSheet>
+{/if}
+
+<style>
+	/* One card to cut out, the same size on every paper that is wide enough. */
+	.permit {
+		box-sizing: border-box;
+		width: 100%;
+		max-width: 130mm;
+		border: 0.3mm solid #000;
+		border-radius: 2mm;
+		padding: 4mm;
+		font-size: 10pt;
+		line-height: 1.35;
+		break-inside: avoid;
+	}
+	.head {
+		display: flex;
+		justify-content: space-between;
+		gap: 4mm;
+		border-bottom: 0.3mm solid #000;
+		padding-bottom: 2mm;
+		margin-bottom: 3mm;
+	}
+	.body {
+		display: flex;
+		gap: 4mm;
+		align-items: center;
+	}
+	.qr {
+		width: 36mm;
+		flex-shrink: 0;
+	}
+	td {
+		padding: 0.5mm 0;
+		vertical-align: top;
+	}
+	.name {
+		width: 26mm;
+	}
+	.strong {
+		font-weight: 700;
+	}
+	.permit .note {
+		margin: 3mm 0 0;
+		font-size: 8.5pt;
+	}
+</style>

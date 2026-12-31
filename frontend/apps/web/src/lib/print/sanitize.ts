@@ -156,17 +156,23 @@ export const MERGE_FIELDS = [
 ] as const;
 
 /**
- * Fills `{{field}}` and `{field}` placeholders. Values are escaped; unknown fields stay
+ * Fills `{{field}}` and `{field}` placeholders in HTML. Values are escaped; unknown fields stay
  * visible so the writer notices them in the preview.
  */
-export function fillMergeFields(html: string, values: Record<string, string>): string {
-	return html
-		.replace(/\{\{\s*([a-z_]+)\s*\}\}/g, (whole, key: string) => {
-			const value = values[key];
-			return value === undefined || value === "" ? whole : escapeText(value);
-		})
-		.replace(/\{([a-z_]+)\}/g, (whole, key: string) => {
-			const value = values[key];
-			return value === undefined || value === "" ? whole : escapeText(value);
-		});
+export const fillMergeFields = (html: string, values: Record<string, string>): string =>
+	fillPlaceholders(html, values, escapeText);
+
+/** The same for plain text, which Svelte escapes itself. */
+export const fillMergeText = (text: string, values: Record<string, string>): string =>
+	fillPlaceholders(text, values, (value) => value);
+
+function fillPlaceholders(
+	source: string,
+	values: Record<string, string>,
+	write: (value: string) => string,
+): string {
+	const fill = (whole: string, key: string) => (values[key] ? write(values[key]) : whole);
+	return source
+		.replace(/\{\{\s*([a-z_]+)\s*\}\}/g, fill)
+		.replace(/\{([a-z_]+)\}/g, fill);
 }

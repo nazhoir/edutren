@@ -81,12 +81,12 @@ export const mayRead = (rights: Rights, table: string): boolean =>
 /** False when `table` belongs to an optional module this workspace has not installed. */
 export function installed(rights: Rights, table: string): boolean {
 	const facet = facetOfTable(table);
-	return (
-		!facet ||
-		rights.enabledModules.length === 0 ||
-		rights.enabledModules.includes(facet)
-	);
+	return !facet || enabled(rights, facet);
 }
+
+/** Is a module switched on in this workspace? Not loaded yet counts as yes. */
+export const enabled = (rights: Rights, module: string): boolean =>
+	rights.enabledModules.length === 0 || rights.enabledModules.includes(module);
 
 /**
  * Not loaded yet counts as allowed, so buttons do not flicker away; the server stays the judge.

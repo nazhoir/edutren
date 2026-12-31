@@ -240,7 +240,7 @@ async fn people_of_another_school_are_refused() {
         ),
         (
             "/installments",
-            json!({"title": "SPP", "total_minor": 100, "installment_count": 2, "first_due_on": day}),
+            json!({"title": "SPP", "total_minor": 10_000, "installment_count": 2, "first_due_on": day}),
             "payer_person_id",
             ours.boy,
             theirs.boy,

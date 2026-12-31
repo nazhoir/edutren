@@ -7,17 +7,18 @@ import type { Snippet } from "svelte";
 import Letterhead from "./Letterhead.svelte";
 import { pageRule, type ResolvedLayout } from "./profile";
 
-const {
+let {
 	layout,
 	children,
 	letterhead = true,
 	label = "Pratinjau cetak",
 	maxScale = 1,
 	zoom = 1,
+	paged = false,
 	headerText = "",
 	footerText = "",
 	showPageNumbers = false,
-	pageNumberLabel = "Halaman 1",
+	pages = $bindable(1),
 	fitHeight = false,
 	preview = true,
 }: {
@@ -28,10 +29,14 @@ const {
 	label?: string;
 	maxScale?: number;
 	zoom?: number;
+	/** Cut the content into pages here instead of leaving that to the browser: preview and paper then
+	 *  break at the same place, and every page can carry the texts below and its number. */
+	paged?: boolean;
 	headerText?: string;
 	footerText?: string;
 	showPageNumbers?: boolean;
-	pageNumberLabel?: string;
+	/** How many pages the content takes; only counted when `paged`. */
+	pages?: number;
 	/** Paper from a roll: the page ends where the content ends. */
 	fitHeight?: boolean;
 	/** Off when the page already shows the content its own way; only the printed copy is made. */
@@ -47,9 +52,12 @@ const baseScale = $derived(
 	available > 0 ? Math.min(maxScale, (available - 2) / paperWidth) : 1,
 );
 const scale = $derived(Math.max(0.25, Math.min(2, baseScale * zoom)));
-const page = $derived(
-	fitHeight && rollHeight ? { ...layout, heightMm: Math.ceil(rollHeight / MM) + 1 } : layout,
-);
+const page = $derived.by(() => {
+	// Pages cut here hold their own margins.
+	if (paged) return { ...layout, margin: { top: 0, right: 0, bottom: 0, left: 0 } };
+	if (fitHeight && rollHeight) return { ...layout, heightMm: Math.ceil(rollHeight / MM) + 1 };
+	return layout;
+});
 // The preview is hidden while printing and then measures 0, which is no valid paper size.
 $effect(() => {
 	if (paperHeight > 0) rollHeight = paperHeight;
@@ -62,8 +70,44 @@ const styleTag = $derived(
  *  is a little shorter: a rounding difference must not start an empty page. */
 function minHeight(screen: boolean): string | undefined {
 	if (fitHeight) return undefined;
-	const { top, bottom } = layout.margin;
-	return `${screen ? layout.heightMm : Math.max(0, layout.heightMm - top - bottom - 0.5)}mm`;
+	return `${screen ? layout.heightMm : textHeight}mm`;
+}
+
+/** The part of the page inside its margins. */
+const textWidth = $derived(Math.max(1, layout.widthMm - layout.margin.left - layout.margin.right));
+const textHeight = $derived(
+	Math.max(0, layout.heightMm - layout.margin.top - layout.margin.bottom - 0.5),
+);
+
+/** Between two pages of the flow; wider than what may stick out of a page, such as a stamp. */
+const PAGE_GAP_MM = 60;
+
+/** Counts the pages of a flow again whenever its content or its paper changes. */
+function countPages(flow: HTMLElement) {
+	let frame = 0;
+	const count = () => {
+		frame = 0;
+		const gap = PAGE_GAP_MM * MM;
+		if (flow.clientWidth)
+			pages = Math.max(1, Math.round((flow.scrollWidth + gap) / (flow.clientWidth + gap)));
+	};
+	const again = () => {
+		frame ||= requestAnimationFrame(count);
+	};
+	const content = new MutationObserver(again);
+	content.observe(flow, { subtree: true, childList: true, characterData: true, attributes: true });
+	const size = new ResizeObserver(again);
+	size.observe(flow);
+	flow.addEventListener("load", again, true);
+	void document.fonts?.ready.then(again);
+	return {
+		destroy() {
+			cancelAnimationFrame(frame);
+			content.disconnect();
+			size.disconnect();
+			flow.removeEventListener("load", again, true);
+		},
+	};
 }
 
 function portal(node: HTMLElement) {
@@ -81,34 +125,75 @@ function portal(node: HTMLElement) {
 	{@html styleTag}
 </svelte:head>
 
-{#snippet paper(screen: boolean)}
+{#snippet body()}
+	{#if letterhead && layout.letterhead}
+		<Letterhead letterhead={layout.letterhead} />
+	{/if}
+	<div class="sheet-body">
+		{@render children()}
+	</div>
+{/snippet}
+
+<!-- One page of the flow. Every page holds the whole flow and shows its own part of it. -->
+{#snippet leaf(index: number, counting = false)}
 	<div
 		class="sheet"
 		style:font-family={layout.fontStack}
 		style:font-size="{layout.fontSizePt}pt"
 		style:line-height={layout.lineHeight}
-		style:width={screen ? `${layout.widthMm}mm` : undefined}
-		style:min-height={minHeight(screen)}
-		style:padding={screen
-			? `${layout.margin.top}mm ${layout.margin.right}mm ${layout.margin.bottom}mm ${layout.margin.left}mm`
-			: undefined}
+		style:width="{textWidth}mm"
+		style:height="{textHeight}mm"
+		style:margin="{layout.margin.top}mm {layout.margin.right}mm 0 {layout.margin.left}mm"
 	>
 		{#if headerText}
 			<div class="sheet-running-header">{headerText}</div>
 		{/if}
-		{#if letterhead && layout.letterhead}
-			<Letterhead letterhead={layout.letterhead} />
-		{/if}
-		<div class="sheet-body">
-			{@render children()}
+		<div class="leaf-window">
+			{#if counting}
+				<div class="leaf-flow" style:column-gap="{PAGE_GAP_MM}mm" use:countPages>{@render body()}</div>
+			{:else}
+				<div
+					class="leaf-flow"
+					style:column-gap="{PAGE_GAP_MM}mm"
+					style:left="{-index * (textWidth + PAGE_GAP_MM)}mm"
+				>{@render body()}</div>
+			{/if}
 		</div>
 		{#if footerText || showPageNumbers}
 			<div class="sheet-running-footer">
 				<span>{footerText}</span>
-				{#if showPageNumbers}<span>{pageNumberLabel}</span>{/if}
+				{#if showPageNumbers}<span class="shrink-0">Halaman {index + 1} dari {pages}</span>{/if}
 			</div>
 		{/if}
 	</div>
+{/snippet}
+
+{#snippet paper(screen: boolean)}
+	{#if paged}
+		{#each { length: pages }, index (index)}
+			<div
+				class="leaf {screen ? 'mb-4 shadow-md last:mb-0' : ''}"
+				style:width="{layout.widthMm}mm"
+				style:height="{screen ? layout.heightMm : layout.heightMm - 0.5}mm"
+			>
+				{@render leaf(index)}
+			</div>
+		{/each}
+	{:else}
+		<div
+			class="sheet"
+			style:font-family={layout.fontStack}
+			style:font-size="{layout.fontSizePt}pt"
+			style:line-height={layout.lineHeight}
+			style:width={screen ? `${layout.widthMm}mm` : undefined}
+			style:min-height={minHeight(screen)}
+			style:padding={screen
+				? `${layout.margin.top}mm ${layout.margin.right}mm ${layout.margin.bottom}mm ${layout.margin.left}mm`
+				: undefined}
+		>
+			{@render body()}
+		</div>
+	{/if}
 {/snippet}
 
 {#if preview}
@@ -122,7 +207,7 @@ function portal(node: HTMLElement) {
 		aria-label={label}
 	>
 		<div
-			class="origin-top-left shadow-md"
+			class="origin-top-left {paged ? '' : 'shadow-md'}"
 			style:transform="scale({scale})"
 			style:width="{paperWidth}px"
 			bind:clientHeight={paperHeight}
@@ -136,6 +221,13 @@ function portal(node: HTMLElement) {
 <div class="edutren-print-root" use:portal aria-hidden="true">
 	{@render paper(false)}
 </div>
+
+{#if paged}
+	<!-- Laid out but never seen: the preview may be hidden, and the printed copy has no size on screen. -->
+	<div class="edutren-page-count" use:portal aria-hidden="true" inert>
+		{@render leaf(0, true)}
+	</div>
+{/if}
 
 <style>
 	.sheet {
@@ -166,6 +258,44 @@ function portal(node: HTMLElement) {
 	.sheet-body {
 		flex: 1;
 	}
+	/* The whole paper, margins included, on screen and in print. What lies outside it must not count
+	   as overflow: the browser would shrink the print to make it fit. */
+	.leaf {
+		display: flow-root;
+		overflow: hidden;
+		background: #fff;
+		break-inside: avoid;
+	}
+	.leaf:not(:last-child) {
+		break-after: page;
+	}
+	.leaf-window {
+		position: relative;
+		flex: 1;
+		min-height: 0;
+		/* A stamp may stick out of the text; the next page of the flow may not show. */
+		clip-path: inset(-10mm -25mm -5mm);
+	}
+	.leaf-flow {
+		position: absolute;
+		top: 0;
+		left: 0;
+		width: 100%;
+		height: 100%;
+		columns: 1;
+		column-fill: auto;
+	}
+	/* A browser repeats these on every page, but only in print: the pages would then hold less than
+	   was counted on screen, and the end of the document would be lost. */
+	.leaf-flow :global(:is(thead, tfoot)) {
+		display: table-row-group;
+	}
+	:global(.edutren-page-count) {
+		position: fixed;
+		top: 0;
+		left: -9999px;
+		visibility: hidden;
+	}
 	.sheet-running-header {
 		font-size: 0.72em;
 		color: #4b5563;
@@ -195,6 +325,12 @@ function portal(node: HTMLElement) {
 			margin: 0;
 			height: 0;
 		}
+	}
+	.sheet .leaf-flow :global(.page-break) {
+		break-before: column;
+		border: 0;
+		margin: 0;
+		height: 0;
 	}
 	.sheet :global(p) {
 		margin: 0 0 0.6em;

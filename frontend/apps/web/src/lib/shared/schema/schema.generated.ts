@@ -1202,6 +1202,8 @@ export const TABLES: Record<string, TableDef> = {
 		{"name": "paid_at", "sql": "TIMESTAMPTZ", "kind": "datetime", "required": false},
 		{"name": "created_at", "sql": "TIMESTAMPTZ", "kind": "datetime", "required": false, "notNull": true, "default": "NOW()"},
 		{"name": "updated_at", "sql": "TIMESTAMPTZ", "kind": "datetime", "required": false, "notNull": true, "default": "NOW()"},
+		{"name": "channel", "sql": "VARCHAR(20)", "kind": "text", "required": false},
+		{"name": "reference", "sql": "VARCHAR(120)", "kind": "text", "required": false},
 	] },
 	kop_loans: { name: "kop_loans", module: "cooperative", unique: [], columns: [
 		{"name": "id", "sql": "UUID", "kind": "uuid", "required": true, "notNull": true},

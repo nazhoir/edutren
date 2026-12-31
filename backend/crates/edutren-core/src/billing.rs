@@ -246,6 +246,16 @@ const MONTHS: [&str; 12] = [
     "Desember",
 ];
 
+/// A date as people write it, e.g. "10 Januari 2027".
+pub fn long_date(on: NaiveDate) -> String {
+    format!(
+        "{} {} {}",
+        on.day(),
+        MONTHS[on.month0() as usize],
+        on.year()
+    )
+}
+
 /// Bill title, e.g. "SPP Januari 2027". Semesters follow the school year: July to December is
 /// odd, January to June even.
 pub fn bill_title(name: &str, kind: ScheduleKind, on: NaiveDate) -> String {
@@ -253,10 +263,8 @@ pub fn bill_title(name: &str, kind: ScheduleKind, on: NaiveDate) -> String {
     let year = on.year();
     match kind {
         ScheduleKind::Manual => name.to_string(),
-        ScheduleKind::Daily | ScheduleKind::Dates => {
-            format!("{name} {} {month} {year}", on.day())
-        }
-        ScheduleKind::Weekly => format!("{name} pekan {} {month} {year}", on.day()),
+        ScheduleKind::Daily | ScheduleKind::Dates => format!("{name} {}", long_date(on)),
+        ScheduleKind::Weekly => format!("{name} pekan {}", long_date(on)),
         ScheduleKind::Monthly => format!("{name} {month} {year}"),
         ScheduleKind::Semester if on.month() >= 7 => {
             format!("{name} Semester Ganjil {year}/{}", year + 1)

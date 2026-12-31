@@ -156,6 +156,14 @@ describe("tombol pada baris", () => {
 		]);
 	});
 
+	test("tagihan hanya bisa dicicil bila modul Cicilan aktif", () => {
+		const finance = role("FINANCE_READ", "FINANCE_WRITE");
+		const offered = (...enabledModules: string[]) =>
+			keys("mod_invoices", { ...finance, enabledModules }).includes("installments");
+		expect(offered("invoicing", "installments")).toBe(true);
+		expect(offered("invoicing")).toBe(false);
+	});
+
 	test("shift ditutup kasirnya sendiri, diperiksa orang lain", () => {
 		const shown = (rights: Rights, status: string) => {
 			const row = {

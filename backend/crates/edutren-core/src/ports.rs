@@ -168,17 +168,27 @@ pub fn signed_document_port() -> Option<&'static Arc<dyn SignedDocumentPort>> {
     SIGNED_DOCUMENT_PORT.get()
 }
 
-/// What is still open on a bill, and who it is for.
+/// What is still open on a bill, and who it is for. Nothing is open on a voided or credited bill.
 #[derive(Debug, Clone, Copy)]
 pub struct OpenBill {
     pub open_minor: i64,
     pub person_id: Option<Uuid>,
 }
 
-/// Lets a module that arranges how a bill is paid (`mod-services` instalment plans) ask the owner
-/// of bills (`mod-invoicing`) about one.
+/// One payment towards a bill. `key` makes a repeated request count once.
+#[derive(Debug, Clone, Copy)]
+pub struct BillPayment<'a> {
+    pub channel: &'a str,
+    pub amount_minor: i64,
+    pub reference: Option<&'a str>,
+    pub key: &'a str,
+}
+
+/// Lets a module that arranges how a bill is paid (`mod-services` instalment plans) work with the
+/// owner of bills (`mod-invoicing`).
 pub trait BillPort: Send + Sync {
-    /// The bill in workspace `(scope_type, scope_id)`; `None` when it is not there.
+    /// The bill in workspace `(scope_type, scope_id)`, locked until the transaction ends; `None`
+    /// when it is not there.
     fn open_bill<'a>(
         &'a self,
         conn: &'a mut PgConnection,
@@ -186,6 +196,23 @@ pub trait BillPort: Send + Sync {
         scope_id: Uuid,
         invoice_id: Uuid,
     ) -> PortFuture<'a, Option<OpenBill>>;
+
+    /// Whether a payment with this key is already on the bill.
+    fn has_payment<'a>(
+        &'a self,
+        conn: &'a mut PgConnection,
+        invoice_id: Uuid,
+        key: &'a str,
+    ) -> PortFuture<'a, bool>;
+
+    /// Records a payment with its receipt, journal, and audit in the caller's transaction.
+    fn pay_bill<'a, 'b: 'a>(
+        &'a self,
+        tx: &'a mut Transaction<'b, Postgres>,
+        auth: &'a crate::middleware::AuthContext,
+        invoice_id: Uuid,
+        payment: BillPayment<'a>,
+    ) -> PortFuture<'a, ()>;
 }
 
 static BILL_PORT: OnceLock<Arc<dyn BillPort>> = OnceLock::new();

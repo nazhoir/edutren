@@ -51,6 +51,8 @@ export interface ChildConfig {
 	edit?: boolean;
 	/** Why the rows are fixed for this parent, or `null` while they can still change. */
 	locked?: (parent: Row) => string | null;
+	/** Column that puts the rows in order, lowest first; newest first when left out. */
+	orderBy?: string;
 	/** Show the table's row actions (`actions.ts`) on the rows of this tab. */
 	rowActions?: boolean;
 }

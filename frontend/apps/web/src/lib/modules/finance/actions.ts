@@ -1,5 +1,5 @@
 // Row actions for the tables of the finance modules. `app/actions.ts` decides which ones show.
-import { money, reason } from "../../app/actionFields";
+import { money, reason, today } from "../../app/actionFields";
 import type { RowAction } from "../../app/actions";
 import { rupiah } from "../../shared/core/format";
 import type { Row } from "../../shared/core/types";
@@ -11,6 +11,10 @@ const BALANCE = {
 		minor: Number(row.balance_minor ?? 0),
 	}),
 };
+
+/** What is still to be paid of a bill. */
+const openMinor = (row: Row): number =>
+	Number(row.total_minor ?? 0) - Number(row.paid_minor ?? 0);
 
 export const FINANCE_ACTIONS: Record<string, RowAction[]> = {
 	// --- invoices & finance
@@ -25,6 +29,54 @@ export const FINANCE_ACTIONS: Record<string, RowAction[]> = {
 			statusColumn: "status",
 			dialog: () => import("./screens/billing/PayBill.svelte"),
 			fields: [],
+		},
+		{
+			table: "mod_invoices",
+			key: "installments",
+			label: "Buat rencana cicilan",
+			statusAction: false,
+			tone: "neutral",
+			from: ["UNPAID", "PARTIAL"],
+			statusColumn: "status",
+			module: "installments",
+			request: { method: "post", path: "/api/v1/installments" },
+			successMessage:
+				"Rencana cicilan dibuat. Catat setiap pembayarannya di Cicilan & Tunggakan, atau lewat tagihan ini.",
+			fields: [
+				{
+					name: "title",
+					label: "Nama rencana",
+					kind: "text",
+					required: true,
+					initial: (row) => `Cicilan ${String(row.title || row.invoice_number || "")}`.trim().slice(0, 200),
+				},
+				{
+					...money("total_minor", "Total yang dicicil"),
+					initial: openMinor,
+					limit: { read: (row) => ({ label: "Sisa tagihan", minor: openMinor(row) }) },
+				},
+				{
+					name: "installment_count",
+					label: "Jumlah angsuran",
+					kind: "number",
+					required: true,
+					initial: () => 3,
+					hint: "1 sampai 60 angsuran, sebulan sekali. Sisa pembagian masuk ke angsuran terakhir.",
+				},
+				{
+					name: "first_due_on",
+					label: "Jatuh tempo pertama",
+					kind: "date",
+					required: true,
+					initial: (row) => (String(row.due_on ?? "") > today() ? row.due_on : today()),
+				},
+			],
+			toBody: (values, row) => {
+				const count = Number(values.installment_count);
+				return Number.isInteger(count) && count >= 1 && count <= 60
+					? { body: { ...values, invoice_ref: row.id } }
+					: { errors: { installment_count: "Isi 1 sampai 60." } };
+			},
 		},
 		{
 			table: "mod_invoices",

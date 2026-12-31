@@ -16,6 +16,8 @@ export const installments: ModuleUi = {
 			icon: "list",
 			columns: [
 				"title",
+				"invoice_ref",
+				"payer_person_id",
 				"total_minor",
 				"installment_count",
 				"first_due_on",
@@ -24,13 +26,13 @@ export const installments: ModuleUi = {
 			search: ["title"],
 			filters: ["status"],
 			...FINANCE,
-			// Set by integrations through the API, which checks the bill.
-			fields: { invoice_ref: { hidden: true } },
+			// Set from the bill itself, which knows what is still open.
+			fields: { invoice_ref: { label: "Tagihan", hidden: true } },
 			form: [
 				{
 					title: "Rencana cicilan",
 					description:
-						"Total dibagi rata per bulan; sisa pembagian masuk ke angsuran terakhir.",
+						"Untuk cicilan di luar tagihan. Mencicil tagihan: buka tagihannya, lalu pilih Buat rencana cicilan. Total dibagi rata per bulan; sisa pembagian masuk ke angsuran terakhir.",
 					fields: ["title", "payer_person_id", "total_minor", "installment_count", "first_due_on"],
 				},
 			],
@@ -39,7 +41,9 @@ export const installments: ModuleUi = {
 					table: "ins_schedules",
 					fk: "plan_id",
 					label: "Jadwal angsuran",
-					columns: ["seq", "due_on", "amount_minor", "paid_minor", "paid_at"],
+					columns: ["seq", "due_on", "amount_minor", "paid_minor", "paid_at", "channel", "reference"],
+					orderBy: "seq",
+					rowActions: true,
 				},
 			],
 		},
@@ -56,6 +60,7 @@ export const installments: ModuleUi = {
 				"amount_minor",
 				"paid_minor",
 				"paid_at",
+				"channel",
 			],
 			readonly: true,
 			sort: { field: "due_on", dir: "asc" },

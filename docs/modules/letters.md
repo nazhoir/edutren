@@ -40,7 +40,7 @@ pencabutan, arsip surat masuk/keluar, permohonan izin (target).
 | F-05 | Persetujuan sebelum tanda tangan | Kategori approval per jenis surat. | Ada (`ApprovalPort` mengirim permintaan `LETTER_APPROVAL` saat status beralih ke `PENDING` dan menyimpan `approval_request_id`) | catatan WP-2.1 |
 | F-06 | Surat masuk/keluar | Register surat masuk (pengirim, perihal, disposisi). | Ada (API & DB; UI register lanjutan) | — |
 | F-07 | Perizinan | Permohonan izin (keluar asrama, kegiatan) → persetujuan → surat izin. | Belum (izin asrama ada di `boarding`) | — |
-| F-08 | Detail & cetak | Pratinjau surat berkop, ekspor PDF multi-halaman & DOCX, unduh PDF bersegel. | Ada | — |
+| F-08 | Detail & cetak | Pratinjau surat berkop per halaman; teks atas, teks bawah, dan nomor halaman ada di setiap lembar, dan boleh memuat isian seperti `{nomor_surat}`; ekspor PDF multi-halaman & DOCX, unduh PDF bersegel. | Ada | — |
 
 ## 4. Entitas dan Relasi
 

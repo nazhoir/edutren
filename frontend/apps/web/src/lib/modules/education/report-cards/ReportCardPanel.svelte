@@ -98,7 +98,7 @@ function rememberPrincipal() {
 		{#if data.subjects.length === 0}
 			<Banner tone="info">Belum ada nilai untuk siswa ini pada periode rapor. Isi nilai di menu Penilaian agar muncul di rapor.</Banner>
 		{/if}
-		<PrintSheet {layout} label="Pratinjau cetak rapor" maxScale={0.9}>
+		<PrintSheet {layout} paged label="Pratinjau cetak rapor" maxScale={0.9}>
 			<ReportCardPaper {data} {layout} {principal} />
 		</PrintSheet>
 	{/if}

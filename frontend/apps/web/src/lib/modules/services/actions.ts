@@ -2,6 +2,7 @@
 import { money, statusFieldOf } from "../../app/actionFields";
 import type { RowAction } from "../../app/actions";
 import type { Row } from "../../shared/core/types";
+import { CHANNEL_LABEL } from "../finance/billPayment";
 
 /** What is still to be paid of the amount in `column`. */
 const left = (label: string, column: string) => ({
@@ -46,7 +47,30 @@ export const SERVICES_ACTIONS: Record<string, RowAction[]> = {
 			statusAction: false,
 			tone: "primary",
 			statusColumn: "status",
-			fields: [{ ...money("amount_minor", "Jumlah dibayar"), limit: left("Sisa angsuran", "amount_minor") }],
+			hideWhen: (row) => Number(row.paid_minor ?? 0) >= Number(row.amount_minor ?? 0),
+			fields: [
+				{
+					...money("amount_minor", "Jumlah dibayar"),
+					initial: (row) => Number(row.amount_minor ?? 0) - Number(row.paid_minor ?? 0),
+					limit: left("Sisa angsuran", "amount_minor"),
+				},
+				{
+					name: "channel",
+					label: "Dibayar lewat",
+					kind: "radio",
+					required: true,
+					options: Object.entries(CHANNEL_LABEL).map(([value, label]) => ({ value, label })),
+					initial: () => "CASH",
+					hint: "Angsuran sebuah tagihan ikut tercatat di tagihannya, lengkap dengan kuitansi. Untuk membayar dari dompet, buka tagihannya.",
+				},
+				{
+					name: "reference",
+					label: "Nomor referensi",
+					kind: "text",
+					required: false,
+					placeholder: "misalnya: nomor transfer",
+				},
+			],
 		},
 	],
 	zis_programs: [

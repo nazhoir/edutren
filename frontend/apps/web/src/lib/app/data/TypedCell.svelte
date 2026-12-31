@@ -43,12 +43,12 @@ const BADGE_FIELDS = new Set([
 	"access_level",
 ]);
 
-// `decided_by` and the like hold a user id, just as `*_id` columns do.
+// `decided_by` and `invoice_ref` hold an id, just as `*_id` columns do.
 const ref = $derived(
-	/_(id|by)$/.test(field.name) ? refIn(field, row) : undefined,
+	/_(id|by|ref)$/.test(field.name) ? refIn(field, row) : undefined,
 );
 // Some lists send the name next to the id, for roles that may not read the related table.
-const sentName = $derived(row[field.name.replace(/_(id|by)$/, "_name")]);
+const sentName = $derived(row[field.name.replace(/_(id|by|ref)$/, "_name")]);
 const refLabel = $derived(
 	ref && !empty
 		? typeof sentName === "string" && sentName
@@ -63,7 +63,7 @@ function shortId(id: unknown): string {
 
 /** Some tables keep these codes as plain text; they still get a label. */
 const columnKind = $derived<ColumnDef["kind"]>(
-	(field.name === "status" || field.name === "event_type") && /^[A-Z][A-Z_]+$/.test(String(value))
+	["status", "event_type", "channel"].includes(field.name) && /^[A-Z][A-Z_]+$/.test(String(value))
 		? "enum"
 		: ((field.column.kind as ColumnDef["kind"]) ?? "text"),
 );

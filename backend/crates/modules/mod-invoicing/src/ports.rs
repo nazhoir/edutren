@@ -2,8 +2,9 @@
 
 use std::sync::Arc;
 
-use edutren_core::ports::{BillPort, OpenBill, PortFuture};
-use sqlx::PgConnection;
+use edutren_core::middleware::AuthContext;
+use edutren_core::ports::{BillPayment, BillPort, OpenBill, PortFuture};
+use sqlx::{PgConnection, Postgres, Transaction};
 use uuid::Uuid;
 
 struct Bills;
@@ -18,8 +19,11 @@ impl BillPort for Bills {
     ) -> PortFuture<'a, Option<OpenBill>> {
         Box::pin(async move {
             let found: Option<(i64, Option<Uuid>)> = sqlx::query_as(
-                "SELECT total_minor - paid_minor, person_id FROM m_invoicing.mod_invoices
-                 WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+                "SELECT CASE WHEN status IN ('VOID', 'CREDITED') THEN 0
+                             ELSE total_minor - paid_minor END, person_id
+                 FROM m_invoicing.mod_invoices
+                 WHERE id = $1 AND scope_type = $2 AND scope_id = $3
+                 FOR UPDATE",
             )
             .bind(invoice_id)
             .bind(scope_type)
@@ -30,6 +34,46 @@ impl BillPort for Bills {
                 open_minor,
                 person_id,
             }))
+        })
+    }
+
+    fn has_payment<'a>(
+        &'a self,
+        conn: &'a mut PgConnection,
+        invoice_id: Uuid,
+        key: &'a str,
+    ) -> PortFuture<'a, bool> {
+        Box::pin(async move {
+            Ok(sqlx::query_scalar(
+                "SELECT EXISTS (SELECT 1 FROM m_invoicing.mod_invoice_payments
+                 WHERE invoice_id = $1 AND idempotency_key = $2)",
+            )
+            .bind(invoice_id)
+            .bind(key)
+            .fetch_one(conn)
+            .await?)
+        })
+    }
+
+    fn pay_bill<'a, 'b: 'a>(
+        &'a self,
+        tx: &'a mut Transaction<'b, Postgres>,
+        auth: &'a AuthContext,
+        invoice_id: Uuid,
+        payment: BillPayment<'a>,
+    ) -> PortFuture<'a, ()> {
+        Box::pin(async move {
+            crate::record_payment_in_tx(
+                tx,
+                auth,
+                invoice_id,
+                payment.channel,
+                payment.amount_minor,
+                payment.key,
+                payment.reference,
+            )
+            .await?;
+            Ok(())
         })
     }
 }

@@ -383,10 +383,11 @@ fn margins_mm(design: &Value) -> (f64, f64, f64, f64) {
 }
 
 fn substitute_vars(input: &str, letter: &LetterRow, org_name: &str, first_signer: &str) -> String {
-    let date_str = letter
-        .letter_date
-        .map(|d| d.format("%d-%m-%Y").to_string())
-        .unwrap_or_else(|| letter.created_at.format("%d-%m-%Y").to_string());
+    let date_str = edutren_core::billing::long_date(
+        letter
+            .letter_date
+            .unwrap_or_else(|| letter.created_at.date_naive()),
+    );
     let pairs = [
         ("nama_penerima", letter.recipient.as_deref().unwrap_or("")),
         (
@@ -692,10 +693,11 @@ pub async fn build_pdf_for_letter(
     let max_chars =
         ((content_w_pt / (font_size_pt.clamp(7.0, 18.0) * 0.50)).floor() as usize).max(24);
     let body_lines = body_lines_with_breaks(&resolved_body, max_chars);
-    let letter_date = letter
-        .letter_date
-        .map(|d| d.format("%d-%m-%Y").to_string())
-        .unwrap_or_else(|| letter.created_at.format("%d-%m-%Y").to_string());
+    let letter_date = edutren_core::billing::long_date(
+        letter
+            .letter_date
+            .unwrap_or_else(|| letter.created_at.date_naive()),
+    );
 
     let lh_align = lh_cfg
         .as_ref()
@@ -965,10 +967,11 @@ async fn download_docx(
         .unwrap_or(11.0);
     let resolved_body = substitute_vars(&letter.body, &letter, &org_name, first_signer);
     let body_paragraphs = body_lines_with_breaks(&resolved_body, 1000);
-    let letter_date = letter
-        .letter_date
-        .map(|d| d.format("%d-%m-%Y").to_string())
-        .unwrap_or_else(|| letter.created_at.format("%d-%m-%Y").to_string());
+    let letter_date = edutren_core::billing::long_date(
+        letter
+            .letter_date
+            .unwrap_or_else(|| letter.created_at.date_naive()),
+    );
     let qr_cfg = extract_qr_config(&letter.qr_config_json);
     let verification_url = qr_cfg.show.then(|| {
         let token = letter

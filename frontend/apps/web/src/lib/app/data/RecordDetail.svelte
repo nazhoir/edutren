@@ -364,6 +364,8 @@ async function loadChild(child: ChildConfig, module = view?.module) {
 			items = rows.filter((item) => String(item[child.fk]) === id);
 		}
 		if (childSeqs[child.table] !== seq) return;
+		const { orderBy } = child;
+		if (orderBy) items.sort((a, b) => Number(a[orderBy]) - Number(b[orderBy]));
 		childRows = { ...childRows, [child.table]: items };
 	} catch (e) {
 		if (childSeqs[child.table] !== seq) return;

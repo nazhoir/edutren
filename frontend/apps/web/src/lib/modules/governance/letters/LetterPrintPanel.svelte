@@ -17,7 +17,9 @@ import {
 import { dateTimeShortId } from "../../../shared/core/format";
 import type { Row } from "../../../shared/core/index";
 import { Banner, Button, StatusBadge } from "../../../shared/ui/index";
+import { fillMergeText } from "../../../print/sanitize";
 import LetterDocument from "./LetterDocument.svelte";
+import { letterFields } from "./letterFields";
 import {
 	defaultDesign,
 	defaultQrConfig,
@@ -57,6 +59,21 @@ const qrConfig = $derived<LetterQrConfig>({
 	...(letter?.qr_config_json ?? {}),
 });
 const signers = $derived<SignerBlock[]>(normalizeSigners(letter?.signers_json));
+const letterView = $derived({
+	letter_number: letter?.letter_number ?? String(row.letter_number ?? ""),
+	title: letter?.title ?? String(row.title ?? ""),
+	recipient: letter?.recipient ?? (row.recipient ? String(row.recipient) : ""),
+	recipient_role: letter?.recipient_role ?? "",
+	recipient_address: letter?.recipient_address ?? "",
+	letter_date: letter?.letter_date ?? String(row.created_at ?? "").slice(0, 10),
+	body: letter?.body ?? String(row.body ?? ""),
+	attachment: letter?.attachment ?? legacyAttachment,
+	classification_code: letter?.classification_code ?? "",
+});
+const institution = $derived(session.activeContext?.workspace_name ?? "");
+const pageFields = $derived(
+	letterFields(letterView, institution, signers[0]?.full_name ?? legacySignerName),
+);
 const activeLetterhead = $derived.by<LetterheadRecord | null>(() => {
 	const id = letter?.letterhead_id;
 	if (id) return letterheads.find((lh) => lh.id === id) ?? null;
@@ -285,26 +302,17 @@ async function copyVerifyLink() {
 	<PrintSheet
 		{layout}
 		letterhead={design.show_letterhead !== false}
-		headerText={letter?.header_text ?? ""}
-		footerText={letter?.footer_text ?? ""}
+		paged
+		headerText={fillMergeText(letter?.header_text ?? "", pageFields)}
+		footerText={fillMergeText(letter?.footer_text ?? "", pageFields)}
 		showPageNumbers={design.show_page_numbers}
 		label="Pratinjau cetak surat"
 		maxScale={0.92}
 	>
 		<LetterDocument
-			letter={{
-				letter_number: letter?.letter_number ?? String(row.letter_number ?? ""),
-				title: letter?.title ?? String(row.title ?? ""),
-				recipient: letter?.recipient ?? (row.recipient ? String(row.recipient) : ""),
-				recipient_role: letter?.recipient_role ?? "",
-				recipient_address: letter?.recipient_address ?? "",
-				letter_date: letter?.letter_date ?? String(row.created_at ?? "").slice(0, 10),
-				body: letter?.body ?? String(row.body ?? ""),
-				attachment: letter?.attachment ?? legacyAttachment,
-				classification_code: letter?.classification_code ?? "",
-			}}
+			letter={letterView}
 			place={layout.place}
-			institution={session.activeContext?.workspace_name ?? ""}
+			{institution}
 			signerName={legacySignerName}
 			signerRole={legacySignerRole}
 			{signers}

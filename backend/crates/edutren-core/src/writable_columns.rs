@@ -1266,7 +1266,10 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
             "title",
         ],
     ),
-    ("ins_schedules", &["due_on", "plan_id", "seq"]),
+    (
+        "ins_schedules",
+        &["channel", "due_on", "plan_id", "reference", "seq"],
+    ),
     (
         "jrn_issues",
         &["journal_id", "number", "published_on", "volume", "year"],

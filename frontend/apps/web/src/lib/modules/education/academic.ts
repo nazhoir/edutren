@@ -894,6 +894,8 @@ export const academic: ModuleUi = {
 			],
 			filters: ["status", "period_id", "template_id"],
 			...ACADEMIC,
+			// The sheet below the details shows what it holds.
+			fields: { payload: { hidden: true } },
 			detailPanel: "academic/report-card",
 			children: [
 				{

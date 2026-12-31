@@ -200,7 +200,7 @@ pub async fn invoicing_due_reminders(
     .await
 }
 
-/// `mod_invoice_payments` is the source of truth; bill statuses that
+/// `mod_invoice_payments` minus the applied credit notes is the source of truth; bill statuses that
 /// diverge (e.g. an interrupted process) are restored to the correct value.
 pub async fn invoicing_reconcile(state: &AppState, now: DateTime<Utc>) -> Result<usize, AppError> {
     tenant::scope(bypass(), async {
@@ -208,7 +208,11 @@ pub async fn invoicing_reconcile(state: &AppState, now: DateTime<Utc>) -> Result
             r#"
             WITH sums AS (
                 SELECT i.id, i.total_minor,
-                       COALESCE(SUM(p.amount_minor) FILTER (WHERE p.paid_at <= $1), 0) AS paid
+                       COALESCE(SUM(p.amount_minor) FILTER (WHERE p.paid_at <= $1), 0)
+                         - COALESCE((SELECT SUM(a.amount_minor)
+                                     FROM m_invoicing.mod_invoice_adjustments a
+                                     WHERE a.invoice_id = i.id AND a.kind = 'CREDIT_NOTE'
+                                       AND a.status = 'APPLIED'), 0) AS paid
                 FROM m_invoicing.mod_invoices i
                 LEFT JOIN m_invoicing.mod_invoice_payments p ON p.invoice_id = i.id
                 WHERE i.status IN ('UNPAID', 'PARTIAL', 'PAID')

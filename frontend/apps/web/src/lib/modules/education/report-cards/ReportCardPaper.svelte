@@ -78,9 +78,9 @@ const fmt = (n: number | null) =>
 			<tr><td>NIS / NISN</td><td>:</td><td>{data.student.nis ?? "-"} / {data.student.nisn ?? "-"}</td><td>Tahun ajaran</td><td>:</td><td>{data.period_name}</td></tr>
 		</tbody>
 	</table>
-	<table class="grid">
+	<table class="lined">
 		<thead>
-			<tr><th style="width:2em">No</th><th>Mata pelajaran</th><th style="width:4.5em">Nilai</th><th style="width:6.5em">Ketuntasan</th><th>Capaian kompetensi</th></tr>
+			<tr><th style="width:2.6em">No</th><th style="width:28%">Mata pelajaran</th><th style="width:4.5em">Nilai</th><th style="width:6.5em">Ketuntasan</th><th>Capaian kompetensi</th></tr>
 		</thead>
 		<tbody>
 			{#each data.subjects as subject, i (subject.subject)}
@@ -101,7 +101,7 @@ const fmt = (n: number | null) =>
 	</table>
 	{#if data.cocurricular.length}
 		<p class="section">Kokurikuler</p>
-		<table class="grid">
+		<table class="lined">
 			<thead><tr><th>Tema</th><th>Dimensi</th><th>Capaian</th><th>Catatan</th></tr></thead>
 			<tbody>
 				{#each data.cocurricular as item, i (i)}
@@ -111,8 +111,8 @@ const fmt = (n: number | null) =>
 		</table>
 	{/if}
 	<p class="section">Ekstrakurikuler</p>
-	<table class="grid">
-		<thead><tr><th style="width:2em">No</th><th>Kegiatan</th><th style="width:7em">Predikat</th><th>Keterangan</th></tr></thead>
+	<table class="lined">
+		<thead><tr><th style="width:2.6em">No</th><th>Kegiatan</th><th style="width:7em">Predikat</th><th>Keterangan</th></tr></thead>
 		<tbody>
 			{#each data.extracurriculars as item, i (i)}
 				<tr><td class="c">{i + 1}</td><td>{item.name}</td><td>{PREDICATES[item.predicate] ?? item.predicate}</td><td>{item.note ?? ""}</td></tr>
@@ -123,7 +123,7 @@ const fmt = (n: number | null) =>
 	</table>
 	{#if attendance}
 		<p class="section">Ketidakhadiran</p>
-		<table class="grid narrow">
+		<table class="lined narrow">
 			<tbody>
 				<tr><td>Sakit</td><td class="c">{attendance.sick ?? 0} hari</td></tr>
 				<tr><td>Izin</td><td class="c">{attendance.permit ?? 0} hari</td></tr>
@@ -154,6 +154,7 @@ const fmt = (n: number | null) =>
 </div>
 
 <style>
+	/* Class names here must not be Tailwind utilities: `grid` once took the tables apart. */
 	.rapor {
 		position: relative;
 	}
@@ -178,18 +179,21 @@ const fmt = (n: number | null) =>
 		padding: 0 0.35em 0 0;
 		vertical-align: top;
 	}
-	.grid {
+	.lined {
 		margin-bottom: 0.8em;
 	}
-	.grid th,
-	.grid td {
+	.lined th,
+	.lined td {
 		border: 0.2mm solid #000;
 		padding: 0.15em 0.4em;
 		vertical-align: top;
 	}
-	.grid th {
+	.lined th {
 		font-weight: 700;
 		text-align: center;
+	}
+	.lined tr {
+		break-inside: avoid;
 	}
 	.narrow {
 		width: 60% !important;
@@ -200,8 +204,10 @@ const fmt = (n: number | null) =>
 	.section {
 		font-weight: 700;
 		margin: 0.6em 0 0.3em !important;
+		break-after: avoid;
 	}
 	.note {
+		break-inside: avoid;
 		border: 0.2mm solid #000;
 		padding: 0.4em;
 		min-height: 3em;

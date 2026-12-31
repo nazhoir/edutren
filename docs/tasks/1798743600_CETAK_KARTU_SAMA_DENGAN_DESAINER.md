@@ -26,8 +26,7 @@
 - Keputusan: K-119.
 
 ## Belum dikerjakan
-- Pembayaran angsuran tidak mengurangi tagihan yang dicicil; keduanya masih dicatat terpisah.
-- Nomor halaman pada surat hanya tercetak di akhir surat, bukan di setiap lembar.
+Pembayaran angsuran yang tidak mengurangi tagihan, nomor halaman surat di setiap lembar, dan pemeriksaan cetakan slip gaji, rapor, surat pindah, serta struk kasir diselesaikan di [1798747200](1798747200_CICILAN_TAGIHAN_DAN_HALAMAN_SURAT.md).
 
 ## Gerbang
 - `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`: lulus.

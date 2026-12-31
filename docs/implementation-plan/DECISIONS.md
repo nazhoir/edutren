@@ -1252,6 +1252,19 @@ Prinsip pemilihan, berurutan:
   8. Rujukan tanpa kunci asing diperiksa server: data yang diajukan lewat `POST /approvals` dan tagihan pada rencana cicilan harus ada di ruang kerja yang sama.
 - **Rujukan**: [1798743600](../tasks/1798743600_CETAK_KARTU_SAMA_DENGAN_DESAINER.md).
 
+### K-120 — Cicilan mengikuti tagihannya, dan halaman cetak dibagi oleh aplikasi
+
+- **Tanggal**: 2027-01-01 · **Status**: Diterima
+- **Konteks**: Membayar angsuran tidak mengurangi tagihan yang dicicil, sehingga satu uang harus dicatat dua kali. Nomor halaman surat hanya tercetak di akhir surat.
+- **Keputusan**:
+  1. Membayar angsuran sebuah tagihan mencatat pembayaran tagihannya dalam transaksi yang sama (kuitansi dan jurnal), lewat `BillPort`. Dompet hanya dari halaman tagihan.
+  2. Perubahan pada tagihan (pembayaran lain, koreksi, pembatalan) diteruskan ke jadwal oleh trigger di skema cicilan, sehingga berlaku untuk semua jalur pembayaran.
+  3. Satu tagihan hanya punya satu rencana aktif. Rencananya dibuat dari halaman tagihan.
+  4. Angsuran selalu rupiah bulat; sisa pembagian masuk angsuran terakhir.
+  5. Surat dan rapor dibagi per halaman oleh `PrintSheet` (`paged`), bukan oleh peramban. Setiap lembar dicetak sebagai satu kertas penuh termasuk margin, sehingga pemenggalan di pratinjau sama dengan di kertas. Judul tabel tidak diulang di halaman berikutnya.
+  6. Pratinjau dibandingkan dengan PDF-nya, bukan dengan salinan cetak di halaman web: penyusutan oleh peramban hanya terlihat di PDF.
+- **Rujukan**: [1798747200](../tasks/1798747200_CICILAN_TAGIHAN_DAN_HALAMAN_SURAT.md).
+
 ## Riwayat konsolidasi
 
 ### 2026-12-19 — F0.03

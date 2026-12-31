@@ -57,14 +57,19 @@ let dragStart = {
 	pxPerMm: 1,
 };
 
-/** Height left for the letter on its page: the letterhead and the page footer take their part. */
+/** The part of the letter on the page the QR is on. A letter of more pages is one box per page. */
+function letterPart(): DOMRect | null {
+	const parts = [...(cardEl?.closest(".letter")?.getClientRects() ?? [])];
+	const left = cardEl?.getBoundingClientRect().left ?? 0;
+	return parts.findLast((part) => part.left <= left + 1) ?? parts[0] ?? null;
+}
+
+/** Height left for the letter on its first page: the letterhead takes its part. */
 function roomMm(): number {
-	const letter = cardEl?.closest(".letter");
-	const body = letter?.parentElement;
-	const width = letter?.getBoundingClientRect().width ?? 0;
-	if (!body || !width) return boundsHeightMm;
-	const height = body.getBoundingClientRect().height / (width / Math.max(1, boundsWidthMm));
-	return Math.min(boundsHeightMm, height);
+	const first = cardEl?.closest(".letter")?.getClientRects()[0];
+	const page = cardEl?.closest(".leaf-window")?.getBoundingClientRect();
+	if (!first?.width || !page) return boundsHeightMm;
+	return Math.min(boundsHeightMm, ((page.bottom - first.top) / first.width) * boundsWidthMm);
 }
 
 function clampCoord(xMm: number, yMm: number): [number, number] {
@@ -87,12 +92,11 @@ $effect(() => {
 
 function handlePointerDown(event: PointerEvent) {
 	if (!draggable || event.button !== 0 || !cardEl) return;
-	const container = cardEl.closest(".letter") as HTMLElement | null;
-	if (!container) return;
+	const containerRect = letterPart();
+	if (!containerRect) return;
 	event.preventDefault();
 	event.stopPropagation();
 
-	const containerRect = container.getBoundingClientRect();
 	const cardRect = cardEl.getBoundingClientRect();
 	const pxPerMm = containerRect.width / Math.max(1, boundsWidthMm);
 	const startXmm = isFree
@@ -148,9 +152,8 @@ function handleKeyDown(event: KeyboardEvent) {
 	let baseX = config.x_mm ?? 0;
 	let baseY = config.y_mm ?? 0;
 	if (!isFree) {
-		const container = cardEl.closest(".letter") as HTMLElement | null;
-		if (container) {
-			const cRect = container.getBoundingClientRect();
+		const cRect = letterPart();
+		if (cRect) {
 			const qRect = cardEl.getBoundingClientRect();
 			const pxPerMm = cRect.width / Math.max(1, boundsWidthMm);
 			baseX = (qRect.left - cRect.left) / pxPerMm;

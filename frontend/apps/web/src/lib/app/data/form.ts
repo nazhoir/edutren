@@ -223,6 +223,8 @@ export const IMPLICIT_REFS: Record<string, string> = {
 	cycle_id: "qa_ami_cycles",
 	finding_id: "qa_ami_findings",
 	invoice_id: "mod_invoices",
+	invoice_ref: "mod_invoices",
+	billing_item_id: "mod_billing_items",
 	savings_id: "mod_savings",
 	run_id: "mod_payroll_runs",
 	claim_id: "mod_expense_claims",
@@ -644,9 +646,12 @@ export function detailColumns(
 ): ColumnDef[] {
 	// The server copies `person_id` from the student or employee the row already names.
 	const named = columns.some(({ name }) => /(student|employee)_id$/.test(name));
+	// The server fills `due_date` for bills whose `due_on` is empty; two dates would only confuse.
+	const dated = columns.some(({ name }) => name === "due_on");
 	return columns.filter(
 		(column) =>
 			column.name !== "id" &&
+			!(dated && column.name === "due_date") &&
 			column.name !== "scope_id" &&
 			column.name !== "scope_type" &&
 			!INTERNAL_COLUMNS.has(column.name) &&

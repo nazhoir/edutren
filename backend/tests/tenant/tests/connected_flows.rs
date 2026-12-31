@@ -57,6 +57,7 @@ impl World {
             .nest("/expenses", mod_expenses::router())
             .nest("/open_api", mod_services::open_api_router())
             .nest("/installments", mod_services::installments_router())
+            .nest("/invoicing", mod_invoicing::router())
             .nest("/public", mod_students::public_router())
             .layer(from_fn_with_state(state.clone(), tenant_scope))
             .with_state(state.clone());
@@ -543,6 +544,155 @@ async fn approvals_and_plans_point_at_records_of_the_workspace() {
         .await;
     assert!(payer.is_some());
     assert_eq!(made["data"]["payer_person_id"].as_str(), payer.as_deref());
+    let (_, second) = world.as_user(0, "POST", "/installments", plan(3_000)).await;
+    assert_eq!(code(&second), "PLAN_EXISTS", "{second}");
+}
+
+/// What a plan says is still due always matches its bill, whichever of the two is paid.
+#[tokio::test]
+async fn an_instalment_plan_and_its_bill_stay_in_step() {
+    let Some(world) = World::new().await else {
+        return;
+    };
+    let (student, invoice) = (Uuid::now_v7(), Uuid::now_v7());
+    world
+        .run(&format!(
+            "INSERT INTO m_students.mod_students
+                 (id, scope_type, scope_id, nik, full_name, birth_date)
+             VALUES ('{student}', 'INSTITUTION', '{}', '{}', 'Siswa Angsur', '2011-01-01')",
+            world.school,
+            digits(16)
+        ))
+        .await;
+    world
+        .run(&format!(
+            "INSERT INTO m_invoicing.mod_invoices
+                 (id, scope_type, scope_id, invoice_number, student_id, person_id, total_minor)
+             SELECT '{invoice}', 'INSTITUTION', '{}', 'C-2', id, person_id, 90000
+             FROM m_students.mod_students WHERE id = '{student}'",
+            world.school
+        ))
+        .await;
+    let (status, made) = world
+        .as_user(
+            0,
+            "POST",
+            "/installments",
+            json!({ "title": "Cicil", "total_minor": 90_000, "installment_count": 3,
+                    "first_due_on": "2027-01-10", "invoice_ref": invoice }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{made}");
+    let plan = made["data"]["id"].as_str().unwrap().to_string();
+    let state = async || {
+        world
+            .one(&format!(
+                "SELECT p.status || ' ' || string_agg(s.paid_minor::text, ',' ORDER BY s.seq)
+                        || ' ' || i.status || ' ' || i.paid_minor
+                 FROM m_installments.ins_plans p
+                 JOIN m_installments.ins_schedules s ON s.plan_id = p.id
+                 JOIN m_invoicing.mod_invoices i ON i.id = p.invoice_ref
+                 WHERE p.id = '{plan}' GROUP BY p.status, i.status, i.paid_minor"
+            ))
+            .await
+            .unwrap()
+    };
+    let schedule = |seq: i32| {
+        format!(
+            "SELECT id::text FROM m_installments.ins_schedules WHERE plan_id = '{plan}' AND seq = {seq}"
+        )
+    };
+    let second = world.one(&schedule(2)).await.unwrap();
+    let pay = format!("/installments/schedules/{second}/pay");
+    let (_, wallet) = world
+        .as_user(
+            0,
+            "POST",
+            &pay,
+            json!({ "amount_minor": 1_000, "channel": "WALLET" }),
+        )
+        .await;
+    assert_eq!(code(&wallet), "INVALID_CHANNEL", "{wallet}");
+    // The chosen instalment is paid, not the first one, and the bill gets a numbered receipt.
+    let (status, body) = world
+        .as_user(
+            0,
+            "POST",
+            &pay,
+            json!({ "amount_minor": 30_000, "channel": "TRANSFER", "reference": "TRX-9" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(state().await, "ACTIVE 0,30000,0 PARTIAL 30000");
+    let receipt = world
+        .one(&format!(
+            "SELECT channel || ' ' || reference || ' ' || (receipt_number IS NOT NULL)::text
+             FROM m_invoicing.mod_invoice_payments WHERE invoice_id = '{invoice}'"
+        ))
+        .await;
+    assert_eq!(receipt.as_deref(), Some("TRANSFER TRX-9 true"));
+
+    // Paid at the counter: the earliest open instalments are settled.
+    let counter = format!("/invoicing/{invoice}/pay");
+    let (status, body) = world
+        .as_user(
+            0,
+            "POST",
+            &counter,
+            json!({ "channel": "CASH", "amount_minor": 40_000 }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(state().await, "ACTIVE 30000,30000,10000 PARTIAL 70000");
+    let (_, above) = world
+        .as_user(
+            0,
+            "POST",
+            &counter,
+            json!({ "channel": "CASH", "amount_minor": 20_000 }),
+        )
+        .await;
+    assert!(above["error"].is_null(), "{above}");
+    assert_eq!(state().await, "COMPLETED 30000,30000,30000 PAID 90000");
+
+    // Money given back opens the last instalments again, and the nightly check keeps it so.
+    world
+        .run(&format!(
+            "INSERT INTO m_invoicing.mod_invoice_adjustments
+                 (id, invoice_id, kind, amount_minor, reason, requested_by_user_id, status)
+             VALUES ('{}', '{invoice}', 'CREDIT_NOTE', 35000, 'Uji', '{}', 'APPLIED')",
+            Uuid::now_v7(),
+            world.users[0]
+        ))
+        .await;
+    world
+        .run(&format!(
+            "UPDATE m_invoicing.mod_invoices SET paid_minor = 55000, status = 'PARTIAL'
+             WHERE id = '{invoice}'"
+        ))
+        .await;
+    assert_eq!(state().await, "ACTIVE 30000,25000,0 PARTIAL 55000");
+    edutren_core::scheduler::jobs::invoicing_reconcile(&world.state, chrono::Utc::now())
+        .await
+        .unwrap();
+    assert_eq!(state().await, "ACTIVE 30000,25000,0 PARTIAL 55000");
+
+    // A cancelled bill ends its plan, and the plan cannot run again.
+    world
+        .run(&format!(
+            "UPDATE m_invoicing.mod_invoices SET status = 'VOID' WHERE id = '{invoice}'"
+        ))
+        .await;
+    assert_eq!(state().await, "CANCELLED 30000,25000,0 VOID 55000");
+    let (_, again) = world
+        .as_user(
+            0,
+            "POST",
+            &format!("/installments/{plan}/status"),
+            json!({ "status": "ACTIVE" }),
+        )
+        .await;
+    assert_eq!(code(&again), "INVOICE_NOT_PAYABLE", "{again}");
 }
 
 #[tokio::test]

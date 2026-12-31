@@ -23,6 +23,7 @@ import {
 	resolveLayout,
 } from "../../../print/profile";
 import {
+	fillMergeText,
 	looksLikeHtml,
 	MERGE_FIELDS,
 	plainTextToHtml,
@@ -32,6 +33,7 @@ import { controlClass, fieldLabelClass, fieldLabelTextClass } from "../../../sha
 import { Banner, Button, confirmDialog, Dialog, Icon, StatusBadge } from "../../../shared/ui/index";
 import { dateTimeShortId, isoDate } from "../../../shared/core/format";
 import LetterDocument from "./LetterDocument.svelte";
+import { letterFields } from "./letterFields";
 import {
 	ASSET_KIND_LABELS,
 	categoryLabel,
@@ -242,10 +244,20 @@ const verifyUrl = $derived(
 const filteredTemplates = $derived(
 	templates.filter((t) => templateFilterCat === "ALL" || t.category === templateFilterCat),
 );
-const pageCountEst = $derived(
-	Math.max(1, (body.split("[PAGE_BREAK]").length) + Math.floor(body.replace(/<[^>]*>/g, "").length / 2600)),
-);
-const overflowWarning = $derived(body.replace(/<[^>]*>/g, "").length > 2600 && !body.includes("[PAGE_BREAK]"));
+const letterView = $derived({
+	letter_number: letterNumber,
+	title,
+	recipient,
+	recipient_role: recipientRole,
+	recipient_address: recipientAddress,
+	letter_date: letterDate,
+	body,
+	attachment,
+	classification_code: classification,
+});
+const pageFields = $derived(letterFields(letterView, institution, signers[0]?.full_name));
+/** Pages of the letter as it prints, counted by the sheet. */
+let pageCount = $state(1);
 
 function currentSnapshot() {
 	return JSON.stringify({ title, body, recipient, recipientRole, recipientAddress, attachment, classification, letterDate, letterheadId, headerText, footerText, design, signers, qrConfig });
@@ -1347,7 +1359,7 @@ function userNameById(uid?: string): string {
 				<div class="space-y-2 text-xs">
 					<p class="text-slate-600">Atur tampilan QR verifikasi publik. Tarik langsung blok QR pada pratinjau surat untuk memindahkannya ke mana saja.</p>
 					<div class="rounded-md bg-slate-50 p-2 text-[11px] text-slate-700">
-						Mode: <span class="font-semibold">{qrConfig.free_position ? `Posisi bebas (${qrConfig.x_mm ?? 0} mm, ${qrConfig.y_mm ?? 0} mm)` : `Otomatis di bawah (${qrConfig.position === "left" ? "kiri" : qrConfig.position === "center" ? "tengah" : "kanan"})`}</span>
+						Mode: <span class="font-semibold">{qrConfig.free_position ? `Posisi bebas di halaman 1 (${qrConfig.x_mm ?? 0} mm, ${qrConfig.y_mm ?? 0} mm)` : `Otomatis di bawah (${qrConfig.position === "left" ? "kiri" : qrConfig.position === "center" ? "tengah" : "kanan"})`}</span>
 					</div>
 					<Button size="sm" full icon="settings" onclick={() => (inspectorTab = "qr")}>Buka pengaturan QR</Button>
 					{#if verificationToken}
@@ -1434,13 +1446,9 @@ function userNameById(uid?: string): string {
 					<button type="button" class="grid size-9 place-items-center rounded hover:bg-slate-100" aria-label="Perkecil" onclick={() => (zoom = Math.max(0.5, Math.round((zoom - 0.1) * 10) / 10))}>-</button>
 					<span class="min-w-12 text-center font-medium">{Math.round(zoom * 100)}%</span>
 					<button type="button" class="grid size-9 place-items-center rounded hover:bg-slate-100" aria-label="Perbesar" onclick={() => (zoom = Math.min(1.6, Math.round((zoom + 0.1) * 10) / 10))}>+</button>
-					<span class="ml-2 text-slate-500">{resolvedLayout.paper} · ±{pageCountEst} hal.</span>
+					<span class="ml-2 text-slate-500">{resolvedLayout.paper} · {pageCount} hal.</span>
 				</div>
 			</div>
-
-			{#if overflowWarning}
-				<Banner tone="warning">Isi surat cukup panjang dan mungkin meluap ke halaman berikutnya. Sisipkan Pemisah halaman agar tata letak tetap rapi.</Banner>
-			{/if}
 
 			<div class="grid gap-3 {viewMode === 'split' ? 'lg:grid-cols-2' : ''}">
 				{#if viewMode !== "preview"}
@@ -1481,24 +1489,15 @@ function userNameById(uid?: string): string {
 							layout={resolvedLayout}
 							letterhead={design.show_letterhead}
 							{zoom}
-							{headerText}
-							{footerText}
+							paged
+							headerText={fillMergeText(headerText, pageFields)}
+							footerText={fillMergeText(footerText, pageFields)}
 							showPageNumbers={design.show_page_numbers}
-							pageNumberLabel="Halaman 1 dari {pageCountEst}"
+							bind:pages={pageCount}
 							label="Pratinjau surat langsung"
 						>
 							<LetterDocument
-								letter={{
-									letter_number: letterNumber,
-									title,
-									recipient,
-									recipient_role: recipientRole,
-									recipient_address: recipientAddress,
-									letter_date: letterDate,
-									body,
-									attachment,
-									classification_code: classification,
-								}}
+								letter={letterView}
 								place={resolvedLayout.place}
 								{institution}
 								{signers}
@@ -1827,7 +1826,7 @@ function userNameById(uid?: string): string {
 					</label>
 					<div class="rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-xs text-slate-700">
 						<div class="font-medium text-slate-900">
-							Mode posisi: {qrConfig.free_position ? "Posisi bebas" : "Otomatis di bawah"}
+							Mode posisi: {qrConfig.free_position ? "Posisi bebas di halaman 1" : "Otomatis di bawah"}
 						</div>
 						<p class="mt-0.5 text-[11px] text-slate-600">
 							Tarik langsung blok QR pada pratinjau surat untuk memindahkannya ke mana saja.

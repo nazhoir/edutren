@@ -21,7 +21,7 @@ import type { ViewConfig } from "../modules/index";
 import { isBlank, statusField } from "./actionFields";
 import { readEndpointForTable } from "./adapter";
 import { routeAllows, routePermissions } from "./capabilities";
-import { holds, installed, type Rights } from "./data/writeAccess";
+import { enabled, holds, installed, type Rights } from "./data/writeAccess";
 
 export interface ActionField {
 	name: string;
@@ -103,6 +103,8 @@ export interface RowAction {
 	allowed?: (row: Row, rights: Rights) => boolean;
 	/** Table the action writes, when it is not the row's own; hidden while its module is missing. */
 	writes?: string;
+	/** Another module the action belongs to; hidden while this workspace has not switched it on. */
+	module?: string;
 }
 
 const TYPED_TEXT = new Set(["text", "textarea", "richtext", "password"]);
@@ -171,7 +173,8 @@ export function actionsFor(
 			!(
 				holds(rights, action.permission) &&
 				holds(rights, routePermissions(path, method)) &&
-				installed(rights, action.writes ?? table)
+				installed(rights, action.writes ?? table) &&
+				(!action.module || enabled(rights, action.module))
 			)
 		)
 			return false;

@@ -853,12 +853,12 @@ export const WORKFLOWS: Workflow[] = [
 		steps: [
 			{
 				title: "Buat rencana cicilan",
-				text: "Isi total, jumlah angsuran, dan jatuh tempo pertama. Jadwalnya dibuat otomatis.",
+				text: "Untuk mencicil tagihan, buka tagihannya lalu tekan Buat rencana cicilan. Cicilan lain dibuat di sini. Jadwalnya dibuat otomatis.",
 				view: "installments/rencana",
 			},
 			{
 				title: "Catat setiap pembayaran",
-				text: "Tekan Catat bayar angsuran. Rencana selesai sendiri saat semua angsuran lunas.",
+				text: "Tekan Catat bayar angsuran. Angsuran sebuah tagihan ikut mengurangi tagihannya. Rencana selesai sendiri saat semua angsuran lunas.",
 				view: "installments/angsuran",
 			},
 		],

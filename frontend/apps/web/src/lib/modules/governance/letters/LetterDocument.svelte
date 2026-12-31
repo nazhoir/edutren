@@ -4,20 +4,9 @@
 // and customizable QR verification block.
 import { longDate } from "../../../print/profile";
 import { fillMergeFields, sanitizeLetterHtml } from "../../../print/sanitize";
+import { letterFields, type LetterView } from "./letterFields";
 import LetterQrCode from "./LetterQrCode.svelte";
 import type { LetterQrConfig, SignerBlock } from "./LetterStudioTypes";
-
-export interface LetterView {
-	letter_number?: string | null;
-	title: string;
-	recipient?: string | null;
-	recipient_role?: string | null;
-	recipient_address?: string | null;
-	letter_date?: string | null;
-	body: string;
-	attachment?: string | null;
-	classification_code?: string | null;
-}
 
 const {
 	letter,
@@ -79,11 +68,6 @@ const effectiveSigners = $derived<SignerBlock[]>(
 			],
 );
 
-const firstSignerName = $derived(
-	effectiveSigners[0]?.full_name && effectiveSigners[0].full_name !== "(nama penandatangan)"
-		? effectiveSigners[0].full_name
-		: "",
-);
 const dateText = $derived(longDate(letter.letter_date ?? new Date()));
 const number = $derived(letter.letter_number?.trim() || ".../.../...");
 const bodyWithBreaks = $derived(
@@ -93,21 +77,7 @@ const bodyWithBreaks = $derived(
 );
 const html = $derived(
 	fillMergeFields(sanitizeLetterHtml(bodyWithBreaks), {
-		nama_penerima: letter.recipient ?? "",
-		jabatan_penerima: letter.recipient_role ?? "",
-		alamat_penerima: letter.recipient_address ?? "",
-		tanggal_surat: dateText,
-		nomor_surat: letter.letter_number ?? "",
-		perihal: letter.title ?? "",
-		lampiran: letter.attachment || "-",
-		kode_surat: letter.classification_code ?? "",
-		nama_organisasi: institution,
-		nama_penandatangan: firstSignerName,
-		// Legacy aliases
-		tujuan: letter.recipient ?? "",
-		tanggal: dateText,
-		lembaga: institution,
-		nama: letter.recipient ?? "",
+		...letterFields(letter, institution, effectiveSigners[0]?.full_name),
 		...extraFields,
 	}),
 );

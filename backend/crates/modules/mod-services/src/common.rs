@@ -221,12 +221,12 @@ pub fn positive_amount(amount: i64, code: &'static str) -> Result<i64, AppError>
     Ok(amount)
 }
 
-/// Split a total into `count` installments; the remainder goes to the last installment.
+/// Split a total into `count` installments of whole rupiah; the remainder goes to the last one.
 pub fn split_amount(total: i64, count: i64) -> Vec<i64> {
     if count <= 0 {
         return Vec::new();
     }
-    let base = total / count;
+    let base = total / count / 100 * 100;
     let mut parts = vec![base; count as usize];
     if let Some(last) = parts.last_mut() {
         *last += total - base * count;
@@ -240,7 +240,7 @@ mod tests {
 
     #[test]
     fn split_keeps_the_total() {
-        assert_eq!(split_amount(1_000_000, 3), vec![333_333, 333_333, 333_334]);
+        assert_eq!(split_amount(1_000_000, 3), vec![333_300, 333_300, 333_400]);
         assert_eq!(split_amount(900, 3).iter().sum::<i64>(), 900);
         assert!(split_amount(100, 0).is_empty());
     }

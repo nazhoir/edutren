@@ -69,7 +69,7 @@ export interface DataAdapter {
 	runAction(
 		view: ViewConfig,
 		row: Row,
-		action: Pick<RowAction, "key" | "request">,
+		action: Pick<RowAction, "key" | "request"> & Partial<Pick<RowAction, "table">>,
 		values: Record<string, unknown>,
 	): ActionResult | Promise<ActionResult>;
 }
@@ -359,6 +359,7 @@ export function referenceEndpointForTable(table: string): string | null {
  * with `*Read` that returns the same data; this map closes that gap.
  */
 const READ_ENDPOINT_OVERRIDE: Record<string, string> = {
+	mod_billing_items: "/api/v1/invoicing/billing-items",
 	edu_schedules: "/api/v1/academic/schedules",
 	grd_scores: "/api/v1/academic/scores",
 	rpt_cards: "/api/v1/academic/report-cards",
@@ -717,7 +718,7 @@ export const httpApiAdapter: DataAdapter = {
 		const path =
 			action.request?.path.replace(/\{(\w+)\}/g, (_, name) =>
 				encodeURIComponent(String(params[name])),
-			) ?? `${requireEndpoint(view.table)}/${id}/${action.key}`;
+			) ?? `${requireEndpoint(action.table ?? view.table)}/${id}/${action.key}`;
 		const method = (action.request?.method ?? "post").toUpperCase();
 		const { status, data } = await httpJson<Row | PendingChange>(path, {
 			method,

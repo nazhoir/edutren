@@ -1,4 +1,4 @@
-# Cetak Kartu Izin dan Slip Gaji
+# Cetak Kartu Izin, Slip Gaji, dan Ringkasan Modul
 
 ## Informasi Task
 - ID: 1798681500
@@ -15,16 +15,19 @@
 - [x] Kartu izin punya lembar cetak sendiri: nama lembaga, QR, nama, jenis, keperluan, waktu, batas kembali
 - [x] Kertas dan margin mengikuti "Cetakan lain" di menu Kop & cetak
 - [x] Slip gaji tercetak di lembar berkop, dari layar Penggajian dan dari portal pegawai; periode yang belum diposting bertanda "DRAF"
+- [x] Tombol "Cetak" di ringkasan modul membuka lembar berkop (`ReportDialog.svelte`): saringan yang dipakai, jumlah data, dan tabel yang tampil; judul kolom berulang di tiap halaman
+- [x] Periode gaji mencetak rekap per pegawai dengan jumlah dan tempat tanda tangan; panel penyusutan, modul ajar, templat surat, dan LKPS memakai lembar yang sama
+- [x] 20 spesifikasi layar ringkasan menunjuk kolom yang tidak ada di tabelnya, sehingga kolom itu hilang diam-diam di layar dan cetakan. Diperbaiki dan dijaga `screenSpecs.test.ts`
 
 ## Gerbang dan Hasil
 | Pemeriksaan | Hasil |
 |---|---|
-| `bun run check-types` / `bun run test` / `bun run build` | 0 error / 497 lulus, 0 gagal / OK |
+| `bun run check-types` / `bun run test` / `bun run build` | 0 error / 526 lulus, 0 gagal / OK |
 | Browser (Chromium, keluaran PDF): kartu izin, tema terang dan gelap | sebelum: kosong; sesudah: satu kartu di A4 |
 | QR pada PDF kartu | terbaca, membuka izin yang sama |
 | Browser: slip gaji berkop sebagai Keuangan (draf) dan guru (diposting) | satu halaman, jumlah cocok |
-| Browser: periode gaji, daftar izin | tidak lagi kosong |
+| Browser: rekap gaji, presensi (100 baris), jurnal, kalender, stok, penyusutan, modul ajar | berkop; presensi 3 halaman dengan judul kolom di tiap halaman |
 
 ## Batasan
-- Tombol "Cetak" di ringkasan modul dan periode gaji masih mencetak tampilan halaman beserta tombolnya, belum lembar resmi berkop.
+- Layar ringkasan memuat data bertahap; bila belum semuanya termuat, dialog cetak memberi tahu.
 - Belum dicoba di Firefox, Safari, atau printer fisik.

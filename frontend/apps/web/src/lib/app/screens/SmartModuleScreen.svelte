@@ -1,7 +1,7 @@
 <script lang="ts">
 // Purpose-built screen for the 30 custom module views (board, summary, calendar, workspace).
 // Reads real backend rows via `httpApiAdapter.listRows`, supports live search, filtering,
-// CSV export, print, and a working tab to the underlying `DynamicModuleView` CRUD form.
+// CSV export, a printed report, and a working tab to the underlying `DynamicModuleView` CRUD form.
 import { session } from "#lib";
 import { homeCrumb } from "../shell/sessionNav";
 import { autoDateId, enumLabel, rupiah } from "../../shared/core/format";
@@ -20,6 +20,8 @@ import {
 	Tabs,
 } from "../../shared/ui/index";
 import { controlClass, searchClass } from "../../shared/ui/form/control";
+import ReportDialog from "../../print/ReportDialog.svelte";
+import { filterLine, type ReportTable } from "../../print/report";
 import SemesterSelect from "../data/SemesterSelect.svelte";
 import { inSemester, SEMESTER_RULES } from "../data/semester";
 import { semesterChoice } from "../data/semesterChoice.svelte";
@@ -65,15 +67,6 @@ const twinView = $derived(
 const effectiveView = $derived(
 	customView ? fallbackView(customView, twinView) : undefined,
 );
-const fieldOf = $derived(
-	new Map<string, TypedField>(
-		effectiveView
-			? liveColumns(
-					SCHEMA[effectiveView.table]?.columns as ColumnDef[] | undefined,
-				).map((column) => [column.name, typedField(effectiveView, column)])
-			: [],
-	),
-);
 const spec = $derived(
 	(customView?.custom && SMART_SCREEN_SPECS[customView.custom]) || {
 		mode: "workspace" as const,
@@ -81,6 +74,20 @@ const spec = $derived(
 		description: customView?.description ?? "",
 		icon: customView?.icon ?? mod?.icon ?? "grid",
 	},
+);
+const fieldOf = $derived(
+	new Map<string, TypedField>(
+		effectiveView
+			? [spec.joined ?? "", effectiveView.table].flatMap((table) =>
+					liveColumns(
+						SCHEMA[table]?.columns as ColumnDef[] | undefined,
+					).map((column): [string, TypedField] => [
+						column.name,
+						typedField(effectiveView, column),
+					]),
+				)
+			: [],
+	),
 );
 const summaryOnly = $derived(customView ? isSummaryScreen(customView) : false);
 const readEndpoint = $derived(
@@ -97,6 +104,7 @@ let loadingMore = $state(false);
 let error = $state<string | null>(null);
 let query = $state("");
 let statusFilter = $state("ALL");
+let printing = $state(false);
 
 const availableKeys = $derived.by(() => {
 	const set = new Set<string>();
@@ -319,6 +327,47 @@ function exportCsv() {
 	setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+const printTable = $derived.by((): ReportTable | undefined => {
+	if (!printing) return undefined;
+	const items =
+		spec.mode === "calendar" ? calendarGroups.flatMap(([, day]) => day) : filtered;
+	return {
+		columns: displayCols.map((name) => ({
+			label: columnLabel(name),
+			right: name === amountField || /_minor$/.test(name),
+		})),
+		rows: items.map((row) => displayCols.map((name) => formatValue(name, row))),
+		total:
+			totalAmount === null
+				? undefined
+				: displayCols.map((name, index) =>
+						name === amountField
+							? rupiah(totalAmount)
+							: index === 0
+								? "Jumlah"
+								: "",
+					),
+	};
+});
+const printFacts = $derived([
+	{ label: "Jumlah data", text: `${filtered.length}` },
+	...(spec.mode !== "calendar" && breakdown.length > 1 && breakdown.length <= 12
+		? [
+				{
+					label: groupField ? columnLabel(groupField) : "Status",
+					text: breakdown.map(({ label, count }) => `${label} (${count})`).join(", "),
+				},
+			]
+		: []),
+]);
+const printFilters = $derived(
+	filterLine([
+		{ label: "Semester", value: bySemester ? semesterChoice.selected?.label : "" },
+		{ label: "Status", value: statusFilter === "ALL" ? "" : enumLabel(statusFilter) },
+		{ label: "Pencarian", value: query },
+	]),
+);
+
 let loadSeq = 0;
 
 async function load(more = false) {
@@ -412,8 +461,8 @@ const relatedLinks = $derived(
 			{#if filtered.length > 0}
 				<Button size="sm" variant="secondary" icon="download" onclick={exportCsv}>Ekspor CSV</Button>
 			{/if}
-			{#if spec.printable}
-				<Button size="sm" variant="secondary" icon="printer" onclick={() => window.print()}>Cetak</Button>
+			{#if spec.printable && activeTab === "primary" && !loading && filtered.length > 0}
+				<Button size="sm" variant="secondary" icon="printer" onclick={() => (printing = true)}>Cetak</Button>
 			{/if}
 			{#if bySemester}<SemesterSelect />{/if}
 			{#each relatedLinks as link (link.key)}
@@ -647,3 +696,16 @@ const relatedLinks = $derived(
 		{/if}
 	{/if}
 </div>
+
+{#if printing}
+	<ReportDialog
+		title={spec.title}
+		subtitle={printFilters}
+		facts={printFacts}
+		table={printTable}
+		warning={nextCursor
+			? `Baru ${filtered.length} data yang termuat. Tekan Muat lebih banyak di bawah daftar bila semuanya perlu dicetak.`
+			: ""}
+		onClose={() => (printing = false)}
+	/>
+{/if}

@@ -189,7 +189,10 @@ export function fieldFor(view: ViewConfig, column: SchemaColumn): FieldDef {
 	const ref = override.ref ?? refOf(column);
 	const options =
 		override.options ??
-		column.enum?.map((value) => ({ value, label: enumLabel(value) }));
+		column.enum?.map((value) => ({
+			value,
+			label: enumLabel(value, `${view.table}.${column.name}`),
+		}));
 	return {
 		name: column.name,
 		label:

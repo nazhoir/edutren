@@ -1535,6 +1535,18 @@
     "role": "ROLE",
     "audit": true
   },
+  "POST /portal/higher_ed/krs": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /portal/higher_ed/krs/{id}/status": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /portal/invoicing/{id}/pay": {
+    "role": "ROLE",
+    "audit": true
+  },
   "POST /portal/letters/requests": {
     "role": "ROLE",
     "audit": true
@@ -1976,6 +1988,10 @@
     "audit": true
   },
   "PUT /portal/cbt/attempts/{id}/answers": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "PUT /portal/higher_ed/krs/{id}/classes": {
     "role": "ROLE",
     "audit": true
   }

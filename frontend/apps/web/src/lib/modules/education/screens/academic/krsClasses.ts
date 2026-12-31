@@ -60,6 +60,10 @@ export const scheduleText = (one: ClassOption): string =>
 		.filter(Boolean)
 		.join(" · ");
 
+/** Rooms are typed as "101" and as "Ruang 101"; both read the same here. */
+export const roomText = (room: string | null): string =>
+	room ? (/^\p{L}{3}/u.test(room) ? room : `Ruang ${room}`) : "";
+
 /** Why this class cannot be ticked now; `null` when it can. */
 export function whyNot(
 	one: ClassOption,

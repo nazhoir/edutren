@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
+	guardianProblem,
+	guardianRefusal,
 	type BillWallet,
 	type Payment,
 	paymentBody,
@@ -81,5 +83,36 @@ describe("membayar tagihan di loket", () => {
 				}),
 			),
 		).toEqual({ channel: "WALLET", amount_minor: 30_000_00 });
+	});
+});
+
+describe("wali membayar dari dompet anak", () => {
+	const wallet = { balance_minor: 30_000_00, status: "ACTIVE" };
+	const due = 50_000_00;
+
+	test("nominal dibatasi saldo dan sisa tagihan", () => {
+		expect(guardianProblem(30_000_00, due, wallet, "Siti")).toBeNull();
+		expect(guardianProblem(40_000_00, due, wallet, "Siti")).toContain(
+			"Saldo dompet kurang",
+		);
+		expect(guardianProblem(50_000_01, due, wallet, "Siti")).toContain(
+			"Melebihi sisa tagihan",
+		);
+		expect(guardianProblem(0, due, wallet, "Siti")).toBe(
+			"Isi nominal yang dibayar.",
+		);
+	});
+
+	test("dompet yang tidak bisa dipakai diberi sebab dan jalan keluarnya", () => {
+		for (const unusable of [
+			null,
+			{ ...wallet, status: "FROZEN" },
+			{ ...wallet, balance_minor: 0 },
+		]) {
+			const reason = guardianRefusal(unusable, "Siti");
+			expect(reason).toContain("Siti");
+			expect(reason).toContain("petugas keuangan");
+		}
+		expect(guardianRefusal(wallet, "Siti")).toBeNull();
 	});
 });

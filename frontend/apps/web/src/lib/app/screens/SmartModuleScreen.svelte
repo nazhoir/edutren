@@ -151,6 +151,9 @@ const amountField = $derived(
 		: undefined,
 );
 
+/** A code in the words of the table shown. */
+const said = (value: unknown, column: string | undefined = statusField) =>
+	enumLabel(value, `${effectiveView?.table}.${column}`);
 const statusOptions = $derived.by(() => {
 	if (!statusField) return [];
 	const seen = new Set<string>();
@@ -246,7 +249,7 @@ const boardGroups = $derived.by(() => {
 		.filter(([, items], _, arr) => items.length > 0 || arr.length <= 6)
 		.map(([key, items]) => ({
 			key,
-			label: enumLabel(key),
+			label: said(key),
 			items,
 		}));
 });
@@ -363,7 +366,7 @@ const printFacts = $derived([
 const printFilters = $derived(
 	filterLine([
 		{ label: "Semester", value: bySemester ? semesterChoice.selected?.label : "" },
-		{ label: "Status", value: statusFilter === "ALL" ? "" : enumLabel(statusFilter) },
+		{ label: "Status", value: statusFilter === "ALL" ? "" : said(statusFilter) },
 		{ label: "Pencarian", value: query },
 	]),
 );
@@ -525,7 +528,7 @@ const relatedLinks = $derived(
 				<select class="{controlClass} w-auto min-w-44" aria-label="Filter status" bind:value={statusFilter}>
 					<option value="ALL">Semua status</option>
 					{#each statusOptions as opt (opt)}
-						<option value={opt}>{enumLabel(opt)}</option>
+						<option value={opt}>{said(opt)}</option>
 					{/each}
 				</select>
 			{/if}
@@ -579,7 +582,7 @@ const relatedLinks = $derived(
 												<p class="text-sm font-semibold text-slate-900">{rowTitle(item)}</p>
 											{/if}
 											{#if statusField && item[statusField]}
-												<StatusBadge value={item[statusField]} />
+												<StatusBadge value={item[statusField]} label={said(item[statusField])} />
 											{/if}
 										</div>
 										<div class="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-slate-500">
@@ -622,7 +625,7 @@ const relatedLinks = $derived(
 										</p>
 									</div>
 									{#if statusField && item[statusField]}
-										<StatusBadge value={item[statusField]} />
+										<StatusBadge value={item[statusField]} label={said(item[statusField])} />
 									{/if}
 								</li>
 							{/each}
@@ -668,7 +671,7 @@ const relatedLinks = $derived(
 								{#each displayCols as col (col)}
 									<td class="px-3 py-2.5 text-slate-800">
 										{#if col === statusField && item[col]}
-											<StatusBadge value={item[col]} />
+											<StatusBadge value={item[col]} label={said(item[col], col)} />
 										{:else}
 											{formatValue(col, item)}
 										{/if}

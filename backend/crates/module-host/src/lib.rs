@@ -285,6 +285,7 @@ fn portal_router(prefix: &str) -> Option<Router<AppState>> {
         "parent_shop" => mod_services::parent_shop_portal_router(),
         "counseling" => mod_counseling::portal_router(),
         "academic" => mod_academic::portal_router(),
+        "higher_ed" => mod_higher_ed::portal_router(),
         "boarding" => mod_boarding::portal_router(),
         "payroll" => mod_payroll::portal_router(),
         "courses" => mod_courses::portal_router(),

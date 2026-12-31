@@ -1,6 +1,7 @@
 pub mod billing;
 pub mod gateway;
 pub mod parent;
+mod portal_pay;
 pub mod receipts;
 pub use gateway::public_router;
 
@@ -14,7 +15,7 @@ use edutren_core::permissions::{Permission, require_permission, require_read_per
 use edutren_core::{
     db::begin_tenant_tx,
     middleware::AuthContext,
-    ports::{self, BillWallet},
+    ports::{self, BillConsent, BillWallet},
     refs::ReferenceRow,
     state::AppState,
 };
@@ -98,7 +99,7 @@ pub fn router() -> Router<AppState> {
         .route("/{id}/receipts", get(receipts::payments))
         .route("/receipts/{id}", get(receipts::receipt))
         .route("/{id}/pay", post(pay))
-        .route("/{id}/wallet", get(bill_wallet))
+        .route("/{id}/wallet", get(invoice_wallet))
         .route("/{id}/void", post(void_invoice))
         .route("/{id}/credit-notes", post(credit_note))
         .route("/{id}/gateway-charge", post(create_gateway_charge))
@@ -213,7 +214,7 @@ async fn wallet_of_bill(
 }
 
 /// `GET /invoicing/{id}/wallet`: the balance the cashier compares the bill with.
-pub async fn bill_wallet(
+pub async fn invoice_wallet(
     State(state): State<AppState>,
     auth: AuthContext,
     Path(id): Path<Uuid>,
@@ -228,6 +229,8 @@ pub async fn bill_wallet(
 pub fn portal_router() -> Router<AppState> {
     Router::new()
         .route("/", get(portal_list))
+        .route("/{id}/wallet", get(portal_pay::portal_bill_wallet))
+        .route("/{id}/pay", post(portal_pay::portal_pay_bill))
         .route("/{id}/receipts", get(receipts::portal_payments))
         .route("/receipts/{id}", get(receipts::portal_receipt))
 }
@@ -458,6 +461,17 @@ pub async fn create(
     Ok(Json(ApiResponse::new(row)))
 }
 
+/// The caller's `Idempotency-Key`, or a new one.
+fn idempotency_key(headers: &HeaderMap) -> String {
+    headers
+        .get("idempotency-key")
+        .and_then(|value| value.to_str().ok())
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string)
+        .unwrap_or_else(|| Uuid::now_v7().to_string())
+}
+
 /// Records a payment at the counter: through one channel, from the pupil's wallet, or both. The
 /// wallet is debited in the same transaction, so a bill is never settled with money still in it.
 pub async fn pay(
@@ -468,13 +482,7 @@ pub async fn pay(
     Json(req): Json<PayRequest>,
 ) -> Result<Json<ApiResponse<InvoiceRow>>, AppError> {
     require_permission(&auth, Permission::FinanceWrite)?;
-    let key = headers
-        .get("idempotency-key")
-        .and_then(|value| value.to_str().ok())
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .map(str::to_string)
-        .unwrap_or_else(|| Uuid::now_v7().to_string());
+    let key = idempotency_key(&headers);
     let only_wallet = req.channel.trim().eq_ignore_ascii_case("WALLET");
     let from_wallet = if only_wallet {
         if req.wallet_minor.is_some_and(|part| part != 0) {
@@ -529,7 +537,7 @@ pub async fn pay(
                     wallet.wallet_id,
                     id,
                     from_wallet,
-                    req.pin.as_deref(),
+                    BillConsent::PinOrMandate(req.pin.as_deref()),
                 )
                 .await?;
         }

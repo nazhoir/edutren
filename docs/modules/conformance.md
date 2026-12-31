@@ -21,7 +21,7 @@ Ringkasan: **64/64 modul lulus**.
 | [cbt](./cbt.md) | 8 | 23 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [cooperative](./cooperative.md) | 3 | 8 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [counseling](./counseling.md) | 12 | 46 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
-| [course_registration](./course_registration.md) | 0 | 16 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
+| [course_registration](./course_registration.md) | 0 | 21 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [courses](./courses.md) | 10 | 24 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [dapodik_emis](./dapodik_emis.md) | 1 | 4 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [discipline](./discipline.md) | 2 | 7 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
@@ -37,7 +37,7 @@ Ringkasan: **64/64 modul lulus**.
 | [industry](./industry.md) | 4 | 10 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [installments](./installments.md) | 2 | 6 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [inventory](./inventory.md) | 3 | 6 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
-| [invoicing](./invoicing.md) | 8 | 26 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
+| [invoicing](./invoicing.md) | 8 | 28 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [journal](./journal.md) | 4 | 11 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [kiosk](./kiosk.md) | 1 | 5 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [lecturer_workload](./lecturer_workload.md) | 0 | 2 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |

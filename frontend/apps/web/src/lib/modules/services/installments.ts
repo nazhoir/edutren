@@ -58,6 +58,7 @@ export const installments: ModuleUi = {
 				"paid_at",
 			],
 			readonly: true,
+			sort: { field: "due_on", dir: "asc" },
 			read: "FINANCE_READ",
 		},
 	],

@@ -50,13 +50,19 @@ const CATEGORY_ONLY: Record<string, string[]> = {
 export const GENDER_VALUES = ["L", "P"] as const;
 
 /** Choice options (value + Indonesian label) for enum/radio/select fields. */
-export function enumOptions(column: ColumnDef): TypedField["options"] {
+export function enumOptions(
+	column: ColumnDef,
+	table: string,
+): TypedField["options"] {
 	const values = column.enum?.length
 		? column.enum
 		: column.name === "gender"
 			? [...GENDER_VALUES]
 			: [];
-	return values.map((value) => ({ value, label: enumLabel(value) }));
+	return values.map((value) => ({
+		value,
+		label: enumLabel(value, `${table}.${column.name}`),
+	}));
 }
 
 /** Columns filled by the system/actions, not typed by the user in the add/edit form. */
@@ -487,7 +493,7 @@ export function overrideOf(
 
 export function typedField(view: ViewConfig, column: ColumnDef): TypedField {
 	const override = overrideOf(view, column.name) ?? {};
-	const options = override.options ?? enumOptions(column);
+	const options = override.options ?? enumOptions(column, view.table);
 	const kind = override.kind ?? choiceKind(kindOf(column), options.length);
 	return {
 		name: column.name,

@@ -1206,6 +1206,17 @@ Prinsip pemilihan, berurutan:
   7. PIN dompet yang salah dibalas 403, bukan 401. Aplikasi menanggapi 401 dengan memperbarui sesi lalu mengirim ulang.
 - **Rujukan**: [1798732800](../tasks/1798732800_BAYAR_DARI_DOMPET_DAN_SATU_EDITOR.md).
 
+### K-116 — KRS dan pembayaran dari dompet di portal
+- **Status**: BERLAKU (2026-12-31). Permintaan pemilik.
+- **Isi**:
+  1. Mahasiswa membuat KRS sendiri di portal untuk semester yang belum berakhir, sudah punya kelas untuk program studinya, dan belum ada KRS-nya. Program studi dan nomor semester diisi dari data mahasiswa, bukan dikirim dari layar.
+  2. Aturan kelas sama dengan bagian akademik (K-112, K-113): batas SKS, kuota, jadwal bentrok, dan prasyarat diperiksa oleh kode yang sama.
+  3. Mahasiswa hanya mengisi, mengajukan, dan menarik kembali sebelum diputuskan. Keputusan tetap di dosen PA atau ketua program studi, juga bila mahasiswanya sekaligus dosen. Setelah semester berakhir KRS terkunci di portal.
+  4. Wali membayar tagihan anaknya dari dompet anak itu, penuh atau sebagian. Akun wali menjadi persetujuannya: tanpa PIN, tanpa mandat, dan tidak menghabiskan batas mandat. Transaksinya ditandai `GUARDIAN` agar terbedakan dari pembayaran di loket.
+  5. Akun peserta didik tidak bisa membayar tagihan dari portal.
+  6. Satu kode pilihan boleh dibaca berbeda per kolom (`COLUMN_VALUE_LABELS`): `TRANSFER` berarti "Transfer" pada pembayaran dan "Mutasi" pada SK. Kata umum dipakai bila kolomnya tidak disebut.
+- **Rujukan**: [1798736400](../tasks/1798736400_KRS_PORTAL_DAN_BAYAR_WALI.md).
+
 ## Riwayat konsolidasi
 
 ### 2026-12-19 — F0.03

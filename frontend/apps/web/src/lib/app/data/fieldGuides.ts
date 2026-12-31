@@ -147,12 +147,17 @@ export const FIELD_GUIDES: Record<string, Record<string, FieldOverride>> = {
 	jrn_issues: { year: YEAR, volume: { min: 1 }, number: { min: 1 } },
 	jrn_journals: { doi_prefix: { placeholder: "misalnya: 10.12345" } },
 	kop_loans: {
+		disbursed_on: TODAY,
 		tenor_months: { min: 1, max: 120, hint: "Lama angsuran dalam bulan." },
 	},
 	kop_members: {
 		joined_on: TODAY,
 		person_id: { kind: "entity", label: "Pilih dari data", hint: FROM_DATA },
 		full_name: { required: false, hint: NOT_IN_DATA },
+	},
+	kop_savings: {
+		direction: { label: "Setor atau tarik", initial: "IN" },
+		recorded_on: TODAY,
 	},
 	lib_catalog_books: {
 		ddc: { placeholder: "misalnya: 297.1", hint: "Nomor kelas buku Dewey." },
@@ -356,4 +361,6 @@ export const FIELD_GUIDES: Record<string, Record<string, FieldOverride>> = {
 		capacity: { min: 1, max: 100 },
 		driver_name: { suggest: { list: "employees" } },
 	},
+	zis_distributions: { distributed_on: TODAY },
+	zis_receipts: { received_on: TODAY, method: { initial: "CASH" } },
 };

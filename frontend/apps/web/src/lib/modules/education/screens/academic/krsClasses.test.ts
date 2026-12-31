@@ -4,6 +4,7 @@ import {
 	changeText,
 	creditsOf,
 	found,
+	roomText,
 	scheduleText,
 	whyNot,
 } from "./krsClasses";
@@ -93,4 +94,11 @@ test("pencarian mencakup dosen dan kode", () => {
 	expect(found(list, "umar").map((o) => o.id)).toEqual(["2"]);
 	expect(found(list, "mk1").map((o) => o.id)).toEqual(["1"]);
 	expect(found(list, " ")).toHaveLength(2);
+});
+
+test("ruang tidak ditulis dua kali", () => {
+	expect(roomText("101")).toBe("Ruang 101");
+	expect(roomText("Ruang 101")).toBe("Ruang 101");
+	expect(roomText("Lab Komputer")).toBe("Lab Komputer");
+	expect(roomText(null)).toBe("");
 });

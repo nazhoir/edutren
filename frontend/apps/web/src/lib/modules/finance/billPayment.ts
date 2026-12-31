@@ -101,3 +101,39 @@ export function paymentBody(payment: Payment): Record<string, unknown> {
 		...own,
 	};
 }
+
+/** `GET /api/v1/portal/invoicing/{id}/wallet` */
+export interface ChildWallet {
+	balance_minor: number;
+	status: string;
+}
+
+/** Why a guardian cannot pay from this wallet at all. */
+export function guardianRefusal(
+	wallet: ChildWallet | null,
+	child: string,
+): string | null {
+	if (!wallet)
+		return `${child} belum punya dompet. Minta petugas keuangan membukanya.`;
+	if (wallet.status !== "ACTIVE")
+		return `Dompet ${child} sedang dibekukan. Hubungi petugas keuangan.`;
+	if (wallet.balance_minor <= 0)
+		return `Saldo dompet ${child} kosong. Isi dulu lewat petugas keuangan.`;
+	return null;
+}
+
+/** What still keeps a guardian from paying this amount. */
+export function guardianProblem(
+	amount: number,
+	due: number,
+	wallet: ChildWallet | null,
+	child: string,
+): string | null {
+	const refusal = guardianRefusal(wallet, child);
+	if (refusal || !wallet) return refusal;
+	if (amount <= 0) return "Isi nominal yang dibayar.";
+	if (amount > due) return `Melebihi sisa tagihan ${rupiah(due)}.`;
+	if (amount > wallet.balance_minor)
+		return `Saldo dompet kurang ${rupiah(amount - wallet.balance_minor)}.`;
+	return null;
+}

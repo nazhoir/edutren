@@ -246,7 +246,7 @@ export const HIGHER_ACTIONS: Record<string, RowAction[]> = {
 			tone: "primary",
 			statusColumn: "status",
 			fields: [
-				statusFieldOf("status", "Status", ["DRAFT", "PUBLISHED", "WITHDRAWN"]),
+				statusFieldOf("status", "Status", ["DRAFT", "PUBLISHED", "WITHDRAWN"], undefined, "repo_items"),
 			],
 		},
 		{

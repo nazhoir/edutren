@@ -20,7 +20,7 @@ use edutren_core::permissions::{Permission, require_permission, require_read_per
 use edutren_core::{
     db::{begin_system_tx, begin_tenant_tx},
     middleware::{AuthContext, FINANCE_ROLES, require_roles},
-    ports::BillWallet,
+    ports::{BillConsent, BillWallet},
     refs::ReferenceRow,
     registry::ScopeType,
     state::AppState,
@@ -765,9 +765,26 @@ impl edutren_core::ports::WalletLedgerPort for WalletLedger {
         wallet_id: Uuid,
         invoice_id: Uuid,
         amount_minor: i64,
-        pin: Option<&'a str>,
+        consent: BillConsent<'a>,
     ) -> edutren_core::ports::PortFuture<'a, ()> {
         Box::pin(async move {
+            let reference = format!("BILL:{invoice_id}");
+            let pin = match consent {
+                BillConsent::PinOrMandate(pin) => pin,
+                BillConsent::Guardian => {
+                    debit_in_tx(
+                        tx,
+                        auth,
+                        wallet_id,
+                        amount_minor,
+                        Some(&reference),
+                        Basis::Guardian,
+                        false,
+                    )
+                    .await?;
+                    return Ok(());
+                }
+            };
             let Some(pin) = pin.map(str::trim).filter(|pin| !pin.is_empty()) else {
                 if mandate_left(tx, wallet_id).await?.is_none() {
                     return Err(AppError::bad_request(
@@ -779,7 +796,6 @@ impl edutren_core::ports::WalletLedgerPort for WalletLedger {
             };
             let wallet = credentials(state, auth, wallet_id).await?;
             authorize_debit_checked(state, auth, wallet_id, &wallet, None, None, Some(pin)).await?;
-            let reference = format!("BILL:{invoice_id}");
             debit_in_tx(
                 tx,
                 auth,
@@ -837,6 +853,8 @@ enum Basis {
     Card,
     Fingerprint,
     Mandate,
+    /// The guardian paid from their own account.
+    Guardian,
 }
 
 impl Basis {
@@ -846,6 +864,7 @@ impl Basis {
             Self::Card => "CARD",
             Self::Fingerprint => "FINGERPRINT",
             Self::Mandate => "MANDATE",
+            Self::Guardian => "GUARDIAN",
         }
     }
 }

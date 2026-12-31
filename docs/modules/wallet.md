@@ -49,6 +49,7 @@ wali (saldo anak, topup, mandat).
 | F-13 | Portal wali | Saldo anak, riwayat, topup online, kelola mandat. | Belum | T-112 |
 | F-15 | Rekap antarlembaga | Per bulan: uang masuk, terpakai, dan dikembalikan di tiap lembaga, serta selisih yang perlu diselesaikan antarlembaga. Yayasan melihat semua lembaga, lembaga hanya barisnya sendiri. | Ada | K-108 |
 | F-14 | Jurnal liabilitas | Topup dompet dijurnal `wallet_topup` (debit CASH, kredit WALLET_LIABILITY); penarikan di loket dijurnal `wallet_withdrawal` (kebalikannya). Jurnal masuk ke buku lembaga tempat transaksi; penjualan dan tagihan punya jurnal sendiri. | Ada | T-092 |
+| F-20 | Bayar tagihan oleh wali | Wali membayar tagihan anak dari dompet anak di portal; akunnya menjadi persetujuan, ditandai `GUARDIAN` dan tidak memakai batas mandat. | Ada | K-116 |
 
 ## 4. Entitas dan Relasi
 

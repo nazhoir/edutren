@@ -2,6 +2,7 @@
 // BAP, MBKM/RPL conversion, final projects, yudisium, and KKN.
 pub mod krs;
 pub mod marks;
+mod own_krs;
 pub mod prior;
 pub mod records;
 pub mod siakad;
@@ -110,6 +111,11 @@ where
     .bind(scope_id)
     .fetch_optional(executor)
     .await?)
+}
+
+/// Portal routes: a student works on their own study plan.
+pub fn portal_router() -> Router<AppState> {
+    Router::new().merge(own_krs::portal_router())
 }
 
 pub fn router() -> Router<AppState> {

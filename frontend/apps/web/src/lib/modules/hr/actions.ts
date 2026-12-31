@@ -126,7 +126,7 @@ export const HR_ACTIONS: Record<string, RowAction[]> = {
 					"OFFER",
 					"HIRED",
 					"REJECTED",
-				]),
+				], undefined, "mod_applicants"),
 			],
 		},
 		{

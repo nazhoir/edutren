@@ -59,6 +59,7 @@ impl World {
             .nest("/portal/attendance", mod_attendance::portal_router())
             .nest("/wallet", mod_wallet::router())
             .nest("/invoicing", mod_invoicing::router())
+            .nest("/portal/invoicing", mod_invoicing::portal_router())
             .layer(from_fn_with_state(state.clone(), tenant_scope))
             .with_state(state.clone());
         let foundation = Uuid::now_v7();
@@ -807,4 +808,162 @@ async fn applicants_choose_a_school_at_the_address_of_the_foundation() {
     );
     assert_eq!(page["waves"][0]["open_now"], true);
     assert_eq!(page["waves"][0]["academic_year"], "2098/2099");
+}
+
+/// A guardian pays their own child's bill from the child's wallet, without the child's PIN, and
+/// reaches no other bill.
+#[tokio::test]
+async fn a_guardian_pays_from_the_wallet_of_their_child() {
+    let Some(w) = World::new().await else { return };
+    let students = "m_students.mod_students";
+    let (pupil, student) = w.person(students, 0, &w.nik(1, 1), "Siti").await;
+    let (_, classmate) = w.person(students, 0, &w.nik(1, 2), "Budi").await;
+    let user = w.account(0, "TREASURER", &w.nik(2, 1)).await;
+    let cashier = w.token(user, Some(0), "TREASURER");
+    let mut portal = Vec::new();
+    for (number, name, role, child) in [
+        (3, "Bu Siti", "GUARDIAN", Some(pupil)),
+        (4, "Pak Lain", "GUARDIAN", None),
+    ] {
+        let nik = w.nik(3, number);
+        let (person, _) = w.person("", 0, &nik, name).await;
+        let account = w.account(0, role, &nik).await;
+        w.run(&format!(
+            "UPDATE core_users SET person_id = '{person}' WHERE id = '{account}'"
+        ))
+        .await;
+        if let Some(child) = child {
+            w.run(&format!(
+                "INSERT INTO core_guardianships (guardian_person_id, student_person_id)
+                 VALUES ('{person}', '{child}')"
+            ))
+            .await;
+        }
+        portal.push(w.token(account, Some(0), role));
+    }
+    let own_nik = w.nik(1, 1);
+    let own = w.account(0, "STUDENT", &own_nik).await;
+    w.run(&format!(
+        "UPDATE core_users SET person_id = '{pupil}' WHERE id = '{own}'"
+    ))
+    .await;
+    portal.push(w.token(own, Some(0), "STUDENT"));
+    let [guardian, stranger, child] = &portal[..] else {
+        unreachable!()
+    };
+    let bill = async |student: Uuid| {
+        let body = json!({ "student_id": student, "title": "SPP",
+                           "items": [{ "label": "SPP", "amount_minor": 40_000 }] });
+        let made = w.ok(&cashier, "POST", "/invoicing", body).await;
+        format!(
+            "/portal/invoicing/{}",
+            made["id"].as_str().expect("tagihan")
+        )
+    };
+    let first = bill(student).await;
+    let other = bill(classmate).await;
+    let amount = |minor: i64| json!({ "amount_minor": minor });
+    let refused = async |who: &str, uri: &str, body: Value| w.refused(who, "POST", uri, body).await;
+    let pay = format!("{first}/pay");
+    let seen = format!("{first}/wallet");
+
+    assert_eq!(w.ok(guardian, "GET", &seen, Value::Null).await, Value::Null);
+    assert_eq!(
+        refused(guardian, &pay, amount(10_000)).await,
+        "WALLET_NOT_FOUND"
+    );
+    let wallet = w
+        .ok(
+            &cashier,
+            "POST",
+            "/wallet",
+            json!({ "person_id": pupil, "person_type": "STUDENT" }),
+        )
+        .await;
+    let wallet = wallet["id"].as_str().expect("id").to_string();
+    let topup = format!("/wallet/{wallet}/topup");
+    w.ok(&cashier, "POST", &topup, amount(30_000)).await;
+    w.ok(
+        &cashier,
+        "POST",
+        &format!("/wallet/{wallet}/pin"),
+        json!({ "pin": "4821" }),
+    )
+    .await;
+    let shown = w.ok(guardian, "GET", &seen, Value::Null).await;
+    assert_eq!(
+        shown,
+        json!({ "balance_minor": 30_000, "status": "ACTIVE" })
+    );
+
+    // Another family, the child's own account, and another pupil's bill stay closed.
+    let others_bill = format!("{other}/pay");
+    for (who, uri) in [(stranger, &pay), (child, &pay), (guardian, &others_bill)] {
+        assert_eq!(
+            refused(who, uri, amount(1_000)).await,
+            "INVOICE_NOT_FOUND",
+            "{uri}"
+        );
+    }
+    assert_eq!(
+        w.refused(stranger, "GET", &seen, Value::Null).await,
+        "INVOICE_NOT_FOUND"
+    );
+    assert_eq!(
+        w.refused(&cashier, "POST", &pay, amount(1_000)).await,
+        "PERMISSION_DENIED"
+    );
+
+    assert_eq!(
+        refused(guardian, &pay, amount(40_000)).await,
+        "INSUFFICIENT_BALANCE"
+    );
+    assert_eq!(refused(guardian, &pay, amount(40_001)).await, "OVERPAYMENT");
+    for wrong in [0, -5] {
+        assert_eq!(
+            refused(guardian, &pay, amount(wrong)).await,
+            "INVALID_PAYMENT"
+        );
+    }
+    let balance =
+        format!("SELECT balance_minor::text FROM m_wallet.mod_wallets WHERE id = '{wallet}'");
+    assert_eq!(w.one(&balance).await.as_deref(), Some("30000"));
+
+    // The same request twice pays once.
+    for _ in 0..2 {
+        let (status, reply) = w
+            .call_with_key("bayar-spp", guardian, "POST", &pay, amount(25_000))
+            .await;
+        assert_eq!(status, StatusCode::OK, "{reply}");
+        assert_eq!(reply["data"]["paid_minor"], 25_000);
+        assert_eq!(reply["data"]["status"], "PARTIAL");
+    }
+    assert_eq!(w.one(&balance).await.as_deref(), Some("5000"));
+    let basis = format!(
+        "SELECT split_part(reference, ':', 1) FROM m_wallet.mod_wallet_transactions
+         WHERE wallet_id = '{wallet}' AND tx_type = 'DEBIT'"
+    );
+    assert_eq!(w.one(&basis).await.as_deref(), Some("GUARDIAN"));
+
+    // Two payments at once cannot spend the same money.
+    w.ok(&cashier, "POST", &topup, amount(5_000)).await;
+    let (a, b) = tokio::join!(
+        w.call(guardian, "POST", &pay, amount(8_000)),
+        w.call(guardian, "POST", &pay, amount(8_000))
+    );
+    let mut paid = [a.0, b.0];
+    paid.sort();
+    assert!(
+        paid[0] == StatusCode::OK && paid[1].is_client_error(),
+        "{a:?} {b:?}"
+    );
+    assert_eq!(w.one(&balance).await.as_deref(), Some("2000"));
+    w.run(&format!(
+        "UPDATE m_wallet.mod_wallets SET status = 'FROZEN' WHERE id = '{wallet}'"
+    ))
+    .await;
+    assert_eq!(
+        refused(guardian, &pay, amount(1_000)).await,
+        "WALLET_FROZEN"
+    );
 }

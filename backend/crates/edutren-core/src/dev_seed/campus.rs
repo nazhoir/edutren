@@ -345,8 +345,6 @@ impl Seeder<'_> {
                 let program = &campus.programs[one.class / 2];
                 let semester = semesters[one.class % 2];
                 let (from, to) = BLOCKS[one.block];
-                let day = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat"][one.day];
-                let clock = |minute: i32| format!("{:02}.{:02}", minute / 60, minute % 60);
                 json!({
                     "id": self.offering(period_id, program, semester, one.subject),
                     "period_id": period_id,
@@ -354,7 +352,6 @@ impl Seeder<'_> {
                     "class_code": "A",
                     "lecturer_employee_id": staff.get(one.teacher).copied().flatten(),
                     "room": format!("Ruang {}", 101 + one.class),
-                    "schedule_label": format!("{day} {}-{}", clock(from), clock(to)),
                     "capacity": 30,
                     "day_of_week": one.day + 1,
                     "starts_minute": from,

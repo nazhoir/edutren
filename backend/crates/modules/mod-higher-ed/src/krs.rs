@@ -188,7 +188,7 @@ fn check_choice(wanted: &[&ClassOption], max_sks: i64) -> Result<(), AppError> {
             return refuse(
                 "PT_PREREQUISITE_MISSING",
                 format!(
-                    "{} belum bisa diambil karena prasyaratnya, {needed}, belum lulus. Bila sudah lulus sebelum memakai Edutren, catat dulu di Mata kuliah yang sudah lulus.",
+                    "{} belum bisa diambil karena prasyaratnya, {needed}, belum lulus. Bila sudah lulus sebelum memakai Edutren, bagian akademik mencatatnya dulu di Mata kuliah yang sudah lulus.",
                     class.course_name
                 ),
             );
@@ -308,7 +308,7 @@ async fn show_krs(
     require_read_permission(&auth, &[Permission::AcademicRead])?;
     let me = auth.linked_employee(&state.pool).await?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
-    let mut row = find(&mut tx, &auth, id, false).await?;
+    let mut row = find(&mut tx, &auth, Editor::Staff, id, false).await?;
     mark_deciders(&mut tx, &auth, me, std::slice::from_mut(&mut row)).await?;
     tx.commit().await?;
     Ok(Json(ApiResponse::new(row)))
@@ -327,6 +327,17 @@ async fn create_krs(
             "Semester harus antara 1 dan 14.",
         ));
     }
+    Ok(Json(ApiResponse::new(
+        open_plan(&state, &auth, &req).await?,
+    )))
+}
+
+/// Opens an empty plan. The caller checked who may open it.
+pub(crate) async fn open_plan(
+    state: &AppState,
+    auth: &AuthContext,
+    req: &CreateKrsRequest,
+) -> Result<KrsRow, AppError> {
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     for (source, field, id) in [
@@ -335,7 +346,7 @@ async fn create_krs(
         // The semester may be the foundation's, shared by its institutions (K-61).
         ("periods", "period_id", req.period_id),
     ] {
-        ensure_reference(&mut *tx, source, field, &auth, Some(id)).await?;
+        ensure_reference(&mut *tx, source, field, auth, Some(id)).await?;
     }
     let sql = format!(
         "INSERT INTO m_academic.pt_krs_entries
@@ -362,7 +373,7 @@ async fn create_krs(
         })?;
     record_change(
         &mut tx,
-        &auth,
+        auth,
         Change {
             action: "CREATED",
             table: TABLE,
@@ -373,12 +384,29 @@ async fn create_krs(
     )
     .await?;
     tx.commit().await?;
-    Ok(Json(ApiResponse::new(row)))
+    Ok(row)
+}
+
+/// Who works on a plan: the staff of the campus on any of them, a student only on their own.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Editor {
+    Staff,
+    Student(Uuid),
+}
+
+impl Editor {
+    fn student(self) -> Option<Uuid> {
+        match self {
+            Self::Staff => None,
+            Self::Student(id) => Some(id),
+        }
+    }
 }
 
 async fn find(
     conn: &mut PgConnection,
     auth: &AuthContext,
+    editor: Editor,
     id: Uuid,
     held: bool,
 ) -> Result<KrsRow, AppError> {
@@ -386,17 +414,19 @@ async fn find(
     let lock = if held { "FOR UPDATE" } else { "" };
     sqlx::query_as(&format!(
         "SELECT {COLUMNS} FROM m_academic.pt_krs_entries
-         WHERE id = $1 AND scope_type = $2 AND scope_id = $3 {lock}"
+         WHERE id = $1 AND scope_type = $2 AND scope_id = $3
+           AND ($4::uuid IS NULL OR student_id = $4) {lock}"
     ))
     .bind(id)
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(editor.student())
     .fetch_optional(conn)
     .await?
     .ok_or_else(krs_missing)
 }
 
-fn krs_missing() -> AppError {
+pub(crate) fn krs_missing() -> AppError {
     AppError::not_found(
         "PT_KRS_NOT_FOUND",
         "KRS tidak ditemukan pada ruang kerja ini.",
@@ -450,7 +480,7 @@ async fn mark_deciders(
 
 /// Submitting needs someone to decide; approving, rejecting, and opening an approved plan again
 /// is theirs alone.
-fn check_decider(krs: &KrsRow, status: &str) -> Result<(), AppError> {
+fn check_decider(krs: &KrsRow, status: &str, editor: Editor) -> Result<(), AppError> {
     if status == "SUBMITTED" {
         return if krs.has_advisor {
             Ok(())
@@ -458,7 +488,14 @@ fn check_decider(krs: &KrsRow, status: &str) -> Result<(), AppError> {
             Err(AppError::conflict(
                 "PT_ADVISOR_MISSING",
                 Some("FR-EDU-01"),
-                "Mahasiswa ini belum punya dosen PA. Tetapkan dulu lewat menu Dosen PA, lalu ajukan lagi.",
+                match editor {
+                    Editor::Staff => {
+                        "Mahasiswa ini belum punya dosen PA. Tetapkan dulu lewat menu Dosen PA, lalu ajukan lagi."
+                    }
+                    Editor::Student(_) => {
+                        "Dosen PA Anda belum ditetapkan. Hubungi bagian akademik, lalu ajukan lagi."
+                    }
+                },
             ))
         };
     }
@@ -614,11 +651,22 @@ async fn list_krs_classes(
     Path(id): Path<Uuid>,
 ) -> Result<Json<ApiResponse<KrsClasses>>, AppError> {
     require_read_permission(&auth, &[Permission::AcademicRead])?;
+    Ok(Json(ApiResponse::new(
+        classes_of(&state, &auth, Editor::Staff, id).await?,
+    )))
+}
+
+pub(crate) async fn classes_of(
+    state: &AppState,
+    auth: &AuthContext,
+    editor: Editor,
+    id: Uuid,
+) -> Result<KrsClasses, AppError> {
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
-    let krs = find(&mut tx, &auth, id, false).await?;
-    let answer = overview(&mut tx, &auth, krs).await?;
+    let krs = find(&mut tx, auth, editor, id, false).await?;
+    let answer = overview(&mut tx, auth, krs).await?;
     tx.commit().await?;
-    Ok(Json(ApiResponse::new(answer)))
+    Ok(answer)
 }
 
 /// `PUT /krs/{id}/classes`: the classes of the plan become exactly these.
@@ -629,9 +677,21 @@ async fn set_krs_classes(
     Json(req): Json<KrsClassesRequest>,
 ) -> Result<Json<ApiResponse<KrsClasses>>, AppError> {
     require_permission(&auth, Permission::AcademicWrite)?;
+    Ok(Json(ApiResponse::new(
+        choose_classes(&state, &auth, Editor::Staff, id, &req.offering_ids).await?,
+    )))
+}
+
+pub(crate) async fn choose_classes(
+    state: &AppState,
+    auth: &AuthContext,
+    editor: Editor,
+    id: Uuid,
+    offering_ids: &[Uuid],
+) -> Result<KrsClasses, AppError> {
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
-    let krs = find(&mut tx, &auth, id, true).await?;
+    let krs = find(&mut tx, auth, editor, id, true).await?;
     if !is_open(&krs.status) {
         return Err(AppError::conflict(
             "STATUS_FINAL",
@@ -644,13 +704,13 @@ async fn set_krs_classes(
         "SELECT id FROM m_academic.pt_class_offerings
          WHERE id = ANY($1) AND scope_type = $2 AND scope_id = $3 ORDER BY id FOR UPDATE",
     )
-    .bind(&req.offering_ids)
+    .bind(offering_ids)
     .bind(scope_type.as_str())
     .bind(scope_id)
     .execute(&mut *tx)
     .await?;
-    let options = class_options(&mut tx, &auth, &krs).await?;
-    let ids: HashSet<Uuid> = req.offering_ids.iter().copied().collect();
+    let options = class_options(&mut tx, auth, &krs).await?;
+    let ids: HashSet<Uuid> = offering_ids.iter().copied().collect();
     let wanted: Vec<&ClassOption> = options.iter().filter(|o| ids.contains(&o.id)).collect();
     if wanted.len() != ids.len() {
         return Err(field_error(
@@ -659,7 +719,7 @@ async fn set_krs_classes(
             "Ada kelas yang tidak dibuka untuk program studi dan semester KRS ini. Muat ulang daftarnya.",
         ));
     }
-    check_choice(&wanted, max_credits(last_gpa(&mut tx, &auth, &krs).await?))?;
+    check_choice(&wanted, max_credits(last_gpa(&mut tx, auth, &krs).await?))?;
     let ids: Vec<Uuid> = wanted.iter().map(|class| class.id).collect();
     let before: Vec<Uuid> = options.iter().filter(|o| o.chosen).map(|o| o.id).collect();
     sqlx::query(
@@ -703,7 +763,7 @@ async fn set_krs_classes(
         .await?;
     record_change(
         &mut tx,
-        &auth,
+        auth,
         Change {
             action: "UPDATED",
             table: TABLE,
@@ -713,9 +773,9 @@ async fn set_krs_classes(
         },
     )
     .await?;
-    let answer = overview(&mut tx, &auth, after).await?;
+    let answer = overview(&mut tx, auth, after).await?;
     tx.commit().await?;
-    Ok(Json(ApiResponse::new(answer)))
+    Ok(answer)
 }
 
 /// `POST /krs/{id}/status`: submit, approve, reject, or open again. The classes follow.
@@ -731,10 +791,26 @@ async fn set_krs_status(
         "status",
         &["DRAFT", "SUBMITTED", "APPROVED", "REJECTED"],
     )?;
+    Ok(Json(ApiResponse::new(
+        move_plan(&state, &auth, Editor::Staff, id, status).await?,
+    )))
+}
+
+pub(crate) async fn move_plan(
+    state: &AppState,
+    auth: &AuthContext,
+    editor: Editor,
+    id: Uuid,
+    status: &str,
+) -> Result<KrsRow, AppError> {
     let (scope_type, scope_id) = auth.active_module_scope()?;
-    let me = auth.linked_employee(&state.pool).await?;
+    // A student never decides on their own plan, whatever else they are here.
+    let me = match editor {
+        Editor::Staff => auth.linked_employee(&state.pool).await?,
+        Editor::Student(_) => None,
+    };
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
-    let mut krs = find(&mut tx, &auth, id, true).await?;
+    let mut krs = find(&mut tx, auth, editor, id, true).await?;
     if !next_statuses(&krs.status).contains(&status) {
         return Err(AppError::conflict(
             "PT_KRS_STATUS_ORDER",
@@ -746,8 +822,8 @@ async fn set_krs_status(
             },
         ));
     }
-    mark_deciders(&mut tx, &auth, me, std::slice::from_mut(&mut krs)).await?;
-    check_decider(&krs, status)?;
+    mark_deciders(&mut tx, auth, me, std::slice::from_mut(&mut krs)).await?;
+    check_decider(&krs, status, editor)?;
     // Held before the grades are looked up, so none is entered while the plan is opened again.
     let items: Vec<Uuid> = sqlx::query_scalar(
         "SELECT id FROM m_academic.pt_krs_items
@@ -766,9 +842,9 @@ async fn set_krs_status(
                 "KRS ini belum memuat kelas. Tekan Pilih kelas dulu.",
             ));
         }
-        let options = class_options(&mut tx, &auth, &krs).await?;
+        let options = class_options(&mut tx, auth, &krs).await?;
         let chosen: Vec<&ClassOption> = options.iter().filter(|class| class.chosen).collect();
-        check_choice(&chosen, max_credits(last_gpa(&mut tx, &auth, &krs).await?))?;
+        check_choice(&chosen, max_credits(last_gpa(&mut tx, auth, &krs).await?))?;
     }
     if krs.status == "APPROVED" {
         let graded: bool = sqlx::query_scalar(
@@ -815,7 +891,7 @@ async fn set_krs_status(
     };
     record_change(
         &mut tx,
-        &auth,
+        auth,
         Change {
             action: "STATUS_CHANGED",
             table: TABLE,
@@ -826,7 +902,7 @@ async fn set_krs_status(
     )
     .await?;
     tx.commit().await?;
-    Ok(Json(ApiResponse::new(after)))
+    Ok(after)
 }
 
 #[cfg(test)]

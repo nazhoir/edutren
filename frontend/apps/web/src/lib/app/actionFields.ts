@@ -33,13 +33,18 @@ export function statusFieldOf(
 	label: string,
 	options: string[],
 	initial?: (row: Row) => unknown,
+	/** Table whose words for the codes apply. */
+	table?: string,
 ): ActionField {
 	return {
 		name,
 		label,
 		kind: options.length <= 3 ? "radio" : "select",
 		required: true,
-		options: options.map((value) => ({ value, label: enumLabel(value) })),
+		options: options.map((value) => ({
+			value,
+			label: enumLabel(value, table && `${table}.${name}`),
+		})),
 		initial,
 	};
 }

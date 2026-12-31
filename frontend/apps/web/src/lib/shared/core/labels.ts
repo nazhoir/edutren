@@ -603,8 +603,8 @@ export const ENUM_LABELS: Record<string, string> = {
 	POKOK: "Simpanan pokok",
 	WAJIB: "Simpanan wajib",
 	SUKARELA: "Simpanan sukarela",
-	IN: "Setor / masuk",
-	OUT: "Tarik / keluar",
+	IN: "Masuk",
+	OUT: "Keluar",
 	PAID_OFF: "Lunas",
 	WRITTEN_OFF: "Dihapusbukukan",
 	READY: "Siap diambil",
@@ -1085,10 +1085,25 @@ export function auditActionLabel(value: unknown): string {
 	return verb && thing ? `${verb} ${thing}` : humanize(key.toLowerCase());
 }
 
-export function enumLabel(value: unknown): string {
+/** Codes that mean something else in one column than elsewhere, keyed by `table.column`. */
+const COLUMN_VALUE_LABELS: Record<string, Record<string, string>> = {
+	"fo_visitors.status": { IN: "Masih di dalam", OUT: "Sudah pulang" },
+	"hr_sk_documents.purpose": { TRANSFER: "Mutasi" },
+	"kop_savings.direction": { IN: "Setor", OUT: "Tarik" },
+	"kop_savings.saving_kind": { WAJIB: "Simpanan wajib" },
+	"lms_quizzes.quiz_type": { REMEDIAL: "Remedial" },
+	"mod_applicants.stage": { APPLIED: "Melamar" },
+	"mod_assets.status": { DISPOSED: "Dihapuskan" },
+	"repo_items.status": { WITHDRAWN: "Ditarik" },
+	"stu_transfers.kind": { IN: "Mutasi masuk", OUT: "Mutasi keluar" },
+};
+
+/** `column` is `table.column`, for the codes that read differently there. */
+export function enumLabel(value: unknown, column?: string): string {
 	if (value === null || value === undefined || value === "") return "—";
 	const key = String(value);
-	return ENUM_LABELS[key] ?? humanize(key.toLowerCase());
+	const own = COLUMN_VALUE_LABELS[column ?? ""]?.[key];
+	return own ?? ENUM_LABELS[key] ?? humanize(key.toLowerCase());
 }
 
 export function toneOf(value: unknown): Tone {

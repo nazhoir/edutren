@@ -334,6 +334,35 @@ where
     .await?)
 }
 
+/// What a student is enrolled in, as their own study plan needs it.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct StudentEnrollment {
+    pub status: String,
+    pub study_program_id: Option<Uuid>,
+    pub entry_year: Option<i32>,
+}
+
+/// Read port: the enrollment of one student of that workspace.
+pub async fn student_enrollment<'e, E>(
+    executor: E,
+    scope_type: ScopeType,
+    scope_id: Uuid,
+    student_id: Uuid,
+) -> Result<Option<StudentEnrollment>, AppError>
+where
+    E: PgExecutor<'e>,
+{
+    Ok(sqlx::query_as(
+        "SELECT status, study_program_id, entry_year FROM m_students.mod_students
+         WHERE scope_type = $1 AND scope_id = $2 AND id = $3",
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(student_id)
+    .fetch_optional(executor)
+    .await?)
+}
+
 /// Read port: students of this advisor or of these study programs, and students without a study
 /// program, whom the caller places by the program of the document at hand.
 pub async fn students_answering_to<'e, E>(

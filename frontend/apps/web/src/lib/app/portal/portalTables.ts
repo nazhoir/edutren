@@ -14,7 +14,7 @@ interface PortalTable {
 	columns: PortalColumn[];
 	/** What may be sent from the page; the first entry for the portal area is used. */
 	add?: PortalAdd | PortalAdd[];
-	open?: PortalOpen;
+	open?: PortalOpen | PortalOpen[];
 }
 
 /** What one row of a portal list opens. */
@@ -22,8 +22,20 @@ export interface PortalOpen {
 	label: string;
 	icon: string;
 	shown: (row: Row) => boolean;
+	/** The main thing to do with the row. */
+	primary?: boolean;
+	/** Portal areas that have it; everyone when left out. */
+	homes?: string[];
+	/** Module it needs next to the one of the list. */
+	needs?: string;
 	dialog: () => Promise<{
-		default: Component<{ row: Row; onClose: () => void; base?: string }>;
+		default: Component<{
+			row: Row;
+			onClose: () => void;
+			/** Something changed: close, tell it, and read the list again. */
+			onDone: (message: string) => void;
+			base?: string;
+		}>;
 	}>;
 }
 
@@ -237,16 +249,6 @@ export const PORTAL_TABLES: Record<string, PortalTable> = {
 			dialog: () => import("../../modules/education/report-cards/ReportCardDialog.svelte"),
 		},
 	},
-	[`${P}/academic/krs`]: {
-		table: "pt_krs_entries",
-		columns: [
-			name("period_name", "Periode"),
-			"semester",
-			name("study_program_name", "Program studi"),
-			"total_sks",
-			"status",
-		],
-	},
 	[`${P}/boarding/tahfidz`]: {
 		table: "edu_tahfidz_logs",
 		columns: [
@@ -314,12 +316,25 @@ export const PORTAL_TABLES: Record<string, PortalTable> = {
 			"paid_minor",
 			"status",
 		],
-		open: {
-			label: "Unduh kuitansi",
-			icon: "download",
-			shown: (row) => Number(row.paid_minor) > 0 || row.status === "CREDITED",
-			dialog: () => import("../../modules/finance/screens/receipts/PaymentReceipt.svelte"),
-		},
+		open: [
+			{
+				label: "Bayar dari dompet",
+				icon: "wallet",
+				primary: true,
+				homes: ["/guardian"],
+				needs: "wallet",
+				shown: (row) =>
+					(row.status === "UNPAID" || row.status === "PARTIAL") &&
+					Number(row.total_minor) > Number(row.paid_minor),
+				dialog: () => import("../../modules/finance/screens/billing/PayFromWallet.svelte"),
+			},
+			{
+				label: "Unduh kuitansi",
+				icon: "download",
+				shown: (row) => Number(row.paid_minor) > 0 || row.status === "CREDITED",
+				dialog: () => import("../../modules/finance/screens/receipts/PaymentReceipt.svelte"),
+			},
+		],
 	},
 	[`${P}/elearning/courses`]: {
 		table: "lms_courses",
@@ -364,6 +379,20 @@ export const PORTAL_TABLES: Record<string, PortalTable> = {
 		],
 	},
 };
+
+/** What the rows of this list open for this portal area. */
+export const portalOpeners = (
+	endpoint: string,
+	home: string,
+	enabledModules: readonly string[],
+): PortalOpen[] =>
+	[PORTAL_TABLES[endpoint]?.open ?? []]
+		.flat()
+		.filter(
+			({ homes, needs }) =>
+				(!homes || homes.includes(home)) &&
+				(!needs || enabledModules.includes(needs)),
+		);
 
 const viewOf = (module: string, key: string): ViewConfig | undefined =>
 	MODULES.find((mod) => mod.code === module)?.views.find(

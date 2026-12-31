@@ -32,6 +32,8 @@ struct Campus {
     /// The same lecturer signed in as a teacher, not as an administrator.
     teacher: String,
     students: [Uuid; 2],
+    /// The two students, signed in to their portal.
+    portal: [String; 2],
     employee: Uuid,
     program: Uuid,
     other_program: Uuid,
@@ -82,11 +84,21 @@ async fn campus() -> Option<Campus> {
     let app = Router::new()
         .nest("/academic", mod_academic::router())
         .nest("/higher-ed", mod_higher_ed::router())
+        .nest("/portal/higher-ed", mod_higher_ed::portal_router())
         .nest("/students", mod_students::router())
         .nest("/rows", edutren_core::generic_crud::router())
         .layer(from_fn_with_state(state.clone(), tenant_scope))
         .with_state(state);
-    let [id, nadia, umar, employee, admin, lecturer] = [(); 6].map(|()| Uuid::now_v7());
+    let [
+        id,
+        nadia,
+        umar,
+        employee,
+        admin,
+        lecturer,
+        nadia_account,
+        umar_account,
+    ] = [(); 8].map(|()| Uuid::now_v7());
     let tail = id.simple().to_string()[20..].to_string();
     let mut statements = vec![
         format!(
@@ -123,7 +135,12 @@ async fn campus() -> Option<Campus> {
          VALUES ('{employee}', 'INSTITUTION', '{id}', 'D{tail}', 'Bu Sari', '2000-01-01',
                  '{employee}', 0)"
     ));
-    for (account, person) in [(admin, "NULL".into()), (lecturer, format!("'{employee}'"))] {
+    for (account, person) in [
+        (admin, "NULL".into()),
+        (lecturer, format!("'{employee}'")),
+        (nadia_account, format!("'{nadia}'")),
+        (umar_account, format!("'{umar}'")),
+    ] {
         statements.push(format!(
             "INSERT INTO core_users (id, email, full_name, password_hash, person_id)
              VALUES ('{account}', '{account}@uji.test', 'Akun', 'x', {person})"
@@ -145,6 +162,7 @@ async fn campus() -> Option<Campus> {
         lecturer: token(lecturer, id, "INSTITUTION_ADMIN"),
         teacher: token(lecturer, id, "TEACHER"),
         students: [nadia, umar],
+        portal: [nadia_account, umar_account].map(|account| token(account, id, "STUDENT")),
         employee,
         program: Uuid::nil(),
         other_program: Uuid::nil(),
@@ -946,4 +964,145 @@ async fn courses_passed_before_count_in_the_ipk() {
     assert_eq!(listed[0]["letter_grade"], "B");
     c.ok(&c.admin, &format!("DELETE {one}"), Value::Null).await;
     assert_eq!(c.results(nadia).await, [(1, 4.0, 4.0, 3, 3)]);
+}
+
+/// A student opens their own plan, picks the classes, and submits it; the advisor decides.
+#[tokio::test]
+async fn a_student_fills_in_their_own_plan() {
+    let Some(c) = campus().await else { return };
+    let [nadia, umar] = &c.portal;
+    let own = "/portal/higher-ed/krs";
+    let periods = format!("GET {own}/periods");
+    let tafsir = c.course("MK1", 3, json!({})).await;
+    let hadis = c
+        .course("MK2", 3, json!({"prerequisite_course_id": tafsir}))
+        .await;
+    let small = c.class(tafsir, "A", json!({"capacity": 1})).await;
+    let wide = c.class(tafsir, "B", json!({})).await;
+    let later = c.class(hadis, "A", json!({})).await;
+
+    // Without a study program there is nothing to choose from.
+    let opening = c.ok(nadia, &periods, Value::Null).await;
+    assert!(opening["blocked"].is_string(), "{opening}");
+    let odd = json!({"period_id": c.periods[0]});
+    assert_eq!(
+        c.refused(nadia, own, odd.clone()).await,
+        "PT_KRS_NOT_ALLOWED"
+    );
+    tenant::scope(bypass(), async {
+        sqlx::query(
+            "UPDATE m_students.mod_students SET study_program_id = $1, entry_year = 2097
+             WHERE id = ANY($2)",
+        )
+        .bind(c.program)
+        .bind(c.students)
+        .execute(&c.pool)
+        .await
+        .unwrap();
+    })
+    .await;
+    let opening = c.ok(nadia, &periods, Value::Null).await;
+    assert_eq!(opening["blocked"], Value::Null);
+    // Only the semester that offers classes, counted from the year of entry.
+    assert_eq!(opening["periods"].as_array().map(Vec::len), Some(1));
+    assert_eq!(opening["periods"][0]["semester"], 3);
+    assert_eq!(
+        c.refused(nadia, own, json!({"period_id": c.periods[1]}))
+            .await,
+        "PT_PERIOD_CLOSED"
+    );
+    let made = c.ok(nadia, own, odd.clone()).await;
+    assert_eq!(made["student_id"], json!(c.students[0]));
+    assert_eq!(made["study_program_id"], json!(c.program));
+    assert_eq!(c.refused(nadia, own, odd.clone()).await, "PT_PERIOD_CLOSED");
+    let plan = id_of(&made);
+
+    let classes = format!("{own}/{plan}/classes");
+    let pick = |ids: &[Uuid]| json!({"offering_ids": ids});
+    let put = format!("PUT {classes}");
+    let move_to = format!("{own}/{plan}/status");
+    let to = |status: &str| json!({"status": status});
+    assert_eq!(
+        c.refused(nadia, &move_to, to("SUBMITTED")).await,
+        "PT_KRS_EMPTY"
+    );
+    assert_eq!(
+        c.refused(nadia, &put, pick(&[later])).await,
+        "PT_PREREQUISITE_MISSING"
+    );
+    assert_eq!(
+        c.refused(nadia, &put, pick(&[small, wide])).await,
+        "PT_COURSE_TWICE"
+    );
+    assert_eq!(c.ok(nadia, &put, pick(&[small])).await["total_sks"], 3);
+
+    // Someone else's plan does not exist for them, and a staff account is no student.
+    for (path, body) in [
+        (format!("GET {classes}"), Value::Null),
+        (put.clone(), pick(&[])),
+        (move_to.clone(), to("SUBMITTED")),
+    ] {
+        assert_eq!(
+            c.refused(umar, &path, body.clone()).await,
+            "PT_KRS_NOT_FOUND",
+            "{path}"
+        );
+        assert_eq!(
+            c.refused(&c.admin, &path, body).await,
+            "PERMISSION_DENIED",
+            "{path}"
+        );
+    }
+    let staff = format!("PUT /higher-ed/krs/{plan}/classes");
+    assert!(!c.refused(nadia, &staff, pick(&[])).await.is_empty());
+    let others = id_of(&c.ok(umar, own, odd).await);
+    assert_eq!(
+        c.refused(umar, &format!("PUT {own}/{others}/classes"), pick(&[small]))
+            .await,
+        "PT_CLASS_FULL"
+    );
+
+    // Submitted, taken back, submitted again; deciding is not theirs.
+    c.ok(nadia, &move_to, to("SUBMITTED")).await;
+    assert_eq!(c.refused(nadia, &put, pick(&[wide])).await, "STATUS_FINAL");
+    c.ok(nadia, &move_to, to("DRAFT")).await;
+    c.ok(nadia, &put, pick(&[wide])).await;
+    c.ok(nadia, &move_to, to("SUBMITTED")).await;
+    for status in ["APPROVED", "REJECTED"] {
+        let code = c.refused(nadia, &move_to, to(status)).await;
+        assert_eq!(code, "VALUE_UNKNOWN", "{status}");
+    }
+    c.move_to(plan, "APPROVED").await;
+    assert_eq!(
+        c.refused(nadia, &move_to, to("DRAFT")).await,
+        "NOT_THE_ADVISOR"
+    );
+
+    // Nobody advises Umar any more, so nobody could decide on it.
+    c.ok(umar, &format!("PUT {own}/{others}/classes"), pick(&[wide]))
+        .await;
+    c.advise(&c.admin, json!({"remove": [c.students[1]]})).await;
+    assert_eq!(
+        c.refused(umar, &format!("{own}/{others}/status"), to("SUBMITTED"))
+            .await,
+        "PT_ADVISOR_MISSING"
+    );
+
+    // Once the semester is over, nothing moves.
+    tenant::scope(bypass(), async {
+        sqlx::query(
+            "UPDATE m_academic.edu_academic_periods
+             SET starts_on = '2020-07-01', ends_on = '2020-12-20' WHERE id = $1",
+        )
+        .bind(c.periods[0])
+        .execute(&c.pool)
+        .await
+        .unwrap();
+    })
+    .await;
+    assert_eq!(
+        c.refused(umar, &format!("PUT {own}/{others}/classes"), pick(&[]))
+            .await,
+        "PT_PERIOD_ENDED"
+    );
 }

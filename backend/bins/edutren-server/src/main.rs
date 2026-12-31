@@ -779,6 +779,22 @@ fn embedded_module_routes(state: &AppState, api: Router<AppState>) -> Router<App
         )),
     )
     .nest(
+        "/portal/higher_ed",
+        mod_higher_ed::portal_router().layer(from_fn_with_state(
+            state.clone(),
+            |State(s): State<AppState>, auth: AuthContext, req: Request, next: Next| {
+                module_guard(
+                    State(s),
+                    auth,
+                    RouteAudience::Portal,
+                    ModuleCode::Academic,
+                    req,
+                    next,
+                )
+            },
+        )),
+    )
+    .nest(
         "/portal/boarding",
         mod_boarding::portal_router().layer(from_fn_with_state(
             state.clone(),

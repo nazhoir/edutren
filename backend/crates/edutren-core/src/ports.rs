@@ -52,8 +52,8 @@ pub trait WalletLedgerPort: Send + Sync {
         person_id: Uuid,
     ) -> PortFuture<'a, Option<BillWallet>>;
 
-    /// Takes a bill payment out of the wallet inside the caller's transaction. The owner agrees
-    /// with their PIN; without one, a guardian's mandate has to cover the amount.
+    /// Takes a bill payment out of the wallet inside the caller's transaction, on the strength of
+    /// `consent`.
     #[allow(clippy::too_many_arguments)]
     fn debit_for_bill<'a, 'b: 'a>(
         &'a self,
@@ -63,8 +63,18 @@ pub trait WalletLedgerPort: Send + Sync {
         wallet_id: Uuid,
         invoice_id: Uuid,
         amount_minor: i64,
-        pin: Option<&'a str>,
+        consent: BillConsent<'a>,
     ) -> PortFuture<'a, ()>;
+}
+
+/// Who agreed to a bill being paid from the wallet.
+#[derive(Debug, Clone, Copy)]
+pub enum BillConsent<'a> {
+    /// At the counter: the owner with their PIN; without one, the guardian's mandate has to cover
+    /// the amount.
+    PinOrMandate(Option<&'a str>),
+    /// A guardian of the owner, from their own account. The caller checked the guardianship.
+    Guardian,
 }
 
 /// What the cashier has to know before a bill is paid from a wallet.

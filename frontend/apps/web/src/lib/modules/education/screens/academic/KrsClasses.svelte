@@ -15,20 +15,30 @@ import {
 	Dialog,
 	EmptyState,
 } from "../../../../shared/ui/index";
+import { OWN_KRS } from "../../studyPlan";
 import {
 	changeText,
 	creditsOf,
 	found,
 	type KrsClasses,
+	roomText,
 	scheduleText,
 	whyNot,
 } from "./krsClasses";
 
-const { row, onClose, onDone }: ActionPanelProps = $props();
+const {
+	row,
+	onClose,
+	onDone,
+	own = false,
+}: ActionPanelProps & {
+	/** The student works on their own plan, from the portal. */
+	own?: boolean;
+} = $props();
 
 const uid = $props.id();
 const path = $derived(
-	`/higher_ed/krs/${encodeURIComponent(String(row.id))}/classes`,
+	`${own ? OWN_KRS : "/higher_ed/krs"}/${encodeURIComponent(String(row.id))}/classes`,
 );
 
 let plan = $state<KrsClasses | null>(null);
@@ -112,12 +122,16 @@ async function save() {
 	{:else}
 		{#if error}<div class="mb-4"><Banner tone="danger">{error}</Banner></div>{/if}
 		{#if !plan.editable}
-			<div class="mb-4"><Banner tone="info">KRS ini berstatus {enumLabel(plan.status).toLowerCase()}, jadi kelasnya terkunci. Untuk mengubahnya, kembalikan ke draf lewat Ubah status KRS.</Banner></div>
+			<div class="mb-4"><Banner tone="info">KRS ini berstatus {enumLabel(plan.status).toLowerCase()}, jadi kelasnya terkunci. {!own ? "Untuk mengubahnya, kembalikan ke draf lewat Ubah status KRS." : plan.status === "SUBMITTED" ? "Untuk mengubahnya, tarik kembali dulu." : "Untuk mengubahnya, hubungi dosen PA Anda."}</Banner></div>
 		{/if}
 		{#if classes.length === 0}
+			{#if own}
+				<EmptyState compact icon="users" title="Belum ada kelas yang dibuka" description="Kelas tampil di sini setelah kampus membukanya untuk program studi Anda." />
+			{:else}
 			<EmptyState compact icon="users" title="Belum ada kelas yang dibuka" description="Buka kelas kuliah untuk semester dan program studi KRS ini dulu, lalu pilih di sini.">
 				<Button href={viewHref("academic", "kelas-kuliah")}>Buka Kelas kuliah</Button>
 			</EmptyState>
+			{/if}
 		{:else}
 			<div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
 				<p class="text-sm text-slate-700">
@@ -131,7 +145,7 @@ async function save() {
 			{/if}
 			{#if plan.editable && classes.some((one) => one.missing_prerequisite)}
 				<p class="mt-3 text-sm text-slate-700">
-					Prasyaratnya sudah lulus sebelum memakai Edutren? Minta bagian akademik mencatatnya di <a class="font-medium text-teal-700 underline" href={viewHref("academic", "mk-lulus")}>Mata kuliah yang sudah lulus</a>.
+					Prasyaratnya sudah lulus sebelum memakai Edutren? Minta bagian akademik {#if own}mencatatnya.{:else}mencatatnya di <a class="font-medium text-teal-700 underline" href={viewHref("academic", "mk-lulus")}>Mata kuliah yang sudah lulus</a>.{/if}
 				</p>
 			{/if}
 			{#if classes.length > 6}
@@ -166,7 +180,7 @@ async function save() {
 										one.semester_no ? `Semester ${one.semester_no}` : "",
 										one.lecturer_name ?? "Dosen belum diisi",
 										scheduleText(one) || "Jadwal belum diisi",
-										one.room ? `Ruang ${one.room}` : "",
+										roomText(one.room),
 									].filter(Boolean).join(" · ")}
 								</span>
 								{#if reason}

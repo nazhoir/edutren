@@ -354,12 +354,12 @@ pub async fn seed_workspace_on(
         .await?;
         sys_tx.commit().await?;
     }
-    if let Err(err) = state
+    let installed = state
         .modules
         .install_many(scope_type, scope_id, &starter, actor_user_id, None)
-        .await
-    {
-        tracing::warn!(%err, %scope_id, "dev seed starter module installation partially failed");
+        .await;
+    if let Err(err) = &installed {
+        tracing::warn!(%err, %scope_id, "dev seed starter module installation failed");
     }
 
     let mut tx = begin_tenant_tx(&state.pool, foundation_id, institution_id).await?;
@@ -373,6 +373,10 @@ pub async fn seed_workspace_on(
     .await?
     .into_iter()
     .collect();
+    // Without a single module there is nothing to fill in, and saying it went well would hide why.
+    if modules.is_empty() {
+        installed?;
+    }
     let mut number_formats = 0usize;
     if scope_type == ScopeType::Foundation {
         number_formats += sqlx::query(

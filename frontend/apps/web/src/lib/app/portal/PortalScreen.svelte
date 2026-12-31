@@ -9,6 +9,7 @@ import { moduleByCode } from "../../modules/index";
 import { EmptyState } from "../../shared/ui/index";
 import DynamicModuleView from "../data/DynamicModuleView.svelte";
 import ExamRoom from "../../modules/web/exams/ExamRoom.svelte";
+import MyStudyPlans from "../../modules/education/screens/academic/MyStudyPlans.svelte";
 import MyExams from "../../modules/web/exams/MyExams.svelte";
 import GoogleAccountsCard from "../../modules/services/google-workspace/GoogleAccountsCard.svelte";
 import LiveNotifications from "../shell/LiveNotifications.svelte";
@@ -64,6 +65,8 @@ const roleLabel = $derived(
 	/>
 {:else if target.kind === "notifications"}
 	<LiveNotifications {home} />
+{:else if target.kind === "study-plan"}
+	<ModuleGate code={needed ?? []} portal><MyStudyPlans {home} /></ModuleGate>
 {:else if target.kind === "exams"}
 	<ModuleGate code="cbt" portal><MyExams {home} /></ModuleGate>
 {:else if target.kind === "exam-room"}

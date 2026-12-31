@@ -12,6 +12,8 @@ export type PortalTarget =
 			query?: Record<string, string>;
 	  }
 	| { kind: "portal"; endpoint: string; title: string; description?: string }
+	/** The student's own study plans. */
+	| { kind: "study-plan" }
 	/** The student's exams, and the exam that is being taken. */
 	| { kind: "exams" }
 	| { kind: "exam-room"; session: string }
@@ -177,11 +179,7 @@ export const PORTAL_ROUTES: Record<string, PortalTarget> = {
 		"Kartu saya",
 		"Kartu identitas siswa beserta masa berlakunya.",
 	),
-	"/student/study-plan": portal(
-		"/api/v1/portal/academic/krs",
-		"KRS saya",
-		"Kartu rencana studi per semester.",
-	),
+	"/student/study-plan": { kind: "study-plan" },
 	"/student/classes": portal(
 		"/api/v1/portal/elearning/courses",
 		"Kelas e-learning",
@@ -358,6 +356,7 @@ export function requiredModule(target: PortalTarget | null): string | null {
 	if (!target) return null;
 	if (target.kind === "module") return target.code;
 	if (target.kind === "exams" || target.kind === "exam-room") return "cbt";
+	if (target.kind === "study-plan") return "academic";
 	if (target.kind === "portal")
 		return /^\/api\/v1\/portal\/([a-z_]+)/.exec(target.endpoint)?.[1] ?? null;
 	return null;

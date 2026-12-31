@@ -1,10 +1,12 @@
 <script lang="ts">
-// Printable payslip panel for `mod_payslips` (matches `mod_payroll::PayslipRow`).
+// Payslip panel for `mod_payslips` (matches `mod_payroll::PayslipRow`).
 import { rupiah } from "../../../shared/core/format";
 import type { Row } from "../../../shared/core/index";
 import { Button, StatusBadge } from "../../../shared/ui/index";
+import PayslipDialog from "../screens/PayslipDialog.svelte";
 
 const { row }: { code: string; viewKey: string; row: Row } = $props();
+let printing = $state(false);
 const baseMinor = $derived(Number(row.base_minor ?? 0));
 const expensesMinor = $derived(Number(row.expenses_minor ?? 0));
 const bpjsEmployee = $derived(Number(row.employee_bpjs_minor ?? 0));
@@ -26,7 +28,7 @@ const alphaDays = $derived(Number(row.alpha_days ?? 0));
 		</div>
 		<div class="flex items-center gap-2">
 			{#if row.status}<StatusBadge value={String(row.status)} />{/if}
-			<Button size="sm" variant="secondary" icon="printer" onclick={() => window.print()}>Cetak slip</Button>
+			<Button size="sm" variant="secondary" icon="printer" onclick={() => (printing = true)}>Cetak slip</Button>
 		</div>
 	</div>
 	<dl class="grid gap-3 rounded-lg bg-slate-50 p-4 text-sm sm:grid-cols-3">
@@ -44,3 +46,5 @@ const alphaDays = $derived(Number(row.alpha_days ?? 0));
 		<span>BPJS pemberi kerja: <strong class="text-slate-900 tabular-nums">{rupiah(bpjsEmployer)}</strong></span>
 	</div>
 </section>
+
+{#if printing}<PayslipDialog {row} onClose={() => (printing = false)} />{/if}

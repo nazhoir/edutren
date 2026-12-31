@@ -44,6 +44,7 @@ export const FACET_TABLES: Record<string, { host: string; tables: string[] }> =
 				"pt_krs_entries",
 				"pt_krs_items",
 				"pt_grades",
+				"pt_prior_courses",
 				"pt_student_semesters",
 			],
 		},
@@ -184,6 +185,11 @@ export const FACET_MODULES: ModuleUi[] = [
 				...hostView("academic", "nilai-mk"),
 				key: "nilai-mk",
 				table: "pt_grades",
+			},
+			{
+				...hostView("academic", "mk-lulus"),
+				key: "mk-lulus",
+				table: "pt_prior_courses",
 			},
 			{
 				...hostView("academic", "status-semester"),

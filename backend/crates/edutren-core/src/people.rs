@@ -304,6 +304,62 @@ where
     .await?)
 }
 
+/// Who a student answers to in their studies.
+#[derive(Debug, Clone, Copy, Default, sqlx::FromRow)]
+pub struct StudentAdvising {
+    pub id: Uuid,
+    /// Academic advisor (dosen PA).
+    pub advisor_employee_id: Option<Uuid>,
+    pub study_program_id: Option<Uuid>,
+}
+
+/// Read port: advisor and study program for a list of student ids in that workspace.
+pub async fn student_advising<'e, E>(
+    executor: E,
+    scope_type: ScopeType,
+    scope_id: Uuid,
+    student_ids: &[Uuid],
+) -> Result<Vec<StudentAdvising>, AppError>
+where
+    E: PgExecutor<'e>,
+{
+    Ok(sqlx::query_as(
+        "SELECT id, advisor_employee_id, study_program_id FROM m_students.mod_students
+         WHERE scope_type = $1 AND scope_id = $2 AND id = ANY($3)",
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(student_ids)
+    .fetch_all(executor)
+    .await?)
+}
+
+/// Read port: students of this advisor or of these study programs, and students without a study
+/// program, whom the caller places by the program of the document at hand.
+pub async fn students_answering_to<'e, E>(
+    executor: E,
+    scope_type: ScopeType,
+    scope_id: Uuid,
+    advisor_id: Uuid,
+    program_ids: &[Uuid],
+) -> Result<Vec<StudentAdvising>, AppError>
+where
+    E: PgExecutor<'e>,
+{
+    Ok(sqlx::query_as(
+        "SELECT id, advisor_employee_id, study_program_id FROM m_students.mod_students
+         WHERE scope_type = $1 AND scope_id = $2
+           AND (advisor_employee_id = $3 OR study_program_id = ANY($4)
+                OR (study_program_id IS NULL AND cardinality($4) > 0))",
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(advisor_id)
+    .bind(program_ids)
+    .fetch_all(executor)
+    .await?)
+}
+
 /// Read port: every active student of the workspace (`id`, `full_name`, `nis`), by name.
 pub async fn active_students<'e, E>(
     executor: E,

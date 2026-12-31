@@ -148,12 +148,20 @@
           "order": 2
         },
         {
+          "id": "dosen-pa",
+          "label": {
+            "id": "Dosen PA"
+          },
+          "route": "/modules/students/advisors",
+          "order": 3
+        },
+        {
           "id": "pindah-lembaga",
           "label": {
             "id": "Pindah lembaga & mutasi"
           },
           "route": "/modules/students/institution-transfers",
-          "order": 3
+          "order": 4
         },
         {
           "id": "mutasi",
@@ -161,7 +169,7 @@
             "id": "Daftar mutasi"
           },
           "route": "/modules/students/transfers",
-          "order": 4
+          "order": 5
         },
         {
           "id": "alumni",
@@ -169,7 +177,7 @@
             "id": "Alumni & lulusan"
           },
           "route": "/modules/students/alumni",
-          "order": 5
+          "order": 6
         },
         {
           "id": "ppdb-gelombang",
@@ -177,7 +185,7 @@
             "id": "Gelombang SPMB"
           },
           "route": "/modules/students/admission-waves",
-          "order": 6
+          "order": 7
         },
         {
           "id": "ppdb-pendaftar",
@@ -185,7 +193,7 @@
             "id": "Pendaftar SPMB"
           },
           "route": "/modules/students/admission-applicants",
-          "order": 7
+          "order": 8
         }
       ],
       "pages": [
@@ -199,6 +207,12 @@
           "id": "wali",
           "type": "list",
           "route": "/modules/students/guardians"
+        },
+        {
+          "id": "dosen-pa",
+          "type": "list",
+          "route": "/modules/students/advisors",
+          "entity": "mod_students"
         },
         {
           "id": "pindah-lembaga",

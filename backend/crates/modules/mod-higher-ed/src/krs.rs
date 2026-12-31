@@ -2,6 +2,7 @@
 //!
 //! The credits of a plan are the sum of its classes and are never typed. A plan is open while it is
 //! `DRAFT` or `REJECTED`; once approved, its classes take grades (see `marks`).
+//! Only the student's advisor (dosen PA) or the head of their study program decides on it.
 use std::collections::{HashMap, HashSet};
 
 use axum::{
@@ -15,6 +16,7 @@ use edutren_core::{
     db::begin_tenant_tx,
     input::{field_error, one_of},
     middleware::AuthContext,
+    people,
     permissions::{Permission, require_permission, require_read_permission},
     refs::{self, ensure_reference},
     state::AppState,
@@ -37,6 +39,7 @@ const COLUMNS: &str =
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/krs", get(list_krs).post(create_krs))
+        .route("/krs/{id}", get(show_krs))
         .route("/krs/{id}/status", post(set_krs_status))
         .route(
             "/krs/{id}/classes",
@@ -62,12 +65,23 @@ pub struct KrsRow {
     pub total_sks: i16,
     pub status: String,
     pub created_at: DateTime<Utc>,
+    #[sqlx(default)]
+    pub advisor_employee_id: Option<Uuid>,
+    /// The caller is the advisor, or heads the study program of the student.
+    #[sqlx(default)]
+    pub decided_by_me: bool,
+    #[serde(skip)]
+    #[sqlx(default)]
+    pub has_advisor: bool,
 }
 
 #[derive(Debug, Deserialize)]
 pub struct KrsQuery {
     pub student_id: Option<Uuid>,
     pub period_id: Option<Uuid>,
+    /// Only the plans the caller decides on.
+    #[serde(default)]
+    pub mine: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -95,14 +109,17 @@ pub struct ClassOption {
     pub lecturer_employee_id: Option<Uuid>,
     #[sqlx(skip)]
     pub lecturer_name: Option<String>,
+    pub day_of_week: Option<i16>,
+    pub starts_minute: Option<i16>,
+    pub ends_minute: Option<i16>,
     pub schedule_label: Option<String>,
     pub room: Option<String>,
     pub capacity: i32,
     /// Seats in use, the student's own included.
     pub taken: i64,
     pub chosen: bool,
-    /// Prerequisite the student has not passed yet as far as the records show. It warns only:
-    /// a campus that just started with Edutren has no grades of earlier semesters.
+    /// Prerequisite the student has not passed yet, which closes the class to them. Courses passed
+    /// before Edutren are entered as prior courses.
     pub missing_prerequisite: Option<String>,
 }
 
@@ -112,6 +129,8 @@ pub struct KrsClasses {
     pub title: String,
     pub status: String,
     pub editable: bool,
+    /// Who approves the plan, next to the head of the study program.
+    pub advisor_name: Option<String>,
     pub total_sks: i64,
     pub max_sks: i64,
     /// GPA of the last graded semester, which sets `max_sks`.
@@ -144,17 +163,52 @@ fn credits_of<'a>(classes: impl Iterator<Item = &'a ClassOption>) -> i64 {
     classes.map(|class| i64::from(class.credits)).sum()
 }
 
+impl ClassOption {
+    fn meets_with(&self, other: &Self) -> bool {
+        let (Some(from), Some(to)) = (self.starts_minute, self.ends_minute) else {
+            return false;
+        };
+        let (Some(other_from), Some(other_to)) = (other.starts_minute, other.ends_minute) else {
+            return false;
+        };
+        self.day_of_week == other.day_of_week && from < other_to && other_from < to
+    }
+
+    fn title(&self) -> String {
+        format!("{} {}", self.course_name, self.class_code)
+    }
+}
+
 /// Whether these classes may be taken together; `wanted` are rows of `options`.
 fn check_choice(wanted: &[&ClassOption], max_sks: i64) -> Result<(), AppError> {
     let refuse = |code, message: String| Err(field_error("offering_ids", code, message));
     let mut courses = HashSet::new();
-    for class in wanted {
+    for (at, class) in wanted.iter().enumerate() {
+        if let Some(needed) = &class.missing_prerequisite {
+            return refuse(
+                "PT_PREREQUISITE_MISSING",
+                format!(
+                    "{} belum bisa diambil karena prasyaratnya, {needed}, belum lulus. Bila sudah lulus sebelum memakai Edutren, catat dulu di Mata kuliah yang sudah lulus.",
+                    class.course_name
+                ),
+            );
+        }
         if !courses.insert(class.course_id) {
             return refuse(
                 "PT_COURSE_TWICE",
                 format!(
                     "{} dipilih di dua kelas. Pilih salah satu kelasnya.",
                     class.course_name
+                ),
+            );
+        }
+        if let Some(other) = wanted[..at].iter().find(|other| class.meets_with(other)) {
+            return refuse(
+                "PT_CLASS_CLASH",
+                format!(
+                    "Jam kelas {} bentrok dengan {}. Pilih salah satu.",
+                    class.title(),
+                    other.title()
                 ),
             );
         }
@@ -187,26 +241,77 @@ async fn list_krs(
     require_read_permission(&auth, &[Permission::AcademicRead])?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let limit = page.clamped_limit();
-    let sql = format!(
+    let me = auth.linked_employee(&state.pool).await?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    // Everyone's plans, or those of the students the caller decides on.
+    let (mine, headed, unplaced) = match me {
+        _ if !query.mine => (None, Vec::new(), Vec::new()),
+        None => (Some(Vec::new()), Vec::new(), Vec::new()),
+        Some(me) => {
+            let headed: Vec<Uuid> = sqlx::query_scalar(
+                "SELECT id FROM m_academic.pt_study_programs
+                 WHERE scope_type = $1 AND scope_id = $2 AND head_employee_id = $3",
+            )
+            .bind(scope_type.as_str())
+            .bind(scope_id)
+            .bind(me)
+            .fetch_all(&mut *tx)
+            .await?;
+            let (own, unplaced): (Vec<_>, Vec<_>) =
+                people::students_answering_to(&mut *tx, scope_type, scope_id, me, &headed)
+                    .await?
+                    .into_iter()
+                    .partition(|student| {
+                        student.advisor_employee_id == Some(me)
+                            || student.study_program_id.is_some()
+                    });
+            let ids = |list: Vec<people::StudentAdvising>| -> Vec<Uuid> {
+                list.into_iter().map(|student| student.id).collect()
+            };
+            (Some(ids(own)), headed, ids(unplaced))
+        }
+    };
+    let mut rows = sqlx::query_as::<_, KrsRow>(&format!(
         "SELECT {COLUMNS} FROM m_academic.pt_krs_entries
          WHERE scope_type = $1 AND scope_id = $2
            AND ($3::uuid IS NULL OR student_id = $3)
            AND ($4::uuid IS NULL OR period_id = $4)
-         AND ($5::uuid IS NULL OR (created_at, id) < (SELECT created_at, id FROM m_academic.pt_krs_entries WHERE id = $5))
-        ORDER BY created_at DESC, id DESC LIMIT $6"
-    );
-    let rows = sqlx::query_as::<_, KrsRow>(&sql)
-        .bind(scope_type.as_str())
-        .bind(scope_id)
-        .bind(query.student_id)
-        .bind(query.period_id)
-        .bind(page.cursor)
-        .bind(limit + 1)
-        .fetch_all(&state.pool)
-        .await?;
+           AND ($5::uuid[] IS NULL OR student_id = ANY($5)
+                OR (study_program_id = ANY($6) AND student_id = ANY($7)))
+           AND ($8::uuid IS NULL OR (created_at, id) <
+                (SELECT created_at, id FROM m_academic.pt_krs_entries WHERE id = $8))
+         ORDER BY created_at DESC, id DESC LIMIT $9"
+    ))
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(query.student_id)
+    .bind(query.period_id)
+    .bind(mine)
+    .bind(headed)
+    .bind(unplaced)
+    .bind(page.cursor)
+    .bind(limit + 1)
+    .fetch_all(&mut *tx)
+    .await?;
+    mark_deciders(&mut tx, &auth, me, &mut rows).await?;
+    tx.commit().await?;
     Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
         row.id
     })))
+}
+
+async fn show_krs(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(id): Path<Uuid>,
+) -> Result<Json<ApiResponse<KrsRow>>, AppError> {
+    require_read_permission(&auth, &[Permission::AcademicRead])?;
+    let me = auth.linked_employee(&state.pool).await?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let mut row = find(&mut tx, &auth, id, false).await?;
+    mark_deciders(&mut tx, &auth, me, std::slice::from_mut(&mut row)).await?;
+    tx.commit().await?;
+    Ok(Json(ApiResponse::new(row)))
 }
 
 async fn create_krs(
@@ -288,12 +393,83 @@ async fn find(
     .bind(scope_id)
     .fetch_optional(conn)
     .await?
-    .ok_or_else(|| {
-        AppError::not_found(
-            "PT_KRS_NOT_FOUND",
-            "KRS tidak ditemukan pada ruang kerja ini.",
-        )
-    })
+    .ok_or_else(krs_missing)
+}
+
+fn krs_missing() -> AppError {
+    AppError::not_found(
+        "PT_KRS_NOT_FOUND",
+        "KRS tidak ditemukan pada ruang kerja ini.",
+    )
+}
+
+/// Fill in who decides on each plan: the student's advisor and the head of their study program.
+async fn mark_deciders(
+    conn: &mut PgConnection,
+    auth: &AuthContext,
+    me: Option<Uuid>,
+    plans: &mut [KrsRow],
+) -> Result<(), AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let students: Vec<Uuid> = plans.iter().map(|plan| plan.student_id).collect();
+    let students: HashMap<Uuid, people::StudentAdvising> =
+        people::student_advising(&mut *conn, scope_type, scope_id, &students)
+            .await?
+            .into_iter()
+            .map(|student| (student.id, student))
+            .collect();
+    let program_of = |plan: &KrsRow| {
+        let student = students.get(&plan.student_id);
+        student
+            .and_then(|student| student.study_program_id)
+            .unwrap_or(plan.study_program_id)
+    };
+    let programs: Vec<Uuid> = plans.iter().map(program_of).collect();
+    let heads: Vec<(Uuid, Uuid)> = sqlx::query_as(
+        "SELECT id, head_employee_id FROM m_academic.pt_study_programs
+         WHERE scope_type = $1 AND scope_id = $2 AND id = ANY($3)
+           AND head_employee_id IS NOT NULL",
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(&programs)
+    .fetch_all(conn)
+    .await?;
+    let heads: HashMap<Uuid, Uuid> = heads.into_iter().collect();
+    for (plan, program) in plans.iter_mut().zip(programs) {
+        let advisor = students
+            .get(&plan.student_id)
+            .and_then(|student| student.advisor_employee_id);
+        let head = heads.get(&program).copied();
+        plan.advisor_employee_id = advisor;
+        plan.has_advisor = advisor.is_some() || head.is_some();
+        plan.decided_by_me = me.is_some() && (me == advisor || me == head);
+    }
+    Ok(())
+}
+
+/// Submitting needs someone to decide; approving, rejecting, and opening an approved plan again
+/// is theirs alone.
+fn check_decider(krs: &KrsRow, status: &str) -> Result<(), AppError> {
+    if status == "SUBMITTED" {
+        return if krs.has_advisor {
+            Ok(())
+        } else {
+            Err(AppError::conflict(
+                "PT_ADVISOR_MISSING",
+                Some("FR-EDU-01"),
+                "Mahasiswa ini belum punya dosen PA. Tetapkan dulu lewat menu Dosen PA, lalu ajukan lagi.",
+            ))
+        };
+    }
+    if krs.decided_by_me || (krs.status == "SUBMITTED" && status == "DRAFT") {
+        return Ok(());
+    }
+    Err(AppError::forbidden(
+        "NOT_THE_ADVISOR",
+        Some("FR-EDU-01"),
+        "KRS ini hanya diputuskan dosen PA mahasiswa atau ketua program studinya.",
+    ))
 }
 
 /// GPA of the last semester before this plan that has final grades.
@@ -326,7 +502,8 @@ async fn class_options(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     Ok(sqlx::query_as(
         "SELECT o.id, o.class_code, o.course_id, c.code AS course_code, c.name AS course_name,
-                c.credits, c.semester_no, o.lecturer_employee_id, o.schedule_label, o.room,
+                c.credits, c.semester_no, o.lecturer_employee_id, o.day_of_week,
+                o.starts_minute, o.ends_minute, o.schedule_label, o.room,
                 o.capacity, mine.id IS NOT NULL AS chosen,
                 (SELECT COUNT(*) FROM m_academic.pt_krs_items i
                  WHERE i.scope_type = $1 AND i.scope_id = $2 AND i.offering_id = o.id AND i.status <> 'DROPPED') AS taken,
@@ -334,6 +511,10 @@ async fn class_options(
                     SELECT 1 FROM m_academic.pt_grades g
                     WHERE g.student_id = $4 AND g.course_id = p.id AND g.status = 'FINAL'
                       AND g.scope_type = $1 AND g.scope_id = $2 AND g.grade_point >= 1)
+                  AND NOT EXISTS (
+                    SELECT 1 FROM m_academic.pt_prior_courses d
+                    WHERE d.student_id = $4 AND d.course_id = p.id
+                      AND d.scope_type = $1 AND d.scope_id = $2)
                 THEN p.name END AS missing_prerequisite
          FROM m_academic.pt_class_offerings o
          JOIN m_academic.pt_courses c ON c.id = o.course_id
@@ -381,9 +562,15 @@ async fn overview(
 ) -> Result<KrsClasses, AppError> {
     let last_gpa = last_gpa(conn, auth, &krs).await?;
     let mut classes = class_options(conn, auth, &krs).await?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let advisor = people::student_advising(&mut *conn, scope_type, scope_id, &[krs.student_id])
+        .await?
+        .first()
+        .and_then(|student| student.advisor_employee_id);
     let lecturers: Vec<Uuid> = classes
         .iter()
         .filter_map(|class| class.lecturer_employee_id)
+        .chain(advisor)
         .collect();
     let lecturers = names(conn, auth, "employees", &lecturers).await?;
     for class in &mut classes {
@@ -406,6 +593,7 @@ async fn overview(
         id: krs.id,
         title,
         editable: is_open(&krs.status),
+        advisor_name: advisor.and_then(|id| lecturers.get(&id).cloned()),
         status: krs.status,
         // Plans written before classes could be picked only have their typed total.
         total_sks: if classes.iter().any(|class| class.chosen) {
@@ -544,8 +732,9 @@ async fn set_krs_status(
         &["DRAFT", "SUBMITTED", "APPROVED", "REJECTED"],
     )?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let me = auth.linked_employee(&state.pool).await?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
-    let krs = find(&mut tx, &auth, id, true).await?;
+    let mut krs = find(&mut tx, &auth, id, true).await?;
     if !next_statuses(&krs.status).contains(&status) {
         return Err(AppError::conflict(
             "PT_KRS_STATUS_ORDER",
@@ -557,6 +746,8 @@ async fn set_krs_status(
             },
         ));
     }
+    mark_deciders(&mut tx, &auth, me, std::slice::from_mut(&mut krs)).await?;
+    check_decider(&krs, status)?;
     // Held before the grades are looked up, so none is entered while the plan is opened again.
     let items: Vec<Uuid> = sqlx::query_scalar(
         "SELECT id FROM m_academic.pt_krs_items
@@ -611,13 +802,17 @@ async fn set_krs_status(
         "UPDATE m_academic.pt_krs_entries SET status = $1
          WHERE id = $2 AND scope_type = $3 AND scope_id = $4 RETURNING {COLUMNS}"
     );
-    let after = sqlx::query_as::<_, KrsRow>(&sql)
-        .bind(status)
-        .bind(krs.id)
-        .bind(scope_type.as_str())
-        .bind(scope_id)
-        .fetch_one(&mut *tx)
-        .await?;
+    let after = KrsRow {
+        advisor_employee_id: krs.advisor_employee_id,
+        decided_by_me: krs.decided_by_me,
+        ..sqlx::query_as::<_, KrsRow>(&sql)
+            .bind(status)
+            .bind(krs.id)
+            .bind(scope_type.as_str())
+            .bind(scope_id)
+            .fetch_one(&mut *tx)
+            .await?
+    };
     record_change(
         &mut tx,
         &auth,
@@ -649,6 +844,9 @@ mod tests {
             semester_no: None,
             lecturer_employee_id: None,
             lecturer_name: None,
+            day_of_week: None,
+            starts_minute: None,
+            ends_minute: None,
             schedule_label: None,
             room: None,
             capacity: 2,
@@ -678,6 +876,24 @@ mod tests {
         // A seat already held stays held in a full class.
         assert!(!refused(&[class(course, 3, 2, true)], 24));
         assert!(refused(&[class(course, 3, 2, false)], 24));
+    }
+
+    #[test]
+    fn classes_at_the_same_hour_exclude_each_other() {
+        let at = |day, from, to| ClassOption {
+            day_of_week: Some(day),
+            starts_minute: Some(from),
+            ends_minute: Some(to),
+            ..class(Uuid::now_v7(), 3, 0, false)
+        };
+        let first = at(1, 480, 580);
+        assert!(first.meets_with(&at(1, 540, 600)));
+        // The next class may start when this one ends.
+        assert!(!first.meets_with(&at(1, 580, 680)));
+        assert!(!first.meets_with(&at(2, 480, 580)));
+        assert!(!first.meets_with(&class(Uuid::now_v7(), 3, 0, false)));
+        let late = at(1, 500, 520);
+        assert!(check_choice(&[&first, &late], 24).is_err());
     }
 
     #[test]

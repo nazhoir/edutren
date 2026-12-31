@@ -4,6 +4,7 @@ import {
 	changeText,
 	creditsOf,
 	found,
+	scheduleText,
 	whyNot,
 } from "./krsClasses";
 
@@ -16,6 +17,9 @@ const option = (id: string, extra: Partial<ClassOption> = {}): ClassOption => ({
 	credits: 3,
 	semester_no: 1,
 	lecturer_name: "Bu Sari",
+	day_of_week: null,
+	starts_minute: null,
+	ends_minute: null,
 	schedule_label: null,
 	room: null,
 	capacity: 40,
@@ -44,6 +48,35 @@ test("kelas penuh dan batas SKS menahan pilihan baru, bukan yang sudah dipegang"
 	const list = [option("1"), option("2")];
 	expect(whyNot(list[1], list, new Set(["1"]), 5)).toBe("Melebihi batas 5 SKS");
 	expect(whyNot(list[0], list, new Set(["1"]), 2)).toBeNull();
+});
+
+const at = (id: string, day: number, from: number, to: number) =>
+	option(id, { day_of_week: day, starts_minute: from, ends_minute: to });
+
+test("kelas pada jam yang sama dan prasyarat yang belum lulus tidak bisa dipilih", () => {
+	const list = [
+		at("1", 1, 480, 580),
+		at("2", 1, 540, 600),
+		at("3", 1, 580, 680),
+		at("4", 2, 480, 580),
+		option("5"),
+	];
+	const why = list.map((one) => whyNot(one, list, new Set(["1"]), 24));
+	expect(why).toEqual([null, "Jamnya bentrok dengan Tafsir", null, null, null]);
+	const locked = option("6", { missing_prerequisite: "Ulumul Quran" });
+	expect(whyNot(locked, [locked], new Set(), 24)).toBe(
+		"Prasyarat Ulumul Quran belum lulus",
+	);
+	// Picked before the rule: it can still be taken off.
+	expect(whyNot(locked, [locked], new Set(["6"]), 24)).toBeNull();
+});
+
+test("tulisan jadwal", () => {
+	expect(scheduleText(at("1", 7, 480, 580))).toBe("Minggu 08.00–09.40");
+	expect(scheduleText(option("1", { schedule_label: "Kuliah blok" }))).toBe(
+		"Kuliah blok",
+	);
+	expect(scheduleText(option("1"))).toBe("");
 });
 
 test("ringkasan perubahan dan total SKS", () => {

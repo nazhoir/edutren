@@ -1169,10 +1169,20 @@ Prinsip pemilihan, berurutan:
 - **Isi**:
   1. KRS berisi kelas kuliah yang dipilih; total SKS dihitung dari kelasnya, tidak diketik. Batas 24 SKS, atau 21 bila IPS semester terakhir di bawah 3,00. Satu mata kuliah hanya dari satu kelas, dan kelas penuh ditolak.
   2. Urutan status: draf atau ditolak, diajukan, lalu disetujui atau ditolak. KRS yang disetujui bisa dibuka lagi hanya selama belum ada nilai.
-  3. Prasyarat yang belum lulus hanya diperingatkan, karena kampus yang baru memakai Edutren belum punya nilai lama.
+  3. Prasyarat yang belum lulus ditolak (dikoreksi K-113; semula hanya diperingatkan).
   4. Nilai hanya diisi dosen pengampu, per kelas, untuk mahasiswa yang KRS-nya disetujui. Huruf mengikuti angka: A mulai 85, B 75, C 65, D 50, selain itu E.
   5. Nilai dikunci sekaligus satu kelas setelah lengkap, lalu IPS dan IPK dihitung. Mata kuliah yang diulang dihitung sekali dengan nilai terbaik. Nilai terkunci hanya berubah lewat revisi dengan alasan.
 - **Rujukan**: [1798694400](../tasks/1798694400_PILIH_KELAS_KRS.md).
+
+### K-113 — Dosen PA, jadwal kelas kuliah, dan prasyarat
+- **Status**: BERLAKU (2026-12-31). Permintaan pemilik. Mengoreksi K-112 butir 3.
+- **Isi**:
+  1. KRS hanya disetujui, ditolak, atau dibuka lagi setelah disetujui oleh dosen PA mahasiswa atau ketua program studinya. Tidak ada pengecualian untuk admin. KRS yang belum diputuskan boleh ditarik ke draf oleh pemegang izin akademik. Tanpa dosen PA dan ketua program studi, KRS tidak bisa diajukan.
+  2. Dosen PA, program studi, kelas kuliah, dan mata kuliah yang sudah lulus hanya diatur bagian akademik; peran pengajar, pustakawan, dan petugas kesehatan ditolak walau punya izin tulis akademik.
+  3. Jadwal kelas kuliah berisi hari, jam mulai, dan jam selesai; satu kelas satu pertemuan pekanan. Dosen, ruang, mahasiswa peserta, dan jadwal rombel tidak boleh bentrok, dan basis data yang menolaknya. Ruang boleh ditandai dipakai bersama. Teks lama yang tidak terbaca sebagai hari dan jam tetap disimpan sebagai catatan.
+  4. Kelas yang jamnya bentrok atau prasyaratnya belum lulus tidak bisa dipilih di KRS.
+  5. Mata kuliah yang lulus sebelum memakai Edutren, pindahan, atau RPL dicatat dengan nilai A sampai D. Catatan itu memenuhi prasyarat dan masuk IPK serta total SKS, tidak masuk IPS.
+- **Rujukan**: [1798697100](../tasks/1798697100_DOSEN_PA_JADWAL_BENTROK_DAN_PRASYARAT.md).
 
 ## Riwayat konsolidasi
 

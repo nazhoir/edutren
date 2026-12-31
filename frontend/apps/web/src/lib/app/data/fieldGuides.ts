@@ -278,7 +278,7 @@ export const FIELD_GUIDES: Record<string, Record<string, FieldOverride>> = {
 		period_id: { label: "Semester akademik" },
 		course_id: { label: "Mata kuliah" },
 		class_code: { placeholder: "misalnya: A" },
-		schedule_label: { placeholder: "misalnya: Senin 08.00–09.40" },
+		schedule_label: { placeholder: "misalnya: Kuliah blok 5–16 Januari" },
 		room: { suggest: { list: "rooms" } },
 	},
 	pt_grades: {

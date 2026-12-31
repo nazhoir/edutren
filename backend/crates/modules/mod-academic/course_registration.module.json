@@ -126,12 +126,20 @@
           "order": 3
         },
         {
+          "id": "mk-lulus",
+          "label": {
+            "id": "mk-lulus"
+          },
+          "route": "/modules/course_registration/prior-courses",
+          "order": 4
+        },
+        {
           "id": "status-semester",
           "label": {
             "id": "status-semester"
           },
           "route": "/modules/course_registration/semester-status",
-          "order": 4
+          "order": 5
         },
         {
           "id": "khs",
@@ -139,7 +147,7 @@
             "id": "khs"
           },
           "route": "/modules/course_registration/transcripts",
-          "order": 5
+          "order": 6
         }
       ],
       "pages": [
@@ -157,6 +165,11 @@
           "id": "nilai-mk",
           "type": "list",
           "route": "/modules/course_registration/course-grades"
+        },
+        {
+          "id": "mk-lulus",
+          "type": "list",
+          "route": "/modules/course_registration/prior-courses"
         },
         {
           "id": "status-semester",

@@ -2,6 +2,7 @@
 // BAP, MBKM/RPL conversion, final projects, yudisium, and KKN.
 pub mod krs;
 pub mod marks;
+pub mod prior;
 pub mod records;
 pub mod siakad;
 
@@ -11,7 +12,9 @@ use axum::{
     routing::{get, post},
 };
 use chrono::{DateTime, NaiveDate, Utc};
-use edutren_core::permissions::{Permission, require_permission, require_read_permission};
+use edutren_core::permissions::{
+    Permission, require_academic_office, require_permission, require_read_permission,
+};
 use edutren_core::refs::ensure_reference;
 use edutren_core::{middleware::AuthContext, state::AppState};
 use edutren_shared::http_helpers::{allowed, clean_text, in_scope, invalid, parse_date};
@@ -113,6 +116,7 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .merge(krs::router())
         .merge(marks::router())
+        .merge(prior::router())
         .merge(siakad::router())
         .merge(records::router())
         .route("/faculties", get(list_faculties).post(create_faculty))
@@ -338,6 +342,8 @@ pub async fn create_program(
     Json(req): Json<CreateProgramRequest>,
 ) -> Result<Json<ApiResponse<ProgramRow>>, AppError> {
     require_permission(&auth, Permission::AcademicWrite)?;
+    // The head of a program decides on study plans, so lecturers do not appoint themselves.
+    require_academic_office(&auth)?;
     let name = clean_text(&req.name, 160).ok_or_else(|| {
         invalid(
             "name",

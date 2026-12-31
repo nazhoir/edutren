@@ -45,6 +45,8 @@ const TITLES: Record<string, Title> = {
 	pt_kkn_daily_logs: (r) => `${dateId(r.log_date)} · ${s(r.activity)}`,
 	pt_class_offerings: (r, name) =>
 		`${name("pt_courses", r.course_id)} · ${s(r.class_code)}`,
+	pt_prior_courses: (r, name) =>
+		`${name("mod_students", r.student_id)} · ${name("pt_courses", r.course_id)}`,
 	pt_krs_items: (r, name) =>
 		`${name("mod_students", r.student_id)} · ${name("pt_class_offerings", r.offering_id)}`,
 	pt_grades: (r, name) =>

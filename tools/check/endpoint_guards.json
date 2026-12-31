@@ -103,6 +103,10 @@
     "role": "ROLE",
     "audit": true
   },
+  "DELETE /higher_ed/prior-courses/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
   "DELETE /higher_ed/tracer-studies/{id}": {
     "role": "ROLE",
     "audit": true
@@ -287,6 +291,10 @@
     "role": "ROLE",
     "audit": true
   },
+  "PATCH /higher_ed/prior-courses/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
   "PATCH /higher_ed/tracer-studies/{id}": {
     "role": "ROLE",
     "audit": true
@@ -344,6 +352,10 @@
     "audit": true
   },
   "PATCH /student_affairs/extracurriculars/{id}/members": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "PATCH /students/advisors/{employee_id}/students": {
     "role": "ROLE",
     "audit": true
   },
@@ -1084,6 +1096,10 @@
     "audit": true
   },
   "POST /higher_ed/mbkm/{id}/status": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /higher_ed/prior-courses": {
     "role": "ROLE",
     "audit": true
   },

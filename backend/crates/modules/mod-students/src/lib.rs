@@ -1,4 +1,5 @@
 pub mod admission;
+mod advisors;
 pub mod guardians;
 pub mod ppdb;
 pub mod transfers;
@@ -11,7 +12,7 @@ use axum::{
     routing::{get, post},
 };
 use edutren_core::permissions::{
-    Permission, auth_grants, require_permission, require_read_permission,
+    Permission, auth_grants, require_academic_office, require_permission, require_read_permission,
 };
 use edutren_core::{
     bulk_import::{ImportIssue, ImportReport, check_batch_size, row_issues},
@@ -212,6 +213,7 @@ pub fn router() -> Router<AppState> {
                 .post(link_guardian)
                 .delete(unlink_guardian),
         )
+        .merge(advisors::router())
         .merge(ppdb::router())
         .merge(guardians::router())
         .merge(transfers::router())
@@ -591,6 +593,10 @@ async fn check_relations(
     study_program_id: Option<Uuid>,
     advisor_employee_id: Option<Uuid>,
 ) -> Result<(), AppError> {
+    // The advisor approves the study plan, so lecturers do not appoint themselves.
+    if advisor_employee_id.is_some() {
+        require_academic_office(auth)?;
+    }
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut errors = Vec::new();
     for (id, list, field, issue) in [
@@ -893,6 +899,10 @@ pub async fn update(
     let changed = |sent: Option<Option<Uuid>>, stored: Option<Uuid>| {
         sent.flatten().filter(|id| Some(*id) != stored)
     };
+    // The head of the study program decides on study plans too.
+    if changed(req.study_program_id, existing.study_program_id).is_some() {
+        require_academic_office(&auth)?;
+    }
     check_relations(
         &mut tx,
         &auth,

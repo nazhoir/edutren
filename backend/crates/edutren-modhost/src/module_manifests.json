@@ -224,6 +224,10 @@
           "pii": "personal"
         },
         {
+          "name": "pt_prior_courses",
+          "pii": "personal"
+        },
+        {
           "name": "pt_student_semesters",
           "pii": "personal"
         },
@@ -672,12 +676,20 @@
             "order": 49
           },
           {
+            "id": "mk-lulus",
+            "label": {
+              "id": "Mata kuliah yang sudah lulus"
+            },
+            "route": "/modules/academic/prior-courses",
+            "order": 50
+          },
+          {
             "id": "khs",
             "label": {
               "id": "KHS & transkrip"
             },
             "route": "/modules/academic/transcripts",
-            "order": 50
+            "order": 51
           },
           {
             "id": "status-semester",
@@ -685,7 +697,7 @@
               "id": "Status & IPK mahasiswa"
             },
             "route": "/modules/academic/semester-status",
-            "order": 51
+            "order": 52
           },
           {
             "id": "cuti-akademik",
@@ -693,7 +705,7 @@
               "id": "Cuti akademik"
             },
             "route": "/modules/academic/academic-leaves",
-            "order": 52
+            "order": 53
           },
           {
             "id": "tugas-akhir",
@@ -701,7 +713,7 @@
               "id": "Tugas akhir"
             },
             "route": "/modules/academic/theses",
-            "order": 53
+            "order": 54
           },
           {
             "id": "yudisium",
@@ -709,7 +721,7 @@
               "id": "Yudisium"
             },
             "route": "/modules/academic/yudisium",
-            "order": 54
+            "order": 55
           },
           {
             "id": "wisuda",
@@ -717,7 +729,7 @@
               "id": "Wisuda"
             },
             "route": "/modules/academic/graduation-ceremonies",
-            "order": 55
+            "order": 56
           },
           {
             "id": "tracer-study",
@@ -725,7 +737,7 @@
               "id": "Tracer study"
             },
             "route": "/modules/academic/tracer-study",
-            "order": 56
+            "order": 57
           },
           {
             "id": "mbkm",
@@ -733,7 +745,7 @@
               "id": "Konversi MBKM/RPL"
             },
             "route": "/modules/academic/independent-learning",
-            "order": 57
+            "order": 58
           },
           {
             "id": "kkn",
@@ -741,7 +753,7 @@
               "id": "KKN"
             },
             "route": "/modules/academic/community-service",
-            "order": 58
+            "order": 59
           },
           {
             "id": "kkn-kelompok",
@@ -749,7 +761,7 @@
               "id": "Kelompok KKN"
             },
             "route": "/modules/academic/community-service-groups",
-            "order": 59
+            "order": 60
           },
           {
             "id": "bap",
@@ -757,7 +769,7 @@
               "id": "Berita acara perkuliahan"
             },
             "route": "/modules/academic/lecture-records",
-            "order": 61
+            "order": 62
           }
         ],
         "pages": [
@@ -1050,6 +1062,12 @@
             "type": "list",
             "route": "/modules/academic/course-grades",
             "entity": "pt_grades"
+          },
+          {
+            "id": "mk-lulus",
+            "type": "list",
+            "route": "/modules/academic/prior-courses",
+            "entity": "pt_prior_courses"
           },
           {
             "id": "khs",
@@ -3945,12 +3963,20 @@
             "order": 3
           },
           {
+            "id": "mk-lulus",
+            "label": {
+              "id": "mk-lulus"
+            },
+            "route": "/modules/course_registration/prior-courses",
+            "order": 4
+          },
+          {
             "id": "status-semester",
             "label": {
               "id": "status-semester"
             },
             "route": "/modules/course_registration/semester-status",
-            "order": 4
+            "order": 5
           },
           {
             "id": "khs",
@@ -3958,7 +3984,7 @@
               "id": "khs"
             },
             "route": "/modules/course_registration/transcripts",
-            "order": 5
+            "order": 6
           }
         ],
         "pages": [
@@ -3976,6 +4002,11 @@
             "id": "nilai-mk",
             "type": "list",
             "route": "/modules/course_registration/course-grades"
+          },
+          {
+            "id": "mk-lulus",
+            "type": "list",
+            "route": "/modules/course_registration/prior-courses"
           },
           {
             "id": "status-semester",
@@ -10875,12 +10906,20 @@
             "order": 2
           },
           {
+            "id": "dosen-pa",
+            "label": {
+              "id": "Dosen PA"
+            },
+            "route": "/modules/students/advisors",
+            "order": 3
+          },
+          {
             "id": "pindah-lembaga",
             "label": {
               "id": "Pindah lembaga & mutasi"
             },
             "route": "/modules/students/institution-transfers",
-            "order": 3
+            "order": 4
           },
           {
             "id": "mutasi",
@@ -10888,7 +10927,7 @@
               "id": "Daftar mutasi"
             },
             "route": "/modules/students/transfers",
-            "order": 4
+            "order": 5
           },
           {
             "id": "alumni",
@@ -10896,7 +10935,7 @@
               "id": "Alumni & lulusan"
             },
             "route": "/modules/students/alumni",
-            "order": 5
+            "order": 6
           },
           {
             "id": "ppdb-gelombang",
@@ -10904,7 +10943,7 @@
               "id": "Gelombang SPMB"
             },
             "route": "/modules/students/admission-waves",
-            "order": 6
+            "order": 7
           },
           {
             "id": "ppdb-pendaftar",
@@ -10912,7 +10951,7 @@
               "id": "Pendaftar SPMB"
             },
             "route": "/modules/students/admission-applicants",
-            "order": 7
+            "order": 8
           }
         ],
         "pages": [
@@ -10926,6 +10965,12 @@
             "id": "wali",
             "type": "list",
             "route": "/modules/students/guardians"
+          },
+          {
+            "id": "dosen-pa",
+            "type": "list",
+            "route": "/modules/students/advisors",
+            "entity": "mod_students"
           },
           {
             "id": "pindah-lembaga",

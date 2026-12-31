@@ -9,14 +9,17 @@ use axum::{
 use chrono::NaiveDate;
 use edutren_core::refs::ensure_reference;
 use edutren_core::{
+    change_log::{Change, record_change},
     db::begin_tenant_tx,
+    input::{field_error, optional_text, required_text},
     middleware::AuthContext,
-    permissions::{Permission, require_permission},
+    permissions::{Permission, require_academic_office, require_permission},
     state::AppState,
 };
 use edutren_shared::{ApiResponse, AppError};
 use edutren_shared::{KeysetQuery, PaginatedResponse};
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 use sqlx::FromRow;
 use uuid::Uuid;
 
@@ -52,6 +55,11 @@ pub struct OfferingRow {
     pub room: Option<String>,
     pub capacity: i32,
     pub lecturer_employee_id: Option<Uuid>,
+    pub day_of_week: Option<i16>,
+    pub starts_minute: Option<i16>,
+    pub ends_minute: Option<i16>,
+    pub room_shared: bool,
+    /// A note next to the day and time.
     pub schedule_label: Option<String>,
     /// The caller fills in the grades of this class.
     pub taught_by_me: bool,
@@ -65,7 +73,46 @@ pub struct CreateOfferingRequest {
     pub room: Option<String>,
     pub capacity: Option<i32>,
     pub lecturer_employee_id: Option<Uuid>,
+    pub day_of_week: Option<i16>,
+    pub starts_minute: Option<i16>,
+    pub ends_minute: Option<i16>,
+    #[serde(default)]
+    pub room_shared: bool,
     pub schedule_label: Option<String>,
+}
+
+const OFFERING_COLUMNS: &str = "id, period_id, course_id, class_code, room, capacity,
+    lecturer_employee_id, day_of_week, starts_minute, ends_minute, room_shared, schedule_label";
+
+/// Raised by the trigger `pt_enforce_class_schedule`; its message names what is in the way.
+const SCHEDULE_CLASH: &str = "ex_pt_class_schedule";
+
+/// Day, start, and end come together or not at all.
+fn check_schedule(req: &CreateOfferingRequest) -> Result<(), AppError> {
+    let refuse = |field, message| Err(field_error(field, "PT_SCHEDULE_INVALID", message));
+    match (req.day_of_week, req.starts_minute, req.ends_minute) {
+        (None, None, None) => Ok(()),
+        (Some(day), Some(from), Some(to)) => match () {
+            () if !(1..=7).contains(&day) => {
+                refuse("day_of_week", "Pilih hari Senin sampai Minggu.")
+            }
+            () if !(0..1440).contains(&from) => refuse("starts_minute", "Jam mulai tidak valid."),
+            () if to <= from || to > 1440 => {
+                refuse("ends_minute", "Jam selesai harus setelah jam mulai.")
+            }
+            () => Ok(()),
+        },
+        (day, from, _) => refuse(
+            if day.is_none() {
+                "day_of_week"
+            } else if from.is_none() {
+                "starts_minute"
+            } else {
+                "ends_minute"
+            },
+            "Isi hari, jam mulai, dan jam selesai bersamaan, atau kosongkan ketiganya.",
+        ),
+    }
 }
 
 #[derive(Debug, Serialize, FromRow)]
@@ -176,12 +223,12 @@ async fn list_offerings(
     let limit = page.clamped_limit();
     let me = auth.linked_employee(&state.pool).await?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
-    let rows = sqlx::query_as::<_, OfferingRow>(
-        "SELECT id, period_id, course_id, class_code, room, capacity, lecturer_employee_id, schedule_label,
+    let rows = sqlx::query_as::<_, OfferingRow>(&format!(
+        "SELECT {OFFERING_COLUMNS},
                 COALESCE(lecturer_employee_id = $5, FALSE) AS taught_by_me FROM m_academic.pt_class_offerings
          WHERE scope_type = $1 AND scope_id = $2 AND ($3::uuid IS NULL OR (class_code, id) > (SELECT class_code, id FROM m_academic.pt_class_offerings WHERE id = $3))
-        ORDER BY class_code, id LIMIT $4",
-    )
+        ORDER BY class_code, id LIMIT $4"
+    ))
     .bind(scope_type.as_str())
     .bind(scope_id)
     .bind(page.cursor)
@@ -201,6 +248,19 @@ async fn create_offering(
     Json(req): Json<CreateOfferingRequest>,
 ) -> Result<Json<ApiResponse<OfferingRow>>, AppError> {
     require_permission(&auth, Permission::AcademicWrite)?;
+    require_academic_office(&auth)?;
+    let class_code = required_text(&req.class_code, "class_code", 20)?;
+    let room = optional_text(req.room.as_deref(), "room", 60)?;
+    let note = optional_text(req.schedule_label.as_deref(), "schedule_label", 120)?;
+    let capacity = req.capacity.unwrap_or(40);
+    if capacity < 1 {
+        return Err(field_error(
+            "capacity",
+            "PT_CAPACITY_INVALID",
+            "Kapasitas kelas paling sedikit 1 kursi.",
+        ));
+    }
+    check_schedule(&req)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let me = auth.linked_employee(&state.pool).await?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
@@ -221,24 +281,52 @@ async fn create_offering(
         Some(req.course_id),
     )
     .await?;
-    let row = sqlx::query_as::<_, OfferingRow>(
-        "INSERT INTO m_academic.pt_class_offerings (id, scope_type, scope_id, period_id, course_id, class_code, room, capacity, lecturer_employee_id, schedule_label)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-         RETURNING id, period_id, course_id, class_code, room, capacity, lecturer_employee_id, schedule_label,
-                   COALESCE(lecturer_employee_id = $11, FALSE) AS taught_by_me",
-    )
+    let saved = sqlx::query_as::<_, OfferingRow>(&format!(
+        "INSERT INTO m_academic.pt_class_offerings
+             (id, scope_type, scope_id, period_id, course_id, class_code, room, capacity,
+              lecturer_employee_id, day_of_week, starts_minute, ends_minute, room_shared,
+              schedule_label)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+         RETURNING {OFFERING_COLUMNS}, COALESCE(lecturer_employee_id = $15, FALSE) AS taught_by_me"
+    ))
     .bind(Uuid::now_v7())
     .bind(scope_type.as_str())
     .bind(scope_id)
     .bind(req.period_id)
     .bind(req.course_id)
-    .bind(req.class_code.trim())
-    .bind(req.room.as_deref())
-    .bind(req.capacity.unwrap_or(40))
+    .bind(class_code)
+    .bind(room)
+    .bind(capacity)
     .bind(req.lecturer_employee_id)
-    .bind(edutren_core::input::optional_text(req.schedule_label.as_deref(), "schedule_label", 120)?)
+    .bind(req.day_of_week)
+    .bind(req.starts_minute)
+    .bind(req.ends_minute)
+    .bind(req.room_shared)
+    .bind(note)
     .bind(me)
     .fetch_one(&mut *tx)
+    .await;
+    let row = match saved {
+        Err(sqlx::Error::Database(db)) if db.constraint() == Some(SCHEDULE_CLASH) => {
+            return Err(AppError::conflict(
+                "PT_CLASS_SCHEDULE_CLASH",
+                Some("FR-EDU-01"),
+                db.message(),
+            ));
+        }
+        other => other?,
+    };
+    record_change(
+        &mut tx,
+        &auth,
+        Change {
+            action: "CREATED",
+            table: "pt_class_offerings",
+            id: row.id,
+            before: None,
+            after: Some(json!(row)),
+        },
+    )
     .await?;
     tx.commit().await?;
     Ok(Json(ApiResponse::new(row)))

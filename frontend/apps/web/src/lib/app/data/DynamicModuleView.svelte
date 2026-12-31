@@ -108,6 +108,7 @@ import { holds, maySave } from "./writeAccess";
 let {
 	code,
 	viewKey = "",
+	query,
 	readonly = false,
 	portal = false,
 	home = "/",
@@ -116,6 +117,8 @@ let {
 }: {
 	code: string;
 	viewKey?: string;
+	/** Fixed query on top of the one of the view. */
+	query?: Record<string, string>;
 	readonly?: boolean;
 	/** Rendered in the portal frame: the "Beranda" breadcrumb goes to `home`, not "Admin". */
 	portal?: boolean;
@@ -169,10 +172,15 @@ const customLoader = $derived(
 const fullView = $derived(
 	customView ? views.find((v) => v.table === customView.table) : undefined,
 );
-const activeView = $derived(
+const baseView = $derived(
 	views.find((v) => v.key === viewKey) ??
 		(customView ? fallbackView(customView, fullView) : undefined) ??
 		(viewKey ? undefined : views[0]),
+);
+const activeView = $derived(
+	baseView && query
+		? { ...baseView, query: { ...baseView.query, ...query } }
+		: baseView,
 );
 
 const schema = $derived(activeView ? SCHEMA[activeView.table] : undefined);
@@ -842,6 +850,9 @@ function openCreate() {
 	editingId = null;
 	unread = new Set();
 	formValues = initialValues(sections);
+	// A new row belongs to the semester on screen; in another one it would vanish from the list.
+	if (semester && allFields.some((f) => f.name === "period_id" && !f.hidden))
+		formValues.period_id ||= semester.id;
 	// The lesson going on now comes first, so a teacher in class has nothing to choose.
 	if (activeView?.teacherOnly && taughtOptions.length)
 		formValues.assignment_id = taughtOptions[0].value;

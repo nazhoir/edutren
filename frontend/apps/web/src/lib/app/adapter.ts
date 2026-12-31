@@ -189,6 +189,7 @@ const TABLE_ENDPOINT: Record<string, string> = {
 	pt_ceremonies: "/api/v1/higher_ed/ceremonies",
 	pt_student_semesters: "/api/v1/higher_ed/student-semesters",
 	pt_grades: "/api/v1/higher_ed/grades",
+	pt_prior_courses: "/api/v1/higher_ed/prior-courses",
 	pt_academic_leaves: "/api/v1/higher_ed/academic-leaves",
 	pt_tracer_studies: "/api/v1/higher_ed/tracer-studies",
 	// kursus (LKP)

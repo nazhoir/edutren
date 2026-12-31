@@ -1,4 +1,7 @@
 // Shapes and small rules of picking the classes of a study plan. The server checks them again.
+import { minutesToClock } from "../../../../shared/core/format";
+import { DAY_NAMES } from "../../../../shared/core/labels";
+
 export interface ClassOption {
 	id: string;
 	class_code: string;
@@ -9,6 +12,10 @@ export interface ClassOption {
 	/** Semester the curriculum puts the course in. */
 	semester_no: number | null;
 	lecturer_name: string | null;
+	day_of_week: number | null;
+	starts_minute: number | null;
+	ends_minute: number | null;
+	/** A note, e.g. a block course. */
 	schedule_label: string | null;
 	room: string | null;
 	capacity: number;
@@ -21,6 +28,8 @@ export interface ClassOption {
 export interface KrsClasses {
 	id: string;
 	title: string;
+	/** Dosen PA; `null` when the student has none yet. */
+	advisor_name: string | null;
 	status: string;
 	editable: boolean;
 	total_sks: number;
@@ -35,6 +44,22 @@ export const creditsOf = (
 ): number =>
 	classes.reduce((sum, one) => sum + (chosen.has(one.id) ? one.credits : 0), 0);
 
+const overlap = (a: ClassOption, b: ClassOption): boolean =>
+	a.day_of_week !== null &&
+	a.day_of_week === b.day_of_week &&
+	Number(a.starts_minute) < Number(b.ends_minute) &&
+	Number(b.starts_minute) < Number(a.ends_minute);
+
+/** "Senin 08.00–09.40 · Kuliah blok"; empty when nothing is filled in. */
+export const scheduleText = (one: ClassOption): string =>
+	[
+		one.day_of_week !== null &&
+			`${DAY_NAMES[one.day_of_week % 7]} ${minutesToClock(one.starts_minute)}–${minutesToClock(one.ends_minute)}`,
+		one.schedule_label,
+	]
+		.filter(Boolean)
+		.join(" · ");
+
 /** Why this class cannot be ticked now; `null` when it can. */
 export function whyNot(
 	one: ClassOption,
@@ -43,10 +68,14 @@ export function whyNot(
 	max: number,
 ): string | null {
 	if (chosen.has(one.id)) return null;
+	if (one.missing_prerequisite)
+		return `Prasyarat ${one.missing_prerequisite} belum lulus`;
 	const other = classes.find(
 		({ id, course_id }) => course_id === one.course_id && chosen.has(id),
 	);
 	if (other) return `Sudah dipilih di kelas ${other.class_code}`;
+	const clash = classes.find((o) => chosen.has(o.id) && overlap(one, o));
+	if (clash) return `Jamnya bentrok dengan ${clash.course_name}`;
 	if (!one.chosen && one.taken >= one.capacity) return "Kelas penuh";
 	if (creditsOf(classes, chosen) + one.credits > max)
 		return `Melebihi batas ${max} SKS`;

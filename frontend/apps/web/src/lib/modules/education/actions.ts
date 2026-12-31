@@ -7,14 +7,9 @@ import {
 	today,
 } from "../../app/actionFields";
 import type { RowAction } from "../../app/actions";
-import {
-	NEXT_KRS_STEPS,
-	NEXT_STUDENT_STEPS,
-	stepsFrom,
-} from "../transferSteps";
+import { NEXT_STUDENT_STEPS, nextKrsSteps, stepsFrom } from "../transferSteps";
 
 const nextTransferSteps = stepsFrom(NEXT_STUDENT_STEPS);
-const nextKrsSteps = stepsFrom(NEXT_KRS_STEPS);
 
 export const EDUCATION_ACTIONS: Record<string, RowAction[]> = {
 	ind_pkl_placements: [
@@ -713,6 +708,7 @@ export const EDUCATION_ACTIONS: Record<string, RowAction[]> = {
 			key: "status",
 			label: "Ubah status KRS",
 			statusAction: true,
+			hideWhen: (row) => nextKrsSteps(row).length === 0,
 			tone: "primary",
 			statusColumn: "status",
 			fields: [

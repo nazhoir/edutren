@@ -241,18 +241,26 @@ const EDITABLE_WHILE: &[(&str, &[&str], &str, &str)] = &[
     ),
 ];
 
-/// Conditions and messages guarding the final columns of `table` that `payload` touches.
-fn final_columns_guards(table: &str, payload: &Value) -> Vec<(&'static str, &'static str)> {
+/// Condition, message, and sent values of every guard on `table` that `payload` touches.
+fn final_columns_guards(
+    table: &str,
+    payload: &Value,
+) -> Vec<(&'static str, &'static str, serde_json::Map<String, Value>)> {
     EDITABLE_WHILE
         .iter()
-        .filter(|(name, columns, _, _)| {
-            *name == table && columns.iter().any(|column| payload.get(*column).is_some())
+        .filter(|(name, ..)| *name == table)
+        .filter_map(|(_, columns, condition, message)| {
+            let sent: serde_json::Map<String, Value> = columns
+                .iter()
+                .filter_map(|column| Some((column.to_string(), payload.get(*column)?.clone())))
+                .collect();
+            (!sent.is_empty()).then_some((*condition, *message, sent))
         })
-        .map(|(_, _, condition, message)| (*condition, *message))
         .collect()
 }
 
-/// Refuse the change when it touches a column that is already final on this row.
+/// Refuse the change when it gives a column that is already final on this row another value. A
+/// form sends every field, so a value that stays the same is no change.
 async fn ensure_not_final(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     module: &str,
@@ -260,13 +268,14 @@ async fn ensure_not_final(
     id: Uuid,
     payload: &Value,
 ) -> Result<(), AppError> {
-    for (condition, message) in final_columns_guards(table, payload) {
+    for (condition, message, sent) in final_columns_guards(table, payload) {
         // `FOR UPDATE` keeps the status still until the caller's own UPDATE commits.
         let open: Option<bool> = sqlx::query_scalar(&format!(
-            "SELECT {condition} FROM {} t WHERE t.id = $1 FOR UPDATE",
+            "SELECT ({condition}) OR to_jsonb(t) @> $2 FROM {} t WHERE t.id = $1 FOR UPDATE",
             qualified_table(module, table)
         ))
         .bind(id)
+        .bind(Value::Object(sent))
         .fetch_optional(&mut **tx)
         .await?;
         if open == Some(false) {
@@ -525,6 +534,8 @@ const READ_ONLY_TABLES: &[(&str, &str)] = &[
     ("boarding", "pst_tahfidz_exams"),
     ("academic", "pt_academic_leaves"),
     ("academic", "pt_krs_items"),
+    // `/higher_ed/prior-courses` counts the IPK again after every change.
+    ("academic", "pt_prior_courses"),
     ("academic", "pt_tracer_studies"),
     ("quality_assurance", "qa_lkps_snapshots"),
     ("academic", "rpt_cocurricular"),

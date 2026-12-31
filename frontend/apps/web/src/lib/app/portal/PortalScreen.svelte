@@ -94,7 +94,7 @@ const roleLabel = $derived(
 	</div>
 {:else if moduleTarget && mod}
 	<ModuleGate code={moduleTarget.code} portal>
-		<DynamicModuleView code={moduleTarget.code} viewKey={moduleTarget.view} readonly portal {home} />
+		<DynamicModuleView code={moduleTarget.code} viewKey={moduleTarget.view} query={moduleTarget.query} readonly portal {home} />
 	</ModuleGate>
 {:else}
 	<EmptyState title="Modul tidak dikenal" description="Tampilan ini belum terdaftar pada katalog modul." />

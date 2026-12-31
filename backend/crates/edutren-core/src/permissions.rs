@@ -383,6 +383,32 @@ pub fn auth_grants(auth: &AuthContext, permission: Permission) -> bool {
     }
 }
 
+/// Roles that hold `ACADEMIC_WRITE` for grades, attendance, or their own service, not to run the
+/// academic office: the timetable, who advises whom, and what a student already passed.
+const NOT_THE_OFFICE: [&str; 5] = ["TEACHER", "GURU", "MUSYRIF", "LIBRARIAN", "HEALTH_OFFICER"];
+
+/// May this account run the academic office (admin, head, or administration)?
+pub fn runs_academics(auth: &AuthContext) -> bool {
+    auth.is_superadmin
+        || (auth_grants(auth, Permission::AcademicWrite)
+            && !auth
+                .role_code
+                .as_deref()
+                .is_some_and(|role| NOT_THE_OFFICE.contains(&role.to_ascii_uppercase().as_str())))
+}
+
+/// Refuse a change that only the academic office makes.
+pub fn require_academic_office(auth: &AuthContext) -> Result<(), AppError> {
+    if runs_academics(auth) {
+        return Ok(());
+    }
+    Err(AppError::forbidden(
+        "ACADEMIC_OFFICE_ONLY",
+        Some("FR-CORE-01"),
+        "Data ini hanya diubah admin lembaga, kepala, atau tata usaha.",
+    ))
+}
+
 /// List/detail read gate: any one permission in `permissions` is enough.
 ///
 /// The `require_any_permission` counterpart for GET, with two intentional differences:

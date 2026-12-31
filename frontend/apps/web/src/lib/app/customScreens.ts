@@ -100,6 +100,8 @@ export const CUSTOM_SCREENS: Record<
 
 	// Operational / workspace views
 	"students/transfer": smartScreen,
+	"students/advisors": () =>
+		import("../modules/education/screens/AdvisorsScreen.svelte"),
 	"academic/setup": () => import("../modules/education/screens/AcademicSetup.svelte"),
 	"academic/subject-catalog": () => import("../modules/education/screens/SubjectCatalog.svelte"),
 	"academic/workload": smartScreen,

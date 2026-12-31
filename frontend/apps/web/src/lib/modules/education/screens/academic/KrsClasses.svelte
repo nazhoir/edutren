@@ -20,6 +20,7 @@ import {
 	creditsOf,
 	found,
 	type KrsClasses,
+	scheduleText,
 	whyNot,
 } from "./krsClasses";
 
@@ -124,8 +125,14 @@ async function save() {
 				</p>
 				<p class="text-sm font-semibold tabular-nums {over > 0 ? 'text-red-700' : 'text-slate-900'}" aria-live="polite">{total} dari {plan.max_sks} SKS</p>
 			</div>
+			<p class="mt-1 text-sm text-slate-700">Dosen PA: {plan.advisor_name ?? "belum ditetapkan"}</p>
 			{#if over > 0}
 				<div class="mt-3"><Banner tone="warning">Lebih {over} SKS dari batas. Lepas sebagian kelas dulu.</Banner></div>
+			{/if}
+			{#if plan.editable && classes.some((one) => one.missing_prerequisite)}
+				<p class="mt-3 text-sm text-slate-700">
+					Prasyaratnya sudah lulus sebelum memakai Edutren? Minta bagian akademik mencatatnya di <a class="font-medium text-teal-700 underline" href={viewHref("academic", "mk-lulus")}>Mata kuliah yang sudah lulus</a>.
+				</p>
 			{/if}
 			{#if classes.length > 6}
 				<input
@@ -158,15 +165,15 @@ async function save() {
 										one.course_code,
 										one.semester_no ? `Semester ${one.semester_no}` : "",
 										one.lecturer_name ?? "Dosen belum diisi",
-										one.schedule_label ?? "Jadwal belum diisi",
+										scheduleText(one) || "Jadwal belum diisi",
 										one.room ? `Ruang ${one.room}` : "",
 									].filter(Boolean).join(" · ")}
 								</span>
 								{#if reason}
 									<span class="mt-0.5 block text-xs font-medium text-slate-700">{reason}</span>
 								{/if}
-								{#if one.missing_prerequisite && plan.editable}
-									<span class="mt-0.5 block text-xs font-medium text-amber-800">Prasyarat {one.missing_prerequisite} belum tercatat lulus. Pastikan ke dosen PA.</span>
+								{#if one.missing_prerequisite && plan.editable && chosen.has(one.id)}
+									<span class="mt-0.5 block text-xs font-medium text-red-700">Prasyarat {one.missing_prerequisite} belum lulus. Lepas kelas ini dulu.</span>
 								{/if}
 							</span>
 							<span class="shrink-0 text-right text-xs text-slate-600 tabular-nums">

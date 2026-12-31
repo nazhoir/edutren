@@ -4,7 +4,13 @@
 import { STAFF_HOME, STAFF_PAGES } from "./routes";
 
 export type PortalTarget =
-	| { kind: "module"; code: string; view: string }
+	| {
+			kind: "module";
+			code: string;
+			view: string;
+			/** Fixed query of the list, e.g. only the caller's own rows. */
+			query?: Record<string, string>;
+	  }
 	| { kind: "portal"; endpoint: string; title: string; description?: string }
 	/** The student's exams, and the exam that is being taken. */
 	| { kind: "exams" }
@@ -12,10 +18,15 @@ export type PortalTarget =
 	| { kind: "notifications" }
 	| { kind: "profile" };
 
-const module = (code: string, view: string): PortalTarget => ({
+const module = (
+	code: string,
+	view: string,
+	query?: Record<string, string>,
+): PortalTarget => ({
 	kind: "module",
 	code,
 	view,
+	...(query && { query }),
 });
 
 /** Own/children's data: `/api/v1/portal/*` endpoints read the identity from the token. */
@@ -89,7 +100,7 @@ export const PORTAL_ROUTES: Record<string, PortalTarget> = {
 	"/teacher/halaqah": module("boarding", "halaqah"),
 	"/teacher/lms": module("elearning", "kelas"),
 	"/teacher/exams": module("cbt", "ujian"),
-	"/teacher/advising": module("academic", "krs"),
+	"/teacher/advising": module("academic", "krs", { mine: "true" }),
 	"/teacher/lectures": module("academic", "kelas-kuliah"),
 	"/teacher/course-grades": module("academic", "nilai-mk"),
 	"/teacher/lesson-plans": module("teaching_modules", "modul"),

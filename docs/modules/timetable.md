@@ -159,7 +159,7 @@ Memakai rombel, periode, dan penugasan dari `academic`. Notifikasi (target): gur
 | GET | `/academic/schedules` | `list_schedules` | staff | AcademicRead | ScheduleFilter | halaman `ScheduleRow` | — | — |
 | POST | `/academic/schedules` | `create_schedule` | staff | AcademicWrite | CreateScheduleRequest | `ScheduleRow` | gateway | — |
 | POST | `/academic/schedules/{id}/substitutions` | `create_substitution` | staff | AcademicWrite | CreateSubstitutionRequest | `SubstitutionRow` | gateway | — |
-| GET | `/academic/timetable` | `board` | staff | AcademicRead + AcademicWrite | BoardQuery | `Board` | — | — |
+| GET | `/academic/timetable` | `board` | staff | AcademicRead | BoardQuery | `Board` | — | — |
 | PUT | `/academic/timetable/hours` | `set_hours` | staff | AcademicWrite | HoursRequest | `HoursResult` | domain + gateway | — |
 | PUT | `/academic/timetable/teachers/{id}/days` | `set_teacher_days` | staff | AcademicWrite | TeacherDaysRequest | daftar `i16` | domain + gateway | — |
 | PUT | `/academic/timetable/teachers/{id}/code` | `set_teacher_code` | staff | AcademicWrite | TeacherCodeRequest | `String` | domain + gateway | — |

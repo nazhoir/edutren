@@ -520,7 +520,7 @@ pub async fn create_schedule(
         Err(err)
             if err
                 .as_database_error()
-                .is_some_and(|db| db.constraint() == Some(timetable::ROOM_CLASH)) =>
+                .is_some_and(timetable::names_the_clash) =>
         {
             return Err(timetable::clash_error(err));
         }

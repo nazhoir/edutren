@@ -2220,11 +2220,15 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
             "capacity",
             "class_code",
             "course_id",
+            "day_of_week",
+            "ends_minute",
             "lecturer_employee_id",
             "period_id",
             "person_id",
             "room",
+            "room_shared",
             "schedule_label",
+            "starts_minute",
         ],
     ),
     ("pt_concentrations", &["name", "study_program_id"]),
@@ -2276,6 +2280,17 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
     (
         "pt_mbkm_rpl_conversions",
         &["activity", "evidence_key", "sks", "student_id"],
+    ),
+    (
+        "pt_prior_courses",
+        &[
+            "course_id",
+            "grade_point",
+            "letter_grade",
+            "note",
+            "origin",
+            "student_id",
+        ],
     ),
     (
         "pt_student_semesters",

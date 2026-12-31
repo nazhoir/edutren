@@ -20,6 +20,17 @@ export const NEXT_KRS_STEPS: Record<string, readonly string[]> = {
 	REJECTED: ["SUBMITTED"],
 };
 
+/** Only the advisor or the head of the program decides; others may take a submission back. */
+export function nextKrsSteps(row: Row): readonly string[] {
+	const steps = stepsFrom(NEXT_KRS_STEPS)(row);
+	if (
+		row.decided_by_me ||
+		!["SUBMITTED", "APPROVED"].includes(String(row.status))
+	)
+		return steps;
+	return row.status === "SUBMITTED" ? ["DRAFT"] : [];
+}
+
 export const stepsFrom =
 	(steps: Record<string, readonly string[]>) =>
 	(row: Row): readonly string[] =>

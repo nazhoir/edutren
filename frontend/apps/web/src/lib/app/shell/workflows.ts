@@ -386,8 +386,18 @@ export const WORKFLOWS: Workflow[] = [
 			},
 			{
 				title: "Buka kelas kuliah",
-				text: "Tentukan dosen, ruang, jadwal, dan kapasitas untuk semester ini.",
+				text: "Tentukan dosen, hari, jam, ruang, dan kapasitas untuk semester ini. Jadwal yang bentrok ditolak.",
 				view: "academic/kelas-kuliah",
+			},
+			{
+				title: "Tetapkan dosen PA",
+				text: "Tekan Atur bimbingan pada dosennya, lalu centang mahasiswanya. KRS hanya disetujui dosen PA atau ketua program studi.",
+				view: "students/dosen-pa",
+			},
+			{
+				title: "Catat mata kuliah yang sudah lulus",
+				text: "Hanya untuk mahasiswa yang sudah kuliah sebelum kampus memakai Edutren, pindahan, atau RPL. Bisa lewat Impor Excel.",
+				view: "academic/mk-lulus",
 			},
 		],
 	},
@@ -399,7 +409,7 @@ export const WORKFLOWS: Workflow[] = [
 		steps: [
 			{
 				title: "Buat KRS dan pilih kelasnya",
-				text: "Tekan Pilih kelas pada KRS mahasiswa. Total SKS terhitung sendiri: paling banyak 24, atau 21 bila IPS terakhir di bawah 3,00.",
+				text: "Tekan Pilih kelas pada KRS mahasiswa. Paling banyak 24 SKS, atau 21 bila IPS terakhir di bawah 3,00. Kelas yang jamnya bentrok atau prasyaratnya belum lulus tidak bisa dipilih.",
 				view: "academic/krs",
 			},
 			{
@@ -409,7 +419,7 @@ export const WORKFLOWS: Workflow[] = [
 			},
 			{
 				title: "Dosen PA menyetujui atau menolak",
-				text: "KRS yang disetujui terkunci dan mahasiswanya masuk daftar nilai kelas. KRS yang ditolak diperbaiki, lalu diajukan lagi.",
+				text: "Hanya dosen PA mahasiswa itu atau ketua program studinya. KRS yang disetujui terkunci dan mahasiswanya masuk daftar nilai kelas. KRS yang ditolak diperbaiki, lalu diajukan lagi.",
 				view: "academic/krs",
 			},
 			{

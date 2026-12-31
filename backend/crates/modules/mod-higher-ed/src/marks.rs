@@ -43,6 +43,14 @@ pub struct GradeStep {
     pub point: f64,
 }
 
+/// What a letter that passes a course is worth; `None` for any other text.
+pub(crate) fn passing(letter: &str) -> Option<GradeStep> {
+    let letter = letter.trim().to_ascii_uppercase();
+    SCALE
+        .into_iter()
+        .find(|step| step.letter == letter && step.point >= 1.0)
+}
+
 impl GradeStep {
     const fn new(min: f64, letter: &'static str, point: f64) -> Self {
         Self { min, letter, point }
@@ -314,7 +322,7 @@ async fn show_class_grades(
 
 /// Hold the plans of these students. Two classes graded at once then see each other's results,
 /// and no plan is opened again meanwhile.
-async fn hold_plans(
+pub(crate) async fn hold_plans(
     conn: &mut PgConnection,
     auth: &AuthContext,
     student_ids: &[Uuid],
@@ -334,8 +342,8 @@ async fn hold_plans(
 }
 
 /// Semester results from the final grades. A course taken again counts once in the IPK, with its
-/// best grade.
-async fn refresh_semesters(
+/// best grade; courses passed before Edutren count from the start.
+pub(crate) async fn refresh_semesters(
     conn: &mut PgConnection,
     auth: &AuthContext,
     student_ids: &[Uuid],
@@ -365,8 +373,14 @@ async fn refresh_semesters(
              SELECT SUM(b.credits) AS credits,
                     SUM(b.credits * b.grade_point) / SUM(b.credits) AS gpa
              FROM (SELECT DISTINCT ON (f.course_id) f.credits, f.grade_point
-                   FROM finals f
-                   WHERE f.student_id = t.student_id AND f.semester <= t.semester
+                   FROM (SELECT course_id, credits, grade_point FROM finals
+                         WHERE student_id = t.student_id AND semester <= t.semester
+                         UNION ALL
+                         SELECT p.course_id, c.credits, p.grade_point
+                         FROM m_academic.pt_prior_courses p
+                         JOIN m_academic.pt_courses c ON c.id = p.course_id
+                         WHERE p.scope_type = $1 AND p.scope_id = $2
+                           AND p.student_id = t.student_id) f
                    ORDER BY f.course_id, f.grade_point DESC) b
          ) best
          ON CONFLICT (student_id, period_id) DO UPDATE

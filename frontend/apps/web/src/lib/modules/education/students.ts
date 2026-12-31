@@ -195,6 +195,17 @@ export const students: ModuleUi = {
 			createLabel: "Tambah orang tua/wali",
 		},
 		{
+			key: "dosen-pa",
+			table: "mod_students",
+			label: "Dosen PA",
+			singular: "Dosen PA",
+			icon: "users",
+			units: ["HIGHER_ED"],
+			scopes: ["INSTITUTION"],
+			custom: "students/advisors",
+			...ACADEMIC,
+		},
+		{
 			key: "pindah-lembaga",
 			table: "stu_transfers",
 			label: "Pindah lembaga & mutasi",

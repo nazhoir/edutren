@@ -1,5 +1,5 @@
-//! Study plans: classes are picked within their limits, approval opens the class to grades, and
-//! final grades give the semester results. Real database; skipped when `DATABASE_URL` is unset.
+//! Study plans: classes are picked within their limits, the advisor approves them, approval opens
+//! the class to grades, and final grades give the semester results. Real database; skipped when `DATABASE_URL` is unset.
 
 mod common;
 
@@ -22,12 +22,15 @@ use sqlx::PgPool;
 use tower::ServiceExt;
 use uuid::Uuid;
 
-/// A campus with two students, a lecturer with an account, and an admin who teaches nothing.
+/// A campus with two students, a lecturer with an account who advises both, and an admin who
+/// teaches nothing.
 struct Campus {
     app: Router,
     pool: PgPool,
     admin: String,
     lecturer: String,
+    /// The same lecturer signed in as a teacher, not as an administrator.
+    teacher: String,
     students: [Uuid; 2],
     employee: Uuid,
     program: Uuid,
@@ -79,6 +82,7 @@ async fn campus() -> Option<Campus> {
     let app = Router::new()
         .nest("/academic", mod_academic::router())
         .nest("/higher-ed", mod_higher_ed::router())
+        .nest("/students", mod_students::router())
         .nest("/rows", edutren_core::generic_crud::router())
         .layer(from_fn_with_state(state.clone(), tenant_scope))
         .with_state(state);
@@ -139,6 +143,7 @@ async fn campus() -> Option<Campus> {
         pool,
         admin: token(admin, id, "INSTITUTION_ADMIN"),
         lecturer: token(lecturer, id, "INSTITUTION_ADMIN"),
+        teacher: token(lecturer, id, "TEACHER"),
         students: [nadia, umar],
         employee,
         program: Uuid::nil(),
@@ -174,6 +179,9 @@ async fn campus() -> Option<Campus> {
             )
             .await;
     }
+    campus
+        .advise(&campus.admin, json!({"add": campus.students}))
+        .await;
     Some(campus)
 }
 
@@ -213,6 +221,12 @@ impl Campus {
 
     async fn create(&self, path: &str, body: Value) -> Uuid {
         id_of(&self.ok(&self.admin, path, body).await)
+    }
+
+    /// Change the students the lecturer advises.
+    async fn advise(&self, who: &str, body: Value) -> Value {
+        let path = format!("PATCH /students/advisors/{}/students", self.employee);
+        self.ok(who, &path, body).await
     }
 
     async fn course(&self, code: &str, credits: i64, extra: Value) -> Uuid {
@@ -257,18 +271,19 @@ impl Campus {
         .await
     }
 
+    /// Moved by the advisor, who may take every step.
     async fn move_to(&self, plan: Uuid, status: &str) {
         self.ok(
-            &self.admin,
+            &self.lecturer,
             &format!("/higher-ed/krs/{plan}/status"),
             json!({"status": status}),
         )
         .await;
     }
 
-    async fn move_refused(&self, plan: Uuid, status: &str) -> String {
+    async fn move_refused(&self, who: &str, plan: Uuid, status: &str) -> String {
         self.refused(
-            &self.admin,
+            who,
             &format!("/higher-ed/krs/{plan}/status"),
             json!({"status": status}),
         )
@@ -361,11 +376,21 @@ async fn classes_are_picked_within_their_limits() {
     assert_eq!(offered["classes"][0]["lecturer_name"], "Bu Sari");
     assert_eq!(offered["classes"][2]["missing_prerequisite"], "MK1");
 
-    assert_eq!(c.move_refused(plan, "SUBMITTED").await, "PT_KRS_EMPTY");
+    assert_eq!(
+        c.move_refused(&c.lecturer, plan, "SUBMITTED").await,
+        "PT_KRS_EMPTY"
+    );
     for wrong in [foreign_a, later, Uuid::now_v7()] {
         assert_eq!(c.pick_refused(plan, &[wrong]).await, "PT_CLASS_NOT_OFFERED");
     }
     assert_eq!(c.pick_refused(plan, &[a, b]).await, "PT_COURSE_TWICE");
+    // Taking the prerequisite in the same semester is not enough; it has to be passed before.
+    assert_eq!(
+        c.pick_refused(plan, &[a, hadis_a]).await,
+        "PT_PREREQUISITE_MISSING"
+    );
+    let passed = json!({"student_id": nadia, "course_id": tafsir, "letter_grade": "C"});
+    c.create("/higher-ed/prior-courses", passed).await;
     assert_eq!(
         c.pick_refused(plan, &[a, hadis_a, fikih_a]).await,
         "PT_SKS_LIMIT"
@@ -433,7 +458,7 @@ async fn a_plan_moves_in_order_and_locks_its_classes() {
     let plan = c.plan(c.students[0], 0).await;
     c.pick(plan, &[class]).await;
     assert_eq!(
-        c.move_refused(plan, "APPROVED").await,
+        c.move_refused(&c.lecturer, plan, "APPROVED").await,
         "PT_KRS_STATUS_ORDER"
     );
     c.move_to(plan, "SUBMITTED").await;
@@ -454,7 +479,10 @@ async fn a_plan_moves_in_order_and_locks_its_classes() {
     c.move_to(plan, "SUBMITTED").await;
     c.move_to(plan, "APPROVED").await;
     c.ok(&c.lecturer, &path, score).await;
-    assert_eq!(c.move_refused(plan, "DRAFT").await, "PT_KRS_GRADED");
+    assert_eq!(
+        c.move_refused(&c.lecturer, plan, "DRAFT").await,
+        "PT_KRS_GRADED"
+    );
 }
 
 #[tokio::test]
@@ -462,9 +490,7 @@ async fn the_lecturer_grades_the_class_and_the_results_follow() {
     let Some(c) = campus().await else { return };
     let [nadia, umar] = c.students;
     let tafsir = c.course("MK1", 3, json!({})).await;
-    let hadis = c
-        .course("MK2", 2, json!({"prerequisite_course_id": tafsir}))
-        .await;
+    let hadis = c.course("MK2", 2, json!({})).await;
     let first = c.class(tafsir, "A", json!({})).await;
     let second = c.class(hadis, "A", json!({})).await;
     let again = c
@@ -590,4 +616,334 @@ async fn the_lecturer_grades_the_class_and_the_results_follow() {
         c.results(nadia).await,
         [(1, 3.4, 3.4, 5, 5), (2, 4.0, 4.0, 3, 5)]
     );
+}
+
+#[tokio::test]
+async fn only_the_advisor_decides_on_a_plan() {
+    let Some(c) = campus().await else { return };
+    let [nadia, umar] = c.students;
+    let course = c.course("MK1", 3, json!({})).await;
+    let class = c.class(course, "A", json!({})).await;
+    let plan = c.plan(nadia, 0).await;
+    c.pick(plan, &[class]).await;
+
+    // Nobody advises Nadia now, so there is nobody to submit the plan to.
+    c.advise(&c.admin, json!({"remove": [nadia]})).await;
+    assert_eq!(
+        c.move_refused(&c.admin, plan, "SUBMITTED").await,
+        "PT_ADVISOR_MISSING"
+    );
+    // A lecturer does not appoint themselves, not through the student either.
+    let roster = format!("PATCH /students/advisors/{}/students", c.employee);
+    let add = json!({"add": [nadia]});
+    assert_eq!(
+        c.refused(&c.teacher, &roster, add.clone()).await,
+        "ACADEMIC_OFFICE_ONLY"
+    );
+    let student = format!("PATCH /students/{nadia}");
+    for body in [
+        json!({"advisor_employee_id": c.employee}),
+        json!({"study_program_id": c.other_program}),
+    ] {
+        assert_eq!(
+            c.refused(&c.teacher, &student, body).await,
+            "ACADEMIC_OFFICE_ONLY"
+        );
+    }
+    let advisees = c.advise(&c.admin, add.clone()).await;
+    assert_eq!(advisees["class_name"], "Bu Sari");
+    assert_eq!(advisees["students"][0]["member"], true, "{advisees}");
+    // Someone else already did it.
+    assert_eq!(c.refused(&c.admin, &roster, add).await, "ADVISEES_CHANGED");
+    let list = c.ok(&c.admin, "GET /students/advisors", Value::Null).await;
+    assert_eq!(list["unassigned"], 0);
+    assert_eq!(list["advisors"][0]["students"], 2, "{list}");
+
+    let submit = format!("/higher-ed/krs/{plan}/status");
+    c.ok(&c.admin, &submit, json!({"status": "SUBMITTED"}))
+        .await;
+    for status in ["APPROVED", "REJECTED"] {
+        assert_eq!(
+            c.move_refused(&c.admin, plan, status).await,
+            "NOT_THE_ADVISOR"
+        );
+    }
+    // Whoever submitted it may take it back before the decision.
+    c.ok(&c.admin, &submit, json!({"status": "DRAFT"})).await;
+    c.ok(&c.admin, &submit, json!({"status": "SUBMITTED"}))
+        .await;
+    let approved = c
+        .ok(&c.teacher, &submit, json!({"status": "APPROVED"}))
+        .await;
+    assert_eq!(approved["decided_by_me"], true);
+    for (who, mine) in [(&c.teacher, true), (&c.admin, false)] {
+        let one = c
+            .ok(who, &format!("GET /higher-ed/krs/{plan}"), Value::Null)
+            .await;
+        assert_eq!(one["decided_by_me"], mine, "{one}");
+    }
+    assert_eq!(
+        c.move_refused(&c.admin, plan, "DRAFT").await,
+        "NOT_THE_ADVISOR"
+    );
+
+    // The advisor sees their own students only when asked for.
+    c.advise(&c.admin, json!({"remove": [umar]})).await;
+    c.plan(umar, 0).await;
+    let mine = c
+        .ok(&c.teacher, "GET /higher-ed/krs?mine=true", Value::Null)
+        .await;
+    assert_eq!(mine.as_array().unwrap().len(), 1, "{mine}");
+    assert_eq!(mine[0]["advisor_employee_id"], c.employee.to_string());
+    let all = c.ok(&c.teacher, "GET /higher-ed/krs", Value::Null).await;
+    assert_eq!(all.as_array().unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn the_head_of_the_program_stands_in_for_the_advisor() {
+    let Some(c) = campus().await else { return };
+    let [nadia, _] = c.students;
+    let class = c
+        .class(c.course("MK1", 3, json!({})).await, "A", json!({}))
+        .await;
+    let plan = c.plan(nadia, 0).await;
+    c.pick(plan, &[class]).await;
+    c.advise(&c.admin, json!({"remove": [nadia]})).await;
+    let program = format!("PATCH /rows/academic/pt_study_programs/{}", c.program);
+    c.ok(&c.admin, &program, json!({"head_employee_id": c.employee}))
+        .await;
+    c.move_to(plan, "SUBMITTED").await;
+    assert_eq!(
+        c.move_refused(&c.admin, plan, "APPROVED").await,
+        "NOT_THE_ADVISOR"
+    );
+    // Students are placed by their own program, or by the one of the plan when they have none.
+    for own in [json!(c.program), Value::Null, json!(c.other_program)] {
+        let body = json!({"study_program_id": own});
+        c.ok(&c.admin, &format!("PATCH /students/{nadia}"), body)
+            .await;
+        let mine = c
+            .ok(&c.teacher, "GET /higher-ed/krs?mine=true", Value::Null)
+            .await;
+        let expected = usize::from(own != json!(c.other_program));
+        assert_eq!(mine.as_array().unwrap().len(), expected, "{own}: {mine}");
+    }
+    let nobody = c
+        .ok(&c.admin, "GET /higher-ed/krs?mine=true", Value::Null)
+        .await;
+    assert_eq!(nobody, json!([]));
+    let back = json!({"study_program_id": c.program});
+    c.ok(&c.admin, &format!("PATCH /students/{nadia}"), back)
+        .await;
+    c.move_to(plan, "APPROVED").await;
+}
+
+/// Monday from one hour to the next.
+fn monday(from: i64, to: i64) -> Value {
+    json!({"day_of_week": 1, "starts_minute": from * 60, "ends_minute": to * 60})
+}
+
+fn with(mut body: Value, extra: Value) -> Value {
+    merge(&mut body, extra);
+    body
+}
+
+#[tokio::test]
+async fn a_lecturer_a_room_and_a_student_hold_one_class_at_a_time() {
+    let Some(c) = campus().await else { return };
+    let courses = [
+        c.course("MK1", 3, json!({})).await,
+        c.course("MK2", 3, json!({})).await,
+        c.course("MK3", 3, json!({})).await,
+    ];
+    let nobody = json!({"lecturer_employee_id": null});
+    let class_body = |course: Uuid, extra: Value| {
+        with(
+            json!({"course_id": course, "period_id": c.periods[0], "class_code": "A"}),
+            extra,
+        )
+    };
+    const PATH: &str = "/higher-ed/class-offerings";
+    let first = c
+        .class(courses[0], "A", with(monday(8, 10), json!({"room": "R 1"})))
+        .await;
+
+    let taught = with(monday(9, 11), json!({"lecturer_employee_id": c.employee}));
+    let same_room = with(monday(9, 11), json!({"room": " r  1"}));
+    for clash in [taught, same_room.clone()] {
+        assert_eq!(
+            c.refused(&c.admin, PATH, class_body(courses[1], clash))
+                .await,
+            "PT_CLASS_SCHEDULE_CLASH"
+        );
+    }
+    for (wrong, code) in [
+        (json!({"day_of_week": 1}), "PT_SCHEDULE_INVALID"),
+        (monday(10, 9), "PT_SCHEDULE_INVALID"),
+    ] {
+        assert_eq!(
+            c.refused(&c.admin, PATH, class_body(courses[1], wrong))
+                .await,
+            code
+        );
+    }
+    // The hour after, another semester, and a room meant to be shared are free.
+    c.class(
+        courses[0],
+        "B",
+        with(monday(10, 12), json!({"room": "R 1"})),
+    )
+    .await;
+    c.class(
+        courses[0],
+        "C",
+        with(
+            monday(8, 10),
+            json!({"room": "R 1", "period_id": c.periods[1]}),
+        ),
+    )
+    .await;
+    let shared = with(same_room, json!({"room_shared": true}));
+    let second = c.class(courses[1], "A", with(shared, nobody.clone())).await;
+    let third = c
+        .class(courses[2], "A", with(monday(13, 14), nobody.clone()))
+        .await;
+
+    let plan = c.plan(c.students[0], 0).await;
+    assert_eq!(
+        c.pick_refused(plan, &[first, second]).await,
+        "PT_CLASS_CLASH"
+    );
+    c.pick(plan, &[first, third]).await;
+
+    // The generic edit runs the same checks: the students of the class, its lecturer, its times.
+    let row = |id: Uuid| format!("PATCH /rows/academic/pt_class_offerings/{id}");
+    for (id, body) in [
+        (third, monday(9, 10)),
+        (second, json!({"lecturer_employee_id": c.employee})),
+        (third, json!({"starts_minute": null})),
+    ] {
+        assert_eq!(
+            c.refused(&c.admin, &row(id), body).await,
+            "SCHEDULE_OR_GROUP_CONFLICT"
+        );
+    }
+    // A form sends the course and semester along; unchanged they do not hold up a new hour.
+    let form = with(
+        monday(14, 15),
+        json!({"course_id": courses[2], "period_id": c.periods[0]}),
+    );
+    c.ok(&c.admin, &row(third), form).await;
+    let moved = json!({"course_id": courses[2], "period_id": c.periods[1]});
+    assert_eq!(
+        c.refused(&c.admin, &row(third), moved).await,
+        "COLUMN_FINAL"
+    );
+    c.ok(&c.admin, &row(second), json!({"capacity": 30})).await;
+}
+
+#[tokio::test]
+async fn the_class_timetable_and_the_lectures_share_their_teachers() {
+    let Some(c) = campus().await else { return };
+    let course = c.course("MK1", 3, json!({})).await;
+    c.class(course, "A", monday(8, 10)).await;
+    let [grade, group] = [(); 2].map(|()| Uuid::now_v7());
+    let period = c.periods[0];
+    tenant::scope(bypass(), async {
+        for sql in [
+            format!(
+                "INSERT INTO m_academic.edu_grade_levels (id, scope_type, scope_id, name)
+                 SELECT '{grade}', scope_type, scope_id, '1'
+                 FROM m_academic.edu_academic_periods WHERE id = '{period}'"
+            ),
+            format!(
+                "INSERT INTO m_academic.edu_study_groups
+                     (id, scope_type, scope_id, period_id, grade_level_id, name, group_type)
+                 SELECT '{group}', scope_type, scope_id, id, '{grade}', 'Bahasa 1', 'PRIMARY_HOMEROOM'
+                 FROM m_academic.edu_academic_periods WHERE id = '{period}'"
+            ),
+        ] {
+            sqlx::query(&sql).execute(&c.pool).await.expect(&sql);
+        }
+    })
+    .await;
+    let lesson = |from: i64, to: i64| {
+        with(
+            monday(from, to),
+            json!({"period_id": c.periods[0], "study_group_id": group, "subject": "Bahasa Arab",
+                   "employee_id": c.employee}),
+        )
+    };
+    let (status, reply) = c
+        .send(&c.admin, "/academic/schedules", &lesson(9, 10))
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{reply}");
+    assert!(reply.to_string().contains("kelas kuliah MK1 A"), "{reply}");
+    c.create("/academic/schedules", lesson(13, 15)).await;
+    let body = with(
+        monday(14, 16),
+        json!({"course_id": course, "period_id": c.periods[0], "class_code": "B",
+               "lecturer_employee_id": c.employee}),
+    );
+    assert_eq!(
+        c.refused(&c.admin, "/higher-ed/class-offerings", body)
+            .await,
+        "PT_CLASS_SCHEDULE_CLASH"
+    );
+}
+
+#[tokio::test]
+async fn courses_passed_before_count_in_the_ipk() {
+    let Some(c) = campus().await else { return };
+    let [nadia, _] = c.students;
+    let old = c.course("MK1", 3, json!({})).await;
+    let new = c.course("MK2", 3, json!({})).await;
+    let class = c.class(new, "A", json!({})).await;
+    c.approved(nadia, 0, &[class]).await;
+    let item = c.item(class, "Nadia").await;
+    c.ok(
+        &c.lecturer,
+        &format!("/higher-ed/class-offerings/{class}/grades"),
+        json!({"scores": [{"krs_item_id": item, "numeric_score": 90}], "finalize": true}),
+    )
+    .await;
+    assert_eq!(c.results(nadia).await, [(1, 4.0, 4.0, 3, 3)]);
+
+    const PATH: &str = "/higher-ed/prior-courses";
+    let record = |letter: &str| json!({"student_id": nadia, "course_id": old, "letter_grade": letter, "origin": "TRANSFER"});
+    assert_eq!(
+        c.refused(&c.admin, PATH, record("E")).await,
+        "PT_GRADE_NOT_PASSED"
+    );
+    assert_eq!(
+        c.refused(&c.teacher, PATH, record("A")).await,
+        "ACADEMIC_OFFICE_ONLY"
+    );
+    let id = c.create(PATH, record("c")).await;
+    assert_eq!(
+        c.refused(&c.admin, PATH, record("A")).await,
+        "PT_PRIOR_DUPLICATE"
+    );
+    // The semester itself stays as graded; the IPK holds both courses.
+    assert_eq!(c.results(nadia).await, [(1, 4.0, 3.0, 3, 6)]);
+    let one = format!("{PATH}/{id}");
+    let changed = c
+        .ok(
+            &c.admin,
+            &format!("PATCH {one}"),
+            json!({"letter_grade": "B", "note": "Transkrip lama"}),
+        )
+        .await;
+    assert_eq!(changed["note"], "Transkrip lama");
+    assert_eq!(c.results(nadia).await, [(1, 4.0, 3.5, 3, 6)]);
+    let listed = c
+        .ok(
+            &c.admin,
+            &format!("GET {PATH}?student_id={nadia}"),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(listed[0]["letter_grade"], "B");
+    c.ok(&c.admin, &format!("DELETE {one}"), Value::Null).await;
+    assert_eq!(c.results(nadia).await, [(1, 4.0, 4.0, 3, 3)]);
 }

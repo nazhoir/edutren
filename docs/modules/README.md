@@ -49,8 +49,8 @@ Urutan: Modul Inti lalu Plugin, per kategori (sama dengan katalog aplikasi).
 | 1 | Tagihan | `invoicing` | Inti | Keuangan | 25 | 8 | ya | [invoicing.md](./invoicing.md) |
 | 2 | GTK | `employees` | Inti | SDM | 33 | 9 | ya | [employees.md](./employees.md) |
 | 3 | Persetujuan | `approvals` | Inti | Tata Kelola | 8 | 4 | ya | [approvals.md](./approvals.md) |
-| 4 | Data Siswa | `students` | Inti | Pendidikan | 21 | 4 | ya | [students.md](./students.md) |
-| 5 | SIAKAD | `academic` | Inti | Pendidikan | 90 | 49 | ya | [academic.md](./academic.md) |
+| 4 | Data Siswa | `students` | Inti | Pendidikan | 24 | 4 | ya | [students.md](./students.md) |
+| 5 | SIAKAD | `academic` | Inti | Pendidikan | 90 | 50 | ya | [academic.md](./academic.md) |
 | 6 | Akuntansi | `accounting` | Plugin | Keuangan | 10 | 6 | ya | [accounting.md](./accounting.md) |
 | 7 | Cicilan & Tunggakan | `installments` | Plugin | Keuangan | 6 | 2 | ya | [installments.md](./installments.md) |
 | 8 | Kartu Non-Tunai & Uang Saku | `cashless_card` | Plugin | Keuangan | 2 | 0 | ya | [cashless_card.md](./cashless_card.md) |
@@ -100,7 +100,7 @@ Urutan: Modul Inti lalu Plugin, per kategori (sama dengan katalog aplikasi).
 | 52 | Konektor Neo Feeder | `pddikti_connector` | Plugin | Perguruan Tinggi | 9 | 3 | ya | [pddikti_connector.md](./pddikti_connector.md) |
 | 53 | Kurikulum OBE | `obe` | Plugin | Perguruan Tinggi | 7 | 3 | ya | [obe.md](./obe.md) |
 | 54 | LPPM & Kegiatan | `lppm_activities` | Plugin | Perguruan Tinggi | 8 | 4 | ya | [lppm_activities.md](./lppm_activities.md) |
-| 55 | Perkuliahan & KRS | `course_registration` | Plugin | Perguruan Tinggi | 11 | 0 | ya | [course_registration.md](./course_registration.md) |
+| 55 | Perkuliahan & KRS | `course_registration` | Plugin | Perguruan Tinggi | 16 | 0 | ya | [course_registration.md](./course_registration.md) |
 | 56 | Portal Jurnal | `journal` | Plugin | Perguruan Tinggi | 11 | 4 | ya | [journal.md](./journal.md) |
 | 57 | Repositori | `repository` | Plugin | Perguruan Tinggi | 9 | 2 | ya | [repository.md](./repository.md) |
 | 58 | SPMI & Akreditasi | `quality_assurance` | Plugin | Perguruan Tinggi | 17 | 7 | ya | [quality_assurance.md](./quality_assurance.md) |

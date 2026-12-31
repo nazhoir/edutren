@@ -61,10 +61,12 @@ Modul ini adalah **facet**: tabel dan handler tetap di modul induk `academic` (s
 | Form | Endpoint | Field | Galat | Status |
 |---|---|---|---|---|
 | FM-01 create_krs | `POST /higher_ed/krs` | `student_id` (wajib), `study_program_id` (wajib), `period_id` (wajib), `semester` (wajib) | `PT_KRS_INVALID`, `PT_KRS_DUPLICATE` | Ada (API) |
-| FM-02 set_krs_status | `POST /higher_ed/krs/{id}/status` | `status` (wajib) | `PT_KRS_NOT_FOUND`, `PT_KRS_STATUS_ORDER`, `PT_KRS_EMPTY`, `PT_KRS_GRADED` | Ada (API) |
-| FM-03 set_krs_classes | `PUT /higher_ed/krs/{id}/classes` | `offering_ids` (wajib, pilihan lengkap) | `STATUS_FINAL`, `PT_CLASS_NOT_OFFERED`, `PT_COURSE_TWICE`, `PT_CLASS_FULL`, `PT_SKS_LIMIT` | Ada |
+| FM-02 set_krs_status | `POST /higher_ed/krs/{id}/status` | `status` (wajib) | `PT_KRS_NOT_FOUND`, `PT_KRS_STATUS_ORDER`, `PT_KRS_EMPTY`, `PT_KRS_GRADED`, `PT_ADVISOR_MISSING`, `NOT_THE_ADVISOR` | Ada (API) |
+| FM-03 set_krs_classes | `PUT /higher_ed/krs/{id}/classes` | `offering_ids` (wajib, pilihan lengkap) | `STATUS_FINAL`, `PT_CLASS_NOT_OFFERED`, `PT_COURSE_TWICE`, `PT_CLASS_FULL`, `PT_SKS_LIMIT`, `PT_PREREQUISITE_MISSING`, `PT_CLASS_CLASH` | Ada |
 | FM-04 save_class_grades | `POST /higher_ed/class-offerings/{id}/grades` | `scores` (`krs_item_id`, `numeric_score`), `finalize` | `NOT_CLASS_LECTURER`, `PT_NOT_IN_CLASS`, `PT_SCORE_INVALID`, `PT_GRADES_INCOMPLETE`, `STATUS_FINAL` | Ada |
 | FM-05 revise_grade | `POST /higher_ed/grades/{id}/revise` | `numeric_score` (wajib), `reason` (wajib) | `NOT_CLASS_LECTURER`, `PT_GRADE_NOT_FINAL`, `PT_SCORE_INVALID` | Ada |
+| FM-06 create_prior | `POST /higher_ed/prior-courses` | `student_id` (wajib), `course_id` (wajib), `letter_grade` (wajib, A–D), `origin` (`EARLIER`, `TRANSFER`, `RPL`), `note` | `PT_GRADE_NOT_PASSED`, `PT_PRIOR_DUPLICATE`, `ACADEMIC_OFFICE_ONLY` | Ada |
+| FM-07 update_prior | `PATCH /higher_ed/prior-courses/{id}` | `letter_grade`, `origin`, `note` | `PT_GRADE_NOT_PASSED`, `PT_PRIOR_NOT_FOUND`, `ACADEMIC_OFFICE_ONLY` | Ada |
 
 ## 7. Tombol dan Aksi
 
@@ -75,12 +77,17 @@ Modul ini adalah **facet**: tabel dan handler tetap di modul induk `academic` (s
 | A-03 | list grades | `TeachingRead` | `GET /higher_ed/grades` | Ada (API) |
 | A-04 | list krs | `AcademicRead` | `GET /higher_ed/krs` | Ada (API) |
 | A-05 | create krs | `AcademicWrite` | `POST /higher_ed/krs` | Ada (API) |
-| A-06 | set krs status | `AcademicWrite` | `POST /higher_ed/krs/{id}/status` | Ada (API) |
+| A-06 | set krs status | `AcademicWrite`; memutuskan hanya dosen PA atau ketua program studi | `POST /higher_ed/krs/{id}/status` | Ada (API) |
 | A-07 | pilih kelas KRS | `AcademicWrite` | `PUT /higher_ed/krs/{id}/classes` | Ada |
 | A-08 | isi dan kunci nilai kelas | `TeachingWrite`, dosen pengampu | `POST /higher_ed/class-offerings/{id}/grades` | Ada |
 | A-09 | revisi nilai final | `TeachingWrite`, dosen pengampu | `POST /higher_ed/grades/{id}/revise` | Ada |
 | A-10 | daftar kelas untuk KRS | `AcademicRead` | `GET /higher_ed/krs/{id}/classes` | Ada |
 | A-11 | daftar nilai satu kelas | `TeachingRead` | `GET /higher_ed/class-offerings/{id}/grades` | Ada |
+| A-12 | satu KRS, dengan penanda apakah pemanggil yang memutuskan | `AcademicRead` | `GET /higher_ed/krs/{id}` | Ada |
+| A-13 | daftar mata kuliah yang sudah lulus | `AcademicRead` | `GET /higher_ed/prior-courses` | Ada |
+| A-14 | catat mata kuliah yang sudah lulus | `AcademicWrite`, bagian akademik | `POST /higher_ed/prior-courses` | Ada |
+| A-15 | ubah catatan mata kuliah lulus | `AcademicWrite`, bagian akademik | `PATCH /higher_ed/prior-courses/{id}` | Ada |
+| A-16 | hapus catatan mata kuliah lulus | `AcademicWrite`, bagian akademik | `DELETE /higher_ed/prior-courses/{id}` | Ada |
 
 ## 8. Operasi Massal
 
@@ -96,6 +103,7 @@ Modul ini adalah **facet**: tabel dan handler tetap di modul induk `academic` (s
 | `pt_krs_items` | lewat KRS | Ada | lewat KRS | Belum (arsip lewat status) |
 | `pt_grades` | lewat kelas kuliah | Ada | revisi | Belum (arsip lewat status) |
 | `pt_student_semesters` | — | Ada | — | Belum (arsip lewat status) |
+| `pt_prior_courses` | Ada | Ada | Ada | hapus |
 
 ## 10. Alur Status
 
@@ -108,6 +116,9 @@ KRS: `DRAFT/REJECTED → SUBMITTED → APPROVED/REJECTED/DRAFT`; `APPROVED → D
 | R-01 | Status KRS berubah lewat aksi status. | `POST /higher_ed/krs/{id}/status` | Ada |
 | R-02 | Paling banyak 24 SKS, atau 21 bila IPS terakhir di bawah 3,00; satu mata kuliah satu kelas; kuota kelas ditegakkan (K-112). | `PUT /higher_ed/krs/{id}/classes` | Ada |
 | R-03 | Nilai hanya diisi dosen pengampu; mata kuliah yang diulang dihitung sekali dengan nilai terbaik (K-112). | `mod-higher-ed/src/marks.rs` | Ada |
+| R-04 | KRS diputuskan dosen PA mahasiswa atau ketua program studinya; tanpa keduanya KRS tidak bisa diajukan (K-113). | `mod-higher-ed/src/krs.rs` | Ada |
+| R-05 | Kelas yang jamnya bentrok atau prasyaratnya belum lulus tidak bisa dipilih (K-113). | `mod-higher-ed/src/krs.rs` | Ada |
+| R-06 | Mata kuliah yang lulus sebelum Edutren memenuhi prasyarat dan masuk IPK, tidak masuk IPS (K-113). | `mod-higher-ed/src/prior.rs`, `marks.rs` | Ada |
 
 ## 12. Hak Akses
 
@@ -145,7 +156,7 @@ Pelaporan ke PDDikti lewat `pddikti` (konektor). Audit gateway mencatat setiap e
 | Peran terkait | — |
 | UI web generik `/modules/course_registration` | ya |
 | Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/app/data/DynamicModuleView.svelte`, `frontend/apps/web/src/lib/modules/education/report-cards/ReportCardPanel.svelte`, `frontend/apps/web/src/lib/modules/education/screens/SubjectCatalog.svelte`, `frontend/apps/web/src/lib/modules/education/screens/academic/ClassMembers.svelte`, `frontend/apps/web/src/lib/modules/education/screens/academic/KrsClasses.svelte`, `frontend/apps/web/src/lib/modules/education/screens/marks/ClassGrades.svelte`, `frontend/apps/web/src/lib/modules/education/screens/marks/CocurricularSheet.svelte`, `frontend/apps/web/src/lib/modules/education/screens/marks/ExtracurricularSheet.svelte`, `frontend/apps/web/src/lib/modules/education/screens/timetable/BellTimes.svelte`, `frontend/apps/web/src/lib/modules/education/screens/timetable/EntryDialog.svelte`, `frontend/apps/web/src/lib/modules/education/screens/timetable/GroupRoster.svelte`, `frontend/apps/web/src/lib/modules/education/screens/timetable/TeachingHours.svelte`, `frontend/apps/web/src/lib/modules/education/screens/timetable/TimetableScreen.svelte`, `frontend/apps/web/src/lib/modules/education/screens/timetable/WeekBoard.svelte`, `frontend/apps/web/src/routes/reports/+page.svelte` |
-| Jumlah endpoint / tabel | 11 / 0 |
+| Jumlah endpoint / tabel | 16 / 0 |
 
 ### A.2 Endpoint
 
@@ -155,6 +166,7 @@ Pelaporan ke PDDikti lewat `pddikti` (konektor). Audit gateway mencatat setiap e
 | GET | `/higher_ed/student-semesters` | `list_student_semesters` | staff | AcademicRead | KeysetQuery | halaman `StudentSemesterRow` | — | — |
 | GET | `/higher_ed/krs` | `list_krs` | staff | AcademicRead | KrsQuery | halaman `KrsRow` | — | — |
 | POST | `/higher_ed/krs` | `create_krs` | staff | AcademicWrite | CreateKrsRequest | `KrsRow` | gateway | — |
+| GET | `/higher_ed/krs/{id}` | `show_krs` | staff | AcademicRead | path:Uuid | `KrsRow` | — | — |
 | POST | `/higher_ed/krs/{id}/status` | `set_krs_status` | staff | AcademicWrite | KrsStatusRequest | `KrsRow` | gateway | — |
 | GET | `/higher_ed/krs/{id}/classes` | `list_krs_classes` | staff | AcademicRead | path:Uuid | `KrsClasses` | — | — |
 | PUT | `/higher_ed/krs/{id}/classes` | `set_krs_classes` | staff | AcademicWrite | KrsClassesRequest | `KrsClasses` | gateway | — |
@@ -162,6 +174,10 @@ Pelaporan ke PDDikti lewat `pddikti` (konektor). Audit gateway mencatat setiap e
 | POST | `/higher_ed/grades/{id}/revise` | `revise_grade` | staff | TeachingWrite | ReviseGradeRequest | `GradeRow` | gateway | — |
 | GET | `/higher_ed/class-offerings/{id}/grades` | `show_class_grades` | staff | TeachingRead | path:Uuid | `ClassGrades` | — | — |
 | POST | `/higher_ed/class-offerings/{id}/grades` | `save_class_grades` | staff | TeachingWrite | ClassGradesRequest | `ClassGrades` | gateway | — |
+| GET | `/higher_ed/prior-courses` | `list_prior` | staff | AcademicRead | PriorQuery | halaman `PriorCourse` | — | — |
+| POST | `/higher_ed/prior-courses` | `create_prior` | staff | AcademicWrite | CreatePriorRequest | `PriorCourse` | gateway | — |
+| PATCH | `/higher_ed/prior-courses/{id}` | `update_prior` | staff | AcademicWrite | UpdatePriorRequest | `PriorCourse` | gateway | — |
+| DELETE | `/higher_ed/prior-courses/{id}` | `delete_prior` | staff | AcademicWrite | path:Uuid | `PriorCourse` | gateway | — |
 
 ### A.3 DTO request
 
@@ -178,6 +194,7 @@ Pelaporan ke PDDikti lewat `pddikti` (konektor). Audit gateway mencatat setiap e
 |---|---|---|---|
 | `student_id` | `Option<Uuid>` | tidak | — |
 | `period_id` | `Option<Uuid>` | tidak | — |
+| `mine` | `bool` | tidak | Only the plans the caller decides on. |
 
 **`CreateKrsRequest`** — dipakai `POST /higher_ed/krs`
 
@@ -214,13 +231,38 @@ Pelaporan ke PDDikti lewat `pddikti` (konektor). Audit gateway mencatat setiap e
 | `scores` | `Vec<ScoreEntry>` | tidak | — |
 | `finalize` | `bool` | tidak | Lock every grade of the class; all students need a score by then. |
 
+**`PriorQuery`** — dipakai `GET /higher_ed/prior-courses`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `student_id` | `Option<Uuid>` | tidak | — |
+
+**`CreatePriorRequest`** — dipakai `POST /higher_ed/prior-courses`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `student_id` | `Uuid` | ya | — |
+| `course_id` | `Uuid` | ya | — |
+| `letter_grade` | `String` | ya | — |
+| `origin` | `Option<String>` | tidak | `EARLIER` when empty. |
+| `note` | `Option<String>` | tidak | — |
+
+**`UpdatePriorRequest`** — dipakai `PATCH /higher_ed/prior-courses/{id}`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `letter_grade` | `Option<String>` | tidak | — |
+| `origin` | `Option<String>` | tidak | — |
+| `note` | `Option<Option<String>>` | tidak | — |
+
 ### A.4 DTO response
 
 - **`StudentSemesterRow`**: `id`, `student_id`, `period_id`, `semester_no`, `ips`, `ipk`, `credits_taken`, `credits_total`, `status`, `created_at`
-- **`KrsRow`**: `id`, `student_id`, `study_program_id`, `period_id`, `semester`, `total_sks`, `status`, `created_at`
-- **`KrsClasses`**: `id`, `title`, `status`, `editable`, `total_sks`, `max_sks`, `last_gpa`?, `classes`
+- **`KrsRow`**: `id`, `student_id`, `study_program_id`, `period_id`, `semester`, `total_sks`, `status`, `created_at`, `advisor_employee_id`?, `decided_by_me`, `has_advisor`
+- **`KrsClasses`**: `id`, `title`, `status`, `editable`, `advisor_name`?, `total_sks`, `max_sks`, `last_gpa`?, `classes`
 - **`GradeRow`**: `id`, `krs_item_id`, `student_id`, `course_id`, `numeric_score`?, `letter_grade`?, `grade_point`?, `status`, `taught_by_me`, `created_at`
 - **`ClassGrades`**: `title`, `scale`, `students`
+- **`PriorCourse`**: `id`, `student_id`, `course_id`, `letter_grade`, `grade_point`, `origin`, `note`?, `created_at`
 
 ### A.5 Tabel dan kolom
 
@@ -234,18 +276,21 @@ _Tidak ada FK._
 
 | Kode | Aturan | Pesan | Endpoint |
 |---|---|---|---|
+| `NOT_THE_ADVISOR` | FR-EDU-01 | KRS ini hanya diputuskan dosen PA mahasiswa atau ketua program studinya. | POST /higher_ed/krs/{id}/status |
+| `PT_ADVISOR_MISSING` | FR-EDU-01 | Mahasiswa ini belum punya dosen PA. Tetapkan dulu lewat menu Dosen PA, lalu ajukan lagi. | POST /higher_ed/krs/{id}/status |
 | `PT_CLASS_NOT_FOUND` | — | Kelas kuliah tidak ditemukan pada ruang kerja ini. | GET /higher_ed/class-offerings/{id}/grades; POST /higher_ed/class-offerings/{id}/grades; POST /higher_ed/grades/{id}/revise |
 | `PT_CLASS_NOT_OFFERED` | — | Ada kelas yang tidak dibuka untuk program studi dan semester KRS ini. Muat ulang daftarnya. | PUT /higher_ed/krs/{id}/classes |
 | `PT_GRADES_INCOMPLETE` | FR-EDU-06 | Belum ada mahasiswa dengan KRS yang disetujui di kelas ini. | POST /higher_ed/class-offerings/{id}/grades |
 | `PT_GRADE_NOT_FINAL` | FR-EDU-06 | Nilai ini belum final. Ubah langsung lewat Isi nilai di Kelas kuliah. | POST /higher_ed/grades/{id}/revise |
 | `PT_GRADE_NOT_FOUND` | — | Nilai tidak ditemukan pada ruang kerja ini. | POST /higher_ed/grades/{id}/revise |
+| `PT_GRADE_NOT_PASSED` | — | Pilih nilai A, B, C, atau D. Mata kuliah yang belum lulus tidak dicatat di sini. | PATCH /higher_ed/prior-courses/{id}; POST /higher_ed/prior-courses |
 | `PT_KRS_DUPLICATE` | FR-EDU-01 | KRS mahasiswa untuk semester itu sudah ada. | POST /higher_ed/krs |
 | `PT_KRS_EMPTY` | FR-EDU-01 | KRS ini belum memuat kelas. Tekan Pilih kelas dulu. | POST /higher_ed/krs/{id}/status |
 | `PT_KRS_GRADED` | FR-EDU-01 | KRS ini tidak bisa dibuka lagi karena sudah ada nilai mata kuliahnya. | POST /higher_ed/krs/{id}/status |
 | `PT_KRS_INVALID` | — | Semester harus antara 1 dan 14. | POST /higher_ed/krs |
-| `PT_KRS_NOT_FOUND` | — | KRS tidak ditemukan pada ruang kerja ini. | GET /higher_ed/krs/{id}/classes; POST /higher_ed/grades/{id}/revise; POST /higher_ed/krs/{id}/status; PUT /higher_ed/krs/{id}/classes |
 | `PT_KRS_STATUS_ORDER` | FR-EDU-01 | — | POST /higher_ed/krs/{id}/status |
 | `PT_NOT_IN_CLASS` | — | Ada mahasiswa yang KRS-nya tidak lagi disetujui untuk kelas ini. Muat ulang daftarnya. | POST /higher_ed/class-offerings/{id}/grades |
+| `PT_PRIOR_DUPLICATE` | FR-EDU-01 | Mata kuliah ini sudah tercatat lulus untuk mahasiswa itu. Ubah catatan yang ada. | POST /higher_ed/prior-courses |
 | `PT_SCORE_INVALID` | — | Nilai angka harus antara 0 dan 100. | POST /higher_ed/grades/{id}/revise |
 | `STATUS_FINAL` | FR-EDU-01 | Kelas hanya bisa diubah selama KRS masih draf atau ditolak. Kembalikan KRS ke draf dulu. | POST /higher_ed/class-offerings/{id}/grades; PUT /higher_ed/krs/{id}/classes |
 
@@ -258,6 +303,7 @@ Judul: **Perkuliahan & KRS** — layar `/course_registration/<key>` dirender `Dy
 | `krs` |  | `pt_krs_entries` | ya |
 | `krs-item` |  | `pt_krs_items` | ya |
 | `nilai-mk` |  | `pt_grades` | ya |
+| `mk-lulus` |  | `pt_prior_courses` | ya |
 | `status-semester` |  | `pt_student_semesters` | ya |
 | `khs` |  | `pt_student_semesters` | ya |
 

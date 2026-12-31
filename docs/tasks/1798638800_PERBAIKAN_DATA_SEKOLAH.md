@@ -50,6 +50,6 @@ Belum diuji di browser: menyimpan pegawai sampai langkah 5 (butuh unggah ijazah)
 
 ## Batasan
 - Ekspor CSV dan ringkasan di ruang Yayasan belum memuat data lembaga.
-- Jalur generik `/rows` tidak memeriksa scope FK pada UPDATE (sudah ada sebelumnya; dicatat, tidak diubah).
+- Jalur generik `/rows` tidak memeriksa scope FK pada UPDATE (sudah ada sebelumnya). Diperbaiki di [1798675200](1798675200_ALUR_PENILAIAN_SPMB_DAN_DOMPET.md).
 - TP sengaja tidak terikat semester (K-105 butir 2).
 - Empat uji gagal hanya dengan peran produksi, sama persis pada commit `7fde728` sebelum perubahan ini. Diperbaiki di [1798642800](1798642800_PERBAIKAN_UJI_PERAN_PRODUKSI.md).

@@ -269,6 +269,8 @@
         }
       ],
       "public_tables": [
+        "edu_academic_periods",
+        "edu_academic_years",
         "edu_schedules",
         "edu_study_groups"
       ],
@@ -544,7 +546,7 @@
           {
             "id": "academic/cocurricular",
             "label": {
-              "id": "Isi per kelas"
+              "id": "Isi kokurikuler"
             },
             "route": "/modules/academic/academic/cocurricular",
             "order": 29
@@ -560,7 +562,7 @@
           {
             "id": "academic/extracurricular",
             "label": {
-              "id": "Isi per kelas"
+              "id": "Isi nilai ekskul"
             },
             "route": "/modules/academic/academic/extracurricular",
             "order": 31
@@ -10624,6 +10626,10 @@
       "migrations_dir": "../../migrations",
       "tables": [
         {
+          "name": "saf_extracurricular_members",
+          "pii": "personal"
+        },
+        {
           "name": "saf_extracurriculars",
           "pii": "personal"
         },
@@ -10652,6 +10658,14 @@
       {
         "key": "student_affairs.read",
         "description": "Membaca data akademik modul."
+      },
+      {
+        "key": "student_affairs.teaching_read",
+        "description": "Membaca nilai, hasil belajar, dan jawaban ujian."
+      },
+      {
+        "key": "student_affairs.teaching_write",
+        "description": "Mengisi nilai, hasil belajar, dan soal ujian."
       },
       {
         "key": "student_affairs.write",
@@ -12138,12 +12152,21 @@
             "permission": "wallet.read"
           },
           {
+            "id": "rekap",
+            "label": {
+              "id": "Rekap antarlembaga"
+            },
+            "route": "/modules/wallet/summary",
+            "order": 4,
+            "permission": "wallet.read"
+          },
+          {
             "id": "tabungan",
             "label": {
               "id": "Tabungan"
             },
             "route": "/modules/wallet/savings",
-            "order": 4,
+            "order": 5,
             "permission": "wallet.read"
           },
           {
@@ -12152,7 +12175,7 @@
               "id": "Penarikan tabungan"
             },
             "route": "/modules/wallet/withdrawals",
-            "order": 5,
+            "order": 6,
             "permission": "wallet.read"
           },
           {
@@ -12161,7 +12184,7 @@
               "id": "Mandat auto-debit"
             },
             "route": "/modules/wallet/mandates",
-            "order": 6,
+            "order": 7,
             "permission": "wallet.read"
           }
         ],
@@ -12184,6 +12207,13 @@
             "id": "transaksi",
             "type": "list",
             "route": "/modules/wallet/transactions",
+            "entity": "mod_wallet_transactions",
+            "permission": "wallet.read"
+          },
+          {
+            "id": "rekap",
+            "type": "list",
+            "route": "/modules/wallet/summary",
             "entity": "mod_wallet_transactions",
             "permission": "wallet.read"
           },

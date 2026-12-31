@@ -305,23 +305,21 @@ pub struct CardRow {
     pub template_id: Option<Uuid>,
 }
 
-/// Read port: the card with that UID is no longer active in that workspace.
+/// Read port: the card with that UID is out of use in every one of those workspaces.
 /// `card_uid` is already normalized by the caller.
 pub async fn card_is_revoked<'e, E>(
     executor: E,
-    scope_id: Uuid,
+    scope_ids: &[Uuid],
     card_uid: &str,
 ) -> Result<bool, AppError>
 where
     E: sqlx::PgExecutor<'e>,
 {
     Ok(sqlx::query_scalar(
-        "SELECT EXISTS(
-            SELECT 1 FROM m_id_cards.mod_id_cards
-            WHERE scope_id = $1 AND card_uid = $2 AND status <> 'ACTIVE'
-        )",
+        "SELECT COUNT(*) > 0 AND NOT COALESCE(BOOL_OR(status = 'ACTIVE'), FALSE)
+         FROM m_id_cards.mod_id_cards WHERE scope_id = ANY($1) AND card_uid = $2",
     )
-    .bind(scope_id)
+    .bind(scope_ids)
     .bind(card_uid)
     .fetch_one(executor)
     .await?)

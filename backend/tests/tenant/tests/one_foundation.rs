@@ -1,0 +1,685 @@
+//! Data that belongs to more than one school of a Foundation: references written through `/rows`,
+//! wallets, accounts and the people behind them, and where applicants find the form.
+//! Real database; skipped without `DATABASE_URL`.
+mod common;
+
+use axum::{
+    Router,
+    body::Body,
+    http::{Request, StatusCode},
+    middleware::from_fn_with_state,
+};
+use edutren_core::{
+    config::AppConfig,
+    db::create_pg_pool,
+    middleware::{ContextScopeType, JwtClaims, tenant_scope},
+    state::AppState,
+    tenant::{self, TenantContext},
+};
+use jsonwebtoken::{EncodingKey, Header, encode};
+use serde_json::{Value, json};
+use tower::ServiceExt;
+use uuid::Uuid;
+
+/// Two schools of one Foundation, and a school that has nothing to do with them.
+struct World {
+    app: Router,
+    state: AppState,
+    foundation: Uuid,
+    schools: [Uuid; 3],
+    /// Digits that make numbers and codes unique per test.
+    tail: String,
+}
+
+fn bypass() -> TenantContext {
+    TenantContext {
+        bypass: true,
+        ..TenantContext::default()
+    }
+}
+
+impl World {
+    async fn new() -> Option<Self> {
+        let _ = dotenvy::from_filename("../../.env");
+        let Ok(url) = std::env::var("DATABASE_URL") else {
+            eprintln!("uji satu Yayasan dilewati: DATABASE_URL tidak di-set");
+            return None;
+        };
+        let pool = create_pg_pool(&url, 5).await.expect("koneksi database uji");
+        common::migrate(&url).await;
+        let mut config = AppConfig::from_env().expect("konfigurasi uji");
+        config.module_identity_public_key = None;
+        config.revalidate_sessions = false;
+        let state = AppState::new(pool, config);
+        let app = Router::new()
+            .merge(edutren_api::api_v1_router())
+            .nest("/students", mod_students::router())
+            .nest("/public", mod_students::public_router())
+            .nest("/portal/attendance", mod_attendance::portal_router())
+            .nest("/wallet", mod_wallet::router())
+            .nest("/invoicing", mod_invoicing::router())
+            .layer(from_fn_with_state(state.clone(), tenant_scope))
+            .with_state(state.clone());
+        let foundation = Uuid::now_v7();
+        let schools = [(); 3].map(|()| Uuid::now_v7());
+        let tail = format!("{:010}", foundation.as_u128() % 10_000_000_000);
+        let world = World {
+            app,
+            state,
+            foundation,
+            schools,
+            tail: tail.clone(),
+        };
+        world
+            .run(&format!(
+                "INSERT INTO core_foundations (id, code, name, edutren_license_token)
+                 VALUES ('{foundation}', 'Y{tail}', 'Yayasan Bersama', 'token-{tail}')"
+            ))
+            .await;
+        for (index, school) in schools.iter().enumerate() {
+            let (owner, mode) = if index < 2 {
+                (format!("'{foundation}'"), "MANAGED")
+            } else {
+                ("NULL".into(), "STANDALONE")
+            };
+            world
+                .run(&format!(
+                    "INSERT INTO core_institutions
+                         (id, foundation_id, governance_mode, category, code, name)
+                     VALUES ('{school}', {owner}, '{mode}', 'FORMAL', 'S{index}{tail}', '{}')",
+                    ["SMP Bersama", "SMA Bersama", "Sekolah Lain"][index]
+                ))
+                .await;
+            for module in [
+                "students",
+                "employees",
+                "academic",
+                "student_affairs",
+                "wallet",
+                "invoicing",
+            ] {
+                world
+                    .run(&format!(
+                        "INSERT INTO core_workspace_modules
+                             (id, scope_type, scope_id, module_code, is_enabled)
+                         VALUES (gen_random_uuid(), 'INSTITUTION', '{school}', '{module}', TRUE)"
+                    ))
+                    .await;
+            }
+        }
+        Some(world)
+    }
+
+    async fn run(&self, sql: &str) {
+        tenant::scope(bypass(), async {
+            sqlx::query(sql)
+                .execute(&self.state.pool)
+                .await
+                .unwrap_or_else(|error| panic!("{sql}: {error}"));
+        })
+        .await;
+    }
+
+    async fn one(&self, sql: &str) -> Option<String> {
+        tenant::scope(bypass(), async {
+            sqlx::query_scalar::<_, Option<String>>(sql)
+                .fetch_optional(&self.state.pool)
+                .await
+                .unwrap_or_else(|error| panic!("{sql}: {error}"))
+                .flatten()
+        })
+        .await
+    }
+
+    fn nik(&self, kind: u8, number: u8) -> String {
+        format!("{kind}{number:05}{}", self.tail)
+    }
+
+    /// A person and their row as a pupil or an employee of the school.
+    async fn person(&self, table: &str, school: usize, nik: &str, name: &str) -> (Uuid, Uuid) {
+        let [person, row] = [(); 2].map(|()| Uuid::now_v7());
+        let scope = self.schools[school];
+        self.run(&format!(
+            "INSERT INTO core_persons (id, owner_institution_id, nik, full_name, birth_date)
+             VALUES ('{person}', '{scope}', '{nik}', '{name}', '2012-01-01')"
+        ))
+        .await;
+        if !table.is_empty() {
+            self.run(&format!(
+                "INSERT INTO {table} (id, scope_type, scope_id, nik, full_name, birth_date, person_id)
+                 VALUES ('{row}', 'INSTITUTION', '{scope}', '{nik}', '{name}', '2012-01-01', '{person}')"
+            ))
+            .await;
+        }
+        (person, row)
+    }
+
+    async fn account(&self, school: usize, role: &str, nik: &str) -> Uuid {
+        let user = Uuid::now_v7();
+        self.run(&format!(
+            "INSERT INTO core_users (id, email, nik, full_name, password_hash)
+             VALUES ('{user}', '{user}@uji.test', '{nik}', 'Akun', 'x')"
+        ))
+        .await;
+        self.run(&format!(
+            "INSERT INTO core_context_memberships (id, user_id, scope_type, institution_id, role_code)
+             VALUES (gen_random_uuid(), '{user}', 'INSTITUTION', '{}', '{role}')",
+            self.schools[school]
+        ))
+        .await;
+        user
+    }
+
+    /// `school`: `None` for the Foundation itself.
+    fn token(&self, user: Uuid, school: Option<usize>, role: &str) -> String {
+        let claims = JwtClaims {
+            sub: user,
+            ctx_type: Some(match school {
+                Some(_) => ContextScopeType::Institution,
+                None => ContextScopeType::Foundation,
+            }),
+            ctx_id: Some(school.map_or(self.foundation, |index| self.schools[index])),
+            foundation_id: (school != Some(2)).then_some(self.foundation),
+            institution_id: school.map(|index| self.schools[index]),
+            role_code: Some(role.into()),
+            is_superadmin: false,
+            token_version: 0,
+            permissions: None,
+            exp: 4_000_000_000,
+            iat: 0,
+        };
+        encode(
+            &Header::default(),
+            &claims,
+            &EncodingKey::from_secret(self.state.config.jwt_access_secret.as_bytes()),
+        )
+        .unwrap()
+    }
+
+    async fn call(&self, token: &str, method: &str, uri: &str, body: Value) -> (StatusCode, Value) {
+        let mut request = Request::builder()
+            .method(method)
+            .uri(uri)
+            .header("content-type", "application/json")
+            .header("idempotency-key", Uuid::now_v7().to_string());
+        if !token.is_empty() {
+            request = request.header("authorization", format!("Bearer {token}"));
+        }
+        let body = if body.is_null() {
+            Body::empty()
+        } else {
+            Body::from(body.to_string())
+        };
+        let response = self
+            .app
+            .clone()
+            .oneshot(request.body(body).unwrap())
+            .await
+            .unwrap();
+        let status = response.status();
+        let bytes = axum::body::to_bytes(response.into_body(), 1 << 20)
+            .await
+            .unwrap();
+        (
+            status,
+            serde_json::from_slice(&bytes)
+                .unwrap_or_else(|_| Value::String(String::from_utf8_lossy(&bytes).into_owned())),
+        )
+    }
+
+    async fn ok(&self, token: &str, method: &str, uri: &str, body: Value) -> Value {
+        let (status, reply) = self.call(token, method, uri, body).await;
+        assert_eq!(status, StatusCode::OK, "{method} {uri}: {reply}");
+        reply["data"].clone()
+    }
+
+    async fn refused(&self, token: &str, method: &str, uri: &str, body: Value) -> String {
+        let (status, reply) = self.call(token, method, uri, body).await;
+        assert!(status.is_client_error(), "{method} {uri}: {status} {reply}");
+        reply["error"]["code"].as_str().unwrap_or_default().into()
+    }
+}
+
+#[tokio::test]
+async fn generic_rows_only_point_at_rows_of_the_workspace() {
+    let Some(w) = World::new().await else { return };
+    let employees = "m_employees.mod_employees";
+    let (_, own) = w.person(employees, 0, &w.nik(1, 1), "Pak Ali").await;
+    let (_, sister) = w.person(employees, 1, &w.nik(1, 2), "Bu Ani").await;
+    let (_, foreign) = w.person(employees, 2, &w.nik(1, 3), "Pak Asing").await;
+    let user = w.account(0, "INSTITUTION_ADMIN", &w.nik(2, 1)).await;
+    let admin = w.token(user, Some(0), "INSTITUTION_ADMIN");
+    let path = "/rows/student_affairs/saf_extracurriculars";
+
+    for (coach, whose) in [
+        (sister, "lembaga lain se-Yayasan"),
+        (foreign, "sekolah lain"),
+    ] {
+        assert_eq!(
+            w.refused(
+                &admin,
+                "POST",
+                path,
+                json!({ "name": "Futsal", "coach_employee_id": coach })
+            )
+            .await,
+            "REFERENCE_NOT_FOUND",
+            "{whose}"
+        );
+    }
+    let row = w
+        .ok(
+            &admin,
+            "POST",
+            path,
+            json!({ "name": "Futsal", "coach_employee_id": own }),
+        )
+        .await;
+    let one = format!("{path}/{}", row["id"].as_str().expect("id"));
+    let steal = json!({ "coach_employee_id": foreign });
+    assert_eq!(
+        w.refused(&admin, "PATCH", &one, steal.clone()).await,
+        "REFERENCE_NOT_FOUND"
+    );
+    // An old row that already points elsewhere can still be edited in its other columns.
+    w.run(&format!(
+        "UPDATE m_student_affairs.saf_extracurriculars SET coach_employee_id = '{sister}'
+         WHERE id = '{}'",
+        row["id"].as_str().unwrap()
+    ))
+    .await;
+    w.ok(
+        &admin,
+        "PATCH",
+        &one,
+        json!({ "name": "Futsal Putra", "coach_employee_id": sister }),
+    )
+    .await;
+
+    // A change that waits for approval is checked before it is stored, not when it is approved.
+    w.run(&format!(
+        "INSERT INTO mod_approval_policies
+             (id, scope_type, scope_id, feature_key, actions, approver_roles, is_active)
+         VALUES (gen_random_uuid(), 'INSTITUTION', '{}', 'student_affairs/saf_extracurriculars',
+                 ARRAY['edit'], ARRAY['PRINCIPAL'], TRUE)",
+        w.schools[0]
+    ))
+    .await;
+    assert_eq!(
+        w.refused(&admin, "PATCH", &one, steal).await,
+        "REFERENCE_NOT_FOUND"
+    );
+    let (status, body) = w
+        .call(&admin, "PATCH", &one, json!({ "coach_employee_id": own }))
+        .await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+}
+
+#[tokio::test]
+async fn one_wallet_serves_every_school_of_the_foundation() {
+    let Some(w) = World::new().await else { return };
+    let students = "m_students.mod_students";
+    let (pupil, _) = w.person(students, 0, &w.nik(1, 1), "Siti").await;
+    let (stranger, _) = w.person(students, 2, &w.nik(1, 2), "Orang Lain").await;
+    let cashier = w.account(0, "TREASURER", &w.nik(2, 1)).await;
+    let here = w.token(cashier, Some(0), "TREASURER");
+    let there = w.token(cashier, Some(1), "TREASURER");
+    let office = w.token(cashier, None, "FOUNDATION_ADMIN");
+    let outside = w.token(cashier, Some(2), "TREASURER");
+
+    let open = |person: Uuid| json!({ "person_id": person, "person_type": "STUDENT" });
+    assert_eq!(
+        w.refused(&there, "POST", "/wallet", open(stranger)).await,
+        "REFERENCE_NOT_FOUND"
+    );
+    for school in &w.schools[..2] {
+        for (key, code) in [("CASH", "1-1"), ("WALLET_LIABILITY", "2-1")] {
+            let account = Uuid::now_v7();
+            w.run(&format!(
+                "INSERT INTO m_accounting.mod_accounts (id, scope_type, scope_id, code, name, category)
+                 VALUES ('{account}', 'INSTITUTION', '{school}', '{code}', '{key}', '{}')",
+                if key == "CASH" { "ASSET" } else { "LIABILITY" }
+            ))
+            .await;
+            w.run(&format!(
+                "INSERT INTO m_accounting.mod_journal_account_mappings
+                     (id, scope_type, scope_id, mapping_key, account_id)
+                 VALUES (gen_random_uuid(), 'INSTITUTION', '{school}', '{key}', '{account}')"
+            ))
+            .await;
+        }
+    }
+    // The senior high school opens a wallet for a pupil of the junior high school.
+    let people = w
+        .ok(&there, "GET", "/wallet/people/students?q=siti", Value::Null)
+        .await;
+    assert_eq!(people[0]["id"], json!(pupil), "{people}");
+    let wallet = w.ok(&there, "POST", "/wallet", open(pupil)).await;
+    let id = wallet["id"].as_str().expect("id").to_string();
+    assert!(
+        w.refused(&here, "POST", "/wallet", open(pupil)).await.len() > 1,
+        "satu orang satu dompet di seluruh Yayasan"
+    );
+    w.ok(
+        &here,
+        "POST",
+        &format!("/wallet/{id}/topup"),
+        json!({ "amount_minor": 50_000 }),
+    )
+    .await;
+    w.ok(
+        &here,
+        "POST",
+        &format!("/wallet/{id}/pin"),
+        json!({ "pin": "4821" }),
+    )
+    .await;
+    w.ok(
+        &there,
+        "POST",
+        &format!("/wallet/{id}/debit"),
+        json!({ "amount_minor": 20_000, "pin": "4821" }),
+    )
+    .await;
+    for token in [&here, &there, &office] {
+        let rows = w.ok(token, "GET", "/wallet", Value::Null).await;
+        assert_eq!(rows[0]["balance_minor"], 30_000, "{rows}");
+        assert_eq!(rows[0]["person_name"], "Siti");
+    }
+    assert_eq!(
+        w.ok(&outside, "GET", "/wallet", Value::Null).await,
+        json!([])
+    );
+    assert_eq!(
+        w.refused(
+            &outside,
+            "POST",
+            &format!("/wallet/{id}/debit"),
+            json!({ "amount_minor": 1_000 })
+        )
+        .await,
+        "WALLET_NOT_FOUND"
+    );
+
+    // Each school keeps its own books; the recap says who owes whom.
+    let recap = w.ok(&office, "GET", "/wallet/recap", Value::Null).await;
+    assert_eq!(recap["balance_minor"], 30_000);
+    let difference = |school: Uuid| {
+        recap["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["institution_id"] == json!(school))
+            .map(|row| row["difference_minor"].clone())
+    };
+    assert_eq!(difference(w.schools[0]), Some(json!(50_000)), "{recap}");
+    assert_eq!(difference(w.schools[1]), Some(json!(-20_000)), "{recap}");
+    let own = w.ok(&there, "GET", "/wallet/recap", Value::Null).await;
+    assert_eq!(own["rows"].as_array().map(Vec::len), Some(1), "{own}");
+    let books = w
+        .one(&format!(
+            "SELECT string_agg(DISTINCT scope_id::text, ',') FROM m_accounting.mod_journals
+             WHERE scope_id IN ('{}', '{}')",
+            w.schools[0], w.schools[1]
+        ))
+        .await
+        .unwrap_or_default();
+    assert_eq!(books.split(',').count(), 2, "jurnal di buku tiap lembaga");
+}
+
+/// Paying "from the wallet" at the counter used to settle the bill and leave the balance alone.
+#[tokio::test]
+async fn a_bill_paid_from_a_wallet_takes_the_money() {
+    let Some(w) = World::new().await else { return };
+    let students = "m_students.mod_students";
+    let (pupil, student) = w.person(students, 0, &w.nik(1, 1), "Siti").await;
+    let (_, classmate) = w.person(students, 0, &w.nik(1, 2), "Budi").await;
+    let user = w.account(0, "TREASURER", &w.nik(2, 1)).await;
+    let cashier = w.token(user, Some(0), "TREASURER");
+    let bill = |student: Uuid| {
+        json!({ "student_id": student, "title": "SPP",
+                "items": [{ "label": "SPP", "amount_minor": 40_000 }] })
+    };
+    let own = w.ok(&cashier, "POST", "/invoicing", bill(student)).await;
+    let other = w.ok(&cashier, "POST", "/invoicing", bill(classmate)).await;
+    let wallet = w
+        .ok(
+            &cashier,
+            "POST",
+            "/wallet",
+            json!({ "person_id": pupil, "person_type": "STUDENT" }),
+        )
+        .await;
+    let path = format!("/wallet/{}", wallet["id"].as_str().expect("id"));
+    let topup = json!({ "amount_minor": 100_000 });
+    w.ok(&cashier, "POST", &format!("{path}/topup"), topup)
+        .await;
+    w.run(&format!(
+        "INSERT INTO m_wallet.mod_wallet_mandates
+             (id, wallet_id, guardian_person_id, period_limit_minor)
+         VALUES (gen_random_uuid(), '{}', '{pupil}', 90000)",
+        wallet["id"].as_str().unwrap()
+    ))
+    .await;
+
+    let pay = format!("/invoicing/{}/pay", own["id"].as_str().expect("tagihan"));
+    let from_wallet = json!({ "channel": "WALLET", "amount_minor": 40_000 });
+    assert_eq!(
+        w.refused(&cashier, "POST", &pay, from_wallet).await,
+        "PAY_FROM_WALLET"
+    );
+    let bills = format!("{path}/bills");
+    let choices = w.ok(&cashier, "GET", &bills, Value::Null).await;
+    assert_eq!(choices.as_array().map(Vec::len), Some(1), "{choices}");
+    assert_eq!(choices[0]["id"], own["id"]);
+    // Amounts are kept in sen; the choice is read in rupiah.
+    let hint = choices[0]["hint"].as_str().unwrap_or_default();
+    assert!(hint.ends_with("sisa Rp400"), "{hint}");
+    let debit = format!("{path}/auto-debit");
+    assert_eq!(
+        w.refused(
+            &cashier,
+            "POST",
+            &debit,
+            json!({ "invoice_id": other["id"] })
+        )
+        .await,
+        "BILL_OF_ANOTHER_PERSON"
+    );
+    let paid = json!({ "invoice_id": own["id"] });
+    let done = w.ok(&cashier, "POST", &debit, paid).await;
+    assert_eq!(done["wallet_balance_minor"], 60_000);
+    assert_eq!(done["invoice_status"], "PAID");
+    assert_eq!(w.ok(&cashier, "GET", &bills, Value::Null).await, json!([]));
+}
+
+#[tokio::test]
+async fn only_the_guardian_of_the_owner_gives_a_mandate() {
+    let Some(w) = World::new().await else { return };
+    let (pupil, _) = w
+        .person("m_students.mod_students", 0, &w.nik(1, 1), "Siti")
+        .await;
+    let (mother, _) = w.person("", 0, &w.nik(1, 2), "Ibu Siti").await;
+    let (other, _) = w.person("", 0, &w.nik(1, 3), "Wali Orang Lain").await;
+    let user = w.account(0, "TREASURER", &w.nik(2, 1)).await;
+    let cashier = w.token(user, Some(0), "TREASURER");
+    let wallet = w
+        .ok(
+            &cashier,
+            "POST",
+            "/wallet",
+            json!({ "person_id": pupil, "person_type": "STUDENT" }),
+        )
+        .await;
+    let id = wallet["id"].as_str().expect("id").to_string();
+    let choices = format!("/wallet/{id}/mandate-guardians");
+    let mandates = format!("/wallet/{id}/mandates");
+    let give =
+        |person: Uuid| json!({ "guardian_person_id": person, "period_limit_minor": 100_000 });
+
+    assert_eq!(
+        w.ok(&cashier, "GET", &choices, Value::Null).await,
+        json!([])
+    );
+    assert_eq!(
+        w.refused(&cashier, "POST", &mandates, give(mother)).await,
+        "WALLET_GUARDIAN_MISSING"
+    );
+    w.run(&format!(
+        "INSERT INTO core_guardianships (guardian_person_id, student_person_id)
+         VALUES ('{mother}', '{pupil}')"
+    ))
+    .await;
+    let shown = w.ok(&cashier, "GET", &choices, Value::Null).await;
+    assert_eq!(shown.as_array().map(Vec::len), Some(1), "{shown}");
+    assert_eq!(shown[0]["label"], "Ibu Siti");
+    assert_eq!(
+        w.refused(&cashier, "POST", &mandates, give(other)).await,
+        "NOT_WALLET_GUARDIAN"
+    );
+    w.ok(&cashier, "POST", &mandates, give(mother)).await;
+    let givers = w
+        .ok(&cashier, "GET", "/wallet/people/guardians", Value::Null)
+        .await;
+    assert_eq!(givers[0]["label"], "Ibu Siti");
+}
+
+#[tokio::test]
+async fn an_account_finds_its_own_person() {
+    let Some(w) = World::new().await else { return };
+    let employees = "m_employees.mod_employees";
+    let linked = |user: Uuid| format!("SELECT person_id::text FROM core_users WHERE id = '{user}'");
+
+    // The record first and the account after it, and the other way around.
+    let (first, _) = w.person(employees, 0, &w.nik(1, 1), "Pak Ali").await;
+    let teacher = w.account(0, "TEACHER", &w.nik(1, 1)).await;
+    assert_eq!(w.one(&linked(teacher)).await, Some(first.to_string()));
+    let early = w.account(0, "TEACHER", &w.nik(1, 2)).await;
+    let own = w.token(early, Some(0), "TEACHER");
+    let mine = "/portal/attendance";
+    assert_eq!(
+        w.refused(&own, "GET", mine, Value::Null).await,
+        "PERSON_NOT_LINKED"
+    );
+    let (second, _) = w.person(employees, 0, &w.nik(1, 2), "Bu Ani").await;
+    assert_eq!(w.one(&linked(early)).await, Some(second.to_string()));
+    assert_eq!(w.ok(&own, "GET", mine, Value::Null).await, json!([]));
+
+    // Applicants type a NIK nobody checked, and another school's person is not theirs.
+    w.person(employees, 0, &w.nik(1, 3), "Pak Budi").await;
+    let applicant = w.account(0, "PPDB_APPLICANT", &w.nik(1, 3)).await;
+    assert_eq!(w.one(&linked(applicant)).await, None);
+    w.person(employees, 2, &w.nik(1, 4), "Pak Asing").await;
+    let elsewhere = w.account(0, "TEACHER", &w.nik(1, 4)).await;
+    assert_eq!(w.one(&linked(elsewhere)).await, None);
+
+    // A NIK that differs is settled by the administrator.
+    let (fifth, _) = w.person(employees, 0, &w.nik(1, 5), "Bu Cici").await;
+    let typo = w.account(0, "TEACHER", &w.nik(1, 6)).await;
+    let user = w.account(0, "INSTITUTION_ADMIN", &w.nik(2, 1)).await;
+    let admin = w.token(user, Some(0), "INSTITUTION_ADMIN");
+    let path = format!("/auth/users/{typo}/person");
+    let link = |person: Uuid| json!({ "person_id": person });
+    assert_eq!(
+        w.refused(
+            &w.token(typo, Some(0), "TEACHER"),
+            "PUT",
+            &path,
+            link(fifth)
+        )
+        .await,
+        "ROLE_NOT_ALLOWED",
+        "guru tidak menautkan akunnya sendiri"
+    );
+    assert_eq!(
+        w.refused(&admin, "PUT", &path, link(first)).await,
+        "PERSON_ALREADY_LINKED"
+    );
+    assert_eq!(
+        w.refused(&admin, "PUT", &path, link(Uuid::now_v7())).await,
+        "PERSON_NOT_FOUND"
+    );
+    w.ok(&admin, "PUT", &path, link(fifth)).await;
+    assert_eq!(w.one(&linked(typo)).await, Some(fifth.to_string()));
+    let users = w.ok(&admin, "GET", "/auth/users", Value::Null).await;
+    let shown = users
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["user_id"] == json!(typo))
+        .expect("akun tampil");
+    assert_eq!(shown["person_name"], "Bu Cici");
+}
+
+#[tokio::test]
+async fn applicants_choose_a_school_at_the_address_of_the_foundation() {
+    let Some(w) = World::new().await else { return };
+    let host = format!("spmb-{}.example.test", w.tail);
+    w.run(&format!(
+        "INSERT INTO core_domain_bindings
+             (id, scope_type, scope_id, target_type, hostname, path_prefix, kind, is_primary,
+              verification_status, tls_status)
+         VALUES (gen_random_uuid(), 'FOUNDATION', '{}', 'WORKSPACE', '{host}', '/', 'CUSTOM', FALSE,
+                 'VERIFIED', 'ACTIVE')",
+        w.foundation
+    ))
+    .await;
+    let year = Uuid::now_v7();
+    w.run(&format!(
+        "INSERT INTO m_academic.edu_academic_years (id, scope_type, scope_id, name, starts_on, ends_on)
+         VALUES ('{year}', 'INSTITUTION', '{}', '2098/2099', '2098-07-01', '2099-06-30')",
+        w.schools[0]
+    ))
+    .await;
+    let user = w.account(0, "INSTITUTION_ADMIN", &w.nik(2, 1)).await;
+    let admin = w.token(user, Some(0), "INSTITUTION_ADMIN");
+    let wave = w
+        .ok(
+            &admin,
+            "POST",
+            "/students/ppdb-waves",
+            json!({ "name": "Gelombang 1", "track": "REGULER", "opens_on": "2020-01-01",
+                    "closes_on": "2099-12-31", "quota": 10, "academic_year_id": year }),
+        )
+        .await;
+    let path = format!(
+        "/students/ppdb-waves/{}/status",
+        wave["id"].as_str().unwrap()
+    );
+    w.ok(&admin, "POST", &path, json!({ "status": "OPEN" }))
+        .await;
+
+    let schools = w
+        .ok(
+            "",
+            "GET",
+            &format!("/public/ppdb/institutions?host={host}"),
+            Value::Null,
+        )
+        .await;
+    let names: Vec<&Value> = schools
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|school| &school["name"])
+        .collect();
+    assert_eq!(names, ["SMA Bersama", "SMP Bersama"], "{schools}");
+    assert_eq!(schools[1]["waves"][0]["academic_year"], "2098/2099");
+    assert_eq!(schools[0]["waves"], json!([]));
+
+    let page = w
+        .ok(
+            &admin,
+            "GET",
+            "/students/ppdb-waves/public-page",
+            Value::Null,
+        )
+        .await;
+    assert_eq!(
+        page["path"],
+        json!(format!("/admission?institution=S0{}", w.tail)),
+        "{page}"
+    );
+    assert_eq!(page["waves"][0]["open_now"], true);
+    assert_eq!(page["waves"][0]["academic_year"], "2098/2099");
+}

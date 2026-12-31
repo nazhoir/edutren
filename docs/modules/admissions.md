@@ -32,8 +32,9 @@ Modul ini adalah **facet**: tabel dan handler tetap di modul induk `students` (s
 
 | ID | Fitur | Ketentuan | Status |
 |---|---|---|---|
-| F-01 | Gelombang | Nama, tanggal buka/tutup, kuota. | Ada |
+| F-01 | Gelombang | Nama, tahun ajaran masuk, tanggal buka/tutup, kuota. Tahun ajaran kosong diisi tahun pertama yang mulai setelah gelombang dibuka; gelombang tanpa tahun ajaran tidak dapat dibuka untuk umum (K-109). | Ada |
 | F-02 | Pendaftar | Data calon dan status seleksi. | Ada |
+| F-04 | Halaman pendaftaran | Layar Gelombang SPMB menampilkan alamat formulir publik (salin, buka), gelombang yang sedang terbuka, dan jumlah pendaftar. Di alamat Yayasan, calon memilih lembaga dulu. | Ada |
 | F-03 | Formulir publik | Calon membuat akun pendaftar di `/admission/register` pada domain lembaga dan memantau statusnya di `/admission/status`. Berkas dan data calon tetap dilengkapi petugas. | Sebagian |
 
 ## 4. Entitas dan Relasi
@@ -54,7 +55,7 @@ Modul ini adalah **facet**: tabel dan handler tetap di modul induk `students` (s
 
 | Form | Endpoint | Field | Galat | Status |
 |---|---|---|---|---|
-| FM-01 create_wave | `POST /students/ppdb-waves` | `name` (wajib), `track` (wajib), `opens_on` (wajib), `closes_on` (wajib), `quota` (wajib), `form_fee_minor` | `INVALID_DATE_RANGE` | Ada (API) |
+| FM-01 create_wave | `POST /students/ppdb-waves` | `name` (wajib), `track` (wajib), `opens_on` (wajib), `closes_on` (wajib), `quota` (wajib), `form_fee_minor`, `academic_year_id` | `INVALID_DATE_RANGE` | Ada (API) |
 | FM-02 create_app | `POST /students/ppdb-applications` | `wave_id` (wajib), `registration_number` (wajib), `nik` (wajib), `full_name` (wajib), `birth_date` (wajib), `gender`, `origin_school`, `guardian_name`, `guardian_phone` | — | Ada (API) |
 | FM-03 update_app_status | `PATCH /students/ppdb-applications/{id}` | `status` (wajib) | `NOT_FOUND` | Ada (API) |
 
@@ -68,6 +69,8 @@ Modul ini adalah **facet**: tabel dan handler tetap di modul induk `students` (s
 | A-04 | create app | `AcademicWrite` | `POST /students/ppdb-applications` | Ada (API) |
 | A-05 | update app status | `AcademicWrite` | `PATCH /students/ppdb-applications/{id}` | Ada; pendaftar yang punya akun dikabari setiap status berubah |
 | A-06 | Buka atau tutup gelombang | `AcademicWrite` | `POST /students/ppdb-waves/{id}/status` | Ada; pendaftar hanya melihat gelombang `OPEN` dalam rentang tanggalnya |
+| A-10 | Lihat halaman pendaftaran | `AcademicRead` | `GET /students/ppdb-waves/public-page` | Ada |
+| A-11 | Pilih lembaga di alamat Yayasan | publik | `GET /public/ppdb/institutions` | Ada |
 | A-07 | Jadikan peserta didik | `AcademicWrite` | `POST /students/ppdb-applications/{id}/enroll` | Ada; hanya dari status diterima, akun pendaftar menjadi akun siswa |
 | A-08 | Lihat gelombang yang dibuka | publik | `GET /public/ppdb/waves` | Ada |
 | A-09 | Isi, perbaiki, dan pantau formulir sendiri | akun pendaftar | `GET /public/ppdb/application`, `PUT /public/ppdb/application` | Ada; dapat diperbaiki selama belum diperiksa |
@@ -94,6 +97,7 @@ Pendaftar: `SUBMITTED → VERIFIED → TESTED → ACCEPTED/REJECTED`, lalu `ACCE
 | ID | Aturan | Penegakan | Status |
 |---|---|---|---|
 | R-01 | Status pendaftar hanya nilai yang dikenal. | `CHECK` kolom `status` | Ada |
+| R-03 | Gelombang dibuka hanya bila tahun ajarannya terisi. | `WAVE_YEAR_REQUIRED` | Ada |
 | R-02 | Perpindahan status mengikuti urutan seleksi. | target | Belum |
 
 ## 12. Hak Akses
@@ -130,8 +134,8 @@ Pendaftar yang diterima menjadi siswa di `students`. Audit gateway mencatat seti
 | Prasyarat (informasi, tidak ditegakkan) | `students` |
 | Peran terkait | — |
 | UI web generik `/modules/admissions` | ya |
-| Halaman/layar lain yang memanggil API | — |
-| Jumlah endpoint / tabel | 7 / 0 |
+| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/modules/education/screens/AdmissionPage.svelte` |
+| Jumlah endpoint / tabel | 8 / 0 |
 
 ### A.2 Endpoint
 
@@ -139,6 +143,7 @@ Pendaftar yang diterima menjadi siswa di `students`. Audit gateway mencatat seti
 |---|---|---|---|---|---|---|---|---|
 | GET | `/students/ppdb-waves` | `list_waves` | staff | AcademicRead | — | daftar `PpdbWaveRow` | — | — |
 | POST | `/students/ppdb-waves` | `create_wave` | staff | AcademicWrite | CreateWaveRequest | `PpdbWaveRow` | gateway | — |
+| GET | `/students/ppdb-waves/public-page` | `show_public_page` | staff | AcademicRead | — | `AdmissionPage` | — | — |
 | POST | `/students/ppdb-waves/{id}/status` | `set_wave_status` | staff | AcademicWrite | WaveStatusRequest | `Value` | domain + gateway | — |
 | GET | `/students/ppdb-applications` | `list_apps` | staff | AcademicRead | KeysetQuery | halaman `PpdbApplicationRow` | — | — |
 | POST | `/students/ppdb-applications` | `create_app` | staff | AcademicWrite | CreateApplicationRequest | `PpdbApplicationRow` | gateway | — |
@@ -153,6 +158,7 @@ Pendaftar yang diterima menjadi siswa di `students`. Audit gateway mencatat seti
 |---|---|---|---|
 | `name` | `String` | ya | — |
 | `track` | `String` | ya | — |
+| `academic_year_id` | `Option<Uuid>` | tidak | Empty: the first academic year that starts after the wave opens. |
 | `opens_on` | `NaiveDate` | ya | — |
 | `closes_on` | `NaiveDate` | ya | — |
 | `quota` | `i32` | ya | — |
@@ -216,7 +222,7 @@ Pendaftar yang diterima menjadi siswa di `students`. Audit gateway mencatat seti
 
 ### A.4 DTO response
 
-- **`PpdbWaveRow`**: `id`, `name`, `track`, `opens_on`, `closes_on`, `quota`, `form_fee_minor`, `status`
+- **`PpdbWaveRow`**: `id`, `name`, `track`, `academic_year_id`?, `opens_on`, `closes_on`, `quota`, `form_fee_minor`, `status`
 - **`PpdbApplicationRow`**: `id`, `wave_id`, `registration_number`, `nik`, `full_name`, `birth_date`, `gender`?, `origin_school`?, `guardian_name`?, `guardian_phone`?, `study_program_id`?, `test_score`?, `note`?, `status`, `enrolled_student_id`?
 
 ### A.5 Tabel dan kolom
@@ -242,6 +248,7 @@ _Tidak ada FK._
 | `NOT_FOUND` | — | Gelombang tidak ditemukan. | PATCH /students/ppdb-applications/{id}; POST /students/ppdb-applications/{id}/enroll; POST /students/ppdb-waves/{id}/status |
 | `STUDENT_REFERENCE_UNKNOWN` | — | Data rujukan tidak ditemukan pada ruang kerja ini. | POST /students/ppdb-applications; POST /students/ppdb-applications/{id}/enroll |
 | `WAVE_ENDED` | — | Tanggal tutup gelombang ini sudah lewat. Ubah tanggalnya dulu, lalu buka lagi. | POST /students/ppdb-waves/{id}/status |
+| `WAVE_YEAR_REQUIRED` | — | Pilih tahun ajaran masuk di gelombang ini dulu, supaya pendaftar tahu untuk tahun ajaran mana mereka mendaftar. | POST /students/ppdb-waves/{id}/status |
 
 ### A.8 Konfigurasi UI web generik
 

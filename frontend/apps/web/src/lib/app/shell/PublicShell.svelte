@@ -24,7 +24,7 @@ const {
 
 let open = $state(false);
 const nav = $derived(
-	publicNav(site.public_modules).map((item) =>
+	publicNav(site.public_modules, site.admission_available).map((item) =>
 		item.href === "/" ? { ...item, href: home } : item,
 	),
 );

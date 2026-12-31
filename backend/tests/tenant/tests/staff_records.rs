@@ -36,6 +36,8 @@ struct World {
     /// Admin of another school, who may not see or use rows of this one.
     stranger: String,
     employee: Uuid,
+    /// Works here too, but coordinates no class and coaches no activity.
+    colleague: Uuid,
     pupils: Vec<Uuid>,
     foreign_pupil: Uuid,
     period: Uuid,
@@ -82,13 +84,22 @@ async fn world() -> Option<World> {
         .nest("/courses", mod_courses::router())
         .nest("/higher_ed", mod_higher_ed::router())
         .nest("/pos", mod_pos::router())
+        .nest("/student_affairs", mod_student_affairs::router())
         .layer(from_fn_with_state(state.clone(), tenant_scope))
         .with_state(state);
 
     let [scope, other] = [(); 2].map(|()| Uuid::now_v7());
     let tail = scope.simple().to_string()[20..].to_string();
-    let [adult, user, employee, period, grade, class, foreign_pupil] =
-        [(); 7].map(|()| Uuid::now_v7());
+    let [
+        adult,
+        user,
+        colleague,
+        employee,
+        period,
+        grade,
+        class,
+        foreign_pupil,
+    ] = [(); 8].map(|()| Uuid::now_v7());
     let pupils: Vec<Uuid> = (0..3).map(|_| Uuid::now_v7()).collect();
     let world = World {
         app,
@@ -103,6 +114,7 @@ async fn world() -> Option<World> {
         student: token(user, scope, "STUDENT"),
         stranger: token(user, other, "INSTITUTION_ADMIN"),
         employee,
+        colleague,
         pupils,
         foreign_pupil,
         period,
@@ -120,7 +132,8 @@ async fn world() -> Option<World> {
         ),
         format!(
             "INSERT INTO core_users (id, email, full_name, password_hash, person_id)
-             VALUES ('{user}', 's-{tail}@uji.test', 'Bu Rina', 'x', '{adult}')"
+             VALUES ('{user}', 's-{tail}@uji.test', 'Bu Rina', 'x', '{adult}'),
+                    ('{colleague}', 'r-{tail}@uji.test', 'Rekan', 'x', NULL)"
         ),
         format!(
             "INSERT INTO m_employees.mod_employees
@@ -478,6 +491,32 @@ async fn a_class_is_graded_on_one_screen_for_the_report_card() {
         json!({ "student_id": first, "period_id": w.period, "theme": "Gaya Hidup Berkelanjutan",
                 "dimension": "KOLABORASI", "level": level })
     };
+    // The school names a coordinator first; an administrator does not fill it in for them.
+    let classes = format!("{path}/classes");
+    assert_eq!(
+        w.ok(&w.teacher, "GET", &classes, Value::Null).await,
+        json!([])
+    );
+    assert_eq!(
+        w.refused(&w.teacher, "POST", path, grade("MB")).await,
+        "COCURRICULAR_COORDINATOR_MISSING"
+    );
+    w.run(&format!(
+        "UPDATE m_academic.edu_study_groups SET cocurricular_coordinator_id = '{}' WHERE id = '{}'",
+        w.employee, w.class
+    ))
+    .await;
+    let own = w.ok(&w.teacher, "GET", &classes, Value::Null).await;
+    assert_eq!(own[0]["id"], json!(w.class), "{own}");
+    for role in ["INSTITUTION_ADMIN", "TEACHER"] {
+        let other = token(w.colleague, w.scope, role);
+        assert_eq!(
+            w.refused(&other, "POST", path, grade("MB")).await,
+            "NOT_COCURRICULAR_COORDINATOR",
+            "{role}"
+        );
+        assert_eq!(w.ok(&other, "GET", &classes, Value::Null).await, json!([]));
+    }
     w.whole_life(path, &w.teacher, &w.shop, grade("MB"), grade("SB"))
         .await;
     w.ok(&w.teacher, "POST", path, grade("MB")).await;
@@ -545,27 +584,125 @@ async fn a_class_is_graded_on_one_screen_for_the_report_card() {
         json!({ "student_id": first, "period_id": w.period, "extracurricular_id": club,
                 "predicate": predicate })
     };
-    w.whole_life(path, &w.teacher, &w.shop, grade("BAIK"), grade("CUKUP"))
-        .await;
     let sheet_path = format!("{path}/sheet");
     let query = format!(
-        "{sheet_path}?study_group_id={}&extracurricular_id={club}",
-        w.class
+        "{sheet_path}?extracurricular_id={club}&period_id={}",
+        w.period
     );
+    let members = format!(
+        "/student_affairs/extracurriculars/{club}/members?period_id={}",
+        w.period
+    );
+    let mine = "/student_affairs/extracurriculars/mine";
+
+    // Data, then a coach, then the members, then the grades: each step waits for the one before.
+    assert_eq!(w.ok(&w.teacher, "GET", mine, Value::Null).await, json!([]));
+    assert_eq!(
+        w.refused(&w.teacher, "PATCH", &members, json!({ "add": [first] }))
+            .await,
+        "EXTRACURRICULAR_COACH_MISSING"
+    );
+    w.run(&format!(
+        "UPDATE m_student_affairs.saf_extracurriculars SET coach_employee_id = '{}'
+         WHERE id = '{club}'",
+        w.employee
+    ))
+    .await;
+    let own = w.ok(&w.teacher, "GET", mine, Value::Null).await;
+    assert_eq!(own[0]["name"], "Pramuka");
+    for role in ["INSTITUTION_ADMIN", "TEACHER"] {
+        let other = token(w.colleague, w.scope, role);
+        assert_eq!(
+            w.refused(&other, "PATCH", &members, json!({ "add": [first] }))
+                .await,
+            "NOT_EXTRACURRICULAR_COACH",
+            "{role}"
+        );
+        assert_eq!(
+            w.refused(&other, "POST", path, grade("BAIK")).await,
+            "NOT_EXTRACURRICULAR_COACH",
+            "{role}"
+        );
+    }
+    let list = "/student_affairs/extracurriculars";
+    let rows = w.ok(&w.teacher, "GET", list, Value::Null).await;
+    assert_eq!(rows[0]["coached_by_me"], true);
+    let other = token(w.colleague, w.scope, "TEACHER");
+    let rows = w.ok(&other, "GET", list, Value::Null).await;
+    assert_eq!(rows[0]["coached_by_me"], false);
+    assert_eq!(
+        w.refused(&w.teacher, "POST", path, grade("BAIK")).await,
+        "EXTRACURRICULAR_NOT_MEMBER"
+    );
+    assert_eq!(
+        w.refused(
+            &w.teacher,
+            "PATCH",
+            &members,
+            json!({ "add": [w.foreign_pupil] })
+        )
+        .await,
+        "REFERENCE_NOT_FOUND"
+    );
+    w.ok(
+        &w.teacher,
+        "PATCH",
+        &members,
+        json!({ "add": [first, outside] }),
+    )
+    .await;
+    let roster = w.ok(&w.teacher, "GET", &members, Value::Null).await;
+    let joined = roster["students"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|student| student["member"] == true)
+        .count();
+    assert_eq!(joined, 2, "peserta boleh dari rombel mana pun");
+
+    w.whole_life(path, &w.teacher, &w.shop, grade("BAIK"), grade("CUKUP"))
+        .await;
     let sheet = w.ok(&w.teacher, "GET", &query, Value::Null).await;
-    assert_eq!(sheet["title"], "Pramuka · X A");
-    let body = json!({ "study_group_id": w.class, "extracurricular_id": club,
-                       "marks": [{ "student_id": second, "mark": "SANGAT_BAIK" }] });
-    let sheet = w.ok(&w.teacher, "POST", &sheet_path, body.clone()).await;
+    assert_eq!(sheet["title"], "Pramuka · Ganjil");
+    let names: Vec<&Value> = sheet["students"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|student| &student["full_name"])
+        .collect();
+    assert_eq!(names, ["Budi", "Citra"], "hanya peserta, urut nama");
+    let save = |student: Uuid| {
+        json!({ "extracurricular_id": club, "period_id": w.period,
+                "marks": [{ "student_id": student, "mark": "SANGAT_BAIK" }] })
+    };
+    assert_eq!(
+        w.refused(&w.teacher, "POST", &sheet_path, save(second))
+            .await,
+        "SHEET_STUDENT_UNKNOWN"
+    );
+    let sheet = w.ok(&w.teacher, "POST", &sheet_path, save(outside)).await;
     assert_eq!(sheet["students"][0]["mark"], "SANGAT_BAIK");
     assert_eq!(
-        w.refused(&w.shop, "POST", &sheet_path, body).await,
+        w.refused(
+            &w.teacher,
+            "PATCH",
+            &members,
+            json!({ "remove": [outside] })
+        )
+        .await,
+        "EXTRACURRICULAR_MEMBER_GRADED",
+        "nilai tidak boleh tertinggal tanpa peserta"
+    );
+    w.ok(&w.teacher, "PATCH", &members, json!({ "remove": [first] }))
+        .await;
+    assert_eq!(
+        w.refused(&w.shop, "POST", &sheet_path, save(outside)).await,
         "PERMISSION_DENIED"
     );
     assert_eq!(
         w.refused(&w.stranger, "GET", &query, Value::Null).await,
         "REFERENCE_NOT_FOUND",
-        "ekskul dan rombel sekolah ini tidak terbuka untuk sekolah lain"
+        "ekskul sekolah ini tidak terbuka untuk sekolah lain"
     );
 }
 

@@ -75,6 +75,7 @@ function toTypedField(field: RowAction["fields"][number]): TypedField {
 		endpoint: row ? field.endpoint?.(row) : undefined,
 		hint: field.hint,
 		placeholder: field.placeholder,
+		emptyText: field.emptyText,
 		accept: field.accept,
 		span: ["textarea", "answers"].includes(field.kind) ? 2 : 1,
 	};

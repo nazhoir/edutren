@@ -5,14 +5,15 @@ use axum::{
     extract::{Path, Query, State},
     routing::{get, patch, post},
 };
-use chrono::NaiveDate;
+use chrono::{Datelike, NaiveDate};
 use edutren_core::{
+    change_log::{Change, record_change},
     db::begin_tenant_tx,
     input::optional_text,
     middleware::AuthContext,
     notifications,
     permissions::{Permission, require_permission},
-    refs::{ensure_reference, reference_in_scope},
+    refs::{academic_year, academic_year_names, ensure_reference, reference_in_scope},
     registry::ScopeType,
     state::AppState,
 };
@@ -31,6 +32,8 @@ pub struct PpdbWaveRow {
     pub id: Uuid,
     pub name: String,
     pub track: String,
+    /// The academic year the applicants enter.
+    pub academic_year_id: Option<Uuid>,
     pub opens_on: NaiveDate,
     pub closes_on: NaiveDate,
     pub quota: i32,
@@ -38,10 +41,15 @@ pub struct PpdbWaveRow {
     pub status: String,
 }
 
+const WAVE_COLUMNS: &str =
+    "id, name, track, academic_year_id, opens_on, closes_on, quota, form_fee_minor, status";
+
 #[derive(Debug, Deserialize)]
 pub struct CreateWaveRequest {
     pub name: String,
     pub track: String,
+    /// Empty: the first academic year that starts after the wave opens.
+    pub academic_year_id: Option<Uuid>,
     pub opens_on: NaiveDate,
     pub closes_on: NaiveDate,
     pub quota: i32,
@@ -130,6 +138,7 @@ pub struct UpdateStatusRequest {
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/ppdb-waves", get(list_waves).post(create_wave))
+        .route("/ppdb-waves/public-page", get(show_public_page))
         .route("/ppdb-waves/{id}/status", post(set_wave_status))
         .route("/ppdb-applications", get(list_apps).post(create_app))
         .route("/ppdb-applications/{id}", patch(update_app))
@@ -143,12 +152,11 @@ async fn list_waves(
     require_permission(&auth, Permission::AcademicRead)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
-    let rows = sqlx::query_as::<_, PpdbWaveRow>(
-        "SELECT id, name, track, opens_on, closes_on, quota, form_fee_minor, status
-         FROM m_students.ppdb_waves
+    let rows = sqlx::query_as::<_, PpdbWaveRow>(&format!(
+        "SELECT {WAVE_COLUMNS} FROM m_students.ppdb_waves
          WHERE scope_type = $1 AND scope_id = $2
-         ORDER BY opens_on DESC",
-    )
+         ORDER BY opens_on DESC"
+    ))
     .bind(scope_type.as_str())
     .bind(scope_id)
     .fetch_all(&mut *tx)
@@ -172,12 +180,22 @@ async fn create_wave(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let id = Uuid::now_v7();
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
-    let row = sqlx::query_as::<_, PpdbWaveRow>(
-        "INSERT INTO m_students.ppdb_waves
-            (id, scope_type, scope_id, name, track, opens_on, closes_on, quota, form_fee_minor)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-         RETURNING id, name, track, opens_on, closes_on, quota, form_fee_minor, status",
+    ensure_reference(
+        &mut *tx,
+        "academic-years",
+        "academic_year_id",
+        &auth,
+        req.academic_year_id,
     )
+    .await?;
+    let row = sqlx::query_as::<_, PpdbWaveRow>(&format!(
+        "INSERT INTO m_students.ppdb_waves
+            (id, scope_type, scope_id, name, track, opens_on, closes_on, quota, form_fee_minor,
+             academic_year_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
+                 COALESCE($10, edutren_admission_year($2, $3, $6)))
+         RETURNING {WAVE_COLUMNS}"
+    ))
     .bind(id)
     .bind(scope_type.as_str())
     .bind(scope_id)
@@ -187,10 +205,92 @@ async fn create_wave(
     .bind(req.closes_on)
     .bind(req.quota)
     .bind(req.form_fee_minor.unwrap_or(0))
+    .bind(req.academic_year_id)
     .fetch_one(&mut *tx)
+    .await?;
+    record_change(
+        &mut tx,
+        &auth,
+        Change {
+            action: "WAVE_CREATED",
+            table: "ppdb_waves",
+            id,
+            before: None,
+            after: Some(serde_json::json!(row)),
+        },
+    )
     .await?;
     tx.commit().await?;
     Ok(Json(ApiResponse::new(row)))
+}
+
+/// How the online admission of this institution looks from the outside.
+#[derive(Debug, Serialize)]
+pub struct AdmissionPage {
+    /// Path on every address of this installation; `null` in the Foundation's own workspace,
+    /// where nobody can apply.
+    path: Option<String>,
+    waves: Vec<WaveProgress>,
+}
+
+#[derive(Debug, Serialize, FromRow)]
+struct WaveProgress {
+    id: Uuid,
+    name: String,
+    #[sqlx(default)]
+    academic_year: Option<String>,
+    #[serde(skip)]
+    academic_year_id: Option<Uuid>,
+    opens_on: NaiveDate,
+    closes_on: NaiveDate,
+    status: String,
+    /// Applicants can choose it today.
+    open_now: bool,
+    quota: i32,
+    applicants: i64,
+    accepted: i64,
+}
+
+/// `GET /ppdb-waves/public-page`: the address to hand out, and what applicants find there.
+async fn show_public_page(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<AdmissionPage>>, AppError> {
+    require_permission(&auth, Permission::AcademicRead)?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let code: Option<String> = sqlx::query_scalar(
+        "SELECT code FROM core_institutions WHERE id = $1 AND deleted_at IS NULL",
+    )
+    .bind(auth.institution_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let mut waves: Vec<WaveProgress> = sqlx::query_as(
+        "SELECT w.id, w.name, w.academic_year_id, w.opens_on, w.closes_on, w.status,
+                (w.status = 'OPEN' AND $3 BETWEEN w.opens_on AND w.closes_on) AS open_now,
+                w.quota, COUNT(a.id) AS applicants,
+                COUNT(a.id) FILTER (WHERE a.status IN ('ACCEPTED', 'ENROLLED')) AS accepted
+         FROM m_students.ppdb_waves w
+         LEFT JOIN m_students.ppdb_applications a ON a.wave_id = w.id
+         WHERE w.scope_type = $1 AND w.scope_id = $2
+         GROUP BY w.id
+         ORDER BY open_now DESC, w.opens_on DESC, w.id LIMIT 20",
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(edutren_core::input::today())
+    .fetch_all(&mut *tx)
+    .await?;
+    let years =
+        academic_year_names(&mut tx, waves.iter().map(|wave| wave.academic_year_id)).await?;
+    for wave in &mut waves {
+        wave.academic_year = wave.academic_year_id.and_then(|id| years.get(&id).cloned());
+    }
+    tx.commit().await?;
+    Ok(Json(ApiResponse::new(AdmissionPage {
+        path: code.map(|code| format!("/admission?institution={code}")),
+        waves,
+    })))
 }
 
 #[derive(Debug, Deserialize)]
@@ -209,10 +309,10 @@ async fn set_wave_status(
     let status = edutren_core::input::one_of(&req.status, "status", &["OPEN", "CLOSED"])?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
-    let closes_on: NaiveDate = sqlx::query_scalar(
+    let (closes_on, academic_year_id): (NaiveDate, Option<Uuid>) = sqlx::query_as(
         "UPDATE m_students.ppdb_waves SET status = $4, updated_at = NOW()
          WHERE id = $1 AND scope_type = $2 AND scope_id = $3
-         RETURNING closes_on",
+         RETURNING closes_on, academic_year_id",
     )
     .bind(id)
     .bind(scope_type.as_str())
@@ -226,6 +326,13 @@ async fn set_wave_status(
             "WAVE_ENDED",
             None,
             "Tanggal tutup gelombang ini sudah lewat. Ubah tanggalnya dulu, lalu buka lagi.",
+        ));
+    }
+    if status == "OPEN" && academic_year_id.is_none() {
+        return Err(AppError::conflict(
+            "WAVE_YEAR_REQUIRED",
+            None,
+            "Pilih tahun ajaran masuk di gelombang ini dulu, supaya pendaftar tahu untuk tahun ajaran mana mereka mendaftar.",
         ));
     }
     AuditRecorder::record(
@@ -611,6 +718,23 @@ async fn enroll_app(
             },
         ));
     }
+    // Applicants enter in the academic year of their wave, not on the day the committee clicks.
+    let year_starts_on: Option<NaiveDate> = match sqlx::query_scalar::<_, Option<Uuid>>(
+        "SELECT academic_year_id FROM m_students.ppdb_waves
+         WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+    )
+    .bind(old.wave_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_one(&mut *tx)
+    .await?
+    {
+        Some(year) => academic_year(&mut tx, &auth, year)
+            .await?
+            .map(|(_, starts_on)| starts_on),
+        None => None,
+    };
+    let today = edutren_core::input::today();
     let student = StudentInput {
         nik: old.nik.clone(),
         full_name: old.full_name.clone(),
@@ -623,10 +747,14 @@ async fn enroll_app(
         religion: None,
         address: None,
         study_group_id: req.study_group_id,
-        enrolled_on: Some(edutren_core::input::today().to_string()),
+        enrolled_on: Some(
+            year_starts_on
+                .map_or(today, |day| day.max(today))
+                .to_string(),
+        ),
         boarding_status: None,
         study_program_id: old.study_program_id,
-        entry_year: None,
+        entry_year: year_starts_on.map(|day| day.year()),
         advisor_employee_id: None,
     };
     let birth_date = crate::validate(&student)?;

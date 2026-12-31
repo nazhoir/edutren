@@ -332,13 +332,19 @@ const REFERENCE_SLUG: Record<string, string> = {
 	core_institutions: "institutions",
 	core_users: "users",
 	core_persons: "persons",
-	// Pupils and staff by the id of the person, for rows that belong to a person.
-	student_persons: "student-persons",
-	employee_persons: "employee-persons",
 	lib_book_copies: "book-copies",
 };
 
+/** People around the wallets, which serve every institution of the Foundation (K-108). */
+const WALLET_PEOPLE: Record<string, string> = {
+	student_persons: "students",
+	employee_persons: "staff",
+	mandate_guardians: "guardians",
+};
+
 export function referenceEndpointForTable(table: string): string | null {
+	const people = WALLET_PEOPLE[table];
+	if (people) return `/api/v1/wallet/people/${people}`;
 	const slug = REFERENCE_SLUG[table];
 	return slug ? `/api/v1/refs/${slug}` : null;
 }

@@ -182,12 +182,21 @@
           "permission": "wallet.read"
         },
         {
+          "id": "rekap",
+          "label": {
+            "id": "Rekap antarlembaga"
+          },
+          "route": "/modules/wallet/summary",
+          "order": 4,
+          "permission": "wallet.read"
+        },
+        {
           "id": "tabungan",
           "label": {
             "id": "Tabungan"
           },
           "route": "/modules/wallet/savings",
-          "order": 4,
+          "order": 5,
           "permission": "wallet.read"
         },
         {
@@ -196,7 +205,7 @@
             "id": "Penarikan tabungan"
           },
           "route": "/modules/wallet/withdrawals",
-          "order": 5,
+          "order": 6,
           "permission": "wallet.read"
         },
         {
@@ -205,7 +214,7 @@
             "id": "Mandat auto-debit"
           },
           "route": "/modules/wallet/mandates",
-          "order": 6,
+          "order": 7,
           "permission": "wallet.read"
         }
       ],
@@ -228,6 +237,13 @@
           "id": "transaksi",
           "type": "list",
           "route": "/modules/wallet/transactions",
+          "entity": "mod_wallet_transactions",
+          "permission": "wallet.read"
+        },
+        {
+          "id": "rekap",
+          "type": "list",
+          "route": "/modules/wallet/summary",
           "entity": "mod_wallet_transactions",
           "permission": "wallet.read"
         },

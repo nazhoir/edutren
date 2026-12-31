@@ -54,6 +54,7 @@ export const CUSTOM_SCREENS: Record<
 	"sign/documents": () => import("../modules/governance/screens/SignDocumentsScreen.svelte"),
 	"approvals/inbox": () => import("../modules/governance/screens/ApprovalInbox.svelte"),
 	"wallet/counter": () => import("../modules/finance/screens/WalletCounter.svelte"),
+	"wallet/recap": () => import("../modules/finance/screens/WalletRecap.svelte"),
 	"pos/cashier": () => import("../modules/operations/screens/PosCashier.svelte"),
 	"pos/consignment": () => import("../modules/operations/screens/shop/ConsignmentDues.svelte"),
 	"library/circulation": () => import("../modules/web/screens/LibraryCirculation.svelte"),
@@ -144,6 +145,15 @@ export const DETAIL_PANELS: Record<
 	"cbt/attempt-grading": () => import("../modules/web/panels/AttemptGradingPanel.svelte"),
 };
 
+/**
+ * Components between the title and the list of a view (`intro`). `rows` is replaced whenever the
+ * list is read again, so the component can follow.
+ */
+export const INTROS: Record<string, Loader<{ rows: Row[] }>> = {
+	"students/admission-page": () =>
+		import("../modules/education/screens/AdmissionPage.svelte"),
+};
+
 export interface SheetProps {
 	onClose: () => void;
 	onDone: (message: string) => void;
@@ -189,6 +199,7 @@ export const SUMMARY_SCREENS: ReadonlySet<string> = new Set([
 	"lppm/bkd",
 	"pddikti/dashboard",
 	"pos/report",
+	"wallet/recap",
 ]);
 
 /** True when the screen only summarises data (see `SUMMARY_SCREENS`). */

@@ -273,11 +273,12 @@ pub async fn pay_parent_invoice(
             "Jumlah pembayaran harus positif.",
         ));
     }
+    super::refuse_wallet_channel(&req.channel)?;
     let channel = req.channel.trim().to_uppercase();
-    if !matches!(channel.as_str(), "CASH" | "VA" | "QRIS" | "WALLET") {
+    if !matches!(channel.as_str(), "CASH" | "VA" | "QRIS") {
         return Err(AppError::bad_request(
             "INVALID_CHANNEL",
-            "Kanal harus CASH, VA, QRIS, atau WALLET.",
+            "Kanal harus CASH, VA, atau QRIS.",
         ));
     }
     let key = headers
@@ -398,11 +399,6 @@ pub async fn pay_parent_invoice(
     .fetch_all(&mut *tx)
     .await?;
     let mut remaining = req.amount_minor;
-    let debit_account = if channel == "WALLET" {
-        "WALLET_LIABILITY"
-    } else {
-        "CASH"
-    };
     for (child_id, institution_id, _allocated) in allocations {
         if remaining <= 0 {
             break;
@@ -479,7 +475,7 @@ pub async fn pay_parent_invoice(
             &format!("Bagian pembayaran tagihan induk {}", invoice.invoice_number),
             &[
                 edutren_shared::journal::JournalEntryLine {
-                    mapping_key: debit_account,
+                    mapping_key: "CASH",
                     debit_minor: applied,
                     credit_minor: 0,
                 },

@@ -44,7 +44,7 @@ async function submit(event: SubmitEvent) {
 			nik: nik.trim(),
 			email: email.trim(),
 			password,
-			institution_id: data.institutionId,
+			institution_id: data.institution.id,
 		});
 		await session.hydrate();
 		await goto("/admission/status", { replaceState: true });
@@ -68,14 +68,14 @@ const field =
 </script>
 
 <svelte:head>
-	<title>Formulir pendaftaran · {data.site.workspace_name ?? "Edutren"}</title>
+	<title>Formulir pendaftaran · {data.institution.name}</title>
 </svelte:head>
 
 <section class="mx-auto max-w-md px-4 py-10">
-	<a href="/admission" class="text-sm font-medium text-teal-800 hover:text-teal-900">&larr; Informasi pendaftaran</a>
+	<a href="/admission?institution={encodeURIComponent(data.institution.code)}" class="text-sm font-medium text-teal-800 hover:text-teal-900">&larr; Informasi pendaftaran</a>
 	<h1 class="mt-3 text-2xl font-semibold tracking-tight text-slate-900">Buat akun pendaftar</h1>
 	<p class="mt-1 text-sm text-slate-600">
-		Untuk {data.site.workspace_name ?? "lembaga ini"}. Data dipakai panitia untuk menghubungi Anda.
+		Untuk {data.institution.name}. Data dipakai panitia untuk menghubungi Anda.
 	</p>
 	<form class="mt-6 space-y-4 rounded-xl border border-slate-200 bg-white p-5" onsubmit={submit} novalidate>
 		<label class="block text-sm font-medium text-slate-800">

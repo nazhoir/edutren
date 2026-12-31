@@ -50,6 +50,7 @@ interface PersonRow {
 	nik?: string | null;
 	is_active: boolean;
 	is_portal: boolean;
+	person_id?: string | null;
 	memberships: ManagedUser[];
 }
 
@@ -71,6 +72,7 @@ const people = $derived.by(() => {
 				nik: user.nik,
 				is_active: user.is_active,
 				is_portal: Boolean(user.is_portal),
+				person_id: user.person_id,
 				memberships: [user],
 			});
 		}
@@ -335,6 +337,9 @@ async function handleResend(person: PersonRow) {
 						</span>
 					{/each}
 				</span>
+				{#if !person.person_id && !person.is_portal}
+					<span class="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800">Belum terhubung ke data orang</span>
+				{/if}
 				<StatusBadge value={person.is_active ? "ACTIVE" : "INVITED"} />
 				{#if !person.is_active}
 					<Button size="sm" variant="subtle" onclick={() => void handleResend(person)}>Kirim ulang</Button>

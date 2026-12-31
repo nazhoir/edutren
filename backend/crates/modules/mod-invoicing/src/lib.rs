@@ -11,7 +11,9 @@ use axum::{
     routing::{get, post},
 };
 use edutren_core::permissions::{Permission, require_permission, require_read_permission};
-use edutren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
+use edutren_core::{
+    db::begin_tenant_tx, middleware::AuthContext, refs::ReferenceRow, state::AppState,
+};
 use edutren_shared::{ApiResponse, AppError, AuditEntry, AuditRecorder, SequenceNumberEngine};
 use edutren_shared::{KeysetQuery, PaginatedResponse};
 use serde::{Deserialize, Serialize};
@@ -138,9 +140,10 @@ pub struct PaymentChannelsDto {
     pub unavailable: Vec<&'static str>,
 }
 
-/// Payment channels follow the module that provides the `payments.gateway` capability.
+/// Payment channels follow the module that provides the `payments.gateway` capability. Paying from
+/// a wallet is not one of them: that starts at the wallet, which gives up the money.
 pub fn payment_channels(has_gateway: bool) -> PaymentChannelsDto {
-    let mut channels = vec!["CASH", "WALLET"];
+    let mut channels = vec!["CASH"];
     let mut unavailable = Vec::new();
     if has_gateway {
         channels.extend(["VA", "QRIS"]);
@@ -398,6 +401,18 @@ pub async fn create(
     Ok(Json(ApiResponse::new(row)))
 }
 
+/// A counter payment "from the wallet" would settle the bill while the balance stays as it was.
+/// Only the wallet module takes the money and records the payment in one transaction.
+fn refuse_wallet_channel(channel: &str) -> Result<(), AppError> {
+    if channel.trim().eq_ignore_ascii_case("WALLET") {
+        return Err(AppError::bad_request(
+            "PAY_FROM_WALLET",
+            "Pembayaran dari dompet dilakukan di menu Dompet, aksi Auto-debit tagihan, supaya saldonya ikut terpotong.",
+        ));
+    }
+    Ok(())
+}
+
 pub async fn pay(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -406,6 +421,7 @@ pub async fn pay(
     Json(req): Json<PayRequest>,
 ) -> Result<Json<ApiResponse<InvoiceRow>>, AppError> {
     require_permission(&auth, Permission::FinanceWrite)?;
+    refuse_wallet_channel(&req.channel)?;
     let key = headers
         .get("idempotency-key")
         .and_then(|value| value.to_str().ok())
@@ -1028,6 +1044,33 @@ pub async fn get_invoice(
     Ok(invoice)
 }
 
+/// Unpaid bills of one person at the active workspace, oldest due date first: what their wallet
+/// may pay.
+pub async fn unpaid_bills_of(
+    state: &AppState,
+    auth: &AuthContext,
+    person_id: Uuid,
+) -> Result<Vec<ReferenceRow>, AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let rows = sqlx::query_as(
+        "SELECT id, COALESCE(NULLIF(title, ''), invoice_number) AS label,
+                CONCAT_WS(' · ', invoice_number, 'sisa Rp'
+                    || REPLACE(TO_CHAR((total_minor - paid_minor) / 100, 'FM999,999,999,999'), ',', '.'))
+                    AS hint
+         FROM m_invoicing.mod_invoices
+         WHERE scope_type = $1 AND scope_id = $2 AND person_id = $3
+           AND status NOT IN ('VOID', 'CREDITED') AND paid_minor < total_minor
+         ORDER BY due_on NULLS LAST, id
+         LIMIT 200",
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(person_id)
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(rows)
+}
+
 async fn fetch_invoice(state: &AppState, id: Uuid) -> Result<InvoiceRow, AppError> {
     sqlx::query_as::<_, InvoiceRow>(
         r#"
@@ -1084,10 +1127,10 @@ mod tests {
     #[test]
     fn gateway_capability_controls_va_and_qris() {
         let without = payment_channels(false);
-        assert_eq!(without.channels, vec!["CASH", "WALLET"]);
+        assert_eq!(without.channels, vec!["CASH"]);
         assert_eq!(without.unavailable, vec!["VA", "QRIS"]);
         let with = payment_channels(true);
-        assert_eq!(with.channels, vec!["CASH", "WALLET", "VA", "QRIS"]);
+        assert_eq!(with.channels, vec!["CASH", "VA", "QRIS"]);
         assert!(with.unavailable.is_empty());
     }
 }

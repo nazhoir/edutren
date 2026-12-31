@@ -87,6 +87,7 @@ import {
 	customScreen,
 	fallbackView,
 	isEntryScreen,
+	INTROS,
 	SHEETS,
 } from "../customScreens";
 import { importBlocked } from "../import/access";
@@ -308,6 +309,23 @@ $effect(() => {
 		stale = true;
 	};
 });
+/** What this account was put in charge of (`filledBy`); `null` until known. */
+let charge = $state<unknown[] | null>(null);
+$effect(() => {
+	const path = activeView?.filledBy?.path;
+	charge = null;
+	if (!path) return;
+	let stale = false;
+	void session.client
+		.api<unknown[]>(path)
+		.catch(() => [])
+		.then((found) => {
+			if (!stale) charge = found;
+		});
+	return () => {
+		stale = true;
+	};
+});
 const mayTeachHere = $derived(!activeView?.teacherOnly || Boolean(taught?.length));
 /** Rows of a class or subject someone else teaches are only for reading. */
 function taughtByMe(row: Row): boolean {
@@ -376,11 +394,15 @@ const canFillReadonly = $derived(
 );
 /** The dialog that fills a whole class at once, for views that have one. */
 const sheet = $derived(
-	!portal && activeView?.sheet && (canCreate || canFillReadonly)
+	!portal &&
+		activeView?.sheet &&
+		(canCreate || canFillReadonly) &&
+		(!activeView.filledBy || charge?.length)
 		? { ...activeView.sheet, load: SHEETS[activeView.sheet.key] }
 		: null,
 );
 let sheetOpen = $state(false);
+const intro = $derived(activeView?.intro ? INTROS[activeView.intro] : null);
 const canImport = $derived(
 	!portal && importBlocked(session, code, activeView) === null,
 );
@@ -1325,6 +1347,13 @@ $effect(() => {
 
 		{#if activeView?.teacherOnly && taught && !taught.length && !readonly}
 			<Banner tone="info">{activeView.label} diisi oleh guru yang ditugaskan mengajar mapel dan kelasnya. Akun ini hanya melihat.</Banner>
+		{/if}
+
+		{#if activeView?.filledBy && charge && !charge.length && !portal}
+			<Banner tone="info">{activeView.filledBy.note}</Banner>
+		{/if}
+		{#if intro && !portal}
+			{#await intro() then { default: Intro }}<Intro {rows} />{/await}
 		{/if}
 
 		{#if notice}<Banner tone="success" onDismiss={() => (notice = null)}>{notice}</Banner>{/if}

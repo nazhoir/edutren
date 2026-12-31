@@ -843,6 +843,7 @@ async fn pos_harga_master_dan_void_approval() {
     let item = Uuid::now_v7();
     let wallet = Uuid::now_v7();
     tenant::scope(bypass(), async {
+        common::insert_school(&pool, scope).await;
         sqlx::query(
             "INSERT INTO core_workspace_modules (id, scope_type, scope_id, module_code)
              VALUES ($1, 'INSTITUTION', $2, 'inventory')",

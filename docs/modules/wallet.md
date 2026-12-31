@@ -34,7 +34,7 @@ wali (saldo anak, topup, mandat).
 
 | ID | Fitur | Ketentuan | Status | Rujukan |
 |---|---|---|---|---|
-| F-01 | Dompet per orang | Satu dompet per orang per jenis (GTK/STUDENT) per ruang kerja. | Ada | — |
+| F-01 | Dompet per orang | Satu dompet per orang per jenis (GTK/STUDENT) untuk **seluruh Yayasan**; dipakai di lembaga mana pun di bawahnya (K-108). Lembaga mandiri: per lembaga. | Ada | K-108 |
 | F-02 | Topup | Tambah saldo (tunai di loket) dengan `Idempotency-Key`; pelaku tercatat. | Ada | T-070 |
 | F-03 | Debit berotorisasi | Debit dengan UID kartu, ID sidik jari dari perangkat, atau PIN; kartu dicabut ditolak. | Ada | BR-CARD-01 |
 | F-04 | Batas harian | Batas belanja harian; reset per tanggal. | Ada | — |
@@ -47,14 +47,15 @@ wali (saldo anak, topup, mandat).
 | F-11 | Bekukan/aktifkan | Bekukan dompet (kartu hilang) dan aktifkan kembali. | Belum (status `FROZEN` ada, endpoint tidak) | — |
 | F-12 | Reset PIN | Admin membuka kunci PIN. | Belum | catatan WP-1.7 |
 | F-13 | Portal wali | Saldo anak, riwayat, topup online, kelola mandat. | Belum | T-112 |
-| F-14 | Jurnal liabilitas | Topup dompet dijurnal `wallet_topup` (debit CASH, kredit WALLET_LIABILITY) lewat T-092; debit/refund belum dijurnal. | Sebagian | T-092 |
+| F-15 | Rekap antarlembaga | Per bulan: uang masuk, terpakai, dan dikembalikan di tiap lembaga, serta selisih yang perlu diselesaikan antarlembaga. Yayasan melihat semua lembaga, lembaga hanya barisnya sendiri. | Ada | K-108 |
+| F-14 | Jurnal liabilitas | Topup dompet dijurnal `wallet_topup` (debit CASH, kredit WALLET_LIABILITY); penarikan di loket dijurnal `wallet_withdrawal` (kebalikannya). Jurnal masuk ke buku lembaga tempat transaksi; penjualan dan tagihan punya jurnal sendiri. | Ada | T-092 |
 
 ## 4. Entitas dan Relasi
 
 | Entitas | Tabel | Deskripsi | Kunci/unik | Siklus |
 |---|---|---|---|---|
-| Dompet | `mod_wallets` | Saldo, kartu, hash sidik jari, PIN, batas harian, penghitung PIN gagal. | unik `(scope_id, person_id, person_type)` | `ACTIVE`, `FROZEN` |
-| Transaksi | `mod_wallet_transactions` | Mutasi saldo + pelaku. | — | `TOPUP`, `DEBIT`, `TRANSFER_IN`, `TRANSFER_OUT`, `REVERSAL` (jenis, final) |
+| Dompet | `mod_wallets` | Saldo, kartu, hash sidik jari, PIN, batas harian, penghitung PIN gagal. | unik `(scope_id, person_id, person_type)`, scope = Yayasan | `ACTIVE`, `FROZEN` |
+| Transaksi | `mod_wallet_transactions` | Mutasi saldo + pelaku + lembaga tempat transaksi (`institution_id`). | — | `TOPUP`, `DEBIT`, `TRANSFER_IN`, `TRANSFER_OUT`, `REVERSAL` (jenis, final) |
 | Tabungan | `mod_savings` | Kantong tabungan per dompet. | — | — |
 | Penarikan | `mod_savings_withdrawals` | Penarikan tabungan + penandatangan. | — | `PENDING`, `APPROVED`, `REJECTED` (kode menulis `APPROVED` langsung) |
 | Mandat | `mod_wallet_mandates` | Izin wali mendebit untuk tagihan. | unik `(wallet_id, guardian_person_id)` | aktif / dicabut (`revoked_at`) / kedaluwarsa |
@@ -101,7 +102,7 @@ Bayar Tagihan (ID tagihan).
 
 | Form | Endpoint | Field (Input; Wajib) | Validasi | Status |
 |---|---|---|---|---|
-| FM-01 Buat dompet | `POST /wallet` | Pemilik (`person_id`, picker orang via NIK; ya), Jenis (`person_type` GTK/STUDENT; ya), UID kartu (`card_uid`; tidak), ID sidik jari (`fingerprint_id`, alias `fingerprint_template`, ID pendaftaran dari perangkat, K-68; tidak) | `INVALID_PERSON_TYPE`, `INVALID_CARD_UID`, `FINGERPRINT_TEMPLATE_NOT_ACCEPTED`, `WALLET_EXISTS` | Ada (UI: UUID mentah) |
+| FM-01 Buat dompet | `POST /wallet` | Pemilik (`person_id`, picker orang via NIK; ya), Jenis (`person_type` GTK/STUDENT; ya), UID kartu (`card_uid`; tidak), ID sidik jari (`fingerprint_id`, alias `fingerprint_template`, ID pendaftaran dari perangkat, K-68; tidak) | `INVALID_PERSON_TYPE`, `INVALID_CARD_UID`, `FINGERPRINT_TEMPLATE_NOT_ACCEPTED`, `WALLET_EXISTS` | Ada |
 | FM-02 Top up | `POST /wallet/{id}/topup` | Jumlah (`amount_minor`, `MoneyInput`; ya) | > 0 (`INVALID_AMOUNT`) | Ada |
 | FM-03 Debit | `POST /wallet/{id}/debit` | Jumlah (ya), UID kartu / sidik jari / PIN (salah satu) | `WALLET_FROZEN`, `CARD_REVOKED`, `PIN_NOT_ENROLLED`, `PIN_REQUIRED`, `INVALID_PIN`, `WALLET_PIN_LOCKED`, `DAILY_LIMIT_EXCEEDED`, `INSUFFICIENT_BALANCE` | Ada |
 | FM-04 Batas harian | `PATCH /wallet/{id}/limit` | Batas harian (`daily_limit_minor`; 0 = tanpa batas) | ≥ 0 (`INVALID_LIMIT`) | Ada (API) |
@@ -110,8 +111,8 @@ Bayar Tagihan (ID tagihan).
 | FM-07 Setor tabungan | `POST /wallet/{id}/savings/{savings_id}/save` | Jumlah (ya) | `INSUFFICIENT_BALANCE`, `SAVINGS_NOT_FOUND` | Ada (API) |
 | FM-08 Transfer internal | `POST /wallet/{id}/internal-transfer` | Tabungan (`savings_id`), Arah (`direction` TO_SAVINGS/TO_SPENDING), Jumlah | `INVALID_DIRECTION`, `INSUFFICIENT_BALANCE` | Ada (API) |
 | FM-09 Tarik tabungan | `POST /wallet/{id}/savings/{savings_id}/withdraw` | Jumlah (ya), Penandatangan (`authorized_by` = pengguna login, terisi otomatis) | `AUTHORIZER_MISMATCH` (BR-FIN-03), `INSUFFICIENT_SAVINGS` | Ada (API) |
-| FM-10 Bayar tagihan | `POST /wallet/{id}/auto-debit` | Tagihan (`invoice_id`, picker tagihan pemilik dompet) | `MANDATE_REQUIRED`, `MANDATE_LIMIT_EXCEEDED` (BR-FIN-02), `ALREADY_PAID` | Ada (UI: UUID) |
-| FM-11 Mandat | `POST /wallet/{id}/mandates` | Wali (`guardian_person_id`, default orang milik akun), Batas per periode (ya), Kedaluwarsa | `INVALID_MANDATE_LIMIT` | Ada (API) |
+| FM-10 Bayar tagihan | `POST /wallet/{id}/auto-debit` | Tagihan (`invoice_id`, picker tagihan pemilik dompet dari `GET /wallet/{id}/bills`) | `BILL_OF_ANOTHER_PERSON`, `MANDATE_REQUIRED`, `MANDATE_LIMIT_EXCEEDED` (BR-FIN-02), `ALREADY_PAID` | Ada |
+| FM-11 Mandat | `POST /wallet/{id}/mandates` | Wali (`guardian_person_id`; pilihan hanya wali siswa pemilik dompet, atau pemiliknya bila pegawai/dewasa), Batas per bulan (ya), Kedaluwarsa | `INVALID_MANDATE_LIMIT`, `WALLET_GUARDIAN_MISSING`, `NOT_WALLET_GUARDIAN` | Ada |
 
 ## 7. Tombol dan Aksi
 
@@ -131,6 +132,10 @@ Bayar Tagihan (ID tagihan).
 | A-12 | Bayar tagihan (auto-debit) | H-02 | `FinanceWrite` | ya | `POST /wallet/{id}/auto-debit` | Ada |
 | A-13 | Buat mandat | H-02, portal wali | `FinanceWrite` (target: wali `PortalSelf`) | — | `POST /wallet/{id}/mandates` | Ada (API) |
 | A-14 | Cabut mandat | H-02, portal | `FinanceWrite` | ya | `POST /wallet/{id}/mandates/{mandate_id}/revoke` | Ada (API) |
+| A-20 | Pilih pemilik dompet dari seluruh Yayasan | H-01 | `FinanceRead` | — | `GET /wallet/people/{kind}` | Ada |
+| A-21 | Pilih wali pemberi mandat | H-02 | `FinanceRead` | — | `GET /wallet/{id}/mandate-guardians` | Ada |
+| A-22 | Pilih tagihan pemilik dompet | H-02 | `FinanceRead` | — | `GET /wallet/{id}/bills` | Ada |
+| A-23 | Rekap antarlembaga | `/modules/wallet/rekap` | `FinanceRead` | — | `GET /wallet/recap` | Ada |
 | A-15 | Bekukan / aktifkan | H-02 | `FinanceWrite` | ya | target, belum ada di kode: `POST /wallet/{id}/freeze`, `.../unfreeze` | Belum |
 | A-16 | Buka kunci PIN | H-02 | `Manage` | ya | target, belum ada di kode: `POST /wallet/{id}/pin/unlock` | Belum |
 | A-17 | Riwayat transaksi | H-02 | `FinanceRead` | — | target, belum ada di kode: `GET /wallet/{id}/transactions` | Belum |
@@ -167,7 +172,8 @@ bila nominal di atas ambang (approval).
 
 | ID | Aturan | Penegakan | Status |
 |---|---|---|---|
-| R-01 | Satu dompet per orang per jenis. | `WALLET_EXISTS` | Ada |
+| R-09 | Tagihan dibayar dari dompet hanya lewat auto-debit, sehingga saldo selalu ikut terpotong; loket tagihan menolak kanal dompet. | `PAY_FROM_WALLET`, `BILL_OF_ANOTHER_PERSON` | Ada |
+| R-01 | Satu dompet per orang per jenis di seluruh Yayasan. | `WALLET_EXISTS` | Ada |
 | R-02 | Nominal positif; saldo tidak negatif. | `INVALID_AMOUNT`, `INSUFFICIENT_BALANCE`, CHECK `balance_minor >= 0` | Ada |
 | R-03 | Debit: dompet aktif, kartu belum dicabut, PIN benar bila wajib, batas harian. | `WALLET_FROZEN`, `CARD_REVOKED` (BR-CARD-01), `INVALID_PIN`, `WALLET_PIN_LOCKED`, `DAILY_LIMIT_EXCEEDED` | Ada |
 | R-04 | PIN 4–6 digit, disimpan hash. | `INVALID_PIN_FORMAT` | Ada |
@@ -226,8 +232,8 @@ bila nominal di atas ambang (approval).
 | Prasyarat (informasi, tidak ditegakkan) | `id_cards` |
 | Peran terkait | — |
 | UI web generik `/modules/wallet` | ya |
-| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/modules/finance/screens/WalletCounter.svelte`, `frontend/apps/web/src/lib/modules/operations/screens/PosCashier.svelte` |
-| Jumlah endpoint / tabel | 15 / 5 |
+| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/modules/finance/screens/WalletCounter.svelte`, `frontend/apps/web/src/lib/modules/finance/screens/WalletRecap.svelte`, `frontend/apps/web/src/lib/modules/operations/screens/PosCashier.svelte` |
+| Jumlah endpoint / tabel | 19 / 5 |
 
 ### A.2 Endpoint
 
@@ -237,6 +243,8 @@ bila nominal di atas ambang (approval).
 | GET | `/wallet` | `list` | staff | FinanceRead | WalletQuery | halaman `WalletRow` | — | — |
 | POST | `/wallet` | `create` | staff | FinanceWrite | CreateRequest | `WalletRow` | gateway | — |
 | GET | `/wallet/export` | `export_wallets` | staff | FinanceRead | KeysetQuery | Response | — | — |
+| GET | `/wallet/people/{kind}` | `list_people` | staff | terautentikasi (tanpa izin khusus) | — |  | — | — |
+| GET | `/wallet/recap` | `show_recap` | staff | FinanceRead | RecapQuery | `Recap` | — | — |
 | POST | `/wallet/{id}/topup` | `topup` | staff | peran FINANCE_ROLES | AmountRequest | `WalletRow` | gateway | wajib |
 | POST | `/wallet/{id}/debit` | `debit` | staff | peran FINANCE_ROLES | DebitRequest | `WalletRow` | gateway | wajib |
 | POST | `/wallet/{id}/internal-transfer` | `internal_transfer` | staff | peran FINANCE_ROLES | InternalTransferRequest | `Value` | gateway | wajib |
@@ -246,8 +254,10 @@ bila nominal di atas ambang (approval).
 | GET | `/wallet/{id}/savings/withdrawals` | `list_withdrawals` | staff | FinanceRead | KeysetQuery | halaman `WithdrawalRow` | — | — |
 | POST | `/wallet/{id}/savings/{savings_id}/withdraw` | `withdraw_savings` | staff | peran FINANCE_ROLES | WithdrawalRequest | `WithdrawalRow` | gateway | wajib |
 | POST | `/wallet/{id}/auto-debit` | `auto_debit` | staff | FinanceWrite | AutoDebitRequest | `Value` | gateway | wajib |
+| GET | `/wallet/{id}/bills` | `list_bills` | staff | FinanceRead | path:Uuid | daftar `ReferenceRow` | — | — |
 | POST | `/wallet/{id}/mandates` | `create_mandate` | staff | FinanceWrite; identitas: current_person | MandateRequest | `Value` | gateway | — |
 | POST | `/wallet/{id}/mandates/{mandate_id}/revoke` | `revoke_mandate` | staff | FinanceWrite | — | `Value` | gateway | — |
+| GET | `/wallet/{id}/mandate-guardians` | `list_mandate_guardians` | staff | FinanceRead | path:Uuid | daftar `ReferenceRow` | — | — |
 
 ### A.3 DTO request
 
@@ -273,6 +283,12 @@ bila nominal di atas ambang (approval).
 | `card_uid` | `Option<String>` | tidak | — |
 | `fingerprint_template` | `Option<String>` | tidak | Reader enrollment identifier (K-68); `fingerprint_id` is the preferred name. |
 | `daily_limit_minor` | `Option<i64>` | tidak | — |
+
+**`RecapQuery`** — dipakai `GET /wallet/recap`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `month` | `Option<String>` | tidak | `YYYY-MM`; empty means this month. |
 
 **`AmountRequest`** — dipakai `POST /wallet/{id}/topup`
 
@@ -327,7 +343,8 @@ bila nominal di atas ambang (approval).
 
 ### A.4 DTO response
 
-- **`WalletRow`**: `id`, `person_id`, `person_name`?, `person_type`, `balance_minor`, `card_uid`?, `status`, `created_at`, `daily_limit_minor`, `spent_today_minor`
+- **`WalletRow`**: `id`, `person_id`, `person_name`?, `person_type`, `institution_name`?, `balance_minor`, `card_uid`?, `status`, `created_at`, `daily_limit_minor`, `spent_today_minor`
+- **`Recap`**: `month`, `balance_minor`, `wallet_count`, `rows`
 - **`SavingsRow`**: `id`, `wallet_id`, `name`, `target_minor`, `saved_minor`, `created_at`
 - **`WithdrawalRow`**: `id`, `savings_id`, `wallet_id`, `amount_minor`, `status`, `authorized_by`, `created_at`
 
@@ -382,6 +399,7 @@ Unik: `UNIQUE (wallet_id, guardian_person_id)`
 | `reference` | `TEXT` | tidak | — | — | — |
 | `created_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
 | `actor_user_id` | `UUID` | tidak | — | — | `core_users` |
+| `institution_id` | `UUID` | tidak | — | — | `core_institutions` |
 
 **`mod_wallets`** — migrasi `20261204000001_fase2_modules.sql`; RLS: ya
 
@@ -418,6 +436,7 @@ Unik: `UNIQUE (scope_id, person_id, person_type)`
 | `mod_wallet_mandates.guardian_person_id` | `core_persons` | `core` | tidak |
 | `mod_wallet_transactions.wallet_id` | `mod_wallets` | `wallet` | tidak |
 | `mod_wallet_transactions.actor_user_id` | `core_users` | `core` | tidak |
+| `mod_wallet_transactions.institution_id` | `core_institutions` | `core` | tidak |
 | `mod_invoice_adjustments.refund_wallet_id` (modul `invoicing`) | `mod_wallets` | `wallet` | masuk |
 
 ### A.7 Kode galat
@@ -426,28 +445,32 @@ Unik: `UNIQUE (scope_id, person_id, person_type)`
 |---|---|---|---|
 | `ALREADY_PAID` | — | Tagihan sudah lunas. | POST /wallet/{id}/auto-debit |
 | `AUTHORIZER_MISMATCH` | BR-FIN-03 | Penarikan tabungan harus diotorisasi oleh pengguna yang sedang login. | POST /wallet/{id}/savings/{savings_id}/withdraw |
+| `BILL_OF_ANOTHER_PERSON` | BR-FIN-02 | Tagihan ini bukan milik pemilik dompet. | POST /wallet/{id}/auto-debit |
 | `CARD_REVOKED` | BR-CARD-01 | Kartu sudah dicabut atau diganti kartu baru. | POST /wallet/{id}/debit |
 | `DAILY_LIMIT_EXCEEDED` | — | Batas belanja harian dompet terlampaui. | POST /wallet/{id}/auto-debit; POST /wallet/{id}/debit |
 | `INSUFFICIENT_BALANCE` | — | Saldo dompet tidak cukup. | POST /wallet/{id}/auto-debit; POST /wallet/{id}/debit; POST /wallet/{id}/internal-transfer; POST /wallet/{id}/savings/{savings_id}/save |
 | `INSUFFICIENT_SAVINGS` | — | Saldo tabungan tidak mencukupi untuk penarikan. | POST /wallet/{id}/savings/{savings_id}/withdraw |
-| `INVALID_AMOUNT` | — | Jumlah harus positif. | POST /wallet/{id}/auto-debit; POST /wallet/{id}/debit; POST /wallet/{id}/internal-transfer; POST /wallet/{id}/savings/{savings_id}/withdraw; POST /wallet/{id}/topup |
+| `INVALID_AMOUNT` | — | Jumlah harus positif. | POST /wallet/{id}/auto-debit; POST /wallet/{id}/debit; POST /wallet/{id}/internal-transfer; POST /wallet/{id}/savings/{savings_id}/save; POST /wallet/{id}/savings/{savings_id}/withdraw; POST /wallet/{id}/topup |
 | `INVALID_AUTHORIZED_BY` | — | Penandatangan harus berupa UUID. | POST /wallet/{id}/savings/{savings_id}/withdraw |
 | `INVALID_CARD_UID` | — | UID kartu tidak valid. | POST /wallet |
 | `INVALID_DAILY_LIMIT` | — | Batas belanja harian tidak boleh kurang dari 0. | POST /wallet |
 | `INVALID_DIRECTION` | — | Arah harus TO_SAVINGS atau TO_SPENDING. | POST /wallet/{id}/internal-transfer |
 | `INVALID_MANDATE_LIMIT` | — | Batas mandat harus positif. | POST /wallet/{id}/mandates |
+| `INVALID_MONTH` | — | Bulan harus berformat YYYY-MM. | GET /wallet/recap |
 | `INVALID_PERSON_TYPE` | — | Jenis orang harus GTK atau STUDENT. | POST /wallet |
 | `INVALID_PIN` | — | PIN tidak valid. | POST /wallet/{id}/debit |
 | `INVALID_SAVINGS` | — | Nama dan target tabungan wajib diisi. | POST /wallet/{id}/savings |
 | `MANDATE_LIMIT_EXCEEDED` | BR-FIN-02 | Auto-debit melewati batas mandat periode ini. | POST /wallet/{id}/auto-debit |
 | `MANDATE_NOT_FOUND` | — | Mandat tidak ditemukan atau sudah dicabut. | POST /wallet/{id}/mandates/{mandate_id}/revoke |
 | `MANDATE_REQUIRED` | BR-FIN-02 | Auto-debit memerlukan mandat wali yang aktif untuk dompet ini. | POST /wallet/{id}/auto-debit |
+| `NOT_WALLET_GUARDIAN` | BR-FIN-02 | Mandat hanya bisa diberikan oleh wali pemilik dompet ini. | POST /wallet/{id}/mandates |
 | `PIN_NOT_ENROLLED` | — | PIN belum didaftarkan pada dompet. | POST /wallet/{id}/debit |
 | `PIN_REQUIRED` | — | PIN diperlukan. | POST /wallet/{id}/debit |
 | `SAVINGS_NOT_FOUND` | — | Tabungan tidak ditemukan. | POST /wallet/{id}/internal-transfer; POST /wallet/{id}/savings/{savings_id}/save; POST /wallet/{id}/savings/{savings_id}/withdraw |
 | `WALLET_EXISTS` | — | Dompet untuk orang ini sudah ada. | POST /wallet |
 | `WALLET_FROZEN` | — | Dompet sedang dibekukan. | POST /wallet/{id}/debit |
-| `WALLET_NOT_FOUND` | — | Dompet tidak ditemukan. | POST /wallet; POST /wallet/{id}/auto-debit; POST /wallet/{id}/debit; POST /wallet/{id}/internal-transfer; POST /wallet/{id}/mandates; POST /wallet/{id}/savings; POST /wallet/{id}/topup |
+| `WALLET_GUARDIAN_MISSING` | BR-FIN-02 | Pemilik dompet belum punya wali. Tambahkan wali di data peserta didik dulu. | POST /wallet/{id}/mandates |
+| `WALLET_NOT_FOUND` | — | Dompet tidak ditemukan. | GET /wallet/{id}/bills; GET /wallet/{id}/mandate-guardians; POST /wallet; POST /wallet/{id}/auto-debit; POST /wallet/{id}/debit; POST /wallet/{id}/internal-transfer; POST /wallet/{id}/mandates; POST /wallet/{id}/savings; POST /wallet/{id}/topup |
 | `WALLET_PIN_LOCKED` | — | PIN terkunci karena terlalu banyak percobaan gagal. Hubungi admin. | POST /wallet/{id}/debit |
 
 ### A.8 Konfigurasi UI web generik
@@ -459,6 +482,7 @@ Judul: **Tabungan** — layar `/wallet/<key>` dirender `DynamicModuleView`.
 | `dompet` | Dompet | `mod_wallets` | ya |
 | `loket` | Loket isi saldo | `mod_wallets` | ya |
 | `transaksi` | Transaksi | `mod_wallet_transactions` | ya |
+| `rekap` | Rekap antarlembaga | `mod_wallet_transactions` | ya |
 | `tabungan` | Tabungan | `mod_savings` | ya |
 | `penarikan` | Penarikan tabungan | `mod_savings_withdrawals` | ya |
 | `mandat` | Mandat auto-debit | `mod_wallet_mandates` | ya |

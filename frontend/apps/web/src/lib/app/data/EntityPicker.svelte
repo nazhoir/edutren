@@ -1,5 +1,5 @@
 <script lang="ts">
-import { onDestroy, tick } from "svelte";
+import { onDestroy, tick, untrack } from "svelte";
 import { searchClass } from "../../shared/ui/form/control";
 // Entity picker for the real UI: searches through the API (not the demo memory index).
 // The stored value is the row id; the label is read from the target table's endpoint.
@@ -32,6 +32,8 @@ interface Props {
 	onPick?: (row: Row | null) => void;
 	label?: string;
 	placeholder?: string;
+	/** Said when `endpoint` offers nothing. With it, a single choice is picked by itself. */
+	emptyText?: string;
 	disabled?: boolean;
 	invalid?: boolean;
 	describedBy?: string;
@@ -47,6 +49,7 @@ const {
 	onPick,
 	label,
 	placeholder,
+	emptyText,
 	disabled = false,
 	invalid = false,
 	describedBy,
@@ -59,6 +62,7 @@ const isPerson = $derived(
 		"mod_employees",
 		"student_persons",
 		"employee_persons",
+		"mandate_guardians",
 		"core_persons",
 		"mod_applicants",
 	].includes(table),
@@ -203,6 +207,25 @@ async function load(term: string) {
 		if (seq === searchSeq) loading = false;
 	}
 }
+
+// A short list of its own is read at once: a single choice is made, and an empty list says why.
+let offered = $state<number | null>(null);
+$effect(() => {
+	const base = endpoint;
+	offered = null;
+	if (!base || !emptyText) return;
+	let stale = false;
+	void readAll(base)
+		.then((all) => {
+			if (stale) return;
+			offered = all.length;
+			if (all.length === 1 && !untrack(() => value)) choose(all[0]);
+		})
+		.catch(() => undefined);
+	return () => {
+		stale = true;
+	};
+});
 
 // Load when the box opens; typing is debounced by 250 ms.
 $effect(() => {
@@ -385,10 +408,11 @@ function onKey(event: KeyboardEvent) {
 					{:else}
 						{query.trim()
 							? `Tidak ada yang cocok dengan "${query.trim()}".`
-							: "Belum ada data untuk dipilih."}
+							: (emptyText ?? "Belum ada data untuk dipilih.")}
 					{/if}
 				</li>
 			{/each}
 		</ul>
 	{/if}
+	{#if offered === 0 && !open}<p class="mt-1 text-sm text-amber-800">{emptyText}</p>{/if}
 </div>

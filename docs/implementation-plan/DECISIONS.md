@@ -1128,6 +1128,37 @@ Prinsip pemilihan, berurutan:
   4. Catatan per semester menyimpan `period_id` yang diisi basis data. Catatan milik rombel mengikuti semester rombelnya; hari libur di antara dua semester masuk semester sebelumnya. Daftar dibuka pada semester aktif.
 - **Rujukan**: [1798638800](../tasks/1798638800_PERBAIKAN_DATA_SEKOLAH.md).
 
+### K-106 — Jalur `/rows` memeriksa rujukan
+- **Status**: BERLAKU (2026-12-31). Permintaan pemilik.
+- **Isi**: menambah dan mengubah baris lewat `/rows` menolak rujukan ke data di luar ruang kerja (`REFERENCE_NOT_FOUND`), termasuk perubahan yang menunggu persetujuan. Hanya kolom yang nilainya berubah yang diperiksa, sehingga data lama tetap bisa disunting. Kode: `edutren-core/src/row_references.rs`.
+- **Rujukan**: [1798675200](../tasks/1798675200_ALUR_PENILAIAN_SPMB_DAN_DOMPET.md).
+
+### K-107 — Kokurikuler oleh koordinator, ekstrakurikuler oleh pembina
+- **Status**: BERLAKU (2026-12-31). Permintaan pemilik.
+- **Isi**:
+  1. Setiap rombel menunjuk satu koordinator kokurikuler. Hanya dia yang mengisi; admin melihat. Rombel tanpa koordinator belum bisa diisi.
+  2. Alur ekskul: data ekskul, pembina, peserta per semester (`saf_extracurricular_members`), lalu nilai. Peserta dan nilai hanya ditulis pembinanya, dan hanya peserta yang bisa dinilai. Peserta boleh dari rombel mana pun.
+- **Rujukan**: [1798675200](../tasks/1798675200_ALUR_PENILAIAN_SPMB_DAN_DOMPET.md).
+
+### K-108 — Dompet milik Yayasan
+- **Status**: BERLAKU (2026-12-31). Permintaan pemilik.
+- **Isi**:
+  1. Satu orang satu dompet per jenis untuk seluruh Yayasan, dipakai di lembaga mana pun di bawahnya. Lembaga mandiri tetap punya dompet sendiri. Dompet ganda dari masa sebelumnya digabung migrasi 161.
+  2. Jurnal ditulis di buku lembaga tempat uangnya bergerak. Selisih antarlembaga ditampilkan di rekap bulanan, dan penyelesaiannya dilakukan di luar sistem.
+  3. Mandat hanya dari wali siswa pemilik dompet, atau pemiliknya sendiri bila pegawai atau sudah dewasa.
+  4. Tagihan dibayar dari dompet hanya lewat auto-debit, dan hanya tagihan pemilik dompet. Loket tagihan menolak kanal dompet karena saldonya tidak ikut terpotong.
+- **Rujukan**: [1798675200](../tasks/1798675200_ALUR_PENILAIAN_SPMB_DAN_DOMPET.md).
+
+### K-109 — SPMB: tahun ajaran dan alamat pendaftaran
+- **Status**: BERLAKU (2026-12-31). Permintaan pemilik.
+- **Isi**: gelombang menyimpan tahun ajaran masuk, terisi otomatis dari tahun pertama yang mulai setelah gelombang dibuka, dan wajib ada sebelum dibuka untuk umum. Formulir publik ada di `/admission`: alamat lembaga langsung ke formulirnya, alamat Yayasan menampilkan pilihan lembaga. Alamat itu ditampilkan di layar Gelombang SPMB.
+- **Rujukan**: [1798675200](../tasks/1798675200_ALUR_PENILAIAN_SPMB_DAN_DOMPET.md).
+
+### K-110 — Akun tertaut ke data orang lewat NIK
+- **Status**: BERLAKU (2026-12-31). Permintaan pemilik.
+- **Isi**: basis data menautkan akun ke data orang dengan NIK yang sama di ruang kerja yang sama, saat akun atau datanya dibuat dan untuk data lama. Akun pendaftar tidak ditautkan karena NIK-nya belum diperiksa. Bila NIK berbeda, admin menautkannya di halaman pengguna; akun yang tertaut di lembaga lain tidak bisa diambil alih.
+- **Rujukan**: [1798675200](../tasks/1798675200_ALUR_PENILAIAN_SPMB_DAN_DOMPET.md).
+
 ## Riwayat konsolidasi
 
 ### 2026-12-19 — F0.03

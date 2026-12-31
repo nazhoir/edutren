@@ -1,11 +1,9 @@
-import { error } from "@sveltejs/kit";
+import { getAdmission, requestHost } from "../../../lib/server/public-api";
 
-// Self-registration only opens on institution domains that have the `students`
-// module enabled (the same requirement as `POST /auth/ppdb-register`).
-export async function load({ parent }) {
-	const { site } = await parent();
-	if (!site.admission_institution_id) {
-		error(404, "Pendaftaran peserta didik baru belum dibuka di domain ini");
-	}
-	return {};
+export async function load({ fetch, request, url }) {
+	return getAdmission(
+		fetch,
+		requestHost(request, url),
+		url.searchParams.get("institution"),
+	);
 }

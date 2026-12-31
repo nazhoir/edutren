@@ -34,6 +34,7 @@ const choices = $derived(
 				{
 					id: application.wave_id,
 					name: application.wave_name,
+					academic_year: application.academic_year,
 					closes_on: "",
 					form_fee_minor: 0,
 				},
@@ -84,7 +85,7 @@ const field =
 			<option value="" disabled>Pilih gelombang</option>
 			{#each choices as wave (wave.id)}
 				<option value={wave.id}>
-					{wave.name}{wave.closes_on ? `, ditutup ${dateId(wave.closes_on)}` : ""}{wave.form_fee_minor > 0 ? `, biaya formulir ${rupiah(wave.form_fee_minor)}` : ""}
+					{wave.name}{wave.academic_year ? `, tahun ajaran ${wave.academic_year}` : ""}{wave.closes_on ? `, ditutup ${dateId(wave.closes_on)}` : ""}{wave.form_fee_minor > 0 ? `, biaya formulir ${rupiah(wave.form_fee_minor)}` : ""}
 				</option>
 			{/each}
 		</select>

@@ -23,8 +23,8 @@ export const FINANCE_ACTIONS: Record<string, RowAction[]> = {
 						{ value: "CASH", label: "Tunai" },
 						{ value: "TRANSFER", label: "Transfer bank" },
 						{ value: "QRIS", label: "QRIS" },
-						{ value: "WALLET", label: "Dompet siswa" },
 					],
+					hint: "Untuk membayar dari dompet, buka Dompet & Tabungan lalu pilih Auto-debit tagihan.",
 				},
 				money("amount_minor", "Nominal dibayar"),
 				{
@@ -232,7 +232,12 @@ export const FINANCE_ACTIONS: Record<string, RowAction[]> = {
 					label: "Wali pemberi mandat",
 					kind: "entity",
 					ref: "core_persons",
+					endpoint: (row) => `/api/v1/wallet/${String(row.id)}/mandate-guardians`,
 					required: true,
+					placeholder: "Pilih wali pemilik dompet",
+					hint: "Hanya wali siswa pemilik dompet. Untuk pegawai atau siswa dewasa, pemiliknya sendiri.",
+					emptyText:
+						"Wali siswa ini belum dicatat. Tambah dulu di halaman data siswa, bagian wali.",
 				},
 				{
 					...money("period_limit_minor", "Batas per bulan"),
@@ -260,7 +265,10 @@ export const FINANCE_ACTIONS: Record<string, RowAction[]> = {
 					label: "Tagihan",
 					kind: "entity",
 					ref: "mod_invoices",
+					endpoint: (row) => `/api/v1/wallet/${String(row.id)}/bills`,
 					required: true,
+					hint: "Tagihan pemilik dompet yang belum lunas di lembaga ini.",
+					emptyText: "Pemilik dompet ini tidak punya tagihan yang belum lunas di lembaga ini.",
 				},
 			],
 		},

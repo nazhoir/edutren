@@ -91,6 +91,8 @@ pub struct CreateStudyGroupRequest {
     pub specialization_id: Option<Uuid>,
     pub curriculum_id: Option<Uuid>,
     pub homeroom_employee_id: Option<Uuid>,
+    /// Who fills in the co-curricular grades of this class.
+    pub cocurricular_coordinator_id: Option<Uuid>,
     pub quota: Option<i32>,
 }
 
@@ -105,6 +107,7 @@ pub struct StudyGroupRow {
     pub specialization_id: Option<Uuid>,
     pub curriculum_id: Option<Uuid>,
     pub homeroom_employee_id: Option<Uuid>,
+    pub cocurricular_coordinator_id: Option<Uuid>,
     pub quota: i32,
     pub member_count: i64,
     pub created_at: DateTime<Utc>,
@@ -568,7 +571,8 @@ pub async fn list_study_groups(
     let rows = sqlx::query_as::<_, StudyGroupRow>(
         r#"
         SELECT g.id, g.period_id, g.grade_level_id, gl.name AS grade_level_name, g.name,
-               g.group_type, g.specialization_id, g.curriculum_id, g.homeroom_employee_id, g.quota,
+               g.group_type, g.specialization_id, g.curriculum_id, g.homeroom_employee_id,
+               g.cocurricular_coordinator_id, g.quota,
                (SELECT COUNT(*) FROM m_academic.edu_study_group_memberships m WHERE m.study_group_id = g.id) AS member_count,
                g.created_at
         FROM m_academic.edu_study_groups g
@@ -691,15 +695,23 @@ pub async fn create_study_group(
             ));
         }
     }
-    if let Some(employee_id) = req.homeroom_employee_id {
-        let found =
-            edutren_core::people::employee_in_scope(&mut *tx, scope_type, scope_id, employee_id)
-                .await?;
-        if !found {
-            return Err(AppError::not_found(
-                "ACADEMIC_HOMEROOM_NOT_FOUND",
-                "Guru wali kelas tidak ditemukan pada ruang kerja ini.",
-            ));
+    for (employee, code, message) in [
+        (
+            req.homeroom_employee_id,
+            "ACADEMIC_HOMEROOM_NOT_FOUND",
+            "Guru wali kelas tidak ditemukan pada ruang kerja ini.",
+        ),
+        (
+            req.cocurricular_coordinator_id,
+            "ACADEMIC_COORDINATOR_NOT_FOUND",
+            "Koordinator kokurikuler tidak ditemukan pada ruang kerja ini.",
+        ),
+    ] {
+        if let Some(employee_id) = employee
+            && !edutren_core::people::employee_in_scope(&mut *tx, scope_type, scope_id, employee_id)
+                .await?
+        {
+            return Err(AppError::not_found(code, message));
         }
     }
 
@@ -708,8 +720,9 @@ pub async fn create_study_group(
         r#"
         INSERT INTO m_academic.edu_study_groups
             (id, scope_type, scope_id, period_id, grade_level_id, name, group_type,
-             specialization_id, curriculum_id, homeroom_employee_id, quota)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+             specialization_id, curriculum_id, homeroom_employee_id, quota,
+             cocurricular_coordinator_id)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
         ON CONFLICT (period_id, scope_type, scope_id, name) DO NOTHING
         "#,
     )
@@ -724,6 +737,7 @@ pub async fn create_study_group(
     .bind(req.curriculum_id)
     .bind(req.homeroom_employee_id)
     .bind(quota)
+    .bind(req.cocurricular_coordinator_id)
     .execute(&mut *tx)
     .await?;
     if inserted.rows_affected() == 0 {
@@ -748,7 +762,8 @@ pub(super) async fn fetch_group(
     let row = sqlx::query_as::<_, StudyGroupRow>(
         r#"
         SELECT g.id, g.period_id, g.grade_level_id, gl.name AS grade_level_name, g.name,
-               g.group_type, g.specialization_id, g.curriculum_id, g.homeroom_employee_id, g.quota,
+               g.group_type, g.specialization_id, g.curriculum_id, g.homeroom_employee_id,
+               g.cocurricular_coordinator_id, g.quota,
                (SELECT COUNT(*) FROM m_academic.edu_study_group_memberships m WHERE m.study_group_id = g.id) AS member_count,
                g.created_at
         FROM m_academic.edu_study_groups g

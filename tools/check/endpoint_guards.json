@@ -343,6 +343,10 @@
     "role": "ROLE",
     "audit": true
   },
+  "PATCH /student_affairs/extracurriculars/{id}/members": {
+    "role": "ROLE",
+    "audit": true
+  },
   "PATCH /students/guardians/{id}": {
     "role": "ROLE",
     "audit": true

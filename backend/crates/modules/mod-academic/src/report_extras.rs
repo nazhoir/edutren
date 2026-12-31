@@ -1,11 +1,13 @@
 //! The parts of a report card that no subject teacher grades: co-curricular profile (P5) and
-//! extracurricular activities. Each can be filled per student or for a whole class at once.
+//! extracurricular activities. The coordinator of a class grades the first, the coach of an
+//! activity grades its members; both can fill one student or everyone at once.
 use axum::{
     Json, Router,
     extract::{Path, Query, State},
     routing::get,
 };
 use edutren_core::{
+    activities,
     change_log::{Change, record_change},
     classes,
     input::{field_error, one_of, optional_text, required_text},
@@ -64,6 +66,7 @@ pub fn router() -> Router<AppState> {
                 .patch(update_cocurricular)
                 .delete(delete_cocurricular),
         )
+        .route("/cocurricular/classes", get(list_coordinated_classes))
         .route("/cocurricular/themes", get(list_cocurricular_themes))
         .route(
             "/cocurricular/sheet",
@@ -85,6 +88,14 @@ pub fn router() -> Router<AppState> {
         )
 }
 
+/// An id column of a stored row.
+fn id_in(row: &Value, column: &str) -> Uuid {
+    row.get(column)
+        .and_then(Value::as_str)
+        .and_then(|id| id.parse().ok())
+        .unwrap_or_default()
+}
+
 /// Everyone in the class, and the semester the class belongs to.
 async fn class_list(
     tx: &mut Transaction<'_, Postgres>,
@@ -104,6 +115,123 @@ async fn class_list(
 }
 
 // Co-curricular profile
+
+/// Only the coordinator of the class fills in its grades; an admin appoints the coordinator and
+/// reads the result.
+fn ensure_coordinator(
+    class_name: &str,
+    coordinator: Option<Uuid>,
+    employee_id: Option<Uuid>,
+) -> Result<(), AppError> {
+    match coordinator {
+        None => Err(AppError::conflict(
+            "COCURRICULAR_COORDINATOR_MISSING",
+            Some("FR-EDU-09"),
+            format!(
+                "Rombel {class_name} belum punya koordinator kokurikuler. Pilih koordinatornya di Akademik > Rombel."
+            ),
+        )),
+        Some(id) if employee_id == Some(id) => Ok(()),
+        Some(_) => Err(AppError::forbidden(
+            "NOT_COCURRICULAR_COORDINATOR",
+            Some("FR-EDU-09"),
+            format!("Nilai kokurikuler rombel {class_name} hanya diisi oleh koordinatornya."),
+        )),
+    }
+}
+
+/// The caller must coordinate the class itself.
+async fn coordinate_class(
+    tx: &mut Transaction<'_, Postgres>,
+    employee_id: Option<Uuid>,
+    auth: &AuthContext,
+    class_id: Uuid,
+) -> Result<(), AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let (name, coordinator): (String, Option<Uuid>) = sqlx::query_as(
+        "SELECT name, cocurricular_coordinator_id FROM m_academic.edu_study_groups
+         WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+    )
+    .bind(class_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_optional(&mut **tx)
+    .await?
+    .ok_or_else(|| AppError::not_found("ACADEMIC_GROUP_NOT_FOUND", "Rombel tidak ditemukan."))?;
+    ensure_coordinator(&name, coordinator, employee_id)
+}
+
+/// The caller must coordinate a class the student is in that semester.
+async fn coordinate_student(
+    tx: &mut Transaction<'_, Postgres>,
+    employee_id: Option<Uuid>,
+    student_id: Uuid,
+    period_id: Uuid,
+) -> Result<(), AppError> {
+    let class: Option<(String, Option<Uuid>)> = sqlx::query_as(
+        "SELECT g.name, g.cocurricular_coordinator_id
+         FROM m_academic.edu_study_group_memberships m
+         JOIN m_academic.edu_study_groups g ON g.id = m.study_group_id
+         WHERE m.student_id = $1 AND g.period_id = $2
+         ORDER BY (g.cocurricular_coordinator_id = $3) DESC NULLS LAST,
+                  (m.primary_period_id IS NOT NULL) DESC
+         LIMIT 1",
+    )
+    .bind(student_id)
+    .bind(period_id)
+    .bind(employee_id)
+    .fetch_optional(&mut **tx)
+    .await?;
+    let Some((name, coordinator)) = class else {
+        return Err(field_error(
+            "student_id",
+            "COCURRICULAR_CLASS_MISSING",
+            "Siswa ini belum masuk rombel pada semester tersebut.",
+        ));
+    };
+    ensure_coordinator(&name, coordinator, employee_id)
+}
+
+/// A class whose co-curricular grades the caller fills in.
+#[derive(Debug, Serialize, sqlx::FromRow)]
+pub struct CoordinatedClass {
+    pub id: Uuid,
+    pub name: String,
+    pub period_name: String,
+    pub current_period: bool,
+}
+
+/// `GET /cocurricular/classes`: classes the caller coordinates, this semester's first.
+async fn list_coordinated_classes(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<CoordinatedClass>>>, AppError> {
+    require_read_permission(&auth, &[Permission::TeachingRead])?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let Some(employee_id) = auth.linked_employee(&state.pool).await? else {
+        return Ok(Json(ApiResponse::new(Vec::new())));
+    };
+    let mut tx = COCURRICULAR
+        .begin(&state, &auth, FeatureAction::View)
+        .await?;
+    let rows = sqlx::query_as(
+        "SELECT g.id, g.name, p.name AS period_name,
+                COALESCE(g.period_id = edutren_period_at($1, $2, CURRENT_DATE), FALSE)
+                    AS current_period
+         FROM m_academic.edu_study_groups g
+         JOIN m_academic.edu_academic_periods p ON p.id = g.period_id
+         WHERE g.scope_type = $1 AND g.scope_id = $2 AND g.cocurricular_coordinator_id = $3
+         ORDER BY current_period DESC, p.starts_on DESC, g.name, g.id
+         LIMIT 200",
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(employee_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(Json(ApiResponse::new(rows)))
+}
 
 #[derive(Debug, Deserialize)]
 pub struct CocurricularRequest {
@@ -190,10 +318,12 @@ async fn create_cocurricular(
     Json(req): Json<CocurricularRequest>,
 ) -> Result<Json<ApiResponse<Value>>, AppError> {
     require_permission(&auth, Permission::TeachingWrite)?;
+    let employee_id = auth.linked_employee(&state.pool).await?;
     let mut tx = COCURRICULAR
         .begin(&state, &auth, FeatureAction::Create)
         .await?;
     let values = req.checked(&mut tx, &auth).await?;
+    coordinate_student(&mut tx, employee_id, values.student_id, values.period_id).await?;
     let row = COCURRICULAR.insert(&mut tx, &auth, &values).await?;
     tx.commit().await?;
     Ok(Json(ApiResponse::new(row)))
@@ -206,12 +336,21 @@ async fn update_cocurricular(
     Json(req): Json<CocurricularRequest>,
 ) -> Result<Json<ApiResponse<Value>>, AppError> {
     require_permission(&auth, Permission::TeachingWrite)?;
+    let employee_id = auth.linked_employee(&state.pool).await?;
     let mut tx = COCURRICULAR
         .begin(&state, &auth, FeatureAction::Edit)
         .await?;
     let before = COCURRICULAR.lock(&mut tx, &auth, id).await?;
+    coordinate_student(
+        &mut tx,
+        employee_id,
+        id_in(&before, "student_id"),
+        id_in(&before, "period_id"),
+    )
+    .await?;
 
     let values = req.checked(&mut tx, &auth).await?;
+    coordinate_student(&mut tx, employee_id, values.student_id, values.period_id).await?;
     let row = COCURRICULAR
         .update(&mut tx, &auth, &before, &values)
         .await?;
@@ -225,10 +364,18 @@ async fn delete_cocurricular(
     Path(id): Path<Uuid>,
 ) -> Result<Json<ApiResponse<Value>>, AppError> {
     require_permission(&auth, Permission::TeachingWrite)?;
+    let employee_id = auth.linked_employee(&state.pool).await?;
     let mut tx = COCURRICULAR
         .begin(&state, &auth, FeatureAction::Delete)
         .await?;
     let before = COCURRICULAR.lock(&mut tx, &auth, id).await?;
+    coordinate_student(
+        &mut tx,
+        employee_id,
+        id_in(&before, "student_id"),
+        id_in(&before, "period_id"),
+    )
+    .await?;
 
     COCURRICULAR.delete(&mut tx, &auth, &before).await?;
     tx.commit().await?;
@@ -328,9 +475,11 @@ async fn save_cocurricular_sheet(
     let dimension = one_of(&req.dimension, "dimension", DIMENSIONS)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let (sets, removes) = sheet_actions(&req.marks);
+    let employee_id = auth.linked_employee(&state.pool).await?;
     let mut tx = COCURRICULAR
         .begin_sheet(&state, &auth, sets, removes)
         .await?;
+    coordinate_class(&mut tx, employee_id, &auth, req.study_group_id).await?;
     let (period_id, sheet) =
         cocurricular_sheet(&mut tx, &auth, req.study_group_id, &theme, dimension).await?;
     let MarkChanges {
@@ -411,24 +560,48 @@ struct ExtracurricularGradeValues {
     note: Option<String>,
 }
 
-/// The activity's name; student affairs owns the list.
-async fn extracurricular(
+/// The caller must coach the activity, and the student must take part in it that semester.
+async fn coach_student(
     tx: &mut Transaction<'_, Postgres>,
     auth: &AuthContext,
-    id: Uuid,
-) -> Result<String, AppError> {
+    employee_id: Option<Uuid>,
+    activity_id: Uuid,
+    student_id: Uuid,
+    period_id: Uuid,
+) -> Result<(), AppError> {
     let (scope_type, scope_id) = auth.active_module_scope()?;
-    people::extracurricular_names(&mut **tx, scope_type, scope_id, &[id])
+    let activity = activities::find(tx, scope_type, scope_id, activity_id, false).await?;
+    activity.ensure_coach(employee_id)?;
+    if activities::member_ids(tx, activity_id, period_id)
         .await?
-        .pop()
-        .map(|(_, name)| name)
-        .ok_or_else(|| {
-            field_error(
-                "extracurricular_id",
-                "REFERENCE_NOT_FOUND",
-                "Ekskul ini tidak ditemukan pada ruang kerja ini.",
-            )
-        })
+        .contains(&student_id)
+    {
+        return Ok(());
+    }
+    Err(field_error(
+        "student_id",
+        "EXTRACURRICULAR_NOT_MEMBER",
+        "Siswa ini belum terdaftar sebagai peserta ekskul pada semester tersebut.",
+    ))
+}
+
+impl ExtracurricularGradeValues {
+    async fn ensure_coached(
+        &self,
+        tx: &mut Transaction<'_, Postgres>,
+        auth: &AuthContext,
+        employee_id: Option<Uuid>,
+    ) -> Result<(), AppError> {
+        coach_student(
+            tx,
+            auth,
+            employee_id,
+            self.extracurricular_id,
+            self.student_id,
+            self.period_id,
+        )
+        .await
+    }
 }
 
 impl ExtracurricularGradeRequest {
@@ -443,7 +616,6 @@ impl ExtracurricularGradeRequest {
         ] {
             ensure_reference(&mut **tx, source, field, auth, Some(id)).await?;
         }
-        extracurricular(tx, auth, self.extracurricular_id).await?;
         Ok(ExtracurricularGradeValues {
             student_id: self.student_id,
             period_id: self.period_id,
@@ -498,10 +670,12 @@ async fn create_extracurricular_grade(
     Json(req): Json<ExtracurricularGradeRequest>,
 ) -> Result<Json<ApiResponse<Value>>, AppError> {
     require_permission(&auth, Permission::TeachingWrite)?;
+    let employee_id = auth.linked_employee(&state.pool).await?;
     let mut tx = EXTRACURRICULAR_GRADES
         .begin(&state, &auth, FeatureAction::Create)
         .await?;
     let values = req.checked(&mut tx, &auth).await?;
+    values.ensure_coached(&mut tx, &auth, employee_id).await?;
     let row = EXTRACURRICULAR_GRADES
         .insert(&mut tx, &auth, &values)
         .await?;
@@ -516,12 +690,24 @@ async fn update_extracurricular_grade(
     Json(req): Json<ExtracurricularGradeRequest>,
 ) -> Result<Json<ApiResponse<Value>>, AppError> {
     require_permission(&auth, Permission::TeachingWrite)?;
+    let employee_id = auth.linked_employee(&state.pool).await?;
     let mut tx = EXTRACURRICULAR_GRADES
         .begin(&state, &auth, FeatureAction::Edit)
         .await?;
     let before = EXTRACURRICULAR_GRADES.lock(&mut tx, &auth, id).await?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    activities::find(
+        &mut tx,
+        scope_type,
+        scope_id,
+        id_in(&before, "extracurricular_id"),
+        false,
+    )
+    .await?
+    .ensure_coach(employee_id)?;
 
     let values = req.checked(&mut tx, &auth).await?;
+    values.ensure_coached(&mut tx, &auth, employee_id).await?;
     let row = EXTRACURRICULAR_GRADES
         .update(&mut tx, &auth, &before, &values)
         .await?;
@@ -535,10 +721,21 @@ async fn delete_extracurricular_grade(
     Path(id): Path<Uuid>,
 ) -> Result<Json<ApiResponse<Value>>, AppError> {
     require_permission(&auth, Permission::TeachingWrite)?;
+    let employee_id = auth.linked_employee(&state.pool).await?;
     let mut tx = EXTRACURRICULAR_GRADES
         .begin(&state, &auth, FeatureAction::Delete)
         .await?;
     let before = EXTRACURRICULAR_GRADES.lock(&mut tx, &auth, id).await?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    activities::find(
+        &mut tx,
+        scope_type,
+        scope_id,
+        id_in(&before, "extracurricular_id"),
+        false,
+    )
+    .await?
+    .ensure_coach(employee_id)?;
 
     EXTRACURRICULAR_GRADES
         .delete(&mut tx, &auth, &before)
@@ -547,44 +744,47 @@ async fn delete_extracurricular_grade(
     Ok(deleted())
 }
 
-/// One activity for a whole class.
+/// One activity in one semester; without a semester, the one that holds today.
 #[derive(Debug, Deserialize)]
 pub struct ExtracurricularSheetQuery {
-    study_group_id: Uuid,
     extracurricular_id: Uuid,
+    period_id: Option<Uuid>,
 }
 
 /// Only changed students are sent; a line without `mark` removes the grade.
 #[derive(Debug, Deserialize)]
 pub struct ExtracurricularSheetRequest {
-    pub study_group_id: Uuid,
     pub extracurricular_id: Uuid,
+    #[serde(default)]
+    pub period_id: Option<Uuid>,
     pub marks: Vec<Mark>,
 }
 
+/// Everyone who takes part in the activity that semester, with the grade so far.
 async fn extracurricular_sheet(
     tx: &mut Transaction<'_, Postgres>,
     auth: &AuthContext,
-    class_id: Uuid,
-    extracurricular_id: Uuid,
-) -> Result<(Uuid, Sheet), AppError> {
-    let activity = extracurricular(tx, auth, extracurricular_id).await?;
-    let (class, students) = class_list(tx, auth, class_id).await?;
+    activity: &activities::Activity,
+    (period_id, period_name): (Uuid, &str),
+) -> Result<Sheet, AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let members = activities::member_ids(tx, activity.id, period_id).await?;
+    let students = people::student_labels(&mut **tx, scope_type, scope_id, &members).await?;
     let rows: Vec<(Uuid, String, Option<String>)> = sqlx::query_as(
         "SELECT student_id, predicate, note FROM m_academic.rpt_extracurricular_grades
          WHERE period_id = $1 AND extracurricular_id = $2 AND student_id = ANY($3)",
     )
-    .bind(class.period_id)
-    .bind(extracurricular_id)
-    .bind(students.iter().map(|(id, ..)| *id).collect::<Vec<_>>())
+    .bind(period_id)
+    .bind(activity.id)
+    .bind(&members)
     .fetch_all(&mut **tx)
     .await?;
     let marks: Marks = rows
         .into_iter()
         .map(|(student, predicate, note)| (student, (predicate, note)))
         .collect();
-    let title = format!("{activity} · {}", class.name);
-    Ok((class.period_id, Sheet::new(title, students, marks)))
+    let title = format!("{} · {period_name}", activity.name);
+    Ok(Sheet::new(title, students, marks))
 }
 
 async fn show_extracurricular_sheet(
@@ -596,13 +796,17 @@ async fn show_extracurricular_sheet(
     let mut tx = EXTRACURRICULAR_GRADES
         .begin(&state, &auth, FeatureAction::View)
         .await?;
-    let (_, sheet) = extracurricular_sheet(
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let activity = activities::find(
         &mut tx,
-        &auth,
-        query.study_group_id,
+        scope_type,
+        scope_id,
         query.extracurricular_id,
+        false,
     )
     .await?;
+    let (period_id, period_name) = activities::semester(&mut tx, &auth, query.period_id).await?;
+    let sheet = extracurricular_sheet(&mut tx, &auth, &activity, (period_id, &period_name)).await?;
     tx.commit().await?;
     Ok(Json(ApiResponse::new(sheet)))
 }
@@ -615,11 +819,16 @@ async fn save_extracurricular_sheet(
     require_permission(&auth, Permission::TeachingWrite)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let (sets, removes) = sheet_actions(&req.marks);
+    let employee_id = auth.linked_employee(&state.pool).await?;
     let mut tx = EXTRACURRICULAR_GRADES
         .begin_sheet(&state, &auth, sets, removes)
         .await?;
-    let (period_id, sheet) =
-        extracurricular_sheet(&mut tx, &auth, req.study_group_id, req.extracurricular_id).await?;
+    // Held, so nobody leaves the activity between this check and the grades.
+    let activity =
+        activities::find(&mut tx, scope_type, scope_id, req.extracurricular_id, true).await?;
+    activity.ensure_coach(employee_id)?;
+    let (period_id, period_name) = activities::semester(&mut tx, &auth, req.period_id).await?;
+    let sheet = extracurricular_sheet(&mut tx, &auth, &activity, (period_id, &period_name)).await?;
     let MarkChanges {
         ids,
         student_ids,
@@ -658,15 +867,14 @@ async fn save_extracurricular_sheet(
     .bind(scope_id)
     .execute(&mut *tx)
     .await?;
-    let (_, saved) =
-        extracurricular_sheet(&mut tx, &auth, req.study_group_id, req.extracurricular_id).await?;
+    let saved = extracurricular_sheet(&mut tx, &auth, &activity, (period_id, &period_name)).await?;
     record_change(
         &mut tx,
         &auth,
         Change {
             action: "EXTRACURRICULAR_SHEET_SAVED",
             table: "rpt_extracurricular_grades",
-            id: req.study_group_id,
+            id: activity.id,
             before: Some(json!(sheet)),
             after: Some(json!(saved)),
         },

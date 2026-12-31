@@ -673,6 +673,7 @@ status apa pun tanpa memeriksa status asal (G-03).
 | `specialization_id` | `Option<Uuid>` | tidak | — |
 | `curriculum_id` | `Option<Uuid>` | tidak | — |
 | `homeroom_employee_id` | `Option<Uuid>` | tidak | — |
+| `cocurricular_coordinator_id` | `Option<Uuid>` | tidak | Who fills in the co-curricular grades of this class. |
 | `quota` | `Option<i32>` | tidak | — |
 
 **`JoinGroupRequest`** — dipakai `POST /academic/study-groups/{id}/members`
@@ -1053,7 +1054,7 @@ _Struktur tidak ditemukan di crate (tipe bersama atau alias)._
 - **`GradeLevelRow`**: `id`, `name`, `sequence`, `created_at`, `scope_type`
 - **`SpecializationRow`**: `id`, `code`, `name`, `created_at`, `scope_type`
 - **`CurriculumRow`**: `id`, `framework_type`, `name`, `grading_scale_config`, `created_at`, `scope_type`
-- **`StudyGroupRow`**: `id`, `period_id`, `grade_level_id`, `grade_level_name`, `name`, `group_type`, `specialization_id`?, `curriculum_id`?, `homeroom_employee_id`?, `quota`, `member_count`, `created_at`
+- **`StudyGroupRow`**: `id`, `period_id`, `grade_level_id`, `grade_level_name`, `name`, `group_type`, `specialization_id`?, `curriculum_id`?, `homeroom_employee_id`?, `cocurricular_coordinator_id`?, `quota`, `member_count`, `created_at`
 - **`MemberRow`**: `student_id`, `full_name`, `joined_on`
 - **`ComponentRow`**: `id`, `study_group_id`, `subject`, `name`, `weight_pct`, `kktp`, `remedial_policy`, `created_at`, `kind`?, `objective_code`?, `assessed_on`?, `period_id`?
 - **`GradeRule`**: `kind`, `weight_pct`, `kktp`?, `remedial_policy`, `source`
@@ -1309,6 +1310,7 @@ Unik: `UNIQUE (study_group_id, student_id)`
 | `created_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
 | `curriculum_id` | `UUID` | tidak | — | — | `cur_curricula` |
 | `person_id` | `UUID` | tidak | — | — | `core_persons` |
+| `cocurricular_coordinator_id` | `UUID` | tidak | — | — | `mod_employees` |
 
 Unik: `UNIQUE (period_id, name)`
 
@@ -1945,6 +1947,7 @@ Unik: `UNIQUE (scope_id, name)`
 | `edu_study_groups.homeroom_employee_id` | `mod_employees` | `employees` | ya |
 | `edu_study_groups.curriculum_id` | `cur_curricula` | `academic` | tidak |
 | `edu_study_groups.person_id` | `core_persons` | `core` | tidak |
+| `edu_study_groups.cocurricular_coordinator_id` | `mod_employees` | `employees` | ya |
 | `edu_subject_adoptions.subject_id` | `edu_subjects` | `academic` | tidak |
 | `edu_subject_adoptions.institution_id` | `core_institutions` | `core` | tidak |
 | `edu_teaching_assignments.period_id` | `edu_academic_periods` | `academic` | tidak |
@@ -2011,8 +2014,10 @@ Unik: `UNIQUE (scope_id, name)`
 | `cur_teaching_modules.schedule_id` (modul `teaching_modules`) | `edu_schedules` | `academic` | masuk |
 | `cur_teaching_modules.study_group_id` (modul `teaching_modules`) | `edu_study_groups` | `academic` | masuk |
 | `cbt_exam_sessions.study_group_id` (modul `cbt`) | `edu_study_groups` | `academic` | masuk |
+| `ppdb_waves.academic_year_id` (modul `students`) | `edu_academic_years` | `academic` | masuk |
 | `stu_transfers.to_group_id` (modul `students`) | `edu_study_groups` | `academic` | masuk |
 | `bk_classical_services.study_group_id` (modul `counseling`) | `edu_study_groups` | `academic` | masuk |
+| `saf_extracurricular_members.period_id` (modul `student_affairs`) | `edu_academic_periods` | `academic` | masuk |
 
 ### A.7 Kode galat
 
@@ -2040,7 +2045,6 @@ Unik: `UNIQUE (scope_id, name)`
 | `ACADEMIC_GROUP_NAME_INVALID` | FR-EDU-04 | Nama rombel wajib diisi, maksimal 40 karakter. | POST /academic/study-groups |
 | `ACADEMIC_GROUP_QUOTA_INVALID` | FR-EDU-04 | Kuota rombel harus antara 1 dan 200. | POST /academic/study-groups |
 | `ACADEMIC_GROUP_TYPE_INVALID` | FR-EDU-04 | group_type harus PRIMARY_HOMEROOM atau ELECTIVE_MOVING_CLASS. | POST /academic/study-groups |
-| `ACADEMIC_HOMEROOM_NOT_FOUND` | — | Guru wali kelas tidak ditemukan pada ruang kerja ini. | POST /academic/study-groups |
 | `ACADEMIC_LAYOUT_INVALID` | FR-EDU-06 | layout harus berupa objek JSON. | POST /academic/report-templates |
 | `ACADEMIC_LETTER_INVALID` | FR-EDU-06 | letter maksimal 4 karakter. | POST /academic/grade-components/{id}/scores |
 | `ACADEMIC_MEMBERS_INVALID` | FR-EDU-04 | — | PATCH /academic/study-groups/{id}/members |
@@ -2137,9 +2141,9 @@ Judul: **SIAKAD** — layar `/academic/<key>` dirender `DynamicModuleView`.
 | `nilai` | Nilai | `grd_scores` | ya |
 | `remedial` | Log remedial | `grd_remedial_logs` | ya |
 | `kokurikuler` | Kokurikuler | `rpt_cocurricular` | ya |
-| `academic/cocurricular` | Isi per kelas | `` | ya |
+| `academic/cocurricular` | Isi kokurikuler | `` | ya |
 | `nilai-ekskul` | Nilai ekstrakurikuler | `rpt_extracurricular_grades` | ya |
-| `academic/extracurricular` | Isi per kelas | `` | ya |
+| `academic/extracurricular` | Isi nilai ekskul | `` | ya |
 | `periode-rapor` | Periode rapor | `rpt_report_periods` | tidak (tab anak/tautan) |
 | `rapor` | Rapor | `rpt_cards` | ya |
 | `academic/publish-report-cards` | Terbitkan per kelas | `` | ya |

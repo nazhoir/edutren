@@ -1,5 +1,6 @@
 <script lang="ts">
-// Cocurricular achievement of a class: one theme, one dimension, every student.
+// Cocurricular achievement of a class: one theme, one dimension, every student. Only the classes
+// this account coordinates can be chosen.
 import { onDestroy, onMount } from "svelte";
 import { session } from "#lib";
 import { enumLabel } from "../../../../shared/core/labels";
@@ -8,7 +9,6 @@ import {
 	controlClass,
 	fieldLabelTextClass,
 } from "../../../../shared/ui/form/control";
-import EntityPicker from "../../../../app/data/EntityPicker.svelte";
 import { LEVELS } from "./choices";
 import MarkSheet from "./MarkSheet.svelte";
 
@@ -22,7 +22,15 @@ const DIMENSIONS =
 	SCHEMA.rpt_cocurricular?.columns.find(({ name }) => name === "dimension")
 		?.enum ?? [];
 
-let group = $state<string | null>(null);
+interface CoordinatedClass {
+	id: string;
+	name: string;
+	period_name: string | null;
+	current_period: boolean;
+}
+let classes = $state<CoordinatedClass[]>([]);
+let classError = $state<string | null>(null);
+let group = $state("");
 let theme = $state("");
 /** The theme as asked for: the sheet waits until typing stops. */
 let askedTheme = $state("");
@@ -32,6 +40,15 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 onDestroy(() => clearTimeout(timer));
 
 onMount(async () => {
+	try {
+		classes = await session.client.api<CoordinatedClass[]>(
+			"/academic/cocurricular/classes",
+		);
+		const now = classes.filter((one) => one.current_period);
+		if (now.length === 1) group = now[0].id;
+	} catch (e) {
+		classError = e instanceof Error ? e.message : "Daftar rombel gagal dimuat.";
+	}
 	try {
 		const { data } = await session.client.apiList<{ data: string[] }>(
 			"/academic/cocurricular/themes",
@@ -74,7 +91,11 @@ function askTheme(delay = 0) {
 	{#snippet picker(locked)}
 		<div>
 			<label for="sheet-group" class="{fieldLabelTextClass} text-sm">Rombel <span class="text-rose-600">*</span></label>
-			<EntityPicker id="sheet-group" table="edu_study_groups" value={group} disabled={locked} placeholder="Cari rombel…" onChange={(value) => (group = value)} />
+			<select id="sheet-group" class={controlClass} disabled={locked} aria-describedby={classError ? "sheet-group-error" : undefined} bind:value={group}>
+				<option value="" disabled>Pilih rombel yang Anda koordinir</option>
+				{#each classes as one (one.id)}<option value={one.id}>{one.name}{one.period_name ? `, ${one.period_name}` : ""}</option>{/each}
+			</select>
+			{#if classError}<p id="sheet-group-error" class="mt-1 text-xs font-medium text-rose-700">{classError}</p>{/if}
 		</div>
 		<div>
 			<label for="sheet-dimension" class="{fieldLabelTextClass} text-sm">Dimensi <span class="text-rose-600">*</span></label>

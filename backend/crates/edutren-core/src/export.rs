@@ -112,9 +112,30 @@ pub async fn export_csv_page(
     page: &KeysetQuery,
 ) -> Result<Response, AppError> {
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    export_csv_scoped(
+        state,
+        (scope_type.as_str(), scope_id),
+        filename,
+        header,
+        sql,
+        page,
+    )
+    .await
+}
+
+/// [`export_csv_page`] for rows that belong to another scope than the active workspace, such as
+/// wallets of the Foundation.
+pub async fn export_csv_scoped(
+    state: &AppState,
+    (scope_type, scope_id): (&str, uuid::Uuid),
+    filename: &str,
+    header: &[&str],
+    sql: &str,
+    page: &KeysetQuery,
+) -> Result<Response, AppError> {
     let limit = page.clamped_limit();
     let mut rows = sqlx::query(sql)
-        .bind(scope_type.as_str())
+        .bind(scope_type)
         .bind(scope_id)
         .bind(page.cursor)
         .bind(limit + 1)

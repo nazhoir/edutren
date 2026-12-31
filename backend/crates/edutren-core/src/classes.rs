@@ -205,3 +205,23 @@ pub async fn set_home_class(
     }
     join(tx, scope_type, scope_id, &class, student_id, true).await
 }
+
+/// Home class of every student in one semester, for lists that show who sits where.
+pub async fn homes(
+    conn: &mut PgConnection,
+    scope_type: ScopeType,
+    scope_id: Uuid,
+    period_id: Uuid,
+) -> Result<Vec<(Uuid, String)>, AppError> {
+    Ok(sqlx::query_as(
+        "SELECT m.student_id, g.name
+         FROM m_academic.edu_study_group_memberships m
+         JOIN m_academic.edu_study_groups g ON g.id = m.study_group_id
+         WHERE m.scope_type = $1 AND m.scope_id = $2 AND m.primary_period_id = $3",
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(period_id)
+    .fetch_all(conn)
+    .await?)
+}

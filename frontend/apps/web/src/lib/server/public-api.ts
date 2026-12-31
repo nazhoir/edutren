@@ -1,5 +1,6 @@
 import { error } from "@sveltejs/kit";
 import {
+	type AdmissionInstitution,
 	type CardVerifyResult,
 	EMPTY_HOST_SITE,
 	type HostSite,
@@ -105,6 +106,35 @@ export async function getNeedsSetup(fetcher: typeof fetch): Promise<boolean> {
 	} catch {
 		return false;
 	}
+}
+
+/**
+ * Where people can apply at this address, and the one the visitor chose. A Foundation's address
+ * has several institutions; the choice is the institution code in `?institution=`.
+ */
+export async function getAdmission(
+	fetcher: typeof fetch,
+	host: string,
+	chosen: string | null,
+): Promise<{
+	institutions: AdmissionInstitution[];
+	institution: AdmissionInstitution | null;
+}> {
+	const institutions = await publicGet<AdmissionInstitution[]>(
+		fetcher,
+		`/public/ppdb/institutions?host=${encodeURIComponent(host)}`,
+	);
+	if (institutions.length === 0)
+		throw error(404, "Pendaftaran peserta didik baru belum dibuka di alamat ini");
+	const code = chosen?.trim().toLowerCase();
+	const institution = code
+		? institutions.find((one) => one.code.toLowerCase() === code)
+		: institutions.length === 1
+			? institutions[0]
+			: null;
+	if (institution === undefined)
+		throw error(404, "Lembaga ini tidak membuka pendaftaran di alamat ini");
+	return { institutions, institution };
 }
 
 export function getWebsiteForHost(fetcher: typeof fetch, host: string) {

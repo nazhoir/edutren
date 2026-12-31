@@ -449,8 +449,9 @@ describe("K-51: sidebar per skala ruang kerja", () => {
 		expect(hrefs).not.toContain("/operations");
 		// K-51/K-60: 29 active modules in the dev DB → basic data, summary finance, and shared
 		// foundation menus (id_cards & attendance included; academics only has basic data screens;
-		// payroll includes its rates, accounting its journal accounts, students its guardians).
-		expect(hrefs.length).toBeLessThanOrEqual(99);
+		// payroll includes its rates, accounting its journal accounts, students its guardians,
+		// wallets the recap between institutions).
+		expect(hrefs.length).toBeLessThanOrEqual(100);
 		const moduleRoots = new Set(
 			hrefs
 				.filter((h) => h.startsWith("/modules/"))

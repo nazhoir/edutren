@@ -18,6 +18,7 @@ interface WalletItem {
 	person_id: string;
 	person_name?: string | null;
 	person_type: string;
+	institution_name?: string | null;
 	balance_minor: number;
 	card_uid?: string | null;
 	status: string;
@@ -42,7 +43,12 @@ let error = $state<string | null>(null);
 const ownerOf = (w: WalletItem) =>
 	w.person_name || w.card_uid || "Pemilik tidak dikenal";
 const ownerKind = (w: WalletItem) =>
-	w.person_type === "GTK" ? "Guru & pegawai" : enumLabel(w.person_type);
+	[
+		w.person_type === "GTK" ? "Guru & pegawai" : enumLabel(w.person_type),
+		w.institution_name,
+	]
+		.filter(Boolean)
+		.join(" · ");
 const selected = $derived(wallets.find((w) => w.id === selectedId) ?? null);
 const totalBalance = $derived(wallets.reduce((sum, w) => sum + (w.balance_minor ?? 0), 0));
 
@@ -133,7 +139,7 @@ onMount(() => void load());
 <div class="space-y-4">
 	<PageHeader
 		title="Loket isi saldo &amp; uang saku"
-		description="Layani top-up dan penarikan cepat untuk Kartu Non-Tunai, Uang Saku, dan Tabungan lintas lembaga."
+		description="Terima uang untuk mengisi dompet, atau cairkan saldonya. Dompet dari semua lembaga Yayasan bisa dilayani di sini."
 		icon="wallet"
 	>
 		{#snippet actions()}
@@ -151,7 +157,7 @@ onMount(() => void load());
 			<p class="text-2xl font-semibold text-slate-900">{wallets.length}{nextCursor ? "+" : ""}</p>
 		</div>
 		<div class="rounded-lg border border-teal-200 bg-teal-50/70 p-3">
-			<p class="text-xs text-teal-800">Total saldo terpantau</p>
+			<p class="text-xs text-teal-800">{nextCursor ? "Saldo dompet yang tampil" : "Total saldo"}</p>
 			<p class="text-2xl font-semibold text-teal-950">{rupiah(totalBalance)}</p>
 		</div>
 	</div>

@@ -1,3 +1,5 @@
+mod members;
+
 use axum::{
     Json, Router,
     extract::{Query, State},
@@ -19,6 +21,14 @@ pub fn router() -> Router<AppState> {
             "/extracurriculars",
             get(list_extracurriculars).post(create_extracurricular),
         )
+        .route(
+            "/extracurriculars/mine",
+            get(members::list_my_extracurriculars),
+        )
+        .route(
+            "/extracurriculars/{id}/members",
+            get(members::show_extracurricular_members).patch(members::save_extracurricular_members),
+        )
         .route("/orgs", get(list_orgs).post(create_org))
 }
 
@@ -35,6 +45,8 @@ pub struct ExtracurricularRow {
     pub name: String,
     pub coach_employee_id: Option<Uuid>,
     pub schedule_note: Option<String>,
+    /// The caller fills in the members and grades of this activity.
+    pub coached_by_me: bool,
     pub created_at: DateTime<Utc>,
 }
 
@@ -46,10 +58,12 @@ pub async fn list_extracurriculars(
     require_read_permission(&auth, &[Permission::AcademicRead])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let me = auth.linked_employee(&state.pool).await?;
     let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, ExtracurricularRow>(
         r#"
-        SELECT id, name, coach_employee_id, schedule_note, created_at
+        SELECT id, name, coach_employee_id, schedule_note,
+               COALESCE(coach_employee_id = $5, FALSE) AS coached_by_me, created_at
         FROM m_student_affairs.saf_extracurriculars
         WHERE scope_type = $1 AND scope_id = $2
         AND ($3::uuid IS NULL OR (name, id) > (SELECT name, id FROM m_student_affairs.saf_extracurriculars WHERE id = $3))
@@ -60,6 +74,7 @@ pub async fn list_extracurriculars(
     .bind(scope_id)
     .bind(page.cursor)
     .bind(limit + 1)
+    .bind(me)
     .fetch_all(&state.pool)
     .await?;
     Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
@@ -123,13 +138,15 @@ pub async fn create_extracurricular(
     }
     let row = sqlx::query_as::<_, ExtracurricularRow>(
         r#"
-        SELECT id, name, coach_employee_id, schedule_note, created_at
+        SELECT id, name, coach_employee_id, schedule_note,
+               COALESCE(coach_employee_id = $4, FALSE) AS coached_by_me, created_at
         FROM m_student_affairs.saf_extracurriculars WHERE id = $1 AND scope_type = $2 AND scope_id = $3
         "#,
     )
     .bind(id)
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(auth.linked_employee(&state.pool).await?)
     .fetch_one(&state.pool)
     .await?;
     Ok(Json(ApiResponse::new(row)))

@@ -135,6 +135,7 @@ async fn setiap_tulis_modul_tercatat_audit_dengan_pelaku_ip_dan_sesudah() {
     };
     let scope = Uuid::now_v7();
     let (user, person) = tenant::scope(bypass(), async {
+        common::insert_school(&pool, scope).await;
         let user = Uuid::now_v7();
         sqlx::query(
             "INSERT INTO core_users (id, email, full_name, password_hash)

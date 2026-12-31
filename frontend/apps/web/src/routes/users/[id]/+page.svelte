@@ -14,6 +14,7 @@ import { page } from "$app/state";
 import GoogleAccountsPanel from "../../../lib/modules/services/google-workspace/GoogleAccountsPanel.svelte";
 import { gotoLogin } from "../../../lib/app/shell/navigation";
 import OneTimeLink from "../../../lib/app/data/OneTimeLink.svelte";
+import EntityPicker from "../../../lib/app/data/EntityPicker.svelte";
 import PersonDocumentsCard from "../../../lib/app/settings/PersonDocumentsCard.svelte";
 import { maskNik } from "../../../lib/shared/core/format";
 import { roleByCode } from "../../../lib/shared/core/permissions";
@@ -45,6 +46,10 @@ let creatingReset = $state(false);
 let roleToAdd = $state("");
 let addingRole = $state(false);
 let busyMembership = $state<string | null>(null);
+let linking = $state(false);
+let linkTo = $state<string | null>(null);
+let savingLink = $state(false);
+let linkError = $state<string | null>(null);
 let removingMembership = $state<ManagedUser | null>(null);
 
 const assignedRoles = $derived(
@@ -99,11 +104,12 @@ async function load() {
 		if (!addableRoles.some((role) => role.code === roleToAdd)) {
 			roleToAdd = addableRoles[0]?.code ?? "";
 		}
+		personId = user?.person_id ?? null;
 		if (user?.nik) {
 			const person = await session.client
 				.personLookupByNik(user.nik)
 				.catch(() => null);
-			personId = person?.id ?? null;
+			personId ??= person?.id ?? null;
 			birthPlace = person?.birth_place ?? null;
 			birthDate = person?.birth_date ?? null;
 		}
@@ -174,6 +180,29 @@ async function removeRole() {
 			err instanceof EdutrenApiError ? err.message : "Gagal melepas peran.";
 	} finally {
 		busyMembership = null;
+	}
+}
+
+async function linkPerson() {
+	if (!user || !linkTo) {
+		linkError = "Pilih orangnya dulu.";
+		return;
+	}
+	linkError = null;
+	notice = null;
+	savingLink = true;
+	try {
+		await session.client.linkUserPerson(user.user_id, linkTo);
+		linking = false;
+		notice = `Akun ${user.full_name} sudah terhubung ke datanya.`;
+		await load();
+	} catch (err) {
+		linkError =
+			err instanceof EdutrenApiError
+				? err.message
+				: "Gagal menghubungkan akun.";
+	} finally {
+		savingLink = false;
 	}
 }
 
@@ -298,6 +327,10 @@ onMount(() => {
 					<dt class="text-slate-500">NIK</dt>
 					<dd class="font-mono text-slate-800">{user.nik ? maskNik(user.nik) : "Belum terhubung"}</dd>
 				</div>
+				<div class="flex justify-between gap-2">
+					<dt class="text-slate-500">Data orang</dt>
+					<dd class="text-right text-slate-800">{user.person_name ?? "Belum terhubung"}</dd>
+				</div>
 				{#if birthPlace || birthDate}
 					<div class="flex justify-between gap-2">
 						<dt class="text-slate-500">Kelahiran</dt>
@@ -305,6 +338,22 @@ onMount(() => {
 					</div>
 				{/if}
 			</dl>
+			{#if !user.person_id}
+				<p class="mt-3 text-xs text-amber-800">
+					Presensi, cuti, slip gaji, dan nilai miliknya belum bisa tampil. Akun terhubung sendiri bila NIK-nya sama dengan data pegawai atau siswa.
+				</p>
+			{/if}
+			<div class="mt-3">
+				<Button
+					size="sm"
+					icon="link"
+					onclick={() => {
+						linkTo = user?.person_id ?? null;
+						linkError = null;
+						linking = true;
+					}}
+				>{user.person_id ? "Ganti data orang" : "Hubungkan ke data orang"}</Button>
+			</div>
 		</section>
 
 		<section class="rounded-lg border border-slate-200 bg-white p-4 lg:col-span-2">
@@ -405,6 +454,22 @@ onMount(() => {
 			<PersonDocumentsCard {personId} canVerify={true} onPhotoChange={(url) => (photoUrl = url)} />
 		</div>
 	{/if}
+
+	<Dialog
+		open={linking}
+		title="Hubungkan akun ke data orang"
+		size="sm"
+		description="{user.full_name} akan melihat presensi, cuti, slip gaji, atau nilai milik orang yang dipilih."
+		onClose={() => (linking = false)}
+	>
+		{#if linkError}<div class="mb-3"><Banner tone="danger">{linkError}</Banner></div>{/if}
+		<label for="link-person" class="mb-1 block text-sm font-medium text-slate-800">Pegawai, siswa, atau wali</label>
+		<EntityPicker id="link-person" table="core_persons" value={linkTo} label="Pegawai, siswa, atau wali" onChange={(value) => (linkTo = value)} />
+		{#snippet footer()}
+			<Button onclick={() => (linking = false)}>Batal</Button>
+			<Button variant="primary" loading={savingLink} onclick={() => void linkPerson()}>Hubungkan</Button>
+		{/snippet}
+	</Dialog>
 
 	<Dialog
 		open={askingReset}

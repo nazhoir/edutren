@@ -128,12 +128,18 @@ export const WORKFLOWS: Workflow[] = [
 			},
 			{
 				title: "Isi kokurikuler",
-				text: "Tekan Isi per kelas. Lewati bila sekolah tidak mencantumkannya di rapor.",
+				text: "Tunjuk koordinator tiap rombel lewat tombol Ubah di menu Rombel. Koordinator lalu menekan Isi kokurikuler. Lewati bila sekolah tidak mencantumkannya di rapor.",
 				view: "academic/kokurikuler",
 			},
 			{
+				title: "Tentukan pembina dan peserta ekstrakurikuler",
+				text: "Isi data ekstrakurikuler beserta pembinanya. Pembina lalu menekan Pilih peserta.",
+				view: "student_affairs/ekskul",
+				linkOnly: true,
+			},
+			{
 				title: "Isi nilai ekstrakurikuler",
-				text: "Tekan Isi per kelas. Lewati bila sekolah tidak mencantumkannya di rapor.",
+				text: "Pembina menekan Isi nilai ekskul. Hanya peserta yang muncul. Lewati bila sekolah tidak mencantumkannya di rapor.",
 				view: "academic/nilai-ekskul",
 			},
 			{
@@ -201,13 +207,19 @@ export const WORKFLOWS: Workflow[] = [
 		steps: [
 			{
 				title: "Buat gelombang",
-				text: "Isi tanggal buka, tanggal tutup, kuota, dan biaya formulir.",
+				text: "Isi tahun ajaran masuk, tanggal buka, tanggal tutup, kuota, dan biaya formulir.",
 				view: "students/ppdb-gelombang",
 			},
 			{
 				title: "Buka pendaftaran",
 				text: "Tekan Buka atau tutup pendaftaran. Gelombang yang tanggal tutupnya sudah lewat tidak bisa dibuka.",
 				view: "students/ppdb-gelombang",
+			},
+			{
+				title: "Bagikan alamat formulir",
+				text: "Tekan Salin alamat di atas daftar gelombang, lalu kirim ke calon peserta didik atau orang tuanya. Formulir juga ada di menu Pendaftaran pada halaman depan alamat ini.",
+				view: "students/ppdb-gelombang",
+				linkOnly: true,
 			},
 			{
 				title: "Periksa berkas dan catat hasil tes",

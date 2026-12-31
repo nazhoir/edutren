@@ -36,6 +36,8 @@ export interface ActionField {
 	endpoint?: (row: Row) => string;
 	hint?: string;
 	placeholder?: string;
+	/** For a short list of its own: said when it is empty; a single choice is picked by itself. */
+	emptyText?: string;
 	accept?: string;
 	initial?: (row: Row) => unknown;
 }

@@ -5,7 +5,7 @@ export const wallet: ModuleUi = {
 	label: "Tabungan",
 	icon: "wallet",
 	description:
-		"Dompet cashless kartu/QR/sidik jari, batas harian, PIN, tabungan bertarget, dan mandat auto-debit wali.",
+		"Satu dompet per orang, berlaku di semua lembaga Yayasan. Dompet untuk belanja dan membayar tagihan; tabungan menyimpan sebagian saldo untuk tujuan tertentu.",
 	views: [
 		{
 			key: "dompet",
@@ -13,6 +13,8 @@ export const wallet: ModuleUi = {
 			label: "Dompet",
 			singular: "Dompet",
 			icon: "wallet",
+			description:
+				"Saldo untuk belanja dan membayar tagihan. Diisi di satu lembaga, bisa dipakai di semua lembaga Yayasan.",
 			columns: [
 				"person_id",
 				"person_type",
@@ -54,7 +56,13 @@ export const wallet: ModuleUi = {
 					table: "mod_wallet_transactions",
 					fk: "wallet_id",
 					label: "Riwayat transaksi",
-					columns: ["created_at", "tx_type", "amount_minor", "reference"],
+					columns: [
+						"created_at",
+						"institution_id",
+						"tx_type",
+						"amount_minor",
+						"reference",
+					],
 				},
 				{
 					table: "mod_savings",
@@ -99,13 +107,24 @@ export const wallet: ModuleUi = {
 			columns: [
 				"created_at",
 				"wallet_id",
+				"institution_id",
 				"tx_type",
 				"amount_minor",
 				"reference",
 			],
-			filters: ["tx_type"],
+			filters: ["tx_type", "institution_id"],
+			fields: { institution_id: { label: "Terjadi di lembaga" } },
 			search: ["reference"],
 			sort: { field: "created_at", dir: "desc" },
+			read: "FINANCE_READ",
+		},
+		{
+			key: "rekap",
+			table: "mod_wallet_transactions",
+			label: "Rekap antarlembaga",
+			singular: "Rekap",
+			icon: "chart",
+			custom: "wallet/recap",
 			read: "FINANCE_READ",
 		},
 		{
@@ -114,6 +133,8 @@ export const wallet: ModuleUi = {
 			label: "Tabungan",
 			singular: "Tabungan",
 			icon: "piggy",
+			description:
+				"Saldo yang disisihkan dari dompet untuk satu tujuan. Buka tabungan dan pindahkan dana lewat tombol pada dompetnya.",
 			columns: ["name", "wallet_id", "target_minor", "saved_minor"],
 			search: ["name"],
 			read: "FINANCE_READ",
@@ -151,6 +172,9 @@ export const wallet: ModuleUi = {
 			label: "Mandat auto-debit",
 			singular: "Mandat",
 			icon: "repeat",
+			description:
+				"Izin wali agar tagihan dibayar otomatis dari dompet. Beri mandat lewat tombol pada dompetnya.",
+			fields: { guardian_person_id: { ref: "mandate_guardians" } },
 			columns: [
 				"wallet_id",
 				"guardian_person_id",

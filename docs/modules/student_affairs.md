@@ -33,6 +33,7 @@
 | F-01 | Poin pelanggaran/prestasi | Dipindah ke [`discipline`](./discipline.md). | Dipindah | FR-EDU-10 |
 | F-02 | Surat peringatan | Dipindah ke [`discipline`](./discipline.md). | Dipindah | FR-EDU-10 |
 | F-03 | Ekstrakurikuler | Nama unik, pembina (pegawai), catatan jadwal. | Ada | FR-EDU-10 |
+| F-05 | Peserta ekskul | Pembina memilih siswa per semester; hanya peserta yang bisa dinilai (K-107). | Ada | FR-EDU-10 |
 | F-04 | Organisasi siswa | OSIS/OPPM/BEM per periode (unik). | Ada | FR-EDU-10 |
 | F-05 | Anggota ekskul & organisasi | Keanggotaan siswa, jabatan, presensi ekskul. Nilai ekskul diisi lewat tombol **Isi nilai** di layar ini dan masuk ke rapor (`report_cards` F-06). | Sebagian (nilai ekskul Ada; keanggotaan Belum) | — |
 | F-06 | Ambang poin → SP | Total poin melewati ambang memicu SP/panggilan BK. | Belum | — |
@@ -44,6 +45,7 @@
 | Poin | `saf_discipline_points` | — | — |
 | Surat peringatan | `saf_warning_letters` | — | `level` `SP1`/`SP2`/`SP3` |
 | Ekstrakurikuler | `saf_extracurriculars` | unik `(scope_id, name)` | — |
+| Peserta ekskul | `saf_extracurricular_members` | unik `(extracurricular_id, period_id, student_id)` | per semester; ditulis pembina, hanya baca di jalur `/rows` |
 | Organisasi | `saf_student_orgs` | unik `(scope_id, org_type, period_label)` | `org_type` `OSIS`/`OPPM`/`BEM` |
 
 Relasi: poin, SP → `mod_students`; ekskul → `mod_employees` (pembina).
@@ -83,6 +85,8 @@ Semua **Belum**.
 | A-01 | Poin: lihat/catat | login / `AcademicWrite` | `GET`/`POST /discipline/points` | Dipindah ke `discipline` |
 | A-02 | SP: lihat/terbitkan | login / `AcademicWrite` | `GET`/`POST /discipline/warning-letters` | Dipindah ke `discipline` |
 | A-03 | Ekskul: lihat/tambah | login / `AcademicWrite` | `GET /student_affairs/extracurriculars`, `POST /student_affairs/extracurriculars` | Ada (API) |
+| A-05 | Ekskul yang saya bina | `TeachingRead` | `GET /student_affairs/extracurriculars/mine` | Ada |
+| A-06 | **Peserta**: lihat, pilih, keluarkan | `TeachingRead` / `TeachingWrite` dan pembina ekskul itu | `GET /student_affairs/extracurriculars/{id}/members`, `PATCH /student_affairs/extracurriculars/{id}/members` | Ada |
 | A-04 | Organisasi: lihat/tambah | login / `AcademicWrite` | `GET /student_affairs/orgs`, `POST /student_affairs/orgs` | Ada (API) |
 | A-12 | Portal siswa/wali: poin disiplin | `PortalSelf` | `GET /portal/discipline/points` | Dipindah ke `discipline` |
 
@@ -107,6 +111,8 @@ Semua **Belum**.
 
 | ID | Aturan | Penegakan | Status |
 |---|---|---|---|
+| R-06 | Peserta hanya ditulis pembina ekskul; admin hanya melihat. | `EXTRACURRICULAR_COACH_MISSING`, `NOT_EXTRACURRICULAR_COACH` | Ada |
+| R-07 | Peserta yang sudah punya nilai semester itu tidak dapat dikeluarkan. | `EXTRACURRICULAR_MEMBER_GRADED` | Ada |
 | R-05 | Validasi poin, kategori, nama, periode, tanggal. | `SAF_*` | Ada |
 
 ## 12. Hak Akses
@@ -122,8 +128,8 @@ target). Audit gateway. Notifikasi (target): wali — poin/SP anak.
 
 | ID | Gap | Dampak | Prioritas | Tugas terkait |
 |---|---|---|---|---|
-| G-01 | UI staf lanjutan (anggota ekskul/organisasi) belum ada. | Pengelolaan anggota manual. | P2 | T-111 |
-| G-04 | Anggota ekskul/organisasi, ambang poin → SP belum ada. | — | P2 | — |
+| G-01 | UI anggota organisasi siswa belum ada. | Pengelolaan anggota manual. | P2 | T-111 |
+| G-04 | Anggota organisasi, ambang poin → SP belum ada. | — | P2 | — |
 | G-05 | Poin & SP terbaca semua pengguna login. | Privasi siswa. | P1 | §10 standar |
 
 ## Lampiran A — Kondisi Kode (otomatis)
@@ -146,8 +152,8 @@ target). Audit gateway. Notifikasi (target): wali — poin/SP anak.
 | Prasyarat (informasi, tidak ditegakkan) | `students`, `employees` |
 | Peran terkait | — |
 | UI web generik `/modules/student_affairs` | ya |
-| Halaman/layar lain yang memanggil API | — |
-| Jumlah endpoint / tabel | 4 / 2 |
+| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/modules/education/screens/academic/ExtracurricularMembers.svelte`, `frontend/apps/web/src/lib/modules/education/screens/marks/ExtracurricularSheet.svelte` |
+| Jumlah endpoint / tabel | 7 / 3 |
 
 ### A.2 Endpoint
 
@@ -155,6 +161,9 @@ target). Audit gateway. Notifikasi (target): wali — poin/SP anak.
 |---|---|---|---|---|---|---|---|---|
 | GET | `/student_affairs/extracurriculars` | `list_extracurriculars` | staff | AcademicRead | KeysetQuery | halaman `ExtracurricularRow` | — | — |
 | POST | `/student_affairs/extracurriculars` | `create_extracurricular` | staff | AcademicWrite | CreateExtracurricularRequest | `ExtracurricularRow` | gateway | — |
+| GET | `/student_affairs/extracurriculars/mine` | `list_my_extracurriculars` | staff | AcademicRead + TeachingRead | — | daftar `CoachedActivity` | — | — |
+| GET | `/student_affairs/extracurriculars/{id}/members` | `show_extracurricular_members` | staff | AcademicRead + TeachingRead | MemberQuery | `ActivityRoster` | — | — |
+| PATCH | `/student_affairs/extracurriculars/{id}/members` | `save_extracurricular_members` | staff | TeachingWrite | MemberChanges | `ActivityRoster` | gateway | — |
 | GET | `/student_affairs/orgs` | `list_orgs` | staff | AcademicRead | KeysetQuery | halaman `OrgRow` | — | — |
 | POST | `/student_affairs/orgs` | `create_org` | staff | AcademicWrite | CreateOrgRequest | `OrgRow` | gateway | — |
 
@@ -175,6 +184,17 @@ target). Audit gateway. Notifikasi (target): wali — poin/SP anak.
 | `coach_employee_id` | `Option<Uuid>` | tidak | — |
 | `schedule_note` | `Option<String>` | tidak | — |
 
+**`MemberQuery`** — dipakai `GET /student_affairs/extracurriculars/{id}/members`
+
+_Struktur tidak ditemukan di crate (tipe bersama atau alias)._
+
+**`MemberChanges`** — dipakai `PATCH /student_affairs/extracurriculars/{id}/members`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `add` | `Vec<Uuid>` | tidak | — |
+| `remove` | `Vec<Uuid>` | tidak | — |
+
 **`CreateOrgRequest`** — dipakai `POST /student_affairs/orgs`
 
 | Field | Tipe Rust | Wajib | Keterangan |
@@ -185,10 +205,25 @@ target). Audit gateway. Notifikasi (target): wali — poin/SP anak.
 
 ### A.4 DTO response
 
-- **`ExtracurricularRow`**: `id`, `name`, `coach_employee_id`?, `schedule_note`?, `created_at`
+- **`ExtracurricularRow`**: `id`, `name`, `coach_employee_id`?, `schedule_note`?, `coached_by_me`, `created_at`
+- **`CoachedActivity`**: `id`, `name`, `member_count`
 - **`OrgRow`**: `period_id`?, `id`, `name`, `org_type`, `period_label`, `created_at`
 
 ### A.5 Tabel dan kolom
+
+**`saf_extracurricular_members`** — migrasi `20261230000158_report_coordinators_and_members.sql`; RLS: ya; ------------------------------------------------------------------ peserta ekskul
+
+| Kolom | Tipe | Wajib | Default | Nilai yang diizinkan | Rujukan |
+|---|---|---|---|---|---|
+| `id` | `UUID` | ya | gen_random_uuid() | — | — |
+| `scope_type` | `VARCHAR(20)` | ya | — | `FOUNDATION`, `INSTITUTION` | — |
+| `scope_id` | `UUID` | ya | — | — | — |
+| `extracurricular_id` | `UUID` | ya | — | — | — |
+| `student_id` | `UUID` | ya | — | — | `mod_students` |
+| `period_id` | `UUID` | ya | — | — | `edu_academic_periods` |
+| `created_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
+
+Unik: `UNIQUE (extracurricular_id, period_id, student_id)`
 
 **`saf_extracurriculars`** — migrasi `20261209000080_fase4_student_affairs.sql`; RLS: ya
 
@@ -224,6 +259,8 @@ Unik: `UNIQUE (scope_id, org_type, period_label)`
 
 | Dari | Ke | Modul tujuan | Lintas modul |
 |---|---|---|---|
+| `saf_extracurricular_members.student_id` | `mod_students` | `students` | ya |
+| `saf_extracurricular_members.period_id` | `edu_academic_periods` | `academic` | ya |
 | `saf_extracurriculars.coach_employee_id` | `mod_employees` | `employees` | ya |
 | `saf_extracurriculars.person_id` | `core_persons` | `core` | tidak |
 | `rpt_extracurricular_grades.extracurricular_id` (modul `academic`) | `saf_extracurriculars` | `student_affairs` | masuk |
@@ -232,6 +269,9 @@ Unik: `UNIQUE (scope_id, org_type, period_label)`
 
 | Kode | Aturan | Pesan | Endpoint |
 |---|---|---|---|
+| `EXTRACURRICULAR_MEMBERS_INVALID` | — | Kirim 1 sampai 500 perubahan, dan sebut setiap siswa satu kali saja. | PATCH /student_affairs/extracurriculars/{id}/members |
+| `EXTRACURRICULAR_MEMBER_GRADED` | FR-EDU-10 | Sudah punya nilai pada semester ini: {}. Hapus nilainya dulu, baru keluarkan dari peserta. | PATCH /student_affairs/extracurriculars/{id}/members |
+| `REFERENCE_NOT_FOUND` | — | Ada siswa yang tidak ditemukan atau sudah tidak aktif di lembaga ini. | PATCH /student_affairs/extracurriculars/{id}/members |
 | `SAF_COACH_NOT_FOUND` | — | Pembina tidak ditemukan pada ruang kerja ini. | POST /student_affairs/extracurriculars |
 | `SAF_EXTRACURRICULAR_DUPLICATE` | FR-EDU-10 | Nama ekskul sudah ada pada ruang kerja ini. | POST /student_affairs/extracurriculars |
 | `SAF_NAME_INVALID` | FR-EDU-10 | Nama ekskul wajib diisi, maksimal 80 karakter. | POST /student_affairs/extracurriculars; POST /student_affairs/orgs |

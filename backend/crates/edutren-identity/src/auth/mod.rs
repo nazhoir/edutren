@@ -31,6 +31,7 @@ use edutren_shared::{AuditEntry, AuditRecorder};
 pub use edutren_auth::password::{hash_password, verify_password};
 
 pub mod password_reset;
+pub mod person_link;
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct SetupStatusResponse {
@@ -281,6 +282,10 @@ pub fn router() -> Router<AppState> {
         .route("/users", get(list_users).post(invite_user))
         .route("/users/{user_id}/memberships", post(add_membership_role))
         .route("/users/{user_id}/activation", post(reissue_activation))
+        .route(
+            "/users/{user_id}/person",
+            axum::routing::put(person_link::link_person),
+        )
         .route(
             "/memberships/{membership_id}",
             axum::routing::patch(update_membership_role).delete(remove_membership),
@@ -625,7 +630,14 @@ pub struct ManagedUserDto {
     pub is_portal: bool,
     /// Provider the account signs in with when it has no password here.
     pub sso_provider: Option<String>,
+    /// The person whose records the account sees as its own; `null` until linked.
+    pub person_id: Option<Uuid>,
+    pub person_name: Option<String>,
 }
+
+/// Name of the person an account `u` is linked to.
+const LINKED_PERSON: &str =
+    "u.person_id, (SELECT p.full_name FROM core_persons p WHERE p.id = u.person_id) AS person_name";
 
 #[derive(Debug, Default, Deserialize, utoipa::IntoParams)]
 #[serde(default)]
@@ -828,11 +840,11 @@ pub async fn list_users(
     require_roles(&auth, ADMIN_ROLES)?;
     let (scope_type, foundation_id, institution_id) = active_scope(&auth)?;
 
-    let rows = sqlx::query(
+    let rows = sqlx::query(&format!(
         r#"
         SELECT
             u.id AS user_id, m.id AS membership_id, u.full_name, u.nik, u.email,
-            m.role_code, u.is_active, u.sso_provider,
+            m.role_code, u.is_active, u.sso_provider, {LINKED_PERSON},
             m.scope_type IN ('GUARDIAN', 'STUDENT') AS is_portal,
             EXISTS (
                 SELECT 1 FROM core_activation_tokens t
@@ -846,8 +858,8 @@ pub async fn list_users(
           AND ($2::uuid IS NULL OR m.foundation_id = $2)
           AND ($3::uuid IS NULL OR m.institution_id = $3)
         ORDER BY u.full_name ASC, m.created_at ASC, m.id ASC
-        "#,
-    )
+        "#
+    ))
     .bind(&scope_type)
     .bind(foundation_id)
     .bind(institution_id)
@@ -868,6 +880,8 @@ pub async fn list_users(
             has_pending_activation: r.get("has_pending_activation"),
             is_portal: r.get("is_portal"),
             sso_provider: r.get("sso_provider"),
+            person_id: r.get("person_id"),
+            person_name: r.get("person_name"),
         })
         .collect();
 
@@ -1096,9 +1110,10 @@ pub async fn update_membership_role(
     )
     .await?;
 
-    let user = sqlx::query(
-        "SELECT full_name, nik, email, is_active, sso_provider FROM core_users WHERE id = $1",
-    )
+    let user = sqlx::query(&format!(
+        "SELECT u.full_name, u.nik, u.email, u.is_active, u.sso_provider, {LINKED_PERSON}
+         FROM core_users u WHERE u.id = $1"
+    ))
     .bind(user_id)
     .fetch_one(&mut *tx)
     .await?;
@@ -1115,6 +1130,8 @@ pub async fn update_membership_role(
         has_pending_activation: false,
         is_portal: false,
         sso_provider: user.get("sso_provider"),
+        person_id: user.get("person_id"),
+        person_name: user.get("person_name"),
     })))
 }
 
@@ -1145,9 +1162,9 @@ pub async fn add_membership_role(
     // Only members already assigned in this workspace may be given another role.
     // This stops an admin of one foundation from attaching roles to another tenant's users
     // with just a user id.
-    let member = sqlx::query(
+    let member = sqlx::query(&format!(
         r#"
-        SELECT u.full_name, u.nik, u.email, u.is_active, u.sso_provider
+        SELECT u.full_name, u.nik, u.email, u.is_active, u.sso_provider, {LINKED_PERSON}
         FROM core_users u
         WHERE u.id = $1
           AND EXISTS (
@@ -1156,8 +1173,8 @@ pub async fn add_membership_role(
                 AND ($3::uuid IS NULL OR m.foundation_id = $3)
                 AND ($4::uuid IS NULL OR m.institution_id = $4)
           )
-        "#,
-    )
+        "#
+    ))
     .bind(user_id)
     .bind(&scope_type)
     .bind(foundation_id)
@@ -1273,6 +1290,8 @@ pub async fn add_membership_role(
             has_pending_activation,
             is_portal: false,
             sso_provider: member.get("sso_provider"),
+            person_id: member.get("person_id"),
+            person_name: member.get("person_name"),
         })),
     ))
 }

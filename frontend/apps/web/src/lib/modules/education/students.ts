@@ -328,6 +328,7 @@ export const students: ModuleUi = {
 			units: [...NOT_COURSE],
 			columns: [
 				"name",
+				"academic_year_id",
 				"track",
 				"opens_on",
 				"closes_on",
@@ -335,8 +336,17 @@ export const students: ModuleUi = {
 				"form_fee_minor",
 				"status",
 			],
-			filters: ["status", "track"],
+			filters: ["status", "track", "academic_year_id"],
 			...ACADEMIC,
+			intro: "students/admission-page",
+			description:
+				"Tiap gelombang menerima pendaftar untuk satu tahun ajaran, selama tanggal buka sampai tutup.",
+			fields: {
+				academic_year_id: {
+					label: "Tahun ajaran masuk",
+					hint: "Kosongkan untuk memakai tahun ajaran berikutnya setelah tanggal buka.",
+				},
+			},
 			children: [
 				{
 					table: "ppdb_applications",

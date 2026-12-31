@@ -84,6 +84,94 @@
         ]
       }
     },
+    "/api/v1/student_affairs/extracurriculars/mine": {
+      "get": {
+        "operationId": "get_student_affairs_list_my_extracurriculars",
+        "summary": "list my extracurriculars",
+        "tags": [
+          "student_affairs"
+        ],
+        "x-edutren-module": "student_affairs",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "student_affairs.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/student_affairs/extracurriculars/{id}/members": {
+      "get": {
+        "operationId": "get_student_affairs_show_extracurricular_members",
+        "summary": "show extracurricular members",
+        "tags": [
+          "student_affairs"
+        ],
+        "x-edutren-module": "student_affairs",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "student_affairs.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "patch": {
+        "operationId": "patch_student_affairs_save_extracurricular_members",
+        "summary": "save extracurricular members",
+        "tags": [
+          "student_affairs"
+        ],
+        "x-edutren-module": "student_affairs",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "student_affairs.teaching_write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/student_affairs/orgs": {
       "get": {
         "operationId": "get_student_affairs_list_orgs",

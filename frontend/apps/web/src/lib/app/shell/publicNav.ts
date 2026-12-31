@@ -34,9 +34,16 @@ export function isPublicPage(path: string): boolean {
 	);
 }
 
-export function publicNav(publicModules: readonly string[]): PublicNavItem[] {
+/** `admission`: an institution takes applications here, also when its Foundation owns the address. */
+export function publicNav(
+	publicModules: readonly string[],
+	admission = false,
+): PublicNavItem[] {
 	return PUBLIC_NAV.filter(
-		(item) => item.module === null || publicModules.includes(item.module),
+		(item) =>
+			item.module === null ||
+			publicModules.includes(item.module) ||
+			(admission && item.href === "/admission"),
 	);
 }
 

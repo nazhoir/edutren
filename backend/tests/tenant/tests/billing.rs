@@ -256,6 +256,7 @@ async fn pembayaran_ulang_dengan_key_sama_tidak_menggandakan() {
 }
 
 async fn insert_wallet(pool: &PgPool, scope_id: Uuid, person_id: Uuid, balance: i64) -> Uuid {
+    common::insert_school(pool, scope_id).await;
     let id = Uuid::now_v7();
     sqlx::query(
         "INSERT INTO mod_wallets (id, scope_type, scope_id, person_id, person_type, balance_minor)
@@ -297,8 +298,15 @@ async fn auto_debit_wajib_mandat_dan_atomik() {
     let guardian = tenant::scope(bypass(), insert_person(&pool)).await;
     let (wallet, invoice) = tenant::scope(bypass(), async {
         let student = insert_student(&pool, scope).await;
+        let owner = insert_person(&pool).await;
         let invoice = insert_invoice(&pool, scope, student, 60_000).await;
-        (insert_wallet(&pool, scope, student, 100_000).await, invoice)
+        sqlx::query("UPDATE mod_invoices SET person_id = $1 WHERE id = $2")
+            .bind(owner)
+            .bind(invoice)
+            .execute(&pool)
+            .await
+            .expect("pemilik tagihan");
+        (insert_wallet(&pool, scope, owner, 100_000).await, invoice)
     })
     .await;
     let auth = auth_for(scope, user);

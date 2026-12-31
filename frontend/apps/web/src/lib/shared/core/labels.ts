@@ -273,6 +273,7 @@ export const COLUMN_LABELS: Record<string, string> = {
 	highest_education: "Pendidikan tertinggi",
 	holder_name: "Nama pemegang",
 	homeroom_employee_id: "Wali kelas",
+	cocurricular_coordinator_id: "Koordinator kokurikuler",
 	idempotency_key: "Kunci idempotensi",
 	identifier: "Identifier (DOI/No. HKI)",
 	ijazah_no: "Nomor ijazah",

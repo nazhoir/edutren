@@ -99,6 +99,8 @@ export interface ViewConfig {
 	children?: ChildConfig[] | false;
 	/** Custom component that replaces the generic list. */
 	custom?: string;
+	/** Component between the title and the list, e.g. where applicants find the form. */
+	intro?: string;
 	/** Extra custom component on the detail page. */
 	detailPanel?: string;
 	/** A dedicated detail page, a pattern with `{id}` (e.g. `/employees/{id}`). */
@@ -114,6 +116,11 @@ export interface ViewConfig {
 	 * teaches, the lesson going on now first, and accounts that teach nothing only look.
 	 */
 	teacherOnly?: boolean;
+	/**
+	 * Only people the school put in charge fill this in: the route lists what this account is in
+	 * charge of, and `note` is said to accounts with nothing on that list.
+	 */
+	filledBy?: { path: string; note: string };
 	/** Said instead of the usual text when the list is empty. */
 	emptyHint?: string;
 	/** Sensitive data: show an access warning. */

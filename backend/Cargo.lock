@@ -2253,6 +2253,7 @@ dependencies = [
  "edutren-core",
  "edutren-shared",
  "serde",
+ "serde_json",
  "sqlx",
  "uuid",
 ]

@@ -193,6 +193,9 @@ pub struct HostContextDto {
     /// institution and the `students` module is active.
     #[serde(default)]
     pub admission_institution_id: Option<Uuid>,
+    /// Someone takes applications at this address, so the "Pendaftaran" page exists.
+    #[serde(default)]
+    pub admission_available: bool,
 }
 
 pub fn router() -> Router<AppState> {
@@ -281,7 +284,7 @@ type BindingLookup = (
 );
 
 /// Host tanpa port/titik akhir, huruf kecil.
-fn normalize_host(input: &str) -> String {
+pub(crate) fn normalize_host(input: &str) -> String {
     input
         .trim()
         .trim_end_matches('.')
@@ -485,6 +488,7 @@ pub async fn host_context(
         workspace_name: None,
         public_modules: Vec::new(),
         admission_institution_id: None,
+        admission_available: false,
     });
     if host.is_empty() || host.len() > 253 {
         return Ok(Json(unresolvable));
@@ -494,6 +498,10 @@ pub async fn host_context(
         unresolvable.data.brand = crate::branding::sole_workspace_brand(&mut sys_tx).await?;
         let sole = crate::branding::sole_workspace(&mut sys_tx).await?;
         sys_tx.commit().await?;
+        unresolvable.data.admission_available =
+            !crate::public_site::admission_institutions(&state, &host)
+                .await?
+                .is_empty();
         // A school without its own domain still takes applications at the installation's address.
         if let Some((scope_type @ ScopeType::Institution, scope_id)) = sole {
             let tenant = crate::public_site::PublicTenant {
@@ -536,6 +544,9 @@ pub async fn host_context(
         .filter(|tenant| tenant.scope_type == ScopeType::Institution)
         .filter(|_| public_modules.iter().any(|code| code == "students"))
         .map(|tenant| tenant.scope_id);
+    let admission_available = !crate::public_site::admission_institutions(&state, &host)
+        .await?
+        .is_empty();
     Ok(Json(ApiResponse::new(HostContextDto {
         target_type: Some(binding.target_type),
         target_code: binding.target_code,
@@ -545,6 +556,7 @@ pub async fn host_context(
         workspace_name,
         public_modules,
         admission_institution_id,
+        admission_available,
     })))
 }
 

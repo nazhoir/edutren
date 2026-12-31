@@ -4,6 +4,8 @@ import { page } from "$app/state";
 import "../app.css";
 import { session } from "#lib";
 import BrandedPage from "../lib/app/shell/BrandedPage.svelte";
+import { watchIdle } from "../lib/app/shell/idle";
+import MaintenanceBanner from "../lib/app/shell/MaintenanceBanner.svelte";
 import LiveShell from "../lib/app/shell/LiveShell.svelte";
 import { buildStoreNav } from "../lib/app/shell/liveNav";
 import { MODULE_NOT_ENABLED_EVENT } from "../lib/app/shell/moduleSignals";
@@ -17,7 +19,15 @@ import {
 	routeAccess,
 } from "../lib/app/shell/routes";
 import { managesWorkspace, sessionNavInput } from "../lib/app/shell/sessionNav";
-import { hasOwnShell, shellAllowsView, usesAdminShell } from "../lib/app/shell/shell";
+import {
+	hasOwnShell,
+	shellAllowsView,
+	usesAdminShell,
+} from "../lib/app/shell/shell";
+import {
+	TEACHING_FRAME,
+	buildTeachingNav,
+} from "../lib/app/shell/teachingRoom";
 import Logo from "../lib/shared/ui/Logo.svelte";
 import ConfirmHost from "../lib/shared/ui/ConfirmHost.svelte";
 
@@ -39,15 +49,18 @@ const useAdminShell = $derived(
 		enabledModules: session.enabledModules,
 	}),
 );
-/** The shop keeps its own menu on every page, module screens and account pages included. */
+const area = $derived(areaFor(session.workContext));
+/** The shop and the teaching room keep their own menu on every page, module screens included. */
 const frame = $derived(
-	areaFor(session.workContext) === "store"
-		? {
-				areaLabel: "Toko",
-				home: "/store",
-				customNav: buildStoreNav(sessionNavInput()),
-			}
-		: { areaLabel: managesWorkspace() ? "Admin" : "Pegawai" },
+	area === "teacher"
+		? { ...TEACHING_FRAME, customNav: buildTeachingNav(sessionNavInput()) }
+		: area === "store"
+			? {
+					areaLabel: "Toko",
+					home: "/store",
+					customNav: buildStoreNav(sessionNavInput()),
+				}
+			: { areaLabel: managesWorkspace() ? "Admin" : "Pegawai" },
 );
 // Authenticated pages without a sidebar (e.g. the `/onboarding` wizard while there are
 // no modules) still need content padding like LiveShell's `<main>`; without it
@@ -74,6 +87,16 @@ $effect(() => {
 	};
 });
 
+// Sign out after the time without activity the workspace chose.
+$effect(() => {
+	const minutes = session.idleLimitMinutes;
+	if (!session.authenticated || !minutes) return;
+	return watchIdle(minutes, () => {
+		session.ended = true;
+		void session.logout();
+	});
+});
+
 $effect(() => {
 	const current = page.url.pathname;
 	if (!session.hydrated && !hydrating) {
@@ -85,7 +108,9 @@ $effect(() => {
 	const active = session.workContext;
 	if (access === "protected" && !session.authenticated) {
 		// Include the query so the SSO flow does not lose its parameters.
-		void goto(loginHref(current, page.url.search), { replaceState: true });
+		void goto(loginHref(current, page.url.search, session.ended), {
+			replaceState: true,
+		});
 		return;
 	}
 	if (!session.authenticated || session.authFlow) return;
@@ -111,6 +136,7 @@ $effect(() => {
 });
 </script>
 
+<MaintenanceBanner />
 {#if useAdminShell}
 	<LiveShell {...frame}>
 		{#if allowed}

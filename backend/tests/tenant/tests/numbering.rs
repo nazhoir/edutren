@@ -187,7 +187,7 @@ async fn pola_invoice_dari_numbering_menentukan_nomor_faktur_berikutnya() {
     let tok = token(&state, user, scope);
 
     // Before it is set: the default format of the INVOICE subject.
-    let now = chrono::Utc::now();
+    let now = edutren_shared::numbering::indonesian_now();
     let year = chrono::Datelike::year(&now);
     let month = chrono::Datelike::month(&now);
     let mut tx = edutren_core::db::begin_tenant_tx(&pool, None, Some(scope))
@@ -306,7 +306,7 @@ async fn surat_per_jenis_memakai_format_kind_dan_fallback_subjek() {
     assert!(kinds.contains(&Some("UNDANGAN")), "{kinds:?}");
 
     let ctx = PatternContext::default();
-    let year = chrono::Datelike::year(&chrono::Utc::now());
+    let year = chrono::Datelike::year(&edutren_shared::numbering::indonesian_now());
     let mut tx = edutren_core::db::begin_tenant_tx(&pool, None, Some(scope))
         .await
         .unwrap();
@@ -401,9 +401,9 @@ async fn issue_surat_memakai_jenis_dan_subjek_baru_ditolak_tak_dikenal() {
     )
     .await
     .expect("terbit surat");
-    let now = chrono::Utc::now();
+    let now = edutren_shared::numbering::indonesian_now();
     let expected = format!(
-        "UND/{}/{}/001",
+        "UND/{}/{:02}/001",
         chrono::Datelike::year(&now),
         chrono::Datelike::month(&now)
     );

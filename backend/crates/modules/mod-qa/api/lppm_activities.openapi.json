@@ -3,7 +3,7 @@
   "info": {
     "title": "LPPM & Kegiatan API",
     "version": "0.1.0",
-    "description": "Hibah penelitian/PkM, HKI, BKD SISTER, & LPJ kegiatan ke SPMI"
+    "description": "Hibah penelitian/PkM, HKI, ringkasan BKD, & kegiatan kampus sebagai bukti SPMI"
   },
   "servers": [
     {
@@ -22,7 +22,7 @@
   "tags": [
     {
       "name": "lppm_activities",
-      "description": "Hibah penelitian/PkM, HKI, BKD SISTER, & LPJ kegiatan ke SPMI"
+      "description": "Hibah penelitian/PkM, HKI, ringkasan BKD, & kegiatan kampus sebagai bukti SPMI"
     }
   ],
   "paths": {

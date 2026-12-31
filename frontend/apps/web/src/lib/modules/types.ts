@@ -92,8 +92,6 @@ export interface ViewConfig {
 	deleteBlocked?: (row: Row) => string | null;
 	/** What the server deletes along with the row, named in the confirmation. */
 	deletesWith?: string;
-	/** Archiving replaces deleting for master data. */
-	archivable?: boolean;
 	/** Read permission (any one is enough when it is an array). */
 	read?: Permission | Permission[];
 	write?: Permission;

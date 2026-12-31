@@ -50,23 +50,23 @@ Urutan: Modul Inti lalu Plugin, per kategori (sama dengan katalog aplikasi).
 | 2 | GTK | `employees` | Inti | SDM | 33 | 9 | ya | [employees.md](./employees.md) |
 | 3 | Persetujuan | `approvals` | Inti | Tata Kelola | 8 | 4 | ya | [approvals.md](./approvals.md) |
 | 4 | Data Siswa | `students` | Inti | Pendidikan | 24 | 4 | ya | [students.md](./students.md) |
-| 5 | SIAKAD | `academic` | Inti | Pendidikan | 92 | 50 | ya | [academic.md](./academic.md) |
+| 5 | SIAKAD | `academic` | Inti | Pendidikan | 95 | 50 | ya | [academic.md](./academic.md) |
 | 6 | Akuntansi | `accounting` | Plugin | Keuangan | 10 | 6 | ya | [accounting.md](./accounting.md) |
 | 7 | Cicilan & Tunggakan | `installments` | Plugin | Keuangan | 6 | 2 | ya | [installments.md](./installments.md) |
 | 8 | Kartu Non-Tunai & Uang Saku | `cashless_card` | Plugin | Keuangan | 2 | 0 | ya | [cashless_card.md](./cashless_card.md) |
 | 9 | Koperasi & Unit Usaha | `cooperative` | Plugin | Keuangan | 8 | 3 | ya | [cooperative.md](./cooperative.md) |
 | 10 | Pembayaran Online | `payments` | Plugin | Keuangan | 2 | 0 | ya | [payments.md](./payments.md) |
 | 11 | Pengeluaran | `expenses` | Plugin | Keuangan | 4 | 1 | ya | [expenses.md](./expenses.md) |
-| 12 | Tabungan | `wallet` | Plugin | Keuangan | 19 | 5 | ya | [wallet.md](./wallet.md) |
+| 12 | Tabungan | `wallet` | Plugin | Keuangan | 20 | 5 | ya | [wallet.md](./wallet.md) |
 | 13 | ZISWAF & Donasi | `ziswaf` | Plugin | Keuangan | 8 | 3 | ya | [ziswaf.md](./ziswaf.md) |
-| 14 | Anjungan Mandiri | `kiosk` | Plugin | Operasional | 5 | 1 | ya | [kiosk.md](./kiosk.md) |
+| 14 | Anjungan Mandiri | `kiosk` | Plugin | Operasional | 4 | 1 | ya | [kiosk.md](./kiosk.md) |
 | 15 | Antar Jemput | `transport` | Plugin | Operasional | 9 | 4 | ya | [transport.md](./transport.md) |
-| 16 | Aset & Pemeliharaan | `assets` | Plugin | Operasional | 6 | 4 | ya | [assets.md](./assets.md) |
+| 16 | Aset & Pemeliharaan | `assets` | Plugin | Operasional | 8 | 4 | ya | [assets.md](./assets.md) |
 | 17 | Buku Tamu | `front_office` | Plugin | Operasional | 4 | 1 | ya | [front_office.md](./front_office.md) |
 | 18 | Inventaris | `inventory` | Plugin | Operasional | 6 | 3 | ya | [inventory.md](./inventory.md) |
 | 19 | Kasir & Kantin | `pos` | Plugin | Operasional | 51 | 13 | ya | [pos.md](./pos.md) |
 | 20 | Penginapan Tamu | `guest_house` | Plugin | Operasional | 6 | 2 | ya | [guest_house.md](./guest_house.md) |
-| 21 | Toko Online Wali | `parent_shop` | Plugin | Operasional | 9 | 3 | ya | [parent_shop.md](./parent_shop.md) |
+| 21 | Toko Online Wali | `parent_shop` | Plugin | Operasional | 10 | 3 | ya | [parent_shop.md](./parent_shop.md) |
 | 22 | Cuti | `time_off` | Plugin | SDM | 8 | 3 | ya | [time_off.md](./time_off.md) |
 | 23 | Penggajian | `payroll` | Plugin | SDM | 13 | 4 | ya | [payroll.md](./payroll.md) |
 | 24 | Penilaian Kinerja | `appraisals` | Plugin | SDM | 5 | 2 | ya | [appraisals.md](./appraisals.md) |
@@ -76,20 +76,20 @@ Urutan: Modul Inti lalu Plugin, per kategori (sama dengan katalog aplikasi).
 | 28 | Tanda Tangan Elektronik | `sign` | Plugin | Tata Kelola | 14 | 2 | ya | [sign.md](./sign.md) |
 | 29 | Bank Soal & Konten Belajar | `question_bank` | Plugin | Web & Pembelajaran | 4 | 0 | ya | [question_bank.md](./question_bank.md) |
 | 30 | Blog | `blog` | Plugin | Web & Pembelajaran | 5 | 2 | ya | [blog.md](./blog.md) |
-| 31 | LMS | `elearning` | Plugin | Web & Pembelajaran | 16 | 7 | ya | [elearning.md](./elearning.md) |
-| 32 | Ujian CBT | `cbt` | Plugin | Web & Pembelajaran | 23 | 8 | ya | [cbt.md](./cbt.md) |
+| 31 | LMS | `elearning` | Plugin | Web & Pembelajaran | 21 | 7 | ya | [elearning.md](./elearning.md) |
+| 32 | Ujian CBT | `cbt` | Plugin | Web & Pembelajaran | 25 | 8 | ya | [cbt.md](./cbt.md) |
 | 33 | Website | `website` | Plugin | Web & Pembelajaran | 19 | 3 | ya | [website.md](./website.md) |
 | 34 | e-Perpus | `library` | Plugin | Web & Pembelajaran | 11 | 5 | ya | [library.md](./library.md) |
 | 35 | Alumni & Tracer Study | `alumni` | Plugin | Pendidikan | 6 | 2 | ya | [alumni.md](./alumni.md) |
 | 36 | Asrama & Kamar | `boarding` | Plugin | Pendidikan | 20 | 13 | ya | [boarding.md](./boarding.md) |
-| 37 | BK | `counseling` | Plugin | Pendidikan | 46 | 12 | ya | [counseling.md](./counseling.md) |
-| 38 | E-Vote | `evote` | Plugin | Pendidikan | 7 | 3 | ya | [evote.md](./evote.md) |
+| 37 | BK | `counseling` | Plugin | Pendidikan | 48 | 12 | ya | [counseling.md](./counseling.md) |
+| 38 | E-Vote | `evote` | Plugin | Pendidikan | 11 | 4 | ya | [evote.md](./evote.md) |
 | 39 | Industri/DU-DI | `industry` | Plugin | Pendidikan | 10 | 4 | ya | [industry.md](./industry.md) |
 | 40 | Jadwal Pelajaran | `timetable` | Plugin | Pendidikan | 15 | 0 | ya | [timetable.md](./timetable.md) |
 | 41 | Kesehatan Santri | `health` | Plugin | Pendidikan | 2 | 0 | ya | [health.md](./health.md) |
 | 42 | Kesiswaan | `student_affairs` | Plugin | Pendidikan | 7 | 3 | ya | [student_affairs.md](./student_affairs.md) |
 | 43 | Kursus/LKP | `courses` | Plugin | Pendidikan | 24 | 10 | ya | [courses.md](./courses.md) |
-| 44 | Modul Ajar & AI | `teaching_modules` | Plugin | Pendidikan | 7 | 1 | ya | [teaching_modules.md](./teaching_modules.md) |
+| 44 | Modul Ajar | `teaching_modules` | Plugin | Pendidikan | 7 | 1 | ya | [teaching_modules.md](./teaching_modules.md) |
 | 45 | PPDB & PMB Online | `admissions` | Plugin | Pendidikan | 8 | 0 | ya | [admissions.md](./admissions.md) |
 | 46 | Perizinan & Kunjungan | `permits` | Plugin | Pendidikan | 7 | 0 | ya | [permits.md](./permits.md) |
 | 47 | Poin Pelanggaran & Pengasuhan | `discipline` | Plugin | Pendidikan | 7 | 2 | ya | [discipline.md](./discipline.md) |

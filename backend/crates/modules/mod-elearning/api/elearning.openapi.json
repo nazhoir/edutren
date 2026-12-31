@@ -376,6 +376,66 @@
         ]
       }
     },
+    "/api/v1/elearning/quizzes/{id}": {
+      "delete": {
+        "operationId": "delete_elearning_delete_quiz",
+        "summary": "delete quiz",
+        "tags": [
+          "elearning"
+        ],
+        "x-edutren-module": "elearning",
+        "responses": {
+          "204": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "elearning.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/elearning/quizzes/{id}/results": {
+      "get": {
+        "operationId": "get_elearning_quiz_results",
+        "summary": "quiz results",
+        "tags": [
+          "elearning"
+        ],
+        "x-edutren-module": "elearning",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "elearning.teaching_read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/elearning/submissions": {
       "get": {
         "operationId": "get_elearning_list_submissions",
@@ -464,10 +524,100 @@
         ]
       }
     },
+    "/api/v1/portal/elearning/assignments/{id}/submission": {
+      "post": {
+        "operationId": "post_elearning_hand_in",
+        "summary": "hand in",
+        "tags": [
+          "elearning"
+        ],
+        "x-edutren-module": "elearning",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "elearning.portal",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/portal/elearning/courses": {
       "get": {
         "operationId": "get_elearning_portal_courses",
         "summary": "portal courses",
+        "tags": [
+          "elearning"
+        ],
+        "x-edutren-module": "elearning",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "elearning.portal",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/portal/elearning/courses/{id}": {
+      "get": {
+        "operationId": "get_elearning_classroom",
+        "summary": "classroom",
+        "tags": [
+          "elearning"
+        ],
+        "x-edutren-module": "elearning",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "elearning.teaching_read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/portal/elearning/files/{id}/link": {
+      "post": {
+        "operationId": "post_elearning_own_file",
+        "summary": "own file",
         "tags": [
           "elearning"
         ],

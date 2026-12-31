@@ -137,8 +137,8 @@ Bayar Tagihan (ID tagihan).
 | A-21 | Pilih wali pemberi mandat | H-02 | `FinanceRead` | — | `GET /wallet/{id}/mandate-guardians` | Ada |
 | A-22 | Pilih tagihan pemilik dompet | H-02 | `FinanceRead` | — | `GET /wallet/{id}/bills` | Ada |
 | A-23 | Rekap antarlembaga | `/modules/wallet/rekap` | `FinanceRead` | — | `GET /wallet/recap` | Ada |
-| A-15 | Bekukan / aktifkan | H-02 | `FinanceWrite` | ya | target, belum ada di kode: `POST /wallet/{id}/freeze`, `.../unfreeze` | Belum |
-| A-16 | Buka kunci PIN | H-02 | `Manage` | ya | target, belum ada di kode: `POST /wallet/{id}/pin/unlock` | Belum |
+| A-15 | Bekukan / aktifkan | H-02 | peran keuangan | ya: alasan wajib saat membekukan | `POST /wallet/{id}/status` | Ada; mengaktifkan kembali juga membuka kunci PIN |
+| A-16 | Buka kunci PIN | H-02 | peran keuangan | ya | sama dengan A-15 | Ada |
 | A-17 | Riwayat transaksi | H-02 | `FinanceRead` | — | target, belum ada di kode: `GET /wallet/{id}/transactions` | Belum |
 | A-18 | Portal wali/siswa: dompet sendiri | portal | `PortalSelf` | — | `GET /portal/wallet` | identitas dari token; tanpa hash PIN dan sidik jari | API Ada |
 | A-19 | Ekspor daftar dompet (CSV) | H-01 | `FinanceRead` | — | `GET /wallet/export` | UID kartu dimasker; saldo rupiah utuh | API Ada |
@@ -234,7 +234,7 @@ bila nominal di atas ambang (approval).
 | Peran terkait | — |
 | UI web generik `/modules/wallet` | ya |
 | Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/modules/finance/screens/WalletCounter.svelte`, `frontend/apps/web/src/lib/modules/finance/screens/WalletRecap.svelte`, `frontend/apps/web/src/lib/modules/operations/screens/PosCashier.svelte` |
-| Jumlah endpoint / tabel | 19 / 5 |
+| Jumlah endpoint / tabel | 20 / 5 |
 
 ### A.2 Endpoint
 
@@ -248,6 +248,7 @@ bila nominal di atas ambang (approval).
 | GET | `/wallet/recap` | `show_recap` | staff | FinanceRead | RecapQuery | `Recap` | — | — |
 | POST | `/wallet/{id}/topup` | `topup` | staff | peran FINANCE_ROLES | AmountRequest | `WalletRow` | gateway | wajib |
 | POST | `/wallet/{id}/debit` | `debit` | staff | peran FINANCE_ROLES | DebitRequest | `WalletRow` | gateway | wajib |
+| POST | `/wallet/{id}/status` | `set_status` | staff | peran FINANCE_ROLES | WalletStatusRequest | `WalletRow` | gateway | — |
 | POST | `/wallet/{id}/internal-transfer` | `internal_transfer` | staff | peran FINANCE_ROLES | InternalTransferRequest | `Value` | gateway | wajib |
 | GET | `/wallet/{id}/savings` | `list_savings` | staff | FinanceRead | KeysetQuery | halaman `SavingsRow` | — | — |
 | POST | `/wallet/{id}/savings` | `create_savings` | staff | peran FINANCE_ROLES | SavingsRequest | `Value` | gateway | — |
@@ -305,6 +306,13 @@ bila nominal di atas ambang (approval).
 | `card_uid` | `Option<String>` | tidak | — |
 | `fingerprint_template` | `Option<String>` | tidak | — |
 | `pin` | `Option<String>` | tidak | — |
+
+**`WalletStatusRequest`** — dipakai `POST /wallet/{id}/status`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `status` | `String` | ya | — |
+| `reason` | `Option<String>` | tidak | — |
 
 **`InternalTransferRequest`** — dipakai `POST /wallet/{id}/internal-transfer`
 
@@ -471,8 +479,9 @@ Unik: `UNIQUE (scope_id, person_id, person_type)`
 | `WALLET_EXISTS` | — | Dompet untuk orang ini sudah ada. | POST /wallet |
 | `WALLET_FROZEN` | — | Dompet sedang dibekukan. | POST /wallet/{id}/auto-debit; POST /wallet/{id}/debit |
 | `WALLET_GUARDIAN_MISSING` | BR-FIN-02 | Pemilik dompet belum punya wali. Tambahkan wali di data peserta didik dulu. | POST /wallet/{id}/mandates |
-| `WALLET_NOT_FOUND` | — | Dompet tidak ditemukan. | GET /wallet/{id}/bills; GET /wallet/{id}/mandate-guardians; POST /wallet; POST /wallet/{id}/auto-debit; POST /wallet/{id}/debit; POST /wallet/{id}/internal-transfer; POST /wallet/{id}/mandates; POST /wallet/{id}/savings; POST /wallet/{id}/topup |
+| `WALLET_NOT_FOUND` | — | Dompet tidak ditemukan. | GET /wallet/{id}/bills; GET /wallet/{id}/mandate-guardians; POST /wallet; POST /wallet/{id}/auto-debit; POST /wallet/{id}/debit; POST /wallet/{id}/internal-transfer; POST /wallet/{id}/mandates; POST /wallet/{id}/savings; POST /wallet/{id}/status; POST /wallet/{id}/topup |
 | `WALLET_PIN_LOCKED` | — | PIN terkunci karena terlalu banyak percobaan gagal. Hubungi admin. | POST /wallet/{id}/debit |
+| `WALLET_REASON_REQUIRED` | — | Tulis alasan dompet dibekukan. | POST /wallet/{id}/status |
 
 ### A.8 Konfigurasi UI web generik
 

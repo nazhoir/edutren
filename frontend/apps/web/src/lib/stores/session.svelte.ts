@@ -38,6 +38,10 @@ class SessionStore {
 	// Per-screen feature access overrides (`module/table`) for the active role.
 	featureGrants = $state<FeatureGrant[]>([]);
 	isSuperadmin = $state(false);
+	/** Minutes without activity before signing out; null = never. */
+	idleLimitMinutes = $state<number | null>(null);
+	/** The session ended by itself, so the sign-in page can say so. */
+	ended = $state(false);
 	// Web menus of active modules from the server manifest (`/apps/ui`). Used for modules
 	// that have no local screen configuration (`.pmod` packages); empty = not loaded yet.
 	moduleUi = $state<ModuleUi[]>([]);
@@ -103,6 +107,7 @@ class SessionStore {
 			this.authenticated = true;
 			return true;
 		} catch {
+			this.ended = this.authenticated;
 			this.logout();
 			return false;
 		}
@@ -121,6 +126,8 @@ class SessionStore {
 		this.terminology =
 			(me.terminology as Partial<TerminologyDictionary> | undefined) ?? null;
 		this.isSuperadmin = me.is_superadmin;
+		this.idleLimitMinutes = me.idle_limit_minutes ?? null;
+		this.ended = false;
 		this.authenticated = true;
 		void this.loadModuleUi(me);
 	}
@@ -221,6 +228,10 @@ class SessionStore {
 		if (action !== "view" && timetableReadOnly(this.activeContext?.role_code, table))
 			return false;
 		return featureAllows(this.featureGrants, module, table, action);
+	}
+
+	get roleCode(): string | undefined {
+		return this.activeContext?.role_code;
 	}
 
 	/** The active role may only view (and decide) in this module. */

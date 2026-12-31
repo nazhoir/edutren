@@ -6,7 +6,7 @@ export const dapodikEmis: ModuleUi = {
 	label: "Konektor Dapodik & EMIS",
 	icon: "refresh",
 	description:
-		"Tahap rencana: pengaturan penyamaan data siswa, GTK, dan rombel dengan Dapodik dan EMIS. Sinkronisasi belum tersambung.",
+		"Penyamaan data siswa, GTK, dan rombel dengan Dapodik dan EMIS. Sambungannya masih disiapkan.",
 	units: [...SCHOOLS],
 	views: [
 		{

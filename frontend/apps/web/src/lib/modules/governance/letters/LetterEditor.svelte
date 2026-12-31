@@ -68,7 +68,7 @@ interface RefUser {
 	hint?: string | null;
 }
 
-const { code = "letters" }: { code?: string; viewKey?: string; portal?: boolean } = $props();
+const { code = "letters" }: { code?: string; viewKey?: string } = $props();
 
 const roleCan = (needed: string) =>
 	session.isSuperadmin || session.permissions.length === 0 || session.permissions.includes(needed);
@@ -1601,7 +1601,7 @@ function userNameById(uid?: string): string {
 							<p class="text-xs font-semibold text-slate-800">Status dokumen</p>
 							<div class="flex flex-wrap gap-1.5">
 								{#if status === "DRAFT"}<Button size="sm" onclick={() => changeStatus("PENDING")}>Minta persetujuan</Button><Button size="sm" onclick={() => changeStatus("FINAL")}>Tandai final</Button>{/if}
-								{#if canApprove && (status === "PENDING" || status === "FINAL")}<Button size="sm" onclick={() => changeStatus("APPROVED")}>Setujui</Button>{/if}
+								{#if canApprove && !signDocumentId && (status === "PENDING" || status === "FINAL")}<Button size="sm" onclick={() => changeStatus("APPROVED")}>Setujui</Button>{/if}
 								{#if canApprove && (status === "SIGNED" || status === "APPROVED" || status === "FINAL")}<Button size="sm" onclick={() => changeStatus("PUBLISHED")}>Terbitkan</Button>{/if}
 								{#if status !== "CANCELLED" && status !== "REVOKED" && !signDocumentId}
 									<Button size="sm" onclick={() => (cancelDialog = true)}>Batalkan</Button>

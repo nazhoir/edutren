@@ -9,7 +9,7 @@ import {
 	mayRead,
 	maySave,
 	type Rights,
-	writePermission,
+	writePermissions,
 } from "./writeAccess";
 
 const role = (...permissions: string[]): Rights => ({
@@ -68,7 +68,7 @@ describe("siapa yang boleh menyimpan", () => {
 					expect(`${method} ${table}: ${endpoint}`).toBe(
 						`${method} ${table}: ${endpointForTable(table)}`,
 					);
-					expect(maySave(rights, table, endpoint)).toBe(true);
+					expect(maySave(rights, table, endpoint, method), `${method} ${table}`).toBe(true);
 				}
 	});
 
@@ -76,7 +76,7 @@ describe("siapa yang boleh menyimpan", () => {
 		for (const table of ["pos_products", "pos_outlets"])
 			for (const method of ["post", "patch"] as const)
 				expect(
-					maySave(STORE, table, writeEndpointForTable(table, "pos", method)),
+					maySave(STORE, table, writeEndpointForTable(table, "pos", method), method),
 					`${method} ${table}`,
 				).toBe(true);
 		const cashier = role("STORE_SELL", "SELF_SERVICE");
@@ -97,13 +97,22 @@ describe("siapa yang boleh menyimpan", () => {
 		).toBe(false);
 	});
 
-	test("data induk dan jalur umum tetap milik pengelola", () => {
+	test("data induk tetap milik pengelola, jalur umum mengikuti petugasnya", () => {
 		expect(
-			writePermission("mod_students", endpointForTable("mod_students")),
-		).toBe("MANAGE");
-		expect(
-			writePermission("bk_cases", "/api/v1/rows/counseling/bk_cases"),
-		).toBe("MANAGE");
+			maySave(
+				{ ...TEACHER, roleCode: "TEACHER" },
+				"mod_students",
+				endpointForTable("mod_students"),
+			),
+		).toBe(false);
+		const rows = "/api/v1/rows/accounting/mod_accounts/{id}";
+		expect(writePermissions("mod_accounts", rows, "patch")).toEqual([
+			"FINANCE_WRITE",
+		]);
+		expect(maySave(role("FINANCE_WRITE"), "mod_accounts", rows, "patch")).toBe(
+			true,
+		);
+		expect(maySave(TEACHER, "mod_accounts", rows, "patch")).toBe(false);
 	});
 
 	test("izin yang belum dimuat tidak menyembunyikan tombol", () => {
@@ -228,7 +237,7 @@ describe("tab pada halaman rincian", () => {
 	test("tab yang bisa diubah punya formulir tambah dan ubah", () => {
 		expect(editable.length).toBeGreaterThanOrEqual(8);
 		for (const { child, module } of editable)
-			for (const method of ["post", "patch"] as const) {
+			for (const method of child.create ? (["post", "patch"] as const) : (["patch"] as const)) {
 				const form = childForm(child, module, null, method);
 				expect(`${child.table} ${form?.view.table}`).toBe(
 					`${child.table} ${childView(child, module).table}`,

@@ -853,7 +853,7 @@ pub async fn update(
             ));
         }
     }
-    let today = chrono::Utc::now().date_naive();
+    let today = edutren_core::input::today();
     if let Some(enrolled_on) = req.enrolled_on.as_ref().and_then(|value| value.as_deref()) {
         let enrolled_on = enrolled_on.trim();
         if !enrolled_on.is_empty() {
@@ -1069,7 +1069,7 @@ pub async fn change_status(
             }],
         ));
     }
-    let today = chrono::Utc::now().date_naive();
+    let today = edutren_core::input::today();
     let effective_on = match req.effective_on.as_deref().map(str::trim) {
         Some("") | None => today,
         Some(value) => {

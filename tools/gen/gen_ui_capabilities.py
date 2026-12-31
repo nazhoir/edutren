@@ -330,6 +330,43 @@ def main():
         r'\(\s*"([a-z0-9_]+)",\s*&\[([^\]]*)\],\s*"t\.status IN \(([^)]*)\)",\s*"([^"]*)"',
         const_body('EDITABLE_WHILE'),
     )
+    delete_locks = re.findall(
+        r'\(\s*"([a-z0-9_]+)",\s*"t\.status IN \(([^)]*)\)",\s*"([^"]*)"',
+        const_body('DELETABLE_WHILE'),
+    )
+    # The status steps of plain records (`status_steps.rs`): module, permissions, and next statuses.
+    steps_src = read(os.path.join(ROOT, 'edutren-core', 'src', 'status_steps.rs'))
+    shared_steps = {
+        name: body for name, body in re.findall(r'const (\w+): &\[\(&str, &\[&str\]\)\] = &\[(.*?)\];', steps_src, re.S)
+    }
+    status_steps = []
+    for entry in re.findall(r'\n    StatusSteps \{\n(.*?)\n    \},', steps_src, re.S):
+        steps = entry.split('steps:', 1)[1]
+        steps = shared_steps.get(steps.strip().rstrip(','), steps)
+        status_steps.append((
+            re.search(r'table: "(\w+)"', entry).group(1),
+            re.search(r'module: "(\w+)"', entry).group(1),
+            sorted(screaming(one) for one in re.findall(r'Permission::(\w+)', entry)),
+            [
+                (first, re.findall(r'"([A-Z_]+)"', rest))
+                for first, rest in re.findall(r'\(\s*"([A-Z_]+)",\s*&\[([^\]]*)\]', steps)
+            ],
+        ))
+    # Who besides the admin uses the generic path (`row_grants.rs`).
+    grants_src = read(os.path.join(ROOT, 'edutren-core', 'src', 'row_grants.rs'))
+    row_grants = {}
+    for entry in re.findall(r'\n    RowGrant \{\n(.*?)\n    \},', grants_src, re.S):
+        module = re.search(r'module: "(\w+)"', entry).group(1)
+        listed = lambda name: [
+            screaming(one)
+            for one in re.findall(r'Permission::(\w+)', re.search(rf'{name}: &\[(.*?)\]', entry, re.S).group(1))
+        ]
+        for table in re.findall(r'"(\w+)"', re.search(r'tables: &\[(.*?)\]', entry, re.S).group(1)):
+            if (module, table) not in writable | readable_only:
+                raise SystemExit(f'row_grants.rs: {module}/{table} is not a generic table')
+            if listed('write') and (module, table) not in writable:
+                raise SystemExit(f'row_grants.rs: {module}/{table} cannot be written')
+            row_grants[table] = (listed('read'), listed('write'), 'office: true' in entry)
     generic = sorted(writable | readable_only)
 
     with open(OUT, 'w', encoding='utf8') as f:
@@ -455,6 +492,27 @@ def main():
             cols = ', '.join(f'"{c}"' for c in re.findall(r'"([a-z0-9_]+)"', names))
             kept = ', '.join(f'"{v}"' for v in re.findall(r"'([A-Z_]+)'", statuses))
             f.write(f'\t{table}: {{\n\t\tcolumns: [{cols}],\n\t\tstatuses: [{kept}],\n\t\tmessage: "{message}",\n\t}},\n')
+        f.write('};\n')
+        f.write('\n/** Statuses in which a row may be deleted, and what to say otherwise. */\n')
+        f.write('export const GENERIC_DELETE_LOCKS: Record<\n\tstring,\n\t{ statuses: readonly string[]; message: string }\n> = {\n')
+        for table, statuses, message in sorted(delete_locks):
+            kept = ', '.join(f'"{v}"' for v in re.findall(r"'([A-Z_]+)'", statuses))
+            f.write(f'\t{table}: {{ statuses: [{kept}], message: "{message}" }},\n')
+        f.write('};\n')
+        f.write('\n/** Records whose status is changed with `POST /rows/{module}/{table}/{id}/status`: from each status to the next ones. */\n')
+        f.write('export const STATUS_STEPS: Record<\n\tstring,\n\t{\n\t\tmodule: string;\n\t\tpermissions: readonly string[];\n\t\tsteps: Record<string, readonly string[]>;\n\t}\n> = {\n')
+        for table, module, permissions, steps in sorted(status_steps):
+            names = ', '.join(f'"{one}"' for one in permissions)
+            f.write(f'\t{table}: {{\n\t\tmodule: "{module}",\n\t\tpermissions: [{names}],\n\t\tsteps: {{\n')
+            for first, rest in steps:
+                f.write(f'\t\t\t{first}: [' + ', '.join(f'"{one}"' for one in rest) + '],\n')
+            f.write('\t\t},\n\t},\n')
+        f.write('};\n')
+        f.write('\n/** Who besides the admin reads and writes a generic path table; `office` leaves out teachers. */\n')
+        f.write('export const GENERIC_GRANTS: Record<\n\tstring,\n\t{ read: readonly string[]; write: readonly string[]; office: boolean }\n> = {\n')
+        for table, (may_read, may_write, office) in sorted(row_grants.items()):
+            quoted = lambda names: ', '.join(f'"{one}"' for one in names)
+            f.write(f'\t{table}: {{ read: [{quoted(may_read)}], write: [{quoted(may_write)}], office: {str(office).lower()} }},\n')
         f.write('};\n')
         f.write('\n/** All tables readable through the generic path `/api/v1/rows`. */\n')
         f.write('export const GENERIC_READABLE_TABLES: Record<string, string> = {\n')

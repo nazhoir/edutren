@@ -39,7 +39,7 @@ import {
 	TEXT_MAX,
 } from "./design";
 
-const { code = "id_cards" }: { code?: string; viewKey?: string; portal?: boolean } = $props();
+const { code = "id_cards" }: { code?: string; viewKey?: string } = $props();
 
 interface Template {
 	id: string;

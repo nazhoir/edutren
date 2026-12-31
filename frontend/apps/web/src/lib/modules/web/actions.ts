@@ -28,6 +28,34 @@ export const WEB_ACTIONS: Record<string, RowAction[]> = {
 			],
 		},
 	],
+	lms_quizzes: [
+		{
+			table: "lms_quizzes",
+			key: "results",
+			label: "Hasil kuis",
+			statusAction: false,
+			tone: "neutral",
+			statusColumn: "status",
+			hideWhen: (row) => !row.cbt_session_id,
+			request: { method: "get", path: "/api/v1/elearning/quizzes/{id}/results" },
+			dialog: () => import("./screens/QuizResults.svelte"),
+			fields: [],
+		},
+		{
+			table: "lms_quizzes",
+			key: "delete",
+			label: "Hapus kuis",
+			statusAction: false,
+			tone: "danger",
+			statusColumn: "status",
+			hideWhen: (row) => !row.cbt_session_id,
+			confirm:
+				"Kuis hilang dari kelas siswa. Kuis yang sudah dikerjakan tidak bisa dihapus.",
+			successMessage: "Kuis dihapus.",
+			request: { method: "delete", path: "/api/v1/elearning/quizzes/{id}" },
+			fields: [],
+		},
+	],
 	lms_submissions: [
 		{
 			table: "lms_submissions",
@@ -42,6 +70,7 @@ export const WEB_ACTIONS: Record<string, RowAction[]> = {
 				method: "patch",
 				path: "/api/v1/elearning/submissions/{id}/grade",
 			},
+			dialog: () => import("./screens/GradeSubmission.svelte"),
 			fields: [
 				{
 					name: "score",
@@ -82,17 +111,6 @@ export const WEB_ACTIONS: Record<string, RowAction[]> = {
 					kind: "text",
 					required: false,
 					placeholder: "Contoh: Lab Komputer 1",
-				},
-				{
-					name: "mode",
-					label: "Mode ujian",
-					kind: "radio",
-					required: true,
-					options: [
-						{ value: "ONLINE", label: "Daring (Online)" },
-						{ value: "LAN_SYNC", label: "LAN Sync" },
-					],
-					initial: () => "ONLINE",
 				},
 			],
 		},

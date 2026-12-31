@@ -20,6 +20,8 @@
 
 ## 2. Tujuan dan Ruang Lingkup
 
+> **Belum tersedia.** Layanan luarnya belum tersambung. Modul tampil di Katalog Modul dengan keterangan itu dan tidak dapat dipasang (`ModuleCode::not_ready`, K-121).
+
 **Tujuan.** Mengirim kabar tagihan, presensi, izin, dan pengumuman ke WhatsApp wali (tahap rencana).
 
 **Termasuk.** Status modul, pengaturan, templat pesan per peristiwa, kirim uji.

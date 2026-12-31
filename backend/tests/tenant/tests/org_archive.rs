@@ -225,7 +225,7 @@ async fn arsip_diekspor_lalu_diimpor_ke_instalasi_mandiri_baru() {
         .ok()
         .and_then(|raw| target_url(&raw))
         .unwrap_or_else(|| url.clone());
-    let migrate_pool = create_pg_pool(&migrate_url, 1)
+    let migrate_pool = edutren_core::db::create_migration_pool(&migrate_url)
         .await
         .expect("koneksi migrasi target");
     sqlx::migrate!("../../migrations")

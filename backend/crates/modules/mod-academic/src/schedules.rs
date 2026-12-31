@@ -1,6 +1,7 @@
 //! Lesson schedules and teacher substitutions.
 
 use super::*;
+use edutren_core::people;
 
 /// Like [`scoped_exists`], and also finds basic data an institution inherits from its
 /// foundation (K-60: semesters, subjects).
@@ -643,6 +644,7 @@ pub async fn create_substitution(
     .bind(scope_id)
     .fetch_optional(&mut *tx)
     .await?;
+    let absent = lesson.as_ref().and_then(|lesson| lesson.employee_id);
     if let Some(lesson) = lesson {
         if !lesson.held.unwrap_or(false) {
             return Err(AppError::bad_request(
@@ -694,6 +696,37 @@ pub async fn create_substitution(
             Some("FR-EDU-05"),
             "Guru pengganti untuk tanggal tersebut sudah ditetapkan.",
         ));
+    }
+
+    if let Some(teacher) = absent {
+        let needs =
+            people::open_substitute_needs(&mut *tx, scope_type, scope_id, teacher, substitute_date)
+                .await?;
+        for (need, from, to) in needs {
+            let uncovered: bool = sqlx::query_scalar(
+                r#"
+                SELECT EXISTS (
+                    SELECT 1 FROM generate_series($2::date, $3::date, interval '1 day') AS g(day)
+                    JOIN m_academic.edu_schedules s ON s.employee_id = $1
+                    JOIN m_academic.edu_academic_periods p ON p.id = s.period_id
+                        AND g.day::date BETWEEN p.starts_on AND p.ends_on
+                    WHERE edu_schedule_matches_date(
+                            g.day::date, s.day_of_week, s.schedule_mode, s.cycle_length,
+                            s.active_weeks, s.cycle_anchor_date, s.specific_dates, p.starts_on)
+                      AND NOT EXISTS (
+                            SELECT 1 FROM m_academic.edu_schedule_substitutions sub
+                            WHERE sub.schedule_id = s.id AND sub.substitute_date = g.day::date))
+                "#,
+            )
+            .bind(teacher)
+            .bind(from)
+            .bind(to)
+            .fetch_one(&mut *tx)
+            .await?;
+            if !uncovered {
+                people::substitute_need_met(&mut *tx, need).await?;
+            }
+        }
     }
 
     let row = sqlx::query_as::<_, SubstitutionRow>(

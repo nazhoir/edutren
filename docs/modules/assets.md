@@ -81,8 +81,8 @@ massal: cetak label QR, ekspor. Kondisi kode: kolom kode, nama, nilai (sen), sta
 | FM-01 Tambah aset | `POST /assets` | Kode (`asset_code`; ya), Nama (ya), Nilai perolehan (`purchase_minor`, `MoneyInput`; ya), Umur manfaat bulan (`useful_life_months`; ya), Tanggal perolehan (`acquired_at`, tanggal; ya), Kategori/lokasi (target) | `ASSET_INCOMPLETE`, `INVALID_DATE`, `ASSET_CODE_EXISTS` | Ada |
 | FM-02 Laporkan kerusakan | `POST /assets/{id}/tickets` | Catatan (`note`, area teks; ya), Foto (target) | `NOTE_REQUIRED` | Ada |
 | FM-03 Pinjamkan | `POST /assets/{id}/loans` | Peminjam (`borrower`; ya; target picker orang), Tenggat (`due_at`, tanggal; ya) | `BORROWER_REQUIRED`, `INVALID_DATE`, `ASSET_DISPOSED` | Ada (peminjam teks) |
-| FM-04 Ubah tiket (target) | `PATCH /assets/tickets/{id}` | Status, catatan penanganan, biaya | transisi valid | Belum |
-| FM-05 Hapus aset (target) | `POST /assets/{id}/dispose` | Alasan, tanggal, nilai jual | aset tidak dipinjam | Belum |
+| FM-04 Proses tiket | `POST /assets/tickets/{id}/status` | Status (`OPEN`, `IN_PROGRESS`, `CLOSED`) | `ASSET_TICKET_NOT_FOUND`, `ASSET_DISPOSED` | Ada |
+| FM-05 Hapuskan aset | `POST /assets/{id}/dispose` | Alasan (`reason`; ya) | `ASSET_ON_LOAN`, `ASSET_DISPOSED` | Ada |
 
 ## 7. Tombol dan Aksi
 
@@ -95,8 +95,8 @@ massal: cetak label QR, ekspor. Kondisi kode: kolom kode, nama, nilai (sen), sta
 | A-05 | Pinjamkan | `FinanceWrite` | — | `POST /assets/{id}/loans` | Ada |
 | A-06 | Kembalikan | `FinanceWrite` | ya | `POST /assets/loans/{id}/return` | Ada (API) |
 | A-07 | Ubah aset | `FinanceWrite` | — | target `PATCH /assets/{id}` | Belum |
-| A-08 | Proses tiket (mulai/selesai) | `FinanceWrite` | — | target `PATCH /assets/tickets/{id}` | Belum |
-| A-09 | Hapus aset (disposal) | `FinanceWrite` + approval | ya | target, belum ada di kode: `POST /assets/{id}/dispose` | Belum |
+| A-08 | Proses tiket (kerjakan/selesai) | `FinanceWrite` atau `AssetManage` | — | `POST /assets/tickets/{id}/status` | Ada; aset kembali siap pakai setelah tiket terakhirnya selesai |
+| A-09 | Hapuskan aset (disposal) | `FinanceWrite` atau `AssetManage` | ya: alasan wajib | `POST /assets/{id}/dispose` | Ada; ditolak selama aset dipinjam |
 | A-10 | Cetak label QR | `FinanceRead` | — | target, belum ada di kode: `GET /assets/{id}/label` | Belum |
 
 ## 8. Operasi Massal
@@ -171,18 +171,20 @@ Target: laporan kerusakan oleh semua staf (`SelfService`), penanganan oleh sarpr
 | Peran terkait | `FACILITY` (Staf Sarana Prasarana) |
 | UI web generik `/modules/assets` | ya |
 | Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/app/panels/SmartDetailPanel.svelte` |
-| Jumlah endpoint / tabel | 6 / 4 |
+| Jumlah endpoint / tabel | 8 / 4 |
 
 ### A.2 Endpoint
 
 | Method | Path | Handler | Audiens | Guard | Request | Response | Audit | Idempotency |
 |---|---|---|---|---|---|---|---|---|
 | GET | `/assets` | `list` | staff | AssetManage + FinanceRead | KeysetQuery | halaman `AssetRow` | — | — |
-| POST | `/assets` | `create_asset` | staff | FinanceWrite | CreateRequest | `AssetRow` | gateway | — |
+| POST | `/assets` | `create_asset` | staff | AssetManage atau FinanceWrite | CreateRequest | `AssetRow` | domain + gateway | — |
 | GET | `/assets/{id}/depreciation` | `depreciation` | staff | AssetManage + FinanceRead | path:Uuid | `Value` | — | — |
-| POST | `/assets/{id}/tickets` | `create_ticket` | staff | FinanceWrite | TicketRequest | `Value` | gateway | — |
-| POST | `/assets/{id}/loans` | `create_loan` | staff | FinanceWrite | LoanRequest | `Value` | gateway | — |
-| POST | `/assets/loans/{id}/return` | `return_loan` | staff | FinanceWrite | path:Uuid | `Value` | gateway | — |
+| POST | `/assets/{id}/tickets` | `create_ticket` | staff | AssetManage atau FinanceWrite | TicketRequest | `Value` | domain + gateway | — |
+| POST | `/assets/{id}/loans` | `create_loan` | staff | AssetManage atau FinanceWrite | LoanRequest | `Value` | domain + gateway | — |
+| POST | `/assets/{id}/dispose` | `dispose_asset` | staff | AssetManage atau FinanceWrite | DisposeRequest | `Value` | domain + gateway | — |
+| POST | `/assets/tickets/{id}/status` | `set_ticket_status` | staff | AssetManage atau FinanceWrite | TicketStatusRequest | `Value` | domain + gateway | — |
+| POST | `/assets/loans/{id}/return` | `return_loan` | staff | AssetManage atau FinanceWrite | path:Uuid | `Value` | domain + gateway | — |
 
 ### A.3 DTO request
 
@@ -215,6 +217,18 @@ Target: laporan kerusakan oleh semua staf (`SelfService`), penanganan oleh sarpr
 |---|---|---|---|
 | `borrower` | `String` | ya | — |
 | `due_at` | `String` | ya | — |
+
+**`DisposeRequest`** — dipakai `POST /assets/{id}/dispose`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `reason` | `String` | ya | — |
+
+**`TicketStatusRequest`** — dipakai `POST /assets/tickets/{id}/status`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `status` | `String` | ya | — |
 
 ### A.4 DTO response
 
@@ -285,13 +299,15 @@ Unik: `UNIQUE (scope_id, asset_code)`
 | Kode | Aturan | Pesan | Endpoint |
 |---|---|---|---|
 | `ASSET_CODE_EXISTS` | — | Kode aset sudah ada. | POST /assets |
-| `ASSET_DISPOSED` | — | Aset sudah dihapus. | POST /assets/{id}/loans |
+| `ASSET_DAMAGED` | — | Aset ini masih rusak. Tutup tiket kerusakannya sebelum dipinjamkan. | POST /assets/{id}/loans |
+| `ASSET_DISPOSED` | — | Aset ini sudah dihapuskan dari daftar. | POST /assets/tickets/{id}/status; POST /assets/{id}/dispose; POST /assets/{id}/loans; POST /assets/{id}/tickets |
 | `ASSET_INCOMPLETE` | — | Kode, nama, nilai, dan umur pakai aset wajib valid. | POST /assets |
-| `ASSET_NOT_FOUND` | — | Aset tidak ditemukan. | GET /assets/{id}/depreciation; POST /assets; POST /assets/{id}/loans; POST /assets/{id}/tickets |
-| `BORROWER_REQUIRED` | — | Peminjam wajib diisi. | POST /assets/{id}/loans |
+| `ASSET_LOAN_DUE_PAST` | — | Jatuh tempo kembali tidak boleh sebelum hari ini. | POST /assets/{id}/loans |
+| `ASSET_NOT_FOUND` | — | Aset tidak ditemukan. | GET /assets/{id}/depreciation; POST /assets; POST /assets/tickets/{id}/status; POST /assets/{id}/dispose; POST /assets/{id}/loans; POST /assets/{id}/tickets |
+| `ASSET_ON_LOAN` | — | Aset ini masih dipinjam {holder}. Catat pengembaliannya dulu. | POST /assets/{id}/dispose; POST /assets/{id}/loans |
+| `ASSET_TICKET_NOT_FOUND` | — | Tiket tidak ditemukan. | POST /assets/tickets/{id}/status |
 | `INVALID_DATE` | — | Tanggal harus YYYY-MM-DD. | POST /assets; POST /assets/{id}/loans |
-| `LOAN_NOT_FOUND` | — | Peminjaman tidak ditemukan. | POST /assets/loans/{id}/return |
-| `NOTE_REQUIRED` | — | Catatan kerusakan wajib diisi. | POST /assets/{id}/tickets |
+| `LOAN_NOT_FOUND` | — | Peminjaman tidak ditemukan atau sudah dikembalikan. | POST /assets/loans/{id}/return |
 
 ### A.8 Konfigurasi UI web generik
 

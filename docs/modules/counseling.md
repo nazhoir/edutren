@@ -49,7 +49,7 @@ asesmen, kunjungan rumah, surat panggilan, tampilan wali kelas (status saja), st
 | F-17 | Kontrak perilaku | Komitmen, tanggal, tanggal tinjau; terpenuhi atau dilanggar. | Ada | K-79 |
 | F-18 | Layanan klasikal | Rombel, tanggal, topik, metode, konselor, evaluasi; ditandai selesai. | Ada | K-79 |
 | F-19 | Catatan anekdotal | Situasi dan perilaku yang diamati, pengamat. | Ada | K-79 |
-| F-13 | Ubah kasus & tindak lanjut | Ubah status/tingkat; catatan tindak lanjut berkala. | Belum | — |
+| F-13 | Ubah kasus | Ubah status, tingkat, ringkasan, dan berbagi ke wali oleh konselor penanggung jawab. Tindak lanjut dicatat sebagai sesi pada kasus itu. | Ada | K-121 |
 | F-14 | Booking sesi oleh siswa | Siswa meminta jadwal konseling dari portal. | Belum | T-112 |
 | F-15 | Pemicu otomatis | Peringatan presensi/disiplin/penurunan nilai membuat sesi REQUESTED. | Belum (sumber tersedia, pemicu tidak) | — |
 
@@ -96,7 +96,7 @@ program lewat `POST /counseling/programs`.
 
 ## 5. Halaman dan UI
 
-Semua **Belum**.
+Layar staf ada di `/modules/counseling`; tabel di bawah adalah rancangan awalnya.
 
 | ID | Rute web | Jenis | Izin lihat |
 |---|---|---|---|
@@ -146,10 +146,11 @@ Semua **Belum**.
 | A-10 | Kunjungan rumah | `CounselingRead` / `CounselingWrite` | `GET /counseling/home-visits`, `POST /counseling/home-visits` | Ada (API) |
 | A-11 | Panggilan orang tua | `CounselingRead` / `CounselingWrite` | `GET /counseling/summons`, `POST /counseling/summons` | Ada (API) |
 | A-12 | Portal wali: kasus & sesi | `PortalSelf` | `GET /portal/counseling/cases`, `GET /portal/counseling/sessions` | Ada (API) |
-| A-13 | Ubah kasus / tambah tindak lanjut | konselor penanggung jawab | target, belum ada di kode: `PATCH /counseling/cases/{id}`, `POST /counseling/cases/{id}/notes` | Belum |
+| A-13 | Ubah kasus | konselor penanggung jawab | `PATCH /counseling/cases/{id}` | Ada |
 | A-14 | Cabut akses | konselor/koordinator | target, belum ada di kode: `DELETE /counseling/cases/{id}/access/{user_id}` | Belum |
 | A-15 | Cetak surat panggilan | `CounselingRead` | target PDF lewat `letters`/`sign` | Belum |
 | A-16 | Permintaan konseling (siswa/wali) | `PortalSelf` | `GET /portal/counseling/requests`, `POST /portal/counseling/requests` | Ada |
+| A-17 | Ubah status kasus (Terbuka, Dipantau, Ditutup) | konselor penanggung jawab/koordinator | `POST /counseling/cases/{id}/status` | Ada |
 
 ### 7.1 Endpoint dari router gabungan
 
@@ -186,7 +187,7 @@ Ekspor data kasus beridentitas **Tidak boleh** (kerahasiaan K-19).
 | Entitas | Create | Read daftar | Read detail | Update | Hapus/Arsip |
 |---|---|---|---|---|---|
 | Sesi | Ada | Ada | — | status Ada | **Tidak boleh** |
-| Kasus | Ada | Ada (tersaring) | Ada | Belum | **Tidak boleh** (catatan sensitif) |
+| Kasus | Ada | Ada (tersaring) | Ada | Ada | **Tidak boleh** (catatan sensitif) |
 | Akses kasus | Ada | dalam detail (Belum endpoint daftar) | — | perbarui kedaluwarsa (upsert) Ada | cabut Belum |
 | Asesmen, kunjungan, panggilan | Ada | Ada | — | Belum | Tidak boleh |
 | Rujukan | Ada | Ada | Ada | Ada (selain `CLOSED`) | hapus hanya `OPEN` |
@@ -197,7 +198,7 @@ Ekspor data kasus beridentitas **Tidak boleh** (kerahasiaan K-19).
 ## 10. Alur Status
 
 Sesi: `REQUESTED → SCHEDULED → DONE`, `REQUESTED/SCHEDULED → CANCELLED`. Kasus: `OPEN → MONITORING → CLOSED`
-(ubah status Belum). Rujukan: `OPEN → IN_PROGRESS → CLOSED`, dapat dibuka lagi. Kontrak: `ACTIVE → FULFILLED | BROKEN`, dapat
+(ubah status lewat `PATCH /counseling/cases/{id}`). Rujukan: `OPEN → IN_PROGRESS → CLOSED`, dapat dibuka lagi. Kontrak: `ACTIVE → FULFILLED | BROKEN`, dapat
 diaktifkan lagi. Layanan klasikal: `PLANNED → DONE`, dapat dikembalikan.
 
 ## 11. Aturan Bisnis dan Validasi
@@ -260,7 +261,7 @@ baru ditugaskan.
 | Peran terkait | `COUNSELOR` (Guru BK) |
 | UI web generik `/modules/counseling` | ya |
 | Halaman/layar lain yang memanggil API | — |
-| Jumlah endpoint / tabel | 46 / 12 |
+| Jumlah endpoint / tabel | 48 / 12 |
 
 ### A.2 Endpoint
 
@@ -274,13 +275,15 @@ baru ditugaskan.
 | GET | `/counseling/cases/homeroom` | `homeroom_cases` | staff | AcademicRead; identitas: current_employee | KeysetQuery | halaman `HomeroomCaseRow` | — | — |
 | GET | `/counseling/cases/stats` | `case_stats` | staff | Approve atau CounselingRead | — | daftar `CaseStatRow` | — | — |
 | GET | `/counseling/cases/{id}` | `get_case` | staff | CounselingRead + Manage | path:Uuid | `CaseRow` | domain + gateway | — |
+| PATCH | `/counseling/cases/{id}` | `update_case` | staff | CounselingRead + CounselingWrite + Manage | UpdateCaseRequest | `CaseRow` | gateway | — |
 | POST | `/counseling/cases/{id}/access` | `grant_case_access` | staff | CounselingRead + CounselingWrite + Manage | GrantAccessRequest | `Value` | domain + gateway | — |
+| POST | `/counseling/cases/{id}/status` | `set_case_status` | staff | CounselingRead + CounselingWrite + Manage | StatusRequest | `Value` | gateway | — |
 | GET | `/counseling/interests` | `list_interests` | staff | CounselingRead | KeysetQuery | halaman `InterestRow` | — | — |
 | POST | `/counseling/interests` | `create_interest` | staff | CounselingWrite | CreateInterestRequest | `InterestRow` | gateway | — |
 | GET | `/counseling/home-visits` | `list_home_visits` | staff | CounselingRead | KeysetQuery | halaman `HomeVisitRow` | — | — |
 | POST | `/counseling/home-visits` | `create_home_visit` | staff | CounselingWrite | CreateHomeVisitRequest | `HomeVisitRow` | gateway | — |
 | GET | `/counseling/summons` | `list_summons` | staff | CounselingRead | KeysetQuery | halaman `SummonsRow` | — | — |
-| POST | `/counseling/summons` | `create_summons` | staff | CounselingWrite | CreateSummonsRequest | `SummonsRow` | gateway | — |
+| POST | `/counseling/summons` | `create_summons` | staff | CounselingWrite | CreateSummonsRequest | `SummonsRow` | domain + gateway | — |
 | GET | `/counseling/programs` | `list_programs` | staff | CounselingRead | — | daftar `ProgramRow` | — | — |
 | POST | `/counseling/programs` | `create_program` | staff | CounselingWrite | CreateProgramRequest | `ProgramRow` | gateway | — |
 | GET | `/counseling/requests` | `list_requests` | staff | CounselingRead | KeysetQuery | halaman `BkRequestRow` | — | — |
@@ -359,6 +362,15 @@ baru ditugaskan.
 | `summary` | `String` | ya | — |
 | `share_with_guardian` | `bool` | tidak | — |
 | `counselor_user_id` | `Option<Uuid>` | tidak | Konselor penanggung jawab; default pembuat kasus (K-19). |
+
+**`UpdateCaseRequest`** — dipakai `PATCH /counseling/cases/{id}`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `severity` | `Option<String>` | tidak | — |
+| `summary` | `Option<String>` | tidak | — |
+| `share_with_guardian` | `Option<bool>` | tidak | — |
+| `counselor_user_id` | `Option<Uuid>` | tidak | Hand the case to another counselor; the coordinator decides that. |
 
 **`GrantAccessRequest`** — dipakai `POST /counseling/cases/{id}/access`
 
@@ -751,10 +763,10 @@ baru ditugaskan.
 
 | Kode | Aturan | Pesan | Endpoint |
 |---|---|---|---|
-| `BK_CASE_NOT_FOUND` | — | Kasus tidak ditemukan. | GET /counseling/cases/{id}; POST /counseling/cases/{id}/access |
+| `BK_CASE_NOT_FOUND` | — | Kasus tidak ditemukan. | GET /counseling/cases/{id}; PATCH /counseling/cases/{id}; POST /counseling/cases/{id}/access; POST /counseling/cases/{id}/status |
 | `BK_COUNSELOR_NOT_FOUND` | — | Guru BK tidak ditemukan pada ruang kerja ini. | POST /counseling/sessions |
 | `BK_INVALID` | FR-EDU-09 | Ringkasan kasus wajib diisi, maksimal 200 karakter. | POST /counseling/cases; POST /counseling/home-visits; POST /counseling/interests; POST /counseling/summons |
-| `BK_NOT_CASE_COUNSELOR` | BR-BK-01 | Hanya koordinator BK yang dapat menunjuk konselor lain. | POST /counseling/cases; POST /counseling/cases/{id}/access |
+| `BK_NOT_CASE_COUNSELOR` | BR-BK-01 | Hanya koordinator BK yang dapat menunjuk konselor lain. | PATCH /counseling/cases/{id}; POST /counseling/cases; POST /counseling/cases/{id}/access; POST /counseling/cases/{id}/status |
 | `BK_SESSION_NOT_FOUND` | — | Sesi konseling tidak ditemukan pada ruang kerja ini. | POST /counseling/sessions/{id}/status |
 | `BK_STUDENT_NOT_FOUND` | — | Siswa tidak ditemukan pada ruang kerja ini. | POST /counseling/cases; POST /counseling/home-visits; POST /counseling/interests; POST /counseling/sessions; POST /counseling/summons |
 | `BK_USER_NOT_FOUND` | — | Pengguna tidak ditemukan. | POST /counseling/cases/{id}/access |

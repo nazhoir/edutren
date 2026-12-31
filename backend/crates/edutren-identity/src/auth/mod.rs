@@ -30,6 +30,7 @@ use edutren_shared::{AuditEntry, AuditRecorder};
 
 pub use edutren_auth::password::{hash_password, verify_password};
 
+mod devices;
 pub mod password_reset;
 pub mod person_link;
 
@@ -167,6 +168,8 @@ pub struct MeResponse {
     /// Per-screen feature access overrides for the active role (`module/table`). Empty means
     /// fall back to the role's default permissions.
     pub feature_grants: Vec<crate::rbac::FeatureGrantDto>,
+    /// Minutes without activity after which the web signs an administrator out; `None` = no limit.
+    pub idle_limit_minutes: Option<i64>,
 }
 
 /// Roles that can be granted in the active workspace: core roles matching the workspace
@@ -942,6 +945,7 @@ pub async fn change_password(
     .execute(&mut *tx)
     .await?;
     let revoked = end_sessions(&mut tx, auth.user_id).await?;
+    let changed_scope = auth.active_module_scope().ok();
     AuditRecorder::record(
         &mut tx,
         AuditEntry {
@@ -958,6 +962,14 @@ pub async fn change_password(
     )
     .await?;
     tx.commit().await?;
+    devices::tell(
+        &state,
+        auth.user_id,
+        changed_scope,
+        "security.password_changed",
+        None,
+    )
+    .await;
     Ok(Json(ApiResponse::new(serde_json::json!({
         "changed": true,
         "sessions_revoked": revoked,
@@ -1734,6 +1746,10 @@ pub async fn issue_session(
         .bind(user_id)
         .execute(&state.pool)
         .await?;
+    if let Some(device) = devices::remember(state, headers, user_id).await? {
+        let scope = active.as_ref().and_then(default_scope_from_ctx);
+        devices::tell(state, user_id, scope, "security.new_device", Some(&device)).await;
+    }
 
     let access_token = sign_access_token(
         state,
@@ -1754,6 +1770,41 @@ pub async fn issue_session(
     })
 }
 
+/// Whether an administrator left the session alone for longer than the workspace allows
+/// (`session_timeout_minutes`). The refresh token is renewed while the session is in use, at the
+/// latest when the access token runs out, so its age tells how long nothing happened.
+async fn idle_too_long(
+    state: &AppState,
+    token: &sqlx::postgres::PgRow,
+    membership_id: Option<Uuid>,
+) -> Result<bool, AppError> {
+    let issued: chrono::DateTime<Utc> = token.get("created_at");
+    let quiet = Utc::now() - issued - Duration::seconds(state.config.jwt_access_ttl_secs);
+    // No workspace allows less than the smallest limit, so most renewals stop here.
+    if quiet < Duration::minutes(5) {
+        return Ok(false);
+    }
+    let contexts = fetch_user_contexts(state, token.get("user_id")).await?;
+    let Some(active) = contexts
+        .iter()
+        .find(|context| Some(context.id) == membership_id)
+        .or_else(|| contexts.first())
+    else {
+        return Ok(false);
+    };
+    let Some((scope_type, scope_id)) = default_scope_from_ctx(active) else {
+        return Ok(false);
+    };
+    let limit = edutren_core::settings::idle_limit_minutes(
+        state,
+        scope_type,
+        scope_id,
+        Some(&active.role_code),
+    )
+    .await?;
+    Ok(limit.is_some_and(|minutes| quiet >= Duration::minutes(minutes)))
+}
+
 #[utoipa::path(
     post,
     path = "/api/v1/auth/refresh",
@@ -1768,7 +1819,7 @@ pub async fn refresh_token(
     let token_hash = hash_token(&req.refresh_token);
     let row = sqlx::query(
         r#"
-        SELECT t.id, t.user_id, t.expires_at, t.revoked_at,
+        SELECT t.id, t.user_id, t.expires_at, t.revoked_at, t.created_at,
                u.is_superadmin, u.is_active, u.token_version
         FROM core_refresh_tokens t
         JOIN core_users u ON u.id = t.user_id
@@ -1792,6 +1843,16 @@ pub async fn refresh_token(
     };
     if expires_at < Utc::now() {
         return Err(expired());
+    }
+    if revoked_at.is_none() && idle_too_long(&state, &row, req.membership_id).await? {
+        sqlx::query("UPDATE core_refresh_tokens SET revoked_at = NOW() WHERE id = $1")
+            .bind(token_id)
+            .execute(&state.pool)
+            .await?;
+        return Err(AppError::unauthorized(
+            "SESSION_IDLE",
+            "Sesi berakhir karena tidak ada kegiatan. Silakan masuk lagi.",
+        ));
     }
     if let Some(revoked_at) = revoked_at {
         // A rotated token presented again outside the short grace window used by
@@ -1992,7 +2053,20 @@ pub async fn me(
         terminology_for(None, &serde_json::Value::Null)
     };
 
+    let idle_limit_minutes = match auth.active_module_scope() {
+        Ok((scope_type, scope_id)) => {
+            edutren_core::settings::idle_limit_minutes(
+                &state,
+                scope_type,
+                scope_id,
+                auth.role_code.as_deref(),
+            )
+            .await?
+        }
+        Err(_) => None,
+    };
     Ok(Json(ApiResponse::new(MeResponse {
+        idle_limit_minutes,
         user_id: auth.user_id,
         full_name: user_row.get("full_name"),
         email: user_row.get("email"),

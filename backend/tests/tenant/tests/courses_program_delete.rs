@@ -162,7 +162,7 @@ async fn program_dengan_batch_ditolak_dan_program_kosong_terhapus() {
     assert_eq!(status, StatusCode::OK, "{body}");
     let program_a = data_id(&body);
 
-    let today = chrono::Utc::now().date_naive();
+    let today = edutren_core::input::today();
     let (status, body) = send(
         &router,
         &token,

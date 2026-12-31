@@ -32,7 +32,6 @@ export const inventory: ModuleUi = {
 			filters: ["warehouse_id"],
 			read: ["ASSET_MANAGE", "FINANCE_READ"],
 			write: "ASSET_MANAGE",
-			archivable: true,
 			children: [
 				{
 					table: "mod_inventory_stock",
@@ -52,7 +51,6 @@ export const inventory: ModuleUi = {
 			search: ["code", "name"],
 			read: ["ASSET_MANAGE", "FINANCE_READ"],
 			write: "ASSET_MANAGE",
-			archivable: true,
 			children: [
 				{
 					table: "mod_inventory_items",

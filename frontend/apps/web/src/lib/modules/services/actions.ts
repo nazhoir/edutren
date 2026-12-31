@@ -12,6 +12,11 @@ const left = (label: string, column: string) => ({
 	}),
 });
 
+const ORDER_STATUS = {
+	method: "post",
+	path: "/api/v1/parent_shop/orders/{id}/status",
+} as const;
+
 export const SERVICES_ACTIONS: Record<string, RowAction[]> = {
 	// --- 63 modules: new modules
 	alm_posts: [
@@ -99,15 +104,57 @@ export const SERVICES_ACTIONS: Record<string, RowAction[]> = {
 	shp_orders: [
 		{
 			table: "shp_orders",
-			key: "status",
-			label: "Ubah status pesanan",
+			key: "ready",
+			label: "Siap diambil",
 			statusAction: true,
 			tone: "primary",
+			from: ["PENDING"],
+			statusColumn: "status",
+			confirm: "Wali mendapat kabar bahwa pesanannya bisa diambil.",
+			successMessage: "Pesanan siap. Wali sudah dikabari.",
+			request: ORDER_STATUS,
+			fields: [],
+			toBody: () => ({ body: { status: "READY" } }),
+		},
+		{
+			table: "shp_orders",
+			key: "deliver",
+			label: "Serahkan",
+			statusAction: true,
+			tone: "primary",
+			from: ["READY"],
+			statusColumn: "status",
+			successMessage: "Pesanan diserahkan dan pembayarannya tercatat.",
+			request: ORDER_STATUS,
+			fields: [
+				{
+					name: "payment_method",
+					label: "Dibayar dengan",
+					kind: "radio",
+					required: true,
+					options: [
+						{ value: "CASH", label: "Tunai" },
+						{ value: "TRANSFER", label: "Transfer" },
+						{ value: "QRIS", label: "QRIS" },
+					],
+					initial: () => "CASH",
+				},
+			],
+			toBody: (values) => ({ body: { ...values, status: "DELIVERED" } }),
+		},
+		{
+			table: "shp_orders",
+			key: "cancel",
+			label: "Batalkan",
+			statusAction: true,
+			tone: "danger",
 			from: ["PENDING", "READY"],
 			statusColumn: "status",
-			fields: [
-				statusFieldOf("status", "Status", ["READY", "DELIVERED", "CANCELLED"]),
-			],
+			confirm: "Stok barangnya kembali dan wali mendapat kabar.",
+			successMessage: "Pesanan dibatalkan.",
+			request: ORDER_STATUS,
+			fields: [],
+			toBody: () => ({ body: { status: "CANCELLED" } }),
 		},
 	],
 	gst_bookings: [
@@ -120,11 +167,17 @@ export const SERVICES_ACTIONS: Record<string, RowAction[]> = {
 			from: ["BOOKED", "CHECKED_IN"],
 			statusColumn: "status",
 			fields: [
-				statusFieldOf("status", "Status", [
-					"CHECKED_IN",
-					"CHECKED_OUT",
-					"CANCELLED",
-				]),
+				{
+					...statusFieldOf("status", "Status baru", [
+						"CHECKED_IN",
+						"CHECKED_OUT",
+						"CANCELLED",
+					]),
+					allowed: (row) =>
+						row.status === "BOOKED"
+							? ["CHECKED_IN", "CANCELLED"]
+							: ["CHECKED_OUT"],
+				},
 			],
 		},
 	],

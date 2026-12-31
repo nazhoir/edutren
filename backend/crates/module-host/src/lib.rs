@@ -215,6 +215,7 @@ fn router(prefix: &str, public: bool) -> Option<Router<AppState>> {
             "verify" => Some(mod_sign::public_router()),
             "id-cards" => Some(mod_id_cards::public_router()),
             "journals" => Some(mod_journal::public_router()),
+            "kiosk" => Some(mod_services::public_router()),
             _ => None,
         };
     }

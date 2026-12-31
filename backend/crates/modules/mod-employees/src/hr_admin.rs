@@ -2174,7 +2174,7 @@ pub async fn apply_sk_decision(
     sk_id: Uuid,
     decision: &str,
 ) -> Result<bool, AppError> {
-    if !matches!(decision, "APPROVED" | "REJECTED") {
+    if !matches!(decision, "APPROVED" | "REJECTED" | "CANCELLED") {
         return Ok(false);
     }
     let (scope_type, scope_id) = auth.active_module_scope()?;
@@ -2193,7 +2193,7 @@ pub async fn apply_sk_decision(
     let Some(row) = row else {
         return Ok(false);
     };
-    if decision == "REJECTED" {
+    if decision != "APPROVED" {
         let after = sqlx::query_as::<_, SkDocumentRow>(&format!(
             "UPDATE m_employees.hr_sk_documents
              SET status = 'DRAFT', updated_at = NOW()
@@ -2214,7 +2214,11 @@ pub async fn apply_sk_decision(
                 institution_id: auth.institution_id,
                 entity_table: "hr_sk_documents",
                 entity_id: sk_id,
-                action: "SK_REJECTED",
+                action: if decision == "CANCELLED" {
+                    "SK_WITHDRAWN"
+                } else {
+                    "SK_REJECTED"
+                },
                 before_state: serde_json::to_value(&row).ok(),
                 after_state: serde_json::to_value(&after).ok(),
                 ip_address: None,

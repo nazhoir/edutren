@@ -123,30 +123,6 @@ pub struct CreateCalendarEventRequest {
     pub note: Option<String>,
 }
 
-#[derive(Debug, Serialize, FromRow)]
-pub struct PromotionBatchRow {
-    pub id: Uuid,
-    pub name: String,
-    pub kind: String,
-    pub period_from_id: Uuid,
-    pub academic_year_to: String,
-    pub status: String,
-    pub meeting_on: Option<NaiveDate>,
-    pub minutes_number: Option<String>,
-    pub note: Option<String>,
-}
-
-#[derive(Debug, Deserialize)]
-pub struct CreatePromotionBatchRequest {
-    pub name: String,
-    pub kind: String,
-    pub period_from_id: Uuid,
-    pub academic_year_to: String,
-    pub meeting_on: Option<NaiveDate>,
-    pub minutes_number: Option<String>,
-    pub note: Option<String>,
-}
-
 /// Basic academic data read scale: the active workspace + its parent foundation (when it is an institution).
 /// Foundation rows are inherited by institutions as **read-only**; writes stay in the active scope.
 pub(crate) fn basic_read_scopes(
@@ -170,7 +146,6 @@ pub fn router() -> Router<AppState> {
         .route("/subjects", get(list_subjects).post(create_subject))
         .route("/rooms", get(list_rooms).post(create_room))
         .route("/calendar-events", get(list_events).post(create_event))
-        .route("/promotions", get(list_promotions).post(create_promotion))
 }
 
 async fn list_years(
@@ -572,54 +547,6 @@ async fn create_event(
             .to_ascii_uppercase(),
     )
     .bind(req.is_effective_day.unwrap_or(false))
-    .bind(edutren_core::input::optional_text(req.note.as_deref(), "note", 2000)?)
-    .fetch_one(&mut *tx)
-    .await?;
-    tx.commit().await?;
-    Ok(Json(ApiResponse::new(row)))
-}
-
-async fn list_promotions(
-    State(state): State<AppState>,
-    auth: AuthContext,
-) -> Result<Json<ApiResponse<Vec<PromotionBatchRow>>>, AppError> {
-    require_permission(&auth, Permission::AcademicRead)?;
-    let (scope_type, scope_id) = auth.active_module_scope()?;
-    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
-    let rows = sqlx::query_as::<_, PromotionBatchRow>(
-        "SELECT id, name, kind, period_from_id, academic_year_to, status, meeting_on, minutes_number, note FROM m_academic.edu_promotion_batches
-         WHERE scope_type = $1 AND scope_id = $2 ORDER BY created_at DESC",
-    )
-    .bind(scope_type.as_str())
-    .bind(scope_id)
-    .fetch_all(&mut *tx)
-    .await?;
-    tx.commit().await?;
-    Ok(Json(ApiResponse::new(rows)))
-}
-
-async fn create_promotion(
-    State(state): State<AppState>,
-    auth: AuthContext,
-    Json(req): Json<CreatePromotionBatchRequest>,
-) -> Result<Json<ApiResponse<PromotionBatchRow>>, AppError> {
-    require_permission(&auth, Permission::AcademicWrite)?;
-    let (scope_type, scope_id) = auth.active_module_scope()?;
-    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
-    let row = sqlx::query_as::<_, PromotionBatchRow>(
-        "INSERT INTO m_academic.edu_promotion_batches (id, scope_type, scope_id, name, kind, period_from_id, academic_year_to, meeting_on, minutes_number, note)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-         RETURNING id, name, kind, period_from_id, academic_year_to, status, meeting_on, minutes_number, note",
-    )
-    .bind(Uuid::now_v7())
-    .bind(scope_type.as_str())
-    .bind(scope_id)
-    .bind(req.name.trim())
-    .bind(req.kind.trim().to_ascii_uppercase())
-    .bind(req.period_from_id)
-    .bind(req.academic_year_to.trim())
-    .bind(req.meeting_on)
-    .bind(edutren_core::input::optional_text(req.minutes_number.as_deref(), "minutes_number", 80)?)
     .bind(edutren_core::input::optional_text(req.note.as_deref(), "note", 2000)?)
     .fetch_one(&mut *tx)
     .await?;

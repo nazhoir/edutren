@@ -670,7 +670,7 @@ onMount(() => {
 						</div>
 
 						<p class="mt-2 flex-1 text-sm text-slate-600">{m.description}</p>
-						{#if unavailable && !on}
+						{#if unavailable}
 							<p class="mt-2 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900">
 								{unavailable}
 							</p>

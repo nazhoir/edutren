@@ -6,7 +6,7 @@ export const whatsapp: ModuleUi = {
 	label: "Notifikasi WhatsApp",
 	icon: "message",
 	description:
-		"Tahap rencana: pengaturan kabar WhatsApp dan templat pesan per peristiwa. Pengiriman belum tersambung.",
+		"Kabar tagihan, presensi, izin, dan pengumuman lewat WhatsApp. Pengirimannya masih disiapkan.",
 	views: [
 		{
 			key: "templat",

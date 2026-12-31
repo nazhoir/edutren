@@ -369,7 +369,7 @@ async fn preview_format(
         req.seq.unwrap_or(1) as i64,
         req.padding.unwrap_or(4) as usize,
         &ctx,
-        chrono::Utc::now(),
+        numbering::indonesian_now(),
     );
     Ok(Json(ApiResponse::new(PreviewResponse { preview })))
 }
@@ -390,7 +390,7 @@ mod tests {
             None,
         );
         assert!(out.starts_with("007/PP.03/SMAAH/"));
-        assert!(out.ends_with(&format!("{}", chrono::Utc::now().year())));
+        assert!(out.ends_with(&format!("{}", crate::input::today().year())));
     }
 
     #[test]

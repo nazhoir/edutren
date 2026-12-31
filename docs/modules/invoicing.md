@@ -473,7 +473,7 @@ Unik: `UNIQUE (billing_item_id, billing_period)`
 | `refund_wallet_id` | `UUID` | tidak | — | — | `mod_wallets` |
 | `approval_id` | `UUID` | tidak | — | — | `mod_approval_requests` |
 | `requested_by_user_id` | `UUID` | ya | — | — | `core_users` |
-| `status` | `VARCHAR(20)` | ya | 'PENDING' | `PENDING`, `APPLIED`, `REJECTED` | — |
+| `status` | `VARCHAR(20)` | ya | 'PENDING' | `PENDING`, `APPLIED`, `REJECTED`, `CANCELLED` | — |
 | `created_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
 | `applied_at` | `TIMESTAMPTZ` | tidak | — | — | — |
 

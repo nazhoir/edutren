@@ -18,6 +18,7 @@ pub mod front_office;
 pub mod guest_house;
 pub mod installments;
 pub mod kiosk;
+pub mod kiosk_screen;
 pub mod obe;
 pub mod open_api;
 pub mod parent_shop;
@@ -122,6 +123,10 @@ pub fn parent_shop_portal_router() -> Router<AppState> {
             "/orders",
             get(parent_shop::portal_shop_orders).post(parent_shop::portal_create_shop_order),
         )
+        .route(
+            "/orders/{id}/cancel",
+            post(parent_shop::portal_cancel_shop_order),
+        )
 }
 
 /// `/api/v1/guest_house`
@@ -151,7 +156,14 @@ pub fn kiosk_router() -> Router<AppState> {
         )
         .route("/devices/{id}/status", post(kiosk::set_kiosk_device_status))
         .route("/devices/{id}/code", post(kiosk::rotate_kiosk_code))
-        .route("/devices/{id}/heartbeat", post(kiosk::kiosk_heartbeat))
+}
+
+/// `/api/v1/public/kiosk`: the screen itself, which has no account.
+pub fn public_router() -> Router<AppState> {
+    Router::new()
+        .route("/kiosk/session", post(kiosk_screen::open_session))
+        .route("/kiosk/scan", post(kiosk_screen::scan))
+        .route("/kiosk/attendance", post(kiosk_screen::press_attendance))
 }
 
 /// `/api/v1/transport`

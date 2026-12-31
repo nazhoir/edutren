@@ -208,7 +208,7 @@ pub async fn create_claim(
     let duplicate: Option<Uuid> = sqlx::query_scalar(
         r#"
         SELECT id FROM m_expenses.mod_expense_claims
-        WHERE scope_type = $1 AND scope_id = $2 AND receipt_key = $3 AND status <> 'REJECTED'
+        WHERE scope_type = $1 AND scope_id = $2 AND receipt_key = $3 AND status NOT IN ('REJECTED', 'CANCELLED')
         LIMIT 1
         "#,
     )
@@ -253,7 +253,7 @@ pub async fn create_claim(
         sqlx::query_scalar(
             r#"
             SELECT id FROM m_expenses.mod_expense_claims
-            WHERE scope_type = $1 AND scope_id = $2 AND status <> 'REJECTED'
+            WHERE scope_type = $1 AND scope_id = $2 AND status NOT IN ('REJECTED', 'CANCELLED')
               AND created_at >= date_trunc('month', NOW())
               AND ((receipt_sha256 IS NOT NULL AND receipt_sha256 = $3)
                 OR (receipt_number IS NOT NULL AND receipt_number = $4))
@@ -412,7 +412,7 @@ pub async fn apply_approval_decision(
     claim_id: Uuid,
     decision: &str,
 ) -> Result<bool, AppError> {
-    if !matches!(decision, "APPROVED" | "REJECTED") {
+    if !matches!(decision, "APPROVED" | "REJECTED" | "CANCELLED") {
         return Ok(false);
     }
     let (scope_type, scope_id) = auth.active_module_scope()?;

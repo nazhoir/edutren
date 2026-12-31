@@ -132,6 +132,99 @@ where
     .flatten())
 }
 
+/// The active student of the workspace who is this person.
+pub async fn student_of_person<'e, E>(
+    executor: E,
+    scope_type: ScopeType,
+    scope_id: Uuid,
+    person_id: Uuid,
+) -> Result<Option<Uuid>, AppError>
+where
+    E: PgExecutor<'e>,
+{
+    Ok(sqlx::query_scalar(
+        "SELECT id FROM m_students.mod_students
+         WHERE person_id = $1 AND scope_type = $2 AND scope_id = $3 AND status = 'ACTIVE'
+         ORDER BY created_at DESC LIMIT 1",
+    )
+    .bind(person_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_optional(executor)
+    .await?)
+}
+
+/// The active employee of the workspace who is this person.
+pub async fn employee_of_person<'e, E>(
+    executor: E,
+    scope_type: ScopeType,
+    scope_id: Uuid,
+    person_id: Uuid,
+) -> Result<Option<Uuid>, AppError>
+where
+    E: PgExecutor<'e>,
+{
+    Ok(sqlx::query_scalar(
+        "SELECT id FROM m_employees.mod_employees
+         WHERE person_id = $1 AND scope_type = $2 AND scope_id = $3 AND status = 'ACTIVE'
+         ORDER BY created_at DESC LIMIT 1",
+    )
+    .bind(person_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_optional(executor)
+    .await?)
+}
+
+/// Leaves of a teacher that hold `date` and still wait for a substitute: id, first and last day.
+pub async fn open_substitute_needs<'e, E>(
+    executor: E,
+    scope_type: ScopeType,
+    scope_id: Uuid,
+    employee_id: Uuid,
+    date: chrono::NaiveDate,
+) -> Result<Vec<(Uuid, chrono::NaiveDate, chrono::NaiveDate)>, AppError>
+where
+    E: PgExecutor<'e>,
+{
+    Ok(sqlx::query_as(
+        "SELECT id, start_date, end_date FROM m_time_off.mod_substitute_triggers
+         WHERE scope_type = $1 AND scope_id = $2 AND employee_id = $3 AND status = 'OPEN'
+           AND $4 BETWEEN start_date AND end_date",
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(employee_id)
+    .bind(date)
+    .fetch_all(executor)
+    .await?)
+}
+
+/// Every lesson of that leave now has a substitute.
+pub async fn substitute_need_met<'e, E>(executor: E, id: Uuid) -> Result<(), AppError>
+where
+    E: PgExecutor<'e>,
+{
+    sqlx::query("UPDATE m_time_off.mod_substitute_triggers SET status = 'ASSIGNED' WHERE id = $1")
+        .bind(id)
+        .execute(executor)
+        .await?;
+    Ok(())
+}
+
+/// The active login of a person, when they have one.
+pub async fn user_of_person<'e, E>(executor: E, person_id: Uuid) -> Result<Option<Uuid>, AppError>
+where
+    E: PgExecutor<'e>,
+{
+    Ok(sqlx::query_scalar(
+        "SELECT id FROM core_users WHERE person_id = $1 AND is_active ORDER BY id LIMIT 1",
+    )
+    .bind(person_id)
+    .fetch_optional(executor)
+    .await?)
+}
+
 /// The student belongs to one of the institutions under the foundation (for parent billing
 /// across units). Returns `(person_id, institution_id)` when it matches.
 pub async fn student_person_in_foundation<'e, E>(
@@ -405,6 +498,56 @@ where
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .fetch_all(executor)
+    .await?)
+}
+
+/// Close the enrolment of students who graduated; anyone no longer active stays as they are.
+pub async fn graduate_students(
+    tx: &mut sqlx::PgConnection,
+    scope_type: ScopeType,
+    scope_id: Uuid,
+    student_ids: &[Uuid],
+) -> Result<u64, AppError> {
+    Ok(sqlx::query(
+        "UPDATE m_students.mod_students SET status = 'GRADUATED'
+         WHERE id = ANY($3) AND scope_type = $1 AND scope_id = $2 AND status = 'ACTIVE'",
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(student_ids)
+    .execute(tx)
+    .await?
+    .rows_affected())
+}
+
+/// Read port: share of recorded school days each student attended, in percent. Official leave does
+/// not count against anyone; students without a record are left out.
+pub async fn attendance_rates<'e, E>(
+    executor: E,
+    scope_type: ScopeType,
+    scope_id: Uuid,
+    student_ids: &[Uuid],
+    from: chrono::NaiveDate,
+    to: chrono::NaiveDate,
+) -> Result<Vec<(Uuid, f64)>, AppError>
+where
+    E: PgExecutor<'e>,
+{
+    Ok(sqlx::query_as(
+        "SELECT person_id,
+                ROUND(100.0 * COUNT(*) FILTER (WHERE status <> 'ALPA') / COUNT(*), 2)::float8
+         FROM m_attendance.mod_attendance
+         WHERE scope_type = $1 AND scope_id = $2 AND person_type = 'STUDENT'
+           AND person_id = ANY($3) AND attendance_date BETWEEN $4 AND $5
+           AND status <> 'CUTI_RESMI'
+         GROUP BY person_id",
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(student_ids)
+    .bind(from)
+    .bind(to)
     .fetch_all(executor)
     .await?)
 }

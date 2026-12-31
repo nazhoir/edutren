@@ -33,6 +33,9 @@
 | F-01 | Katalog | Produk, harga, stok. | Ada |
 | F-02 | Pesanan wali | Wali memesan untuk anaknya dari portal. | Ada |
 | F-03 | Pesanan staf | Petugas mencatat pesanan. | Ada |
+| F-05 | Kabar pesanan | Wali diberi tahu saat pesanan siap diambil atau dibatalkan. | Ada |
+| F-06 | Pembayaran | Dicatat saat barang diserahkan: tunai, transfer, atau QRIS. | Ada |
+| F-07 | Batal oleh wali | Selama belum disiapkan; stok kembali. | Ada |
 | F-04 | Status pesanan | Disiapkan, diserahkan, dibatalkan (stok kembali). | Ada |
 
 ## 4. Entitas dan Relasi
@@ -75,6 +78,7 @@ Relasi: `shp_order_items.order_id` → `shp_orders`; `shp_order_items.product_id
 | A-07 | portal shop products | terautentikasi (portal, data milik sendiri) | `GET /portal/parent_shop/products` | Ada (API) |
 | A-08 | portal shop orders | terautentikasi (portal, data milik sendiri) | `GET /portal/parent_shop/orders` | Ada (API) |
 | A-09 | portal create shop order | `PortalSelf` | `POST /portal/parent_shop/orders` | Ada (API) |
+| A-10 | batalkan pesanan sendiri | `PortalSelf` | `POST /portal/parent_shop/orders/{id}/cancel` | Ada; ditolak bila pesanan sudah siap diambil, stok dikembalikan |
 
 ## 8. Operasi Massal
 
@@ -107,13 +111,13 @@ Izin yang dipakai: `PortalSelf`, `StoreManage`, `StoreSell`. Semua data dibatasi
 
 ## 13. Integrasi, Audit, dan Notifikasi
 
-Pembayaran pesanan (target) lewat tagihan `invoicing`. Audit gateway mencatat setiap endpoint tulis.
+Pembayaran dicatat pada pesanan (`payment_method`, `paid_at`). Notifikasi wali: `parent_shop.order.updated`. Audit gateway mencatat setiap endpoint tulis.
 
 ## 14. Gap dan Prioritas
 
 | ID | Gap | Dampak | Prioritas |
 |---|---|---|---|
-| G-01 | Pembayaran pesanan belum tersambung. | Pesanan dibayar di luar aplikasi. | P1 |
+| G-01 | Pembayaran belum lewat dompet atau tagihan. | Pesanan dibayar di koperasi. | P2 |
 
 ## Lampiran A — Kondisi Kode (otomatis)
 
@@ -135,8 +139,8 @@ Pembayaran pesanan (target) lewat tagihan `invoicing`. Audit gateway mencatat se
 | Prasyarat (informasi, tidak ditegakkan) | — |
 | Peran terkait | — |
 | UI web generik `/modules/parent_shop` | ya |
-| Halaman/layar lain yang memanggil API | — |
-| Jumlah endpoint / tabel | 9 / 3 |
+| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/modules/services/shop/GuardianShop.svelte` |
+| Jumlah endpoint / tabel | 10 / 3 |
 
 ### A.2 Endpoint
 
@@ -146,11 +150,12 @@ Pembayaran pesanan (target) lewat tagihan `invoicing`. Audit gateway mencatat se
 | POST | `/parent_shop/products` | `create_shop_product` | staff | StoreManage | ProductRequest | `Value` | gateway | — |
 | GET | `/parent_shop/orders` | `list_shop_orders` | staff | StoreManage + StoreSell | ListQuery | halaman `Value` | — | — |
 | POST | `/parent_shop/orders` | `create_shop_order` | staff | StoreSell | OrderRequest | `Value` | gateway | — |
-| POST | `/parent_shop/orders/{id}/status` | `set_shop_order_status` | staff | StoreSell | StatusRequest | `Value` | gateway | — |
+| POST | `/parent_shop/orders/{id}/status` | `set_shop_order_status` | staff | StoreSell | OrderStatusRequest | `Value` | gateway | — |
 | GET | `/parent_shop/order-items` | `list_shop_order_items` | staff | StoreManage + StoreSell | ListQuery | halaman `Value` | — | — |
 | GET | `/portal/parent_shop/products` | `portal_shop_products` | portal | terautentikasi (tanpa izin khusus) | — | Response | — | — |
 | GET | `/portal/parent_shop/orders` | `portal_shop_orders` | portal | terautentikasi (tanpa izin khusus) | — | Response | — | — |
 | POST | `/portal/parent_shop/orders` | `portal_create_shop_order` | portal | PortalSelf | PortalOrderRequest | `Value` | gateway | — |
+| POST | `/portal/parent_shop/orders/{id}/cancel` | `portal_cancel_shop_order` | portal | PortalSelf | path:Uuid | `Value` | gateway | — |
 
 ### A.3 DTO request
 
@@ -183,11 +188,12 @@ Pembayaran pesanan (target) lewat tagihan `invoicing`. Audit gateway mencatat se
 | `note` | `Option<String>` | tidak | — |
 | `items` | `Vec<OrderItemRequest>` | ya | — |
 
-**`StatusRequest`** — dipakai `POST /parent_shop/orders/{id}/status`
+**`OrderStatusRequest`** — dipakai `POST /parent_shop/orders/{id}/status`
 
 | Field | Tipe Rust | Wajib | Keterangan |
 |---|---|---|---|
 | `status` | `String` | ya | — |
+| `payment_method` | `Option<String>` | tidak | Required when the order is handed over. |
 
 **`PortalOrderRequest`** — dipakai `POST /portal/parent_shop/orders`
 
@@ -233,6 +239,8 @@ _Tidak ada DTO response terstruktur._
 | `status` | `VARCHAR(16)` | ya | 'PENDING' | `PENDING`, `READY`, `DELIVERED`, `CANCELLED` | — |
 | `created_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
 | `updated_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
+| `payment_method` | `VARCHAR(16)` | tidak | — | — | — |
+| `paid_at` | `TIMESTAMPTZ` | tidak | — | — | — |
 
 Unik: `UNIQUE (scope_type, scope_id, order_no)`
 
@@ -263,16 +271,18 @@ Unik: `UNIQUE (scope_type, scope_id, order_no)`
 
 | Kode | Aturan | Pesan | Endpoint |
 |---|---|---|---|
-| `INVALID_ORDER_TRANSITION` | — | Pesanan berstatus {current} tidak bisa diubah ke {target}. | POST /parent_shop/orders/{id}/status |
+| `INVALID_ORDER_TRANSITION` | — | Status pesanan ini tidak bisa diubah ke pilihan itu. Muat ulang lalu coba lagi. | POST /parent_shop/orders/{id}/status; POST /portal/parent_shop/orders/{id}/cancel |
 | `INVALID_PRODUCT` | — | Harga dan stok tidak boleh negatif. | POST /parent_shop/products |
 | `INVALID_QTY` | — | Jumlah barang harus lebih dari nol. | POST /parent_shop/orders; POST /portal/parent_shop/orders |
-| `INVALID_STATUS` | — | Status tidak dikenal. Pilihan: {}. | POST /parent_shop/orders/{id}/status |
+| `INVALID_STATUS` | — | Status tidak dikenal. Pilihan: {}. | POST /parent_shop/orders/{id}/status; POST /portal/parent_shop/orders/{id}/cancel |
+| `ORDER_ALREADY_READY` | — | Pesanan sudah disiapkan. Hubungi koperasi untuk membatalkannya. | POST /portal/parent_shop/orders/{id}/cancel |
 | `ORDER_ITEMS_REQUIRED` | — | Pesanan harus berisi 1 sampai 50 barang. | POST /parent_shop/orders; POST /portal/parent_shop/orders |
-| `ORDER_NOT_FOUND` | — | Pesanan tidak ditemukan. | POST /parent_shop/orders/{id}/status |
+| `ORDER_NOT_FOUND` | — | Pesanan tidak ditemukan. | POST /parent_shop/orders/{id}/status; POST /portal/parent_shop/orders/{id}/cancel |
 | `OUT_OF_STOCK` | — | Stok {name} tinggal {stock}. | POST /parent_shop/orders; POST /portal/parent_shop/orders |
+| `PAYMENT_METHOD_REQUIRED` | — | Pilih cara wali membayar pesanan ini. | POST /parent_shop/orders/{id}/status |
 | `PRODUCT_INACTIVE` | — | {name} sedang tidak dijual. | POST /parent_shop/orders; POST /portal/parent_shop/orders |
 | `PRODUCT_NOT_FOUND` | — | Produk tidak ditemukan. | POST /parent_shop/orders; POST /portal/parent_shop/orders |
-| `ROW_NOT_FOUND` | — | Data tidak ditemukan. | POST /parent_shop/orders; POST /parent_shop/orders/{id}/status; POST /parent_shop/products; POST /portal/parent_shop/orders |
+| `ROW_NOT_FOUND` | — | Data tidak ditemukan. | POST /parent_shop/orders; POST /parent_shop/orders/{id}/status; POST /parent_shop/products; POST /portal/parent_shop/orders; POST /portal/parent_shop/orders/{id}/cancel |
 
 ### A.8 Konfigurasi UI web generik
 

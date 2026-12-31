@@ -3,7 +3,7 @@
   "info": {
     "title": "Presensi API",
     "version": "0.1.0",
-    "description": "Presensi QR/RFID, GPS Selfie, Fingerprint, & Wajah AI (group photo)"
+    "description": "Presensi siswa per kelas, presensi pegawai lewat GPS di ponsel, sidik jari, & anjungan kartu"
   },
   "servers": [
     {
@@ -22,7 +22,7 @@
   "tags": [
     {
       "name": "attendance",
-      "description": "Presensi QR/RFID, GPS Selfie, Fingerprint, & Wajah AI (group photo)"
+      "description": "Presensi siswa per kelas, presensi pegawai lewat GPS di ponsel, sidik jari, & anjungan kartu"
     }
   ],
   "paths": {

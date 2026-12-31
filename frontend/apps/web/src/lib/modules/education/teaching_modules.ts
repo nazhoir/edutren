@@ -3,10 +3,10 @@ import { ACADEMIC, SCHOOLS } from "./common";
 
 export const teachingModules: ModuleUi = {
 	code: "teaching_modules",
-	label: "Modul Ajar & AI",
-	icon: "sparkles",
+	label: "Modul Ajar",
+	icon: "book-open",
 	description:
-		"Modul ajar pembelajaran mendalam per jadwal dengan generator AI, telaah kepala sekolah, dan terbit ke kelas LMS.",
+		"Modul ajar pembelajaran mendalam per jadwal, telaah kepala sekolah, dan terbit ke kelas LMS.",
 	units: [...SCHOOLS],
 	views: [
 		{
@@ -47,15 +47,6 @@ export const teachingModules: ModuleUi = {
 						? "Modul yang sudah diajukan terkunci. Pilih Kembalikan ke draf untuk mengubahnya."
 						: null,
 			createLabel: "Buat modul ajar",
-		},
-		{
-			key: "generator-ai",
-			table: "cur_teaching_modules",
-			label: "Generator AI",
-			singular: "Generator",
-			icon: "sparkles",
-			custom: "teaching_modules/ai",
-			...ACADEMIC,
 		},
 	],
 };

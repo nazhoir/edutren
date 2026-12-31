@@ -1064,7 +1064,7 @@ pub async fn set_thesis_stage(
         "Nilai tidak dikenal.",
     )?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
-    let decided_on = (stage == "GRADUATED").then(|| Utc::now().date_naive());
+    let decided_on = (stage == "GRADUATED").then(edutren_core::input::today);
     let updated = sqlx::query(
         "UPDATE m_academic.pt_theses SET stage = $1, decided_on = COALESCE($2, decided_on)
          WHERE id = $3 AND scope_type = $4 AND scope_id = $5",

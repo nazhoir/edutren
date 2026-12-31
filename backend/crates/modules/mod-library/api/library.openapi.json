@@ -3,7 +3,7 @@
   "info": {
     "title": "e-Perpus API",
     "version": "0.1.0",
-    "description": "Katalog ISBN/DDC, sirkulasi/denda, bebas pustaka, & E-Book Reader"
+    "description": "Katalog buku, eksemplar berbarkode, peminjaman, catatan denda, & e-book"
   },
   "servers": [
     {
@@ -22,7 +22,7 @@
   "tags": [
     {
       "name": "library",
-      "description": "Katalog ISBN/DDC, sirkulasi/denda, bebas pustaka, & E-Book Reader"
+      "description": "Katalog buku, eksemplar berbarkode, peminjaman, catatan denda, & e-book"
     }
   ],
   "paths": {

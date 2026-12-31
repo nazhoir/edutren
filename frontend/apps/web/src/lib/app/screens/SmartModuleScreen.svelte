@@ -37,16 +37,22 @@ import { viewHref } from "../viewSlugs";
 import { SMART_SCREEN_SPECS } from "./screenSpecs";
 
 const HIDDEN_KEYS = new Set(["id", "scope_type", "scope_id"]);
-const DAY_LABELS = ["Ahad", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
+const DAY_LABELS = [
+	"Ahad",
+	"Senin",
+	"Selasa",
+	"Rabu",
+	"Kamis",
+	"Jumat",
+	"Sabtu",
+];
 
 const {
 	code,
 	viewKey,
-	portal = false,
 }: {
 	code: string;
 	viewKey: string;
-	portal?: boolean;
 } = $props();
 
 const mod = $derived(moduleByCode(code));
@@ -79,12 +85,12 @@ const fieldOf = $derived(
 	new Map<string, TypedField>(
 		effectiveView
 			? [spec.joined ?? "", effectiveView.table].flatMap((table) =>
-					liveColumns(
-						SCHEMA[table]?.columns as ColumnDef[] | undefined,
-					).map((column): [string, TypedField] => [
-						column.name,
-						typedField(effectiveView, column),
-					]),
+					liveColumns(SCHEMA[table]?.columns as ColumnDef[] | undefined).map(
+						(column): [string, TypedField] => [
+							column.name,
+							typedField(effectiveView, column),
+						],
+					),
 				)
 			: [],
 	),
@@ -122,7 +128,8 @@ const statusField = $derived.by(() => {
 });
 
 const dateField = $derived.by(() => {
-	if (spec.dateField && availableKeys.has(spec.dateField)) return spec.dateField;
+	if (spec.dateField && availableKeys.has(spec.dateField))
+		return spec.dateField;
 	for (const candidate of [
 		"starts_on",
 		"starts_at",
@@ -167,7 +174,7 @@ const statusOptions = $derived.by(() => {
 });
 
 const bySemester = $derived(
-	!portal && Boolean(effectiveView && effectiveView.table in SEMESTER_RULES),
+	Boolean(effectiveView && effectiveView.table in SEMESTER_RULES),
 );
 
 const filtered = $derived.by(() => {
@@ -190,7 +197,9 @@ const filtered = $derived.by(() => {
 });
 
 const displayCols = $derived.by(() => {
-	const preferred = (spec.titleFields ?? []).filter((k) => availableKeys.has(k));
+	const preferred = (spec.titleFields ?? []).filter((k) =>
+		availableKeys.has(k),
+	);
 	const extras = [statusField, groupField, dateField, amountField].filter(
 		(k): k is string => Boolean(k) && !preferred.includes(k as string),
 	);
@@ -206,7 +215,9 @@ const displayCols = $derived.by(() => {
 				k !== "updated_at",
 		)
 		.slice(0, 6);
-	return merged.length ? [...new Set([...merged, ...fallback])].slice(0, 6) : fallback;
+	return merged.length
+		? [...new Set([...merged, ...fallback])].slice(0, 6)
+		: fallback;
 });
 
 const totalAmount = $derived(
@@ -220,7 +231,10 @@ const breakdown = $derived.by(() => {
 	const counts = new Map<string, number>();
 	for (const r of filtered) {
 		const raw = r[groupField];
-		const key = raw === null || raw === undefined || raw === "" ? "Tidak diisi" : String(raw);
+		const key =
+			raw === null || raw === undefined || raw === ""
+				? "Tidak diisi"
+				: String(raw);
 		counts.set(key, (counts.get(key) ?? 0) + 1);
 	}
 	return [...counts.entries()]
@@ -229,7 +243,12 @@ const breakdown = $derived.by(() => {
 			// Two groups can share a label, e.g. outlets of the same name or names still loading.
 			value,
 			label:
-				value === "Tidak diisi" ? value : formatValue(groupField ?? "", { id: "", [groupField ?? ""]: value }),
+				value === "Tidak diisi"
+					? value
+					: formatValue(groupField ?? "", {
+							id: "",
+							[groupField ?? ""]: value,
+						}),
 			count,
 		}));
 });
@@ -261,9 +280,10 @@ const calendarGroups = $derived.by(() => {
 		let key = "Tanpa tanggal";
 		if (dateField === "day_of_week" && raw !== null && raw !== undefined) {
 			const idx = Number(raw);
-			key = Number.isInteger(idx) && idx >= 0 && idx <= 6
-				? DAY_LABELS[idx]
-				: String(raw);
+			key =
+				Number.isInteger(idx) && idx >= 0 && idx <= 6
+					? DAY_LABELS[idx]
+					: String(raw);
 		} else if (raw) {
 			key = String(raw).slice(0, 10);
 		}
@@ -291,7 +311,11 @@ function rowTitle(row: Row): string {
 		if (t && t !== "—") return t;
 	}
 	for (const k of spec.titleFields ?? []) {
-		if (row[k] !== null && row[k] !== undefined && String(row[k]).trim() !== "") {
+		if (
+			row[k] !== null &&
+			row[k] !== undefined &&
+			String(row[k]).trim() !== ""
+		) {
 			return formatValue(k, row);
 		}
 	}
@@ -299,7 +323,7 @@ function rowTitle(row: Row): string {
 }
 
 function rowDetailHref(row: Row): string | null {
-	if (portal || !twinView || row.id == null) return null;
+	if (!twinView || row.id == null) return null;
 	return `${viewHref(code, twinView.key)}/${encodeURIComponent(String(row.id))}`;
 }
 
@@ -333,7 +357,9 @@ function exportCsv() {
 const printTable = $derived.by((): ReportTable | undefined => {
 	if (!printing) return undefined;
 	const items =
-		spec.mode === "calendar" ? calendarGroups.flatMap(([, day]) => day) : filtered;
+		spec.mode === "calendar"
+			? calendarGroups.flatMap(([, day]) => day)
+			: filtered;
 	return {
 		columns: displayCols.map((name) => ({
 			label: columnLabel(name),
@@ -358,15 +384,23 @@ const printFacts = $derived([
 		? [
 				{
 					label: groupField ? columnLabel(groupField) : "Status",
-					text: breakdown.map(({ label, count }) => `${label} (${count})`).join(", "),
+					text: breakdown
+						.map(({ label, count }) => `${label} (${count})`)
+						.join(", "),
 				},
 			]
 		: []),
 ]);
 const printFilters = $derived(
 	filterLine([
-		{ label: "Semester", value: bySemester ? semesterChoice.selected?.label : "" },
-		{ label: "Status", value: statusFilter === "ALL" ? "" : said(statusFilter) },
+		{
+			label: "Semester",
+			value: bySemester ? semesterChoice.selected?.label : "",
+		},
+		{
+			label: "Status",
+			value: statusFilter === "ALL" ? "" : said(statusFilter),
+		},
 		{ label: "Pencarian", value: query },
 	]),
 );
@@ -451,9 +485,7 @@ const relatedLinks = $derived(
 		title={spec.title}
 		description={spec.description}
 		icon={spec.icon}
-		crumbs={portal
-			? []
-			: [
+		crumbs={[
 					homeCrumb(),
 					{ label: mod?.label ?? code, href: `/modules/${code}` },
 					{ label: spec.title },
@@ -469,9 +501,7 @@ const relatedLinks = $derived(
 			{/if}
 			{#if bySemester}<SemesterSelect />{/if}
 			{#each relatedLinks as link (link.key)}
-				{#if !portal}
-					<Button size="sm" variant="ghost" href={viewHref(code, link.key)}>{link.label}</Button>
-				{/if}
+				<Button size="sm" variant="ghost" href={viewHref(code, link.key)}>{link.label}</Button>
 			{/each}
 		{/snippet}
 	</PageHeader>
@@ -489,7 +519,7 @@ const relatedLinks = $derived(
 	{/if}
 
 	{#if activeTab === "manage" && !summaryOnly}
-		<DynamicModuleView {code} {viewKey} {portal} skipCustom />
+		<DynamicModuleView {code} {viewKey} skipCustom />
 	{:else}
 		{#if error}
 			<Banner tone="danger" onDismiss={() => (error = null)}>{error}</Banner>
@@ -659,7 +689,7 @@ const relatedLinks = $derived(
 							{#each displayCols as col (col)}
 								<th scope="col" class="px-3 py-2.5">{columnLabel(col)}</th>
 							{/each}
-							{#if !portal && twinView}
+							{#if twinView}
 								<th scope="col" class="px-3 py-2.5 text-right">Detail</th>
 							{/if}
 						</tr>
@@ -677,7 +707,7 @@ const relatedLinks = $derived(
 										{/if}
 									</td>
 								{/each}
-								{#if !portal && twinView}
+								{#if twinView}
 									<td class="px-3 py-2.5 text-right">
 										{#if href}
 											<a {href} class="font-medium text-teal-800 hover:underline">Buka</a>

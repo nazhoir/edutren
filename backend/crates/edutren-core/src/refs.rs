@@ -224,6 +224,40 @@ where
     ))
 }
 
+/// Refuse to use a row whose status says it is out of use: a full batch, a vehicle that is off the
+/// road. The row itself is checked by `ensure_reference`; `source` is `schema.table`.
+pub async fn ensure_in_use<'e, E>(
+    executor: E,
+    source: &'static str,
+    field: &str,
+    id: Option<Uuid>,
+    closed: &[&str],
+    issue: &str,
+) -> Result<(), AppError>
+where
+    E: PgExecutor<'e>,
+{
+    let Some(id) = id else { return Ok(()) };
+    let sql = format!("SELECT EXISTS (SELECT 1 FROM {source} WHERE id = $1 AND status = ANY($2))");
+    let refused: bool = sqlx::query_scalar(&sql)
+        .bind(id)
+        .bind(closed)
+        .fetch_one(executor)
+        .await?;
+    if !refused {
+        return Ok(());
+    }
+    Err(AppError::validation(
+        "REFERENCE_NOT_IN_USE",
+        None,
+        issue,
+        vec![FieldError {
+            field: field.to_string(),
+            issue: issue.to_string(),
+        }],
+    ))
+}
+
 /// Refuse two choices that contradict each other, such as an issue of another journal: the row
 /// `id` of `source` must have `expected` in `column`. An empty side passes.
 pub async fn ensure_matches<'e, E>(

@@ -18,9 +18,14 @@ import { type ActiveRole, mayWrite } from "../shared/core/foundationPolicy";
 import type { InputKind, MoneyLimit, Permission, Row } from "../shared/core/index";
 import { NOT_SCHEDULERS } from "../shared/core/timetableRoles";
 import type { ViewConfig } from "../modules/index";
-import { isBlank, statusField } from "./actionFields";
+import { isBlank, statusField, statusFieldOf } from "./actionFields";
 import { readEndpointForTable } from "./adapter";
-import { routeAllows, routePermissions } from "./capabilities";
+import {
+	GENERIC_DELETE_LOCKS,
+	routeAllows,
+	routePermissions,
+	STATUS_STEPS,
+} from "./capabilities";
 import { enabled, holds, installed, type Rights } from "./data/writeAccess";
 
 export interface ActionField {
@@ -95,8 +100,6 @@ export interface RowAction {
 	dialog?: () => Promise<{ default: Component<ActionPanelProps> }>;
 	/** Hidden for roles that may only read the timetable. */
 	schedulerOnly?: boolean;
-	/** Also offered in the portal, where screens are read-only otherwise. */
-	portal?: boolean;
 	/** Hidden for roles without this permission, when it differs from saving the row. */
 	permission?: Permission | readonly Permission[];
 	/** Hidden on this row for this user, e.g. the drawer of another cashier. */
@@ -150,6 +153,35 @@ export const ACTIONS: Record<string, RowAction[]> = {
 	...WEB_ACTIONS,
 };
 
+/** The status button of plain records: offers exactly the steps the server allows. */
+function statusStep(table: string): RowAction[] {
+	const flow = STATUS_STEPS[table];
+	if (!flow) return [];
+	const next = [...new Set(Object.values(flow.steps).flat())];
+	return [
+		{
+			table,
+			key: "status",
+			label: "Ubah status",
+			statusAction: true,
+			tone: "neutral",
+			statusColumn: "status",
+			from: Object.keys(flow.steps),
+			permission: flow.permissions as readonly Permission[],
+			request: {
+				method: "post",
+				path: `/api/v1/rows/${flow.module}/${table}/{id}/status`,
+			},
+			fields: [
+				{
+					...statusFieldOf("status", "Status baru", next, undefined, table),
+					allowed: (row) => flow.steps[String(row.status)] ?? [],
+				},
+			],
+		},
+	];
+}
+
 /** Actions for a table, filtered to endpoints that really exist. */
 export function actionsFor(
 	table: string,
@@ -160,7 +192,10 @@ export function actionsFor(
 	// Actions always attach to the module's direct route; the generic `/rows` path only
 	// provides GET/PATCH/DELETE, so it never has workflow actions.
 	const base = readEndpointForTable(table, moduleCode);
-	const offered = (ACTIONS[table] ?? []).filter((action) => {
+	const offered = [
+		...(ACTIONS[table] ?? []),
+		...statusStep(table),
+	].filter((action) => {
 		if (!base && !action.request) return false;
 		if (action.schedulerOnly && NOT_SCHEDULERS.has(role?.role_code ?? ""))
 			return false;
@@ -210,6 +245,14 @@ export function actionsForRow(
 		const current = row[action.statusColumn];
 		return current == null || action.from.includes(String(current));
 	});
+}
+
+/** Why the server would refuse to delete this row, by its status. */
+export function deleteLock(table: string, row: Row): string | null {
+	const lock = GENERIC_DELETE_LOCKS[table];
+	return lock && row.status != null && !lock.statuses.includes(String(row.status))
+		? lock.message
+		: null;
 }
 
 /** The name of the status column that is meaningful for this view. */

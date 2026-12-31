@@ -37,7 +37,7 @@ pub const LINK_TTL_SECS: i64 = 600;
 /// Maximum file size (after base64 decoding).
 pub const MAX_FILE_BYTES: usize = 5 * 1024 * 1024;
 /// Body limit of the upload route: base64 adds ±34% plus JSON metadata.
-const UPLOAD_BODY_LIMIT: usize = MAX_FILE_BYTES / 3 * 4 + 64 * 1024;
+pub const UPLOAD_BODY_LIMIT: usize = MAX_FILE_BYTES / 3 * 4 + 64 * 1024;
 const ALLOWED_MIME: &[&str] = &["application/pdf", "image/jpeg", "image/png", "image/webp"];
 /// Only for [`FilePurpose::AcademicAttachment`]: e-books and listening questions.
 const TEACHING_MIME: &[&str] = &["application/epub+zip", "audio/mpeg"];
@@ -78,6 +78,8 @@ pub enum FilePurpose {
     AcademicAttachment,
     /// Scans of incoming letters.
     LetterAttachment,
+    /// Work a student hands in for an e-learning assignment.
+    StudentWork,
 }
 
 impl FilePurpose {
@@ -90,6 +92,7 @@ impl FilePurpose {
             "BUILDER_ASSET" => Some(Self::BuilderAsset),
             "ACADEMIC_ATTACHMENT" => Some(Self::AcademicAttachment),
             "LETTER_ATTACHMENT" => Some(Self::LetterAttachment),
+            "STUDENT_WORK" => Some(Self::StudentWork),
             _ => None,
         }
     }
@@ -103,6 +106,7 @@ impl FilePurpose {
             Self::BuilderAsset => "BUILDER_ASSET",
             Self::AcademicAttachment => "ACADEMIC_ATTACHMENT",
             Self::LetterAttachment => "LETTER_ATTACHMENT",
+            Self::StudentWork => "STUDENT_WORK",
         }
     }
 
@@ -129,6 +133,8 @@ impl FilePurpose {
             ],
             Self::AcademicAttachment => &[Permission::Manage, Permission::AcademicWrite],
             Self::LetterAttachment => &[Permission::Manage, Permission::LetterProcess],
+            // Students upload through the portal route of the assignment.
+            Self::StudentWork => &[Permission::Manage, Permission::TeachingWrite],
             // Employees upload their own claim receipts through self-service.
             Self::ExpenseReceipt => &[
                 Permission::Manage,
@@ -174,6 +180,7 @@ impl FilePurpose {
                 Permission::FinanceRead,
                 Permission::Approve,
             ],
+            Self::StudentWork => &[Permission::Manage, Permission::TeachingRead],
         }
     }
 }
@@ -709,6 +716,66 @@ pub async fn link_teaching_media(
         expires_at: link.expires_at,
         mime_type,
     })
+}
+
+/// Copy a picture or sound of a question into the active workspace; returns the new reference. The
+/// caller has already checked that this workspace may use the content.
+pub async fn copy_teaching_media(
+    state: &AppState,
+    auth: &AuthContext,
+    id: Uuid,
+) -> Result<String, AppError> {
+    let purpose = FilePurpose::AcademicAttachment;
+    let mut tx = crate::db::begin_system_tx(&state.pool).await?;
+    let known: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM core_private_files WHERE id = $1 AND purpose = $2)",
+    )
+    .bind(id)
+    .bind(purpose.as_str())
+    .fetch_one(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    if !known {
+        return Err(AppError::not_found(
+            "FILE_NOT_FOUND",
+            "Berkas tidak ditemukan.",
+        ));
+    }
+    let (bytes, mime, name) = read_private_file_bytes(state, id).await?;
+    let content = base64::engine::general_purpose::STANDARD.encode(bytes);
+    let copy = store_private(state, auth, purpose, &name, &mime, &content).await?;
+    Ok(file_ref(copy.id))
+}
+
+/// A link to work the caller handed in, for students, who have no staff permission.
+pub async fn link_own_work(
+    state: &AppState,
+    auth: &AuthContext,
+    id: Uuid,
+) -> Result<FileLinkDto, AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let purpose = FilePurpose::StudentWork;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let own: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM core_private_files
+          WHERE id = $1 AND scope_type = $2 AND scope_id = $3 AND purpose = $4 AND created_by = $5)",
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(purpose.as_str())
+    .bind(auth.user_id)
+    .fetch_one(&mut *tx)
+    .await?;
+    if !own {
+        return Err(AppError::not_found(
+            "FILE_NOT_FOUND",
+            "Berkas tidak ditemukan.",
+        ));
+    }
+    let link = sign_and_record(&mut tx, state, auth, id, purpose).await?;
+    tx.commit().await?;
+    Ok(link)
 }
 
 async fn sign_and_record(

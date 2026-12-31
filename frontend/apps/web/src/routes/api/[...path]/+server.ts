@@ -20,6 +20,9 @@ const REFRESH_COOKIE = "edutren_refresh_token";
 // The workspace that is open. A renewed session has to stay in it: otherwise the next save of
 // someone with two institutions would land in the other one.
 const WORKSPACE_COOKIE = "edutren_workspace";
+// The browser's own id, so a sign-in from a device the account never used is recognised.
+const DEVICE_COOKIE = "edutren_device";
+const DEVICE_DAYS = 400;
 
 const skipRequest = new Set([
 	"host",
@@ -122,6 +125,22 @@ export const fallback: RequestHandler = async ({
 		headers.set("content-type", "application/json");
 	} else if (request.method !== "GET" && request.method !== "HEAD") {
 		body = request.body ?? undefined;
+	}
+
+	if (!native) {
+		headers.delete("x-device-id");
+		if (issuesToken) {
+			const known = cookies.get(DEVICE_COOKIE) ?? "";
+			const device = /^[0-9a-f-]{36}$/i.test(known) ? known : crypto.randomUUID();
+			cookies.set(DEVICE_COOKIE, device, {
+				path: "/",
+				httpOnly: true,
+				sameSite: "lax",
+				secure: url.protocol === "https:",
+				maxAge: DEVICE_DAYS * 24 * 60 * 60,
+			});
+			headers.set("x-device-id", device);
+		}
 	}
 
 	const response = await fetch(`${apiRoot}/api/${path}${url.search}`, {

@@ -18,7 +18,9 @@ use axum::{
 };
 use edutren_core::permissions::{Permission, require_permission, require_read_permission};
 use edutren_core::{
+    change_log::{Change, record_change},
     db::{begin_system_tx, begin_tenant_tx},
+    input::{field_error, one_of, optional_text},
     middleware::{AuthContext, FINANCE_ROLES, require_roles},
     ports::{BillConsent, BillWallet},
     refs::ReferenceRow,
@@ -217,6 +219,7 @@ pub fn router() -> Router<AppState> {
         .route("/{id}/topup", post(topup))
         .route("/{id}/debit", post(debit))
         .route("/{id}/limit", patch(set_limit))
+        .route("/{id}/status", post(set_status))
         .route("/{id}/internal-transfer", post(internal_transfer))
         .route("/{id}/pin", post(enroll_pin))
         .route("/{id}/savings", get(list_savings).post(create_savings))
@@ -809,6 +812,23 @@ impl edutren_core::ports::WalletLedgerPort for WalletLedger {
             Ok(())
         })
     }
+}
+
+/// Read port for the kiosk: balance and status of the student wallet of a person. `scope_id` is the
+/// foundation, or the institution when it stands alone.
+pub async fn balance_of_person(
+    conn: &mut sqlx::PgConnection,
+    scope_id: Uuid,
+    person_id: Uuid,
+) -> Result<Option<(i64, String)>, AppError> {
+    Ok(sqlx::query_as(
+        "SELECT balance_minor, status FROM m_wallet.mod_wallets
+         WHERE scope_id = $1 AND person_id = $2 ORDER BY created_at LIMIT 1",
+    )
+    .bind(scope_id)
+    .bind(person_id)
+    .fetch_optional(conn)
+    .await?)
 }
 
 /// Registers the wallet port. Called once at server startup and in test setups that use the wallet
@@ -1603,6 +1623,73 @@ pub async fn set_limit(
             "Dompet tidak ditemukan.",
         ));
     }
+    fetch_wallet(&state, &auth, id)
+        .await
+        .map(|row| Json(ApiResponse::new(row)))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct WalletStatusRequest {
+    pub status: String,
+    pub reason: Option<String>,
+}
+
+/// Freeze a wallet, e.g. for a lost card, or open it again. Opening also ends a lock after wrong
+/// PINs: the officer has the owner in front of them.
+pub async fn set_status(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(id): Path<Uuid>,
+    Json(req): Json<WalletStatusRequest>,
+) -> Result<Json<ApiResponse<WalletRow>>, AppError> {
+    require_roles(&auth, FINANCE_ROLES)?;
+    let status = one_of(&req.status, "status", &["ACTIVE", "FROZEN"])?;
+    let reason = optional_text(req.reason.as_deref(), "reason", 300)?;
+    if status == "FROZEN" && reason.is_none() {
+        return Err(field_error(
+            "reason",
+            "WALLET_REASON_REQUIRED",
+            "Tulis alasan dompet dibekukan.",
+        ));
+    }
+    let (scope_type, scope_id) = auth.shared_scope()?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let before: String = sqlx::query_scalar(
+        "SELECT status FROM m_wallet.mod_wallets
+         WHERE id = $1 AND scope_type = $2 AND scope_id = $3 FOR UPDATE",
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or_else(|| AppError::not_found("WALLET_NOT_FOUND", "Dompet tidak ditemukan."))?;
+    sqlx::query(
+        "UPDATE m_wallet.mod_wallets
+         SET status = $2,
+             pin_failed_count = CASE WHEN $2 = 'ACTIVE' THEN 0 ELSE pin_failed_count END,
+             pin_locked_until = CASE WHEN $2 = 'ACTIVE' THEN NULL ELSE pin_locked_until END
+         WHERE id = $1 AND scope_type = $3 AND scope_id = $4",
+    )
+    .bind(id)
+    .bind(status)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .execute(&mut *tx)
+    .await?;
+    record_change(
+        &mut tx,
+        &auth,
+        Change {
+            action: "WALLET_STATUS_CHANGED",
+            table: "mod_wallets",
+            id,
+            before: Some(serde_json::json!({ "status": before })),
+            after: Some(serde_json::json!({ "status": status, "reason": reason })),
+        },
+    )
+    .await?;
+    tx.commit().await?;
     fetch_wallet(&state, &auth, id)
         .await
         .map(|row| Json(ApiResponse::new(row)))

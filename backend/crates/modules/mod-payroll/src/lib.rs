@@ -578,7 +578,7 @@ pub async fn post_run(
     let cutoff = cutoff_date.unwrap_or_else(|| {
         parse_period(&period)
             .map(|(_, end)| end)
-            .unwrap_or_else(|_| Utc::now().date_naive())
+            .unwrap_or_else(|_| edutren_core::input::today())
     });
     sqlx::query(
         "UPDATE m_payroll.mod_payroll_runs SET status = 'POSTED', cutoff_date = $3 WHERE id = $1 AND scope_type = $2 AND scope_id = $4",

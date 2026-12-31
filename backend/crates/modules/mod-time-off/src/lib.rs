@@ -431,7 +431,7 @@ pub async fn apply_decision(
     leave_id: Uuid,
     decision: &str,
 ) -> Result<bool, AppError> {
-    if !matches!(decision, "APPROVED" | "REJECTED") {
+    if !matches!(decision, "APPROVED" | "REJECTED" | "CANCELLED") {
         return Ok(false);
     }
     let (scope_type, scope_id) = auth.active_module_scope()?;

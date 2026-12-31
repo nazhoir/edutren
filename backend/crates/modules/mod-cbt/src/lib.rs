@@ -1,5 +1,7 @@
 pub mod exam_room;
 pub mod grading;
+pub mod quiz;
+pub mod shared_banks;
 
 use axum::{
     Json, Router,
@@ -27,6 +29,7 @@ pub fn router() -> Router<AppState> {
             "/questions/{id}",
             patch(update_question).delete(delete_question),
         )
+        .merge(shared_banks::router())
         .route("/exams", get(list_exams).post(create_exam))
         .route(
             "/exams/{id}/sessions",
@@ -563,7 +566,7 @@ pub async fn create_exam(
         None => "ONLINE",
         Some(value) => allowed(
             value,
-            &["ONLINE", "LAN_SYNC"],
+            &["ONLINE"],
             "mode",
             "CBT_VALUE_INVALID",
             None,
@@ -718,7 +721,7 @@ pub async fn create_session(
         None => "ONLINE",
         Some(value) => allowed(
             value,
-            &["ONLINE", "LAN_SYNC"],
+            &["ONLINE"],
             "mode",
             "CBT_VALUE_INVALID",
             None,
@@ -960,7 +963,8 @@ pub async fn portal_attempts(
 
 #[derive(Debug, Deserialize)]
 pub struct StartAttemptRequest {
-    /// The exam token the proctor reads out in the room.
+    /// The exam token the proctor reads out in the room; a quiz has none.
+    #[serde(default)]
     pub token: String,
 }
 
@@ -1026,7 +1030,7 @@ pub async fn start_attempt(
         ));
     }
 
-    if !req.token.trim().eq_ignore_ascii_case(token.trim()) {
+    if !token.trim().is_empty() && !req.token.trim().eq_ignore_ascii_case(token.trim()) {
         return Err(edutren_core::input::field_error(
             "token",
             "CBT_TOKEN_INVALID",

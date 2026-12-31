@@ -155,7 +155,7 @@ modul menunggu persetujuan; guru — disetujui/dikembalikan.
 | Atribut | Nilai |
 |---|---|
 | Kode | `teaching_modules` |
-| Nama manifest | Modul Ajar & AI |
+| Nama manifest | Modul Ajar |
 | Tier | Plugin |
 | Kategori | Pendidikan (`Education`) |
 | Crate | `mod-teaching-modules` |
@@ -247,11 +247,10 @@ modul menunggu persetujuan; guru — disetujui/dikembalikan.
 
 ### A.8 Konfigurasi UI web generik
 
-Judul: **Modul Ajar & AI** — layar `/teaching_modules/<key>` dirender `DynamicModuleView`.
+Judul: **Modul Ajar** — layar `/teaching_modules/<key>` dirender `DynamicModuleView`.
 
 | Key | Layar | Tabel | Tampil di menu |
 |---|---|---|---|
 | `modul` | Modul ajar | `cur_teaching_modules` | ya |
-| `generator-ai` | Generator AI | `cur_teaching_modules` | ya |
 
 <!-- AUTO:END -->

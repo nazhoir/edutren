@@ -50,6 +50,7 @@ struct ExamRow {
     ends_at: DateTime<Utc>,
     duration_minutes: i16,
     question_count: i64,
+    needs_token: bool,
     session_status: String,
     attempt_status: Option<String>,
     submitted_at: Option<DateTime<Utc>>,
@@ -67,6 +68,7 @@ pub struct MyExam {
     pub ends_at: DateTime<Utc>,
     pub duration_minutes: i16,
     pub question_count: i64,
+    pub needs_token: bool,
     pub submitted_at: Option<DateTime<Utc>>,
     pub score: Option<f64>,
     pub state: &'static str,
@@ -97,7 +99,7 @@ pub async fn my_exams(
     let groups = mod_academic::student_group_ids(&mut tx, student_id).await?;
     let rows: Vec<ExamRow> = sqlx::query_as(
         "SELECT s.id AS session_id, e.title, b.subject, s.room, e.starts_at, e.ends_at,
-                e.duration_minutes, s.status AS session_status,
+                e.duration_minutes, s.status AS session_status, e.token <> '' AS needs_token,
                 (SELECT COUNT(*) FROM m_cbt.cbt_questions q WHERE q.bank_id = e.bank_id)
                     AS question_count,
                 a.status AS attempt_status, a.submitted_at, a.score::float8 AS score
@@ -129,6 +131,7 @@ pub async fn my_exams(
             ends_at: row.ends_at,
             duration_minutes: row.duration_minutes,
             question_count: row.question_count,
+            needs_token: row.needs_token,
             submitted_at: row.submitted_at,
             score: row.score,
         })
@@ -591,6 +594,7 @@ mod tests {
             ends_at: now + hour * (from + 2),
             duration_minutes: 60,
             question_count: 1,
+            needs_token: true,
             session_status: status.into(),
             attempt_status: attempt.map(Into::into),
             submitted_at: None,

@@ -6,7 +6,7 @@ export const attendance: ModuleUi = {
 	label: "Presensi",
 	icon: "clock",
 	description:
-		"Presensi siswa dan GTK: QR, RFID, GPS dengan geofence, sidik jari, manual, dan rekap.",
+		"Presensi siswa dan GTK: QR, RFID, GPS dengan batas lokasi, sidik jari, manual, dan rekap.",
 	views: [
 		{
 			key: "rekap",
@@ -66,7 +66,7 @@ export const attendance: ModuleUi = {
 						tables: { STUDENT: "mod_students", GTK: "mod_employees" },
 					},
 				},
-				latitude: { hint: "Wajib untuk metode GPS (geofence 100 m)." },
+				latitude: { hint: "Wajib untuk metode GPS. Jaraknya diperiksa terhadap batas lokasi di Profil & lembaga." },
 			},
 			...ACADEMIC,
 			editBlocked: () => null,

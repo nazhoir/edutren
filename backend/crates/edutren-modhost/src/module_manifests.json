@@ -604,20 +604,12 @@
             "order": 37
           },
           {
-            "id": "proses-kenaikan",
-            "label": {
-              "id": "Riwayat proses kenaikan"
-            },
-            "route": "/modules/academic/promotion-process",
-            "order": 38
-          },
-          {
             "id": "kitab",
             "label": {
               "id": "Daftar kitab"
             },
             "route": "/modules/academic/kitab",
-            "order": 40
+            "order": 39
           },
           {
             "id": "progres-kitab",
@@ -625,7 +617,7 @@
               "id": "Progres kitab & sorogan"
             },
             "route": "/modules/academic/kitab-progress",
-            "order": 41
+            "order": 40
           },
           {
             "id": "fakultas",
@@ -633,7 +625,7 @@
               "id": "Fakultas"
             },
             "route": "/modules/academic/faculties",
-            "order": 42
+            "order": 41
           },
           {
             "id": "prodi",
@@ -641,7 +633,7 @@
               "id": "Program studi"
             },
             "route": "/modules/academic/study-programs",
-            "order": 43
+            "order": 42
           },
           {
             "id": "mata-kuliah",
@@ -649,7 +641,7 @@
               "id": "Mata kuliah"
             },
             "route": "/modules/academic/courses",
-            "order": 45
+            "order": 44
           },
           {
             "id": "kelas-kuliah",
@@ -657,7 +649,7 @@
               "id": "Kelas kuliah"
             },
             "route": "/modules/academic/class-offerings",
-            "order": 46
+            "order": 45
           },
           {
             "id": "krs",
@@ -665,7 +657,7 @@
               "id": "KRS & perwalian"
             },
             "route": "/modules/academic/study-plans",
-            "order": 47
+            "order": 46
           },
           {
             "id": "nilai-mk",
@@ -673,7 +665,7 @@
               "id": "Nilai mata kuliah"
             },
             "route": "/modules/academic/course-grades",
-            "order": 49
+            "order": 48
           },
           {
             "id": "mk-lulus",
@@ -681,7 +673,7 @@
               "id": "Mata kuliah yang sudah lulus"
             },
             "route": "/modules/academic/prior-courses",
-            "order": 50
+            "order": 49
           },
           {
             "id": "khs",
@@ -689,7 +681,7 @@
               "id": "KHS & transkrip"
             },
             "route": "/modules/academic/transcripts",
-            "order": 51
+            "order": 50
           },
           {
             "id": "status-semester",
@@ -697,7 +689,7 @@
               "id": "Status & IPK mahasiswa"
             },
             "route": "/modules/academic/semester-status",
-            "order": 52
+            "order": 51
           },
           {
             "id": "cuti-akademik",
@@ -705,7 +697,7 @@
               "id": "Cuti akademik"
             },
             "route": "/modules/academic/academic-leaves",
-            "order": 53
+            "order": 52
           },
           {
             "id": "tugas-akhir",
@@ -713,7 +705,7 @@
               "id": "Tugas akhir"
             },
             "route": "/modules/academic/theses",
-            "order": 54
+            "order": 53
           },
           {
             "id": "yudisium",
@@ -721,7 +713,7 @@
               "id": "Yudisium"
             },
             "route": "/modules/academic/yudisium",
-            "order": 55
+            "order": 54
           },
           {
             "id": "wisuda",
@@ -729,7 +721,7 @@
               "id": "Wisuda"
             },
             "route": "/modules/academic/graduation-ceremonies",
-            "order": 56
+            "order": 55
           },
           {
             "id": "tracer-study",
@@ -737,7 +729,7 @@
               "id": "Tracer study"
             },
             "route": "/modules/academic/tracer-study",
-            "order": 57
+            "order": 56
           },
           {
             "id": "mbkm",
@@ -745,7 +737,7 @@
               "id": "Konversi MBKM/RPL"
             },
             "route": "/modules/academic/independent-learning",
-            "order": 58
+            "order": 57
           },
           {
             "id": "kkn",
@@ -753,7 +745,7 @@
               "id": "KKN"
             },
             "route": "/modules/academic/community-service",
-            "order": 59
+            "order": 58
           },
           {
             "id": "kkn-kelompok",
@@ -761,7 +753,7 @@
               "id": "Kelompok KKN"
             },
             "route": "/modules/academic/community-service-groups",
-            "order": 60
+            "order": 59
           },
           {
             "id": "bap",
@@ -769,7 +761,7 @@
               "id": "Berita acara perkuliahan"
             },
             "route": "/modules/academic/lecture-records",
-            "order": 62
+            "order": 61
           }
         ],
         "pages": [
@@ -994,12 +986,6 @@
             "entity": "edu_promotion_batches"
           },
           {
-            "id": "proses-kenaikan",
-            "type": "list",
-            "route": "/modules/academic/promotion-process",
-            "entity": "edu_promotion_batches"
-          },
-          {
             "id": "keputusan-kenaikan",
             "type": "list",
             "route": "/modules/academic/promotion-decisions",
@@ -1156,7 +1142,7 @@
       "id": "Akuntansi"
     },
     "summary": {
-      "id": "Buku besar ISAK 35 & SAK EP, RAPBS/RKAS, serta SPJ BOS (ARKAS/ERKAM)"
+      "id": "Jurnal otomatis dari modul lain, buku besar, laporan ISAK 35 & SAK EP, dan anggaran RAPBS/RKAS"
     },
     "version": "0.1.0",
     "kind": "domain",
@@ -2214,6 +2200,10 @@
         "description": "Membaca data keuangan modul."
       },
       {
+        "key": "assets.role_access",
+        "description": "Akses berbasis peran/langkah alur kerja (bukan izin kasar)."
+      },
+      {
         "key": "assets.write",
         "description": "Menulis data keuangan modul."
       }
@@ -2295,7 +2285,7 @@
       "id": "Presensi"
     },
     "summary": {
-      "id": "Presensi QR/RFID, GPS Selfie, Fingerprint, & Wajah AI (group photo)"
+      "id": "Presensi siswa per kelas, presensi pegawai lewat GPS di ponsel, sidik jari, & anjungan kartu"
     },
     "version": "0.1.0",
     "kind": "domain",
@@ -3059,7 +3049,7 @@
       "id": "Ujian CBT"
     },
     "summary": {
-      "id": "Bank soal lintas unit, anti-curang SEB, Mode Lokal LAN, & Berita Acara"
+      "id": "Bank soal bersama antarunit, ujian bertoken, catatan pindah layar, nilai otomatis, & berita acara"
     },
     "version": "0.1.0",
     "kind": "domain",
@@ -3217,12 +3207,21 @@
             "permission": "cbt.read"
           },
           {
+            "id": "bank-bersama",
+            "label": {
+              "id": "Bank dari lembaga lain"
+            },
+            "route": "/modules/cbt/shared-banks",
+            "order": 2,
+            "permission": "cbt.teaching_write"
+          },
+          {
             "id": "ujian",
             "label": {
               "id": "Ujian"
             },
             "route": "/modules/cbt/exams",
-            "order": 3,
+            "order": 4,
             "permission": "cbt.read"
           },
           {
@@ -3231,7 +3230,7 @@
               "id": "Sesi & pengawasan"
             },
             "route": "/modules/cbt/exam-sessions",
-            "order": 4,
+            "order": 5,
             "permission": "cbt.read"
           },
           {
@@ -3240,7 +3239,7 @@
               "id": "Hasil ujian"
             },
             "route": "/modules/cbt/attempts",
-            "order": 5,
+            "order": 6,
             "permission": "cbt.teaching_read"
           }
         ],
@@ -3251,6 +3250,13 @@
             "route": "/modules/cbt/question-banks",
             "entity": "cbt_question_banks",
             "permission": "cbt.read"
+          },
+          {
+            "id": "bank-bersama",
+            "type": "list",
+            "route": "/modules/cbt/shared-banks",
+            "entity": "cbt_question_banks",
+            "permission": "cbt.teaching_write"
           },
           {
             "id": "soal",
@@ -3462,7 +3468,7 @@
       "id": "BK"
     },
     "summary": {
-      "id": "Booking konseling, early warning otomatis, minat-bakat, & home visit"
+      "id": "Permintaan konseling, kasus, sesi, asesmen, kunjungan rumah, & surat panggilan"
     },
     "version": "0.1.0",
     "kind": "domain",
@@ -5199,6 +5205,10 @@
           "pii": "none"
         },
         {
+          "name": "saf_evote_candidates",
+          "pii": "none"
+        },
+        {
           "name": "saf_evote_elections",
           "pii": "none"
         },
@@ -5267,6 +5277,12 @@
             "type": "list",
             "route": "/modules/evote/elections",
             "entity": "saf_evote_elections"
+          },
+          {
+            "id": "calon",
+            "type": "list",
+            "route": "/modules/evote/calon",
+            "entity": "saf_evote_candidates"
           },
           {
             "id": "dpt",
@@ -6984,7 +7000,7 @@
       "id": "Portal Jurnal"
     },
     "summary": {
-      "id": "Manajemen jurnal OJS-style double-blind review & DOI Crossref"
+      "id": "Jurnal, terbitan, naskah, dan telaah sejawat tertutup ganda"
     },
     "version": "0.1.0",
     "kind": "domain",
@@ -7229,6 +7245,10 @@
         {
           "prefix": "kiosk",
           "guard": "kiosk"
+        },
+        {
+          "prefix": "kiosk",
+          "public": true
         }
       ],
       "isolation": "none",
@@ -7696,7 +7716,7 @@
       "id": "e-Perpus"
     },
     "summary": {
-      "id": "Katalog ISBN/DDC, sirkulasi/denda, bebas pustaka, & E-Book Reader"
+      "id": "Katalog buku, eksemplar berbarkode, peminjaman, catatan denda, & e-book"
     },
     "version": "0.1.0",
     "kind": "domain",
@@ -7917,7 +7937,7 @@
       "id": "LPPM & Kegiatan"
     },
     "summary": {
-      "id": "Hibah penelitian/PkM, HKI, BKD SISTER, & LPJ kegiatan ke SPMI"
+      "id": "Hibah penelitian/PkM, HKI, ringkasan BKD, & kegiatan kampus sebagai bukti SPMI"
     },
     "version": "0.1.0",
     "kind": "domain",
@@ -8695,7 +8715,7 @@
       "id": "Penggajian"
     },
     "summary": {
-      "id": "Slip gaji, honor mengajar & guru pengganti, serta employer costs"
+      "id": "Slip gaji, honor mengajar & guru pengganti, serta potongan dan klaim biaya"
     },
     "version": "0.1.0",
     "kind": "domain",
@@ -8895,7 +8915,7 @@
       "id": "Konektor Neo Feeder"
     },
     "summary": {
-      "id": "Sinkronisasi API dua arah Neo Feeder PDDIKTI & EMIS Pendis + Excel"
+      "id": "Kirim data ke Neo Feeder PDDIKTI & EMIS Pendis, periksa sebelum kirim, dan impor CSV"
     },
     "version": "0.1.0",
     "kind": "connector",
@@ -9204,7 +9224,7 @@
       "id": "Kasir & Kantin"
     },
     "summary": {
-      "id": "Kasir kantin, koperasi, & toko dengan dukungan offline-first & Wallet"
+      "id": "Kasir kantin, koperasi, & toko: tunai atau dompet siswa, shift kasir, titip jual, dan pembatalan"
     },
     "version": "0.1.0",
     "kind": "domain",
@@ -9602,7 +9622,7 @@
       "id": "SPMI & Akreditasi"
     },
     "summary": {
-      "id": "Audit Mutu Internal (PPEPP) & Auto-Populasi LKPS BAN-PT/LAM"
+      "id": "Audit Mutu Internal (PPEPP) & data LKPS untuk BAN-PT/LAM"
     },
     "version": "0.1.0",
     "kind": "domain",
@@ -10299,7 +10319,7 @@
       "id": "Repositori"
     },
     "summary": {
-      "id": "Institutional Repository OAI-PMH & Dublin Core (auto-ingest TA)"
+      "id": "Repositori karya ilmiah dengan OAI-PMH & Dublin Core, termasuk tugas akhir"
     },
     "version": "0.1.0",
     "kind": "domain",
@@ -11169,10 +11189,10 @@
     "manifest_version": 1,
     "id": "teaching_modules",
     "name": {
-      "id": "Modul Ajar & AI"
+      "id": "Modul Ajar"
     },
     "summary": {
-      "id": "Perangkat ajar lengkap 1-klik (CP/ATP/RPP/LKPD) + AI Generator ke LMS"
+      "id": "Perangkat ajar lengkap (tujuan, kegiatan, asesmen, media), persetujuan, dan terbit ke LMS"
     },
     "version": "0.1.0",
     "kind": "domain",
@@ -11274,11 +11294,11 @@
           {
             "id": "home",
             "label": {
-              "id": "Modul Ajar & AI"
+              "id": "Modul Ajar"
             },
             "route": "/modules/teaching_modules",
             "order": 0,
-            "icon": "sparkles"
+            "icon": "book-open"
           },
           {
             "id": "modul",
@@ -11287,14 +11307,6 @@
             },
             "route": "/modules/teaching_modules/teaching-modules",
             "order": 1
-          },
-          {
-            "id": "generator-ai",
-            "label": {
-              "id": "Generator AI"
-            },
-            "route": "/modules/teaching_modules/ai-generator",
-            "order": 2
           }
         ],
         "pages": [
@@ -11302,12 +11314,6 @@
             "id": "modul",
             "type": "list",
             "route": "/modules/teaching_modules/teaching-modules",
-            "entity": "cur_teaching_modules"
-          },
-          {
-            "id": "generator-ai",
-            "type": "list",
-            "route": "/modules/teaching_modules/ai-generator",
             "entity": "cur_teaching_modules"
           }
         ]

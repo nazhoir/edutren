@@ -102,6 +102,10 @@ async fn dispatch(state: &AppState, job: OutboxJob) -> Result<(), AppError> {
             "pos" => {
                 mod_pos::apply_void_decision(state, &auth, envelope.entity_id, &decision).await
             }
+            "letters" => {
+                mod_letters::apply_approval_decision(state, &auth, envelope.entity_id, &decision)
+                    .await
+            }
             other => {
                 tracing::warn!(module = other, "outbox: modul tanpa handler keputusan");
                 Ok(false)

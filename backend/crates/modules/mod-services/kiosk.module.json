@@ -44,6 +44,10 @@
       {
         "prefix": "kiosk",
         "guard": "kiosk"
+      },
+      {
+        "prefix": "kiosk",
+        "public": true
       }
     ],
     "isolation": "none",

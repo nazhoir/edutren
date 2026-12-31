@@ -20,6 +20,7 @@ import {
 	GENERIC_WRITABLE_TABLES,
 	routeAllows,
 } from "./capabilities";
+import { readsRows } from "./data/writeAccess";
 import { signalApiError } from "./shell/moduleSignals";
 import { DEEP_ROWS, everyPage } from "./shell/pages";
 
@@ -219,6 +220,11 @@ const TABLE_ENDPOINT: Record<string, string> = {
 	mod_wallets: "/api/v1/wallet",
 	// Child/transaction tables: only have nested routes; list & detail go through the generic path.
 	cms_pages: "/api/v1/website/websites/{id}/pages",
+	lms_lessons: "/api/v1/elearning/courses/{id}/lessons",
+	lms_assignments: "/api/v1/elearning/courses/{id}/assignments",
+	lms_quizzes: "/api/v1/elearning/courses/{id}/quizzes",
+	lms_class_announcements: "/api/v1/elearning/courses/{id}/announcements",
+	saf_evote_candidates: "/api/v1/evote/elections/{id}/candidates",
 	cbt_questions: "/api/v1/cbt/banks/{id}/questions",
 	mod_employee_educations: "/api/v1/employees/{id}/educations",
 	qa_ptk_actions: "/api/v1/qa/findings/{id}/ptk",
@@ -492,7 +498,7 @@ function rethrowApi<T>(run: () => Promise<T>): Promise<T> {
 	});
 }
 
-function httpJson<T>(
+export function httpJson<T>(
 	url: string,
 	init?: RequestInit,
 ): Promise<{ status: number; data: T }> {
@@ -641,7 +647,7 @@ export const httpApiAdapter: DataAdapter = {
 			!base?.startsWith(GENERIC_ROWS) ||
 			session.isSuperadmin ||
 			session.permissions.length === 0 ||
-			session.permissions.includes("MANAGE");
+			readsRows(session.permissions, table);
 		if (base && mayAsk) {
 			try {
 				const body = await rethrowApi(() =>

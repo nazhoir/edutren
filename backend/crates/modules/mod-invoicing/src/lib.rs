@@ -951,7 +951,7 @@ pub async fn apply_adjustment_decision(
     adjustment_id: Uuid,
     decision: &str,
 ) -> Result<bool, AppError> {
-    if !matches!(decision, "APPROVED" | "REJECTED") {
+    if !matches!(decision, "APPROVED" | "REJECTED" | "CANCELLED") {
         return Ok(false);
     }
     let (scope_type, scope_id) = auth.active_module_scope()?;
@@ -985,13 +985,12 @@ pub async fn apply_adjustment_decision(
         return Ok(false);
     }
 
-    if decision == "REJECTED" {
-        sqlx::query(
-            "UPDATE m_invoicing.mod_invoice_adjustments SET status = 'REJECTED' WHERE id = $1",
-        )
-        .bind(adjustment_id)
-        .execute(&mut *tx)
-        .await?;
+    if decision != "APPROVED" {
+        sqlx::query("UPDATE m_invoicing.mod_invoice_adjustments SET status = $2 WHERE id = $1")
+            .bind(adjustment_id)
+            .bind(decision)
+            .execute(&mut *tx)
+            .await?;
         tx.commit().await?;
         return Ok(true);
     }

@@ -36,12 +36,12 @@ import EntityPicker from "./EntityPicker.svelte";
 import {
 	actionsFor,
 	actionsForRow,
+	deleteLock,
 	type RowAction,
 	statusColumnOf,
 } from "../actions";
 import {
 	endpointForTable,
-	hasRowRoute,
 	httpApiAdapter,
 	isPending,
 	isReadOnlyTable,
@@ -93,7 +93,10 @@ import {
 	SHEETS,
 } from "../customScreens";
 import { importBlocked } from "../import/access";
-import { parseGradingScale, validateGradingScale } from "../../modules/education/gradingScale";
+import {
+	parseGradingScale,
+	validateGradingScale,
+} from "../../modules/education/gradingScale";
 import { DEEP_ROWS, everyPage } from "../shell/pages";
 import SemesterSelect from "./SemesterSelect.svelte";
 import { inSemester, SEMESTER_RULES } from "./semester";
@@ -110,9 +113,6 @@ let {
 	code,
 	viewKey = "",
 	query,
-	readonly = false,
-	portal = false,
-	home = "/",
 	approval = false,
 	skipCustom = false,
 }: {
@@ -120,10 +120,6 @@ let {
 	viewKey?: string;
 	/** Fixed query on top of the one of the view. */
 	query?: Record<string, string>;
-	readonly?: boolean;
-	/** Rendered in the portal frame: the "Beranda" breadcrumb goes to `home`, not "Admin". */
-	portal?: boolean;
-	home?: string;
 	/** The write form is used to propose changes (mounted on the approval screen). */
 	approval?: boolean;
 	/** Used by custom workspace screens when toggling to the underlying table & CRUD form. */
@@ -165,8 +161,7 @@ const customView = $derived(
 		: undefined,
 );
 const customLoader = $derived(
-	skipCustom ||
-		(session.viewOnly(code) && isEntryScreen(customView?.custom))
+	skipCustom || (session.viewOnly(code) && isEntryScreen(customView?.custom))
 		? undefined
 		: customScreen(customView?.custom),
 );
@@ -232,8 +227,7 @@ const patchBase = $derived(writeEndpointForTable(table, moduleCode, "patch"));
 const deleteBase = $derived(writeEndpointForTable(table, moduleCode, "delete"));
 const writable = $derived(
 	Boolean(
-		!readonly &&
-			!activeView?.readonly &&
+		!activeView?.readonly &&
 			activeView &&
 			!isReadOnlyTable(table) &&
 			!foundationManaged,
@@ -337,7 +331,9 @@ $effect(() => {
 		stale = true;
 	};
 });
-const mayTeachHere = $derived(!activeView?.teacherOnly || Boolean(taught?.length));
+const mayTeachHere = $derived(
+	!activeView?.teacherOnly || Boolean(taught?.length),
+);
 /** Rows of a class or subject someone else teaches are only for reading. */
 function taughtByMe(row: Row): boolean {
 	return (
@@ -376,7 +372,7 @@ const canEdit = $derived(
 	Boolean(
 		writable &&
 			patchBase &&
-			maySave(session, table, patchBase) &&
+			maySave(session, table, patchBase, "patch") &&
 			!genericReadOnly &&
 			featureEdit !== false &&
 			acceptedFields(patchBase, table, sectionFields, true).some(
@@ -388,7 +384,7 @@ const canDelete = $derived(
 	Boolean(
 		writable &&
 			deleteBase &&
-			maySave(session, table, deleteBase) &&
+			maySave(session, table, deleteBase, "delete") &&
 			!genericReadOnly &&
 			featureDelete !== false,
 	),
@@ -405,8 +401,7 @@ const canFillReadonly = $derived(
 );
 /** The dialog that fills a whole class at once, for views that have one. */
 const sheet = $derived(
-	!portal &&
-		activeView?.sheet &&
+	activeView?.sheet &&
 		(canCreate || canFillReadonly) &&
 		(!activeView.filledBy || charge?.length)
 		? { ...activeView.sheet, load: SHEETS[activeView.sheet.key] }
@@ -414,9 +409,7 @@ const sheet = $derived(
 );
 let sheetOpen = $state(false);
 const intro = $derived(activeView?.intro ? INTROS[activeView.intro] : null);
-const canImport = $derived(
-	!portal && importBlocked(session, code, activeView) === null,
-);
+const canImport = $derived(importBlocked(session, code, activeView) === null);
 // CSV export is available when the `.../export` route really exists.
 const exportBase = $derived(staffReadEndpointForTable(table, moduleCode));
 const canExport = $derived(
@@ -447,23 +440,12 @@ async function downloadExport() {
 		exporting = false;
 	}
 }
-// The portal has no record pages, so a row opens there only when it can be read on its own.
-const canDetail = $derived(
-	Boolean(
-		activeView &&
-			(portal ? hasRowRoute(activeView) : opensRecordPage(activeView)),
-	),
-);
+const canDetail = $derived(Boolean(activeView && opensRecordPage(activeView)));
 // Workflow actions are derived from real POST routes; empty when the view is read-only.
 const actions = $derived(
 	!canAct || !activeView || activeView.rowActions === false
 		? []
-		: actionsFor(
-				activeView.table,
-				code,
-				session.activeContext,
-				session,
-			).filter((action) => !readonly || (portal && action.portal)),
+		: actionsFor(activeView.table, code, session.activeContext, session),
 );
 const statusColumn = $derived(
 	activeView ? statusColumnOf(activeView.table) : "status",
@@ -509,7 +491,7 @@ const repeaterSections = $derived(
 /** Regular sections; array sections are rendered separately below them. */
 const plainSections = $derived(sections.filter((section) => !section.repeater));
 /** Foundation admins read the rows of every institution, one column names the institution. */
-const oversees = $derived(!portal && overseesInstitutions(table, scopeType));
+const oversees = $derived(overseesInstitutions(table, scopeType));
 const INSTITUTION_COLUMN = typedField(
 	{ key: "", table: "", label: "", singular: "" },
 	{ name: "institution_name", kind: "text", required: false } as ColumnDef,
@@ -540,7 +522,7 @@ $effect(() => {
 		.catch(() => (institutions = []));
 });
 /** Lists of dated work show one semester at a time. */
-const bySemester = $derived(!portal && table in SEMESTER_RULES);
+const bySemester = $derived(table in SEMESTER_RULES);
 const semester = $derived(bySemester ? semesterChoice.selected : undefined);
 const detailFields = $derived(
 	activeView
@@ -570,7 +552,7 @@ const description = $derived(
 /** One short line for views without their own description; the buttons explain the rest. */
 function viewGuide(): string {
 	if (!activeView) return "";
-	if (!canCreate && !canEdit && fullView && !portal)
+	if (!canCreate && !canEdit && fullView)
 		return `Hanya untuk dilihat. Perubahan dilakukan di ${liveViewLabel(fullView, category)}.`;
 	return "";
 }
@@ -581,15 +563,11 @@ const noun = $derived(
 	),
 );
 const createLabel = $derived(activeView?.createLabel ?? `Tambah ${noun}`);
-const crumbs = $derived(
-	portal
-		? [{ label: "Beranda", href: home }, { label: title }]
-		: [
-				homeCrumb(),
-				{ label: mod?.label ?? code, href: `/modules/${code}` },
-				{ label: title },
-			],
-);
+const crumbs = $derived([
+	homeCrumb(),
+	{ label: mod?.label ?? code, href: `/modules/${code}` },
+	{ label: title },
+]);
 
 let rows = $state<Row[]>([]);
 let loading = $state(false);
@@ -671,13 +649,13 @@ const filteredRows = $derived.by(() => {
 		? rows.filter((row) => inSemester(table, row, chosen, semesterChoice.all))
 		: rows;
 	if (!needle) return inPeriod;
-	return inPeriod.filter((row) => rowMatches(row, needle, tableColumns, SKIP_COLS));
+	return inPeriod.filter((row) =>
+		rowMatches(row, needle, tableColumns, SKIP_COLS),
+	);
 });
 
 function rowLink(row: Row): string | null {
 	if (!activeView || !canDetail || row.id == null) return null;
-	// The portal frame has no `/modules` route; details show as an in-place panel.
-	if (portal) return null;
 	if (activeView.detailPath) {
 		return activeView.detailPath.replace(
 			"{id}",
@@ -820,7 +798,10 @@ function updateRepeaterRow(
 }
 
 type RepeaterSum = NonNullable<RepeaterConfig["totals"]>[number];
-function repeaterTotal(repeater: RepeaterConfig, { field, times }: RepeaterSum): number {
+function repeaterTotal(
+	repeater: RepeaterConfig,
+	{ field, times }: RepeaterSum,
+): number {
 	return (repeaterRows[repeater.field] ?? []).reduce(
 		(sum, row) =>
 			sum + (Number(row[field]) || 0) * (times ? Number(row[times]) || 0 : 1),
@@ -951,7 +932,10 @@ async function openDetail(row: Row) {
 	}
 	detailLoading = true;
 	try {
-		const fetched = await httpApiAdapter.getRow(activeView.table, String(row.id));
+		const fetched = await httpApiAdapter.getRow(
+			activeView.table,
+			String(row.id),
+		);
 		if (seq !== detailSeq) return;
 		detailRow = fetched;
 	} catch (e) {
@@ -1109,7 +1093,8 @@ async function handleSubmit(event: SubmitEvent) {
 		if (activeView.table === "ltr_incoming" && !editingId && needsDisposition) {
 			const dispErrors: Record<string, string> = {};
 			if (!dispEmployeeId) {
-				dispErrors.disposition_to_employee_id = "Pilih pegawai penerima disposisi.";
+				dispErrors.disposition_to_employee_id =
+					"Pilih pegawai penerima disposisi.";
 			}
 			if (!dispInstruction) {
 				dispErrors.disposition_instruction = "Pilih instruksi disposisi.";
@@ -1174,7 +1159,8 @@ async function handleDelete(row: Row) {
 		return;
 	}
 	const name = titleOf(activeView.table, row, relationLabel);
-	const deleteBlocked = activeView.deleteBlocked?.(row);
+	const deleteBlocked =
+		activeView.deleteBlocked?.(row) ?? deleteLock(activeView.table, row);
 	if (deleteBlocked) {
 		refused = deleteBlocked;
 		return;
@@ -1222,7 +1208,9 @@ function openAction(action: RowAction, row: Row) {
 
 async function submitAction(values: Record<string, unknown>) {
 	if (!activeView || !actionDialog) return;
-	const request = actionDialog.action.toBody?.(values, actionDialog.row) ?? { body: values };
+	const request = actionDialog.action.toBody?.(values, actionDialog.row) ?? {
+		body: values,
+	};
 	if ("errors" in request) {
 		actionFieldErrors = request.errors;
 		actionError = "Lengkapi isian yang ditandai.";
@@ -1326,7 +1314,7 @@ $effect(() => {
 				<Button icon="upload" size="sm" href={`${viewHref(code, viewKey)}/import`}>Impor Excel</Button>
 			</div>
 		{/if}
-		<screen.default {code} viewKey={viewKey} {portal} />
+		<screen.default {code} viewKey={viewKey} />
 	{:catch}
 		<ErrorState message="Layar ini gagal dimuat. Muat ulang halaman untuk mencoba lagi." />
 	{/await}
@@ -1341,7 +1329,7 @@ $effect(() => {
 					<Button variant={sheet ? "secondary" : "primary"} icon="plus" onclick={openCreate}>
 						{createLabel}
 					</Button>
-				{:else if fullView && !portal}
+				{:else if fullView}
 					<Button href={viewHref(code, fullView.key)} icon="arrow-right">
 						Buka {liveViewLabel(fullView, category)}
 					</Button>
@@ -1365,14 +1353,14 @@ $effect(() => {
 			<Banner tone="warning" icon="lock">Data ini dikelola Yayasan. Lembaga hanya dapat melihat dan memakainya.</Banner>
 		{/if}
 
-		{#if activeView?.teacherOnly && taught && !taught.length && !readonly}
+		{#if activeView?.teacherOnly && taught && !taught.length}
 			<Banner tone="info">{activeView.label} diisi oleh guru yang ditugaskan mengajar mapel dan kelasnya. Akun ini hanya melihat.</Banner>
 		{/if}
 
-		{#if activeView?.filledBy && charge && !charge.length && !portal}
+		{#if activeView?.filledBy && charge && !charge.length}
 			<Banner tone="info">{activeView.filledBy.note}</Banner>
 		{/if}
-		{#if intro && !portal}
+		{#if intro}
 			{#await intro() then { default: Intro }}<Intro {rows} />{/await}
 		{/if}
 

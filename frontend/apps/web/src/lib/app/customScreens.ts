@@ -8,7 +8,6 @@ import type { ViewConfig } from "../modules/types";
 export interface CustomScreenProps {
 	code: string;
 	viewKey: string;
-	portal?: boolean;
 }
 
 export interface DetailPanelProps {
@@ -57,6 +56,7 @@ export const CUSTOM_SCREENS: Record<
 	"wallet/recap": () => import("../modules/finance/screens/WalletRecap.svelte"),
 	"pos/cashier": () => import("../modules/operations/screens/PosCashier.svelte"),
 	"pos/consignment": () => import("../modules/operations/screens/shop/ConsignmentDues.svelte"),
+	"cbt/shared-banks": () => import("../modules/web/screens/SharedBanks.svelte"),
 	"library/circulation": () => import("../modules/web/screens/LibraryCirculation.svelte"),
 	"invoicing/billing-items": () => import("../modules/finance/screens/BillingItems.svelte"),
 	"accounting/mappings": () =>
@@ -110,9 +110,7 @@ export const CUSTOM_SCREENS: Record<
 	"academic/assessment": smartScreen,
 	"academic/gradebook": smartScreen,
 	"academic/report-periods": smartScreen,
-	"academic/promotion": smartScreen,
 	"boarding/prayer": smartScreen,
-	"teaching_modules/ai": smartScreen,
 	"employees/multi-unit": smartScreen,
 	"pos/stock": smartScreen,
 };

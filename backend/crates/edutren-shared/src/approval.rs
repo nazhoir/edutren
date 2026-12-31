@@ -18,6 +18,10 @@ pub struct ApprovalEnvelope {
     pub foundation_id: Option<Uuid>,
     #[serde(default)]
     pub institution_id: Option<Uuid>,
+    /// Tells one decision from the next. A record can be sent back, repaired and decided again
+    /// with the very same words; without this the second decision would count as a repeat.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub event_id: Option<Uuid>,
 }
 
 impl ApprovalEnvelope {
@@ -71,6 +75,7 @@ mod tests {
             note: Some("Nota transport".to_string()),
             foundation_id: None,
             institution_id: None,
+            event_id: None,
         }
     }
 
@@ -87,6 +92,15 @@ mod tests {
         let review_key = request.idempotency_key();
         request.stage = "APPROVED".to_string();
         assert_ne!(review_key, request.idempotency_key());
+    }
+
+    #[test]
+    fn a_second_decision_with_the_same_words_is_not_a_repeat() {
+        let mut request = envelope("REVIEW");
+        request.event_id = Some(Uuid::now_v7());
+        let first = request.idempotency_key();
+        request.event_id = Some(Uuid::now_v7());
+        assert_ne!(first, request.idempotency_key());
     }
 
     #[test]

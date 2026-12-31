@@ -5,16 +5,21 @@ import { session } from "#lib";
 import { goto } from "$app/navigation";
 import { page } from "$app/state";
 import { roleByCode } from "../../shared/core/index";
-import { moduleByCode } from "../../modules/index";
+import { LoadingState } from "@edutren/ui";
 import { EmptyState } from "../../shared/ui/index";
-import DynamicModuleView from "../data/DynamicModuleView.svelte";
 import ExamRoom from "../../modules/web/exams/ExamRoom.svelte";
 import MyStudyPlans from "../../modules/education/screens/academic/MyStudyPlans.svelte";
+import Announcements from "../shell/Announcements.svelte";
+import Classroom from "../../modules/web/classroom/Classroom.svelte";
+import GuardianShop from "../../modules/services/shop/GuardianShop.svelte";
 import MyExams from "../../modules/web/exams/MyExams.svelte";
 import GoogleAccountsCard from "../../modules/services/google-workspace/GoogleAccountsCard.svelte";
 import LiveNotifications from "../shell/LiveNotifications.svelte";
 import ModuleGate from "../shell/ModuleGate.svelte";
 import OwnPhoto from "../people/OwnPhoto.svelte";
+import { sessionNavInput } from "../shell/sessionNav";
+import { teachingScreen } from "../shell/teachingRoom";
+import { viewHref } from "../viewSlugs";
 import PortalList from "./PortalList.svelte";
 import {
 	canonicalPortalPath,
@@ -37,12 +42,17 @@ $effect(() => {
 		void goto(`${canonical}${page.url.search}`, { replaceState: true });
 });
 const target = $derived(portalTarget(path));
-const moduleTarget = $derived(target?.kind === "module" ? target : null);
+// The teaching room works in the module screens themselves.
+$effect(() => {
+	if (target?.kind === "module")
+		void goto(
+			teachingScreen(path, sessionNavInput()) ??
+				viewHref(target.code, target.view),
+			{ replaceState: true },
+		);
+});
 // Portal services only open when their owning module is active (menus are filtered too).
 const needed = $derived(requiredModule(target));
-const mod = $derived(
-	moduleTarget ? moduleByCode(moduleTarget.code) : undefined,
-);
 const userName = $derived(session.userName ?? "Pengguna");
 const workspace = $derived(
 	session.activeContext?.workspace_name ?? "Ruang kerja Edutren",
@@ -73,6 +83,14 @@ const roleLabel = $derived(
 	<ModuleGate code="cbt" portal>
 		{#key target.session}<ExamRoom sessionId={target.session} {home} />{/key}
 	</ModuleGate>
+{:else if target.kind === "announcements"}
+	<Announcements {home} />
+{:else if target.kind === "classroom"}
+	<ModuleGate code="elearning" portal>
+		{#key target.course}<Classroom courseId={target.course} {home} />{/key}
+	</ModuleGate>
+{:else if target.kind === "shop"}
+	<ModuleGate code="parent_shop" portal><GuardianShop {home} /></ModuleGate>
 {:else if target.kind === "portal"}
 	<ModuleGate code={needed ?? []} portal>
 		<PortalList endpoint={target.endpoint} title={target.title} description={target.description} {home} />
@@ -97,10 +115,6 @@ const roleLabel = $derived(
 		</dl>
 		{#if home !== "/guardian" && session.enabledModules.includes("google_workspace")}<GoogleAccountsCard />{/if}
 	</div>
-{:else if moduleTarget && mod}
-	<ModuleGate code={moduleTarget.code} portal>
-		<DynamicModuleView code={moduleTarget.code} viewKey={moduleTarget.view} query={moduleTarget.query} readonly portal {home} />
-	</ModuleGate>
 {:else}
-	<EmptyState title="Modul tidak dikenal" description="Tampilan ini belum terdaftar pada katalog modul." />
+	<LoadingState label="Membuka layar…" />
 {/if}

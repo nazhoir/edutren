@@ -835,6 +835,7 @@ pub async fn issue_request_with_category(
             note: None,
             foundation_id: auth.foundation_id,
             institution_id: auth.institution_id,
+            event_id: Some(Uuid::now_v7()),
         },
     )
     .await?;
@@ -1049,8 +1050,8 @@ pub async fn decide_request(
     .fetch_optional(&mut *tx)
     .await?
     .unwrap_or(false);
-    // Only the final outcome is reported to the source module.
-    if !staged && (status == "APPROVED" || status == "REJECTED") {
+    // The source module hears the final outcome, and that its record must be repaired first.
+    if !staged && matches!(status, "APPROVED" | "REJECTED" | "REVISION_REQUESTED") {
         ApprovalBridge::enqueue(
             &mut tx,
             &ApprovalEnvelope {
@@ -1062,6 +1063,7 @@ pub async fn decide_request(
                 note: note.map(str::to_string),
                 foundation_id: auth.foundation_id,
                 institution_id: auth.institution_id,
+                event_id: Some(Uuid::now_v7()),
             },
         )
         .await?;
@@ -1240,6 +1242,7 @@ pub async fn cancel(
         },
     )
     .await?;
+    tell_source(&mut tx, &auth, id, "CANCELLED").await?;
     tx.commit().await?;
 
     let row = sqlx::query_as::<_, ApprovalRow>(
@@ -1329,6 +1332,7 @@ pub async fn resubmit(
         },
     )
     .await?;
+    tell_source(&mut tx, &auth, id, "RESUBMITTED").await?;
     tx.commit().await?;
 
     let row = sqlx::query_as::<_, ApprovalRow>(
@@ -1348,6 +1352,7 @@ pub async fn resubmit(
 pub struct ApprovalPortImpl;
 
 impl edutren_core::ports::ApprovalPort for ApprovalPortImpl {
+    #[allow(clippy::too_many_arguments)]
     fn create_request<'a>(
         &'a self,
         state: &'a AppState,
@@ -1356,9 +1361,10 @@ impl edutren_core::ports::ApprovalPort for ApprovalPortImpl {
         entity_id: Uuid,
         stage: &'a str,
         category_code: Option<&'a str>,
+        title: &'a str,
     ) -> edutren_core::ports::PortFuture<'a, Uuid> {
         Box::pin(async move {
-            issue_request_with_category(
+            let id = issue_request_with_category(
                 state,
                 auth,
                 module_code,
@@ -1367,9 +1373,119 @@ impl edutren_core::ports::ApprovalPort for ApprovalPortImpl {
                 category_code,
                 None,
             )
-            .await
+            .await?;
+            describe_request(state, auth, id, title).await?;
+            Ok(id)
         })
     }
+
+    fn decide<'a>(
+        &'a self,
+        state: &'a AppState,
+        auth: &'a AuthContext,
+        request_id: Uuid,
+        decision: &'a str,
+        note: Option<&'a str>,
+    ) -> edutren_core::ports::PortFuture<'a, String> {
+        Box::pin(async move {
+            Ok(decide_request(state, auth, request_id, decision, note)
+                .await?
+                .status)
+        })
+    }
+
+    fn withdraw<'a>(
+        &'a self,
+        state: &'a AppState,
+        auth: &'a AuthContext,
+        request_id: Uuid,
+        reason: &'a str,
+    ) -> edutren_core::ports::PortFuture<'a, ()> {
+        Box::pin(withdraw_request(state, auth, request_id, reason))
+    }
+}
+
+/// Closes an open request because its record was taken back in the source module. The source
+/// module already knows, so nothing is queued for it.
+async fn withdraw_request(
+    state: &AppState,
+    auth: &AuthContext,
+    id: Uuid,
+    reason: &str,
+) -> Result<(), AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let closed = sqlx::query(
+        "UPDATE m_approvals.mod_approval_requests SET status = 'CANCELLED', decision_note = $4
+         WHERE id = $1 AND scope_type = $2 AND scope_id = $3
+           AND status IN ('PENDING', 'REVISION_REQUESTED')",
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(reason)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
+    if closed > 0 {
+        AuditRecorder::record(
+            &mut tx,
+            AuditEntry {
+                actor_user_id: Some(auth.user_id),
+                foundation_id: auth.foundation_id,
+                institution_id: auth.institution_id,
+                entity_table: "mod_approval_requests",
+                entity_id: id,
+                action: "CANCEL",
+                before_state: None,
+                after_state: Some(serde_json::json!({ "status": "CANCELLED", "reason": reason })),
+                ip_address: auth.client_ip.as_deref(),
+            },
+        )
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
+/// Tells the source module that the requester took a request back or sent it in again, so its
+/// record does not keep waiting for a decision that will never come.
+async fn tell_source(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    auth: &AuthContext,
+    id: Uuid,
+    outcome: &str,
+) -> Result<(), AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let source: Option<(String, Uuid, String, Uuid)> = sqlx::query_as(
+        "SELECT module_code, entity_id, stage, requester_id
+         FROM m_approvals.mod_approval_requests
+         WHERE id = $1 AND scope_type = $2 AND scope_id = $3 AND payload IS NULL",
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_optional(&mut **tx)
+    .await?;
+    let Some((module, entity_id, stage, requester_id)) = source else {
+        return Ok(());
+    };
+    ApprovalBridge::enqueue(
+        tx,
+        &ApprovalEnvelope {
+            module,
+            entity_id,
+            requester_id,
+            stage,
+            decision: Some(outcome.to_string()),
+            note: None,
+            foundation_id: auth.foundation_id,
+            institution_id: auth.institution_id,
+            event_id: Some(Uuid::now_v7()),
+        },
+    )
+    .await
+    .map(|_| ())
 }
 
 /// Registers the approval queue port for other modules (e.g. `mod-letters`).

@@ -80,7 +80,12 @@ TYPED_VALUES = {
 # class per semester. The columns on the student follow that record through a trigger.
 # The stock of a shop product only moves with a stock movement next to it, and its consignor takes
 # over the unpaid sales that had none.
+# The students of a promotion batch and their results come from `POST /promotions/{id}/fill`.
 KEPT_BY_MODULE = {
+    'edu_promotion_items': {
+        'attendance_pct', 'batch_id', 'below_kktp_count', 'from_group_id', 'person_id',
+        'recommendation', 'student_id',
+    },
     'edu_study_group_memberships': {'student_id', 'study_group_id'},
     'mod_students': {'grade', 'study_group_id'},
     'pos_products': {'consignor_id', 'stock_qty'},

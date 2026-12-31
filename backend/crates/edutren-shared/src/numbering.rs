@@ -142,7 +142,7 @@ pub fn render_pattern(
             institution_code: None,
             unit_code: None,
         },
-        Utc::now(),
+        indonesian_now(),
     )
 }
 
@@ -221,7 +221,7 @@ pub async fn next_number_with_kind(
 ) -> Result<String, AppError> {
     let kind = normalize_kind(kind);
     let kind = kind.as_deref();
-    let now = Utc::now();
+    let now = indonesian_now();
     let (pattern, reset_period, padding) =
         resolve_format_tx(&mut *conn, scope_id, foundation_id, subject, kind).await?;
     let bucket = period_key(&reset_period, now);
@@ -257,7 +257,7 @@ pub async fn next_number(
     subject: &str,
     ctx: &PatternContext<'_>,
 ) -> Result<String, AppError> {
-    let now = Utc::now();
+    let now = indonesian_now();
     let mut ids = vec![scope_id];
     if let Some(foundation) = foundation_id
         && foundation != scope_id
@@ -391,6 +391,12 @@ pub fn subject_for_key(sequence_key: &str) -> &'static str {
     }
 }
 
+/// The clock whose year and month go into a number. A letter written at 02.00 on 1 January belongs
+/// to the new year, though it is still December in UTC.
+pub fn indonesian_now() -> DateTime<Utc> {
+    Utc::now() + chrono::Duration::hours(7)
+}
+
 /// Period key for resetting the sequence (`NEVER` → one bucket, `YEARLY`, `MONTHLY`).
 pub fn period_key(reset_period: &str, now: DateTime<Utc>) -> String {
     match reset_period {
@@ -417,7 +423,7 @@ impl SequenceNumberEngine {
         prefix: &str,
     ) -> Result<String, AppError> {
         let subject = subject_for_key(sequence_key);
-        let now = Utc::now();
+        let now = indonesian_now();
         let configured: Option<(String, String, i16)> = sqlx::query_as(
             "SELECT pattern, reset_period, padding FROM core_number_formats
              WHERE subject = $1 AND scope_id = $2

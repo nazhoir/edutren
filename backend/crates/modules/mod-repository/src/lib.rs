@@ -132,7 +132,7 @@ fn dc_metadata(
         "dc:creator": authors,
         "dc:description": abstract_,
         "dc:subject": keywords,
-        "dc:date": Utc::now().format("%Y-%m-%d").to_string(),
+        "dc:date": edutren_core::input::today().to_string(),
         "dc:type": "Text",
     })
 }
@@ -533,7 +533,7 @@ pub async fn create_file(
     let embargo_until = match (access_level, req.embargo_until.as_deref()) {
         ("EMBARGOED", Some(value)) => {
             let date = parse_date(value, "embargo_until", "REPO_DATE_INVALID", None)?;
-            if date <= Utc::now().date_naive() {
+            if date <= edutren_core::input::today() {
                 return Err(invalid(
                     "embargo_until",
                     "REPO_EMBARGO_INVALID",

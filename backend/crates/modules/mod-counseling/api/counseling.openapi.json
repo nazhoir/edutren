@@ -3,7 +3,7 @@
   "info": {
     "title": "BK API",
     "version": "0.1.0",
-    "description": "Booking konseling, early warning otomatis, minat-bakat, & home visit"
+    "description": "Permintaan konseling, kasus, sesi, asesmen, kunjungan rumah, & surat panggilan"
   },
   "servers": [
     {
@@ -22,7 +22,7 @@
   "tags": [
     {
       "name": "counseling",
-      "description": "Booking konseling, early warning otomatis, minat-bakat, & home visit"
+      "description": "Permintaan konseling, kasus, sesi, asesmen, kunjungan rumah, & surat panggilan"
     }
   ],
   "paths": {
@@ -490,12 +490,70 @@
             "bearer_auth": []
           }
         ]
+      },
+      "patch": {
+        "operationId": "patch_counseling_update_case",
+        "summary": "update case",
+        "tags": [
+          "counseling"
+        ],
+        "x-edutren-module": "counseling",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "counseling.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
       }
     },
     "/api/v1/counseling/cases/{id}/access": {
       "post": {
         "operationId": "post_counseling_grant_case_access",
         "summary": "grant case access",
+        "tags": [
+          "counseling"
+        ],
+        "x-edutren-module": "counseling",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "counseling.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/counseling/cases/{id}/status": {
+      "post": {
+        "operationId": "post_counseling_set_case_status",
+        "summary": "set case status",
         "tags": [
           "counseling"
         ],

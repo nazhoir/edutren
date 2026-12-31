@@ -19,6 +19,7 @@ export const parentShop: ModuleUi = {
 				"recipient_name",
 				"total_minor",
 				"status",
+				"payment_method",
 				"created_at",
 			],
 			search: ["buyer_name"],

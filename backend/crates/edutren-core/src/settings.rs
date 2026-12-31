@@ -3,8 +3,8 @@
 //! Key allowlist — every key below is read by product code:
 //! - `notification_digest`: daily notification digest preference. Read by
 //!   `notifications::digest_enabled` and used by the notification delivery worker.
-//! - `session_timeout_minutes`: admin session idle limit (1–480). Read by the session
-//!   middleware through `settings::session_timeout_minutes` as the default value.
+//! - `session_timeout_minutes`: admin session idle limit (5–480). Enforced when a session is
+//!   renewed (`POST /auth/refresh`) through `settings::idle_limit_minutes`, and by the web.
 //! - `maintenance_banner`: maintenance banner text (max 500 characters)
 //!   returned by `GET /api/v1/system/status` to show to all users.
 //! - `print_profile`: letterhead, paper size, margins, and font for all
@@ -30,7 +30,8 @@ use uuid::Uuid;
 use crate::{
     db::begin_tenant_tx,
     middleware::AuthContext,
-    permissions::{Permission, require_permission},
+    permissions::{Permission, require_permission, role_grants},
+    registry::ScopeType,
     state::AppState,
 };
 
@@ -188,12 +189,12 @@ pub const SETTING_KEYS: &[SettingKeySpec] = &[
     SettingKeySpec {
         key: "notification_digest",
         kind: SettingKind::Boolean,
-        reader: "notifications::digest_enabled (worker email/push notifikasi)",
+        reader: "notifications::digest_enabled (email ditahan untuk job core.notification_digest)",
     },
     SettingKeySpec {
         key: "session_timeout_minutes",
         kind: SettingKind::Integer { min: 5, max: 480 },
-        reader: "middleware sesi: settings::session_timeout_minutes",
+        reader: "POST /auth/refresh: settings::idle_limit_minutes",
     },
     SettingKeySpec {
         key: "maintenance_banner",
@@ -291,15 +292,29 @@ pub async fn digest_enabled(state: &AppState, scope_type: &str, scope_id: Uuid) 
     stored.and_then(|v| v.as_bool()).unwrap_or(false)
 }
 
-/// Admin session idle limit (minutes) for the active workspace; `None` = use the token's
-/// default TTL. Reader of the `session_timeout_minutes` key (used by `/system/status`
-/// and usable by middleware to reject older tokens).
-pub async fn session_timeout_minutes(
+/// Minutes an administrator's session may lie unused in this workspace; `None` = no limit, or a
+/// role the limit does not apply to. Reader of the `session_timeout_minutes` key: the token
+/// renewal refuses an older session, and the web signs out on its own at that moment.
+pub async fn idle_limit_minutes(
     state: &AppState,
-    auth: &AuthContext,
+    scope_type: ScopeType,
+    scope_id: Uuid,
+    role_code: Option<&str>,
 ) -> Result<Option<i64>, AppError> {
-    let value = read_value(state, auth, "session_timeout_minutes").await?;
-    Ok(value.and_then(|v| v.as_i64()))
+    if !role_grants(role_code, Permission::Manage) {
+        return Ok(None);
+    }
+    let mut tx = crate::db::begin_system_tx(&state.pool).await?;
+    let value: Option<Value> = sqlx::query_scalar(
+        "SELECT value FROM core_settings
+         WHERE scope_type = $1 AND scope_id = $2 AND setting_key = 'session_timeout_minutes'",
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(value.and_then(|value| value.as_i64()))
 }
 
 async fn list_settings(

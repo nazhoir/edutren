@@ -10,7 +10,7 @@ use axum::{
     routing::get,
 };
 use chrono::NaiveDate;
-use edutren_core::refs::{ensure_matches, ensure_reference};
+use edutren_core::refs::{ensure_in_use, ensure_matches, ensure_reference};
 use edutren_core::{
     db::begin_tenant_tx,
     middleware::AuthContext,
@@ -352,6 +352,15 @@ async fn create_batch(
         Some(req.program_id),
     )
     .await?;
+    ensure_in_use(
+        &mut *tx,
+        "m_courses.crs_programs",
+        "program_id",
+        Some(req.program_id),
+        &["INACTIVE"],
+        "Program ini nonaktif. Aktifkan dulu programnya atau pilih program lain.",
+    )
+    .await?;
     ensure_reference(
         &mut *tx,
         "employees",
@@ -437,6 +446,15 @@ async fn create_enrollment(
     .fetch_optional(&mut *tx)
     .await?
     .ok_or_else(|| AppError::not_found("NOT_FOUND", "Batch kursus tidak ditemukan."))?;
+    ensure_in_use(
+        &mut *tx,
+        "m_courses.crs_batches",
+        "batch_id",
+        Some(req.batch_id),
+        &["DRAFT", "COMPLETED", "CANCELLED"],
+        "Batch ini tidak sedang menerima peserta. Buka dulu lewat Ubah status.",
+    )
+    .await?;
     let taken: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM m_courses.crs_enrollments
          WHERE batch_id = $1 AND status <> 'DROPPED'",
@@ -597,6 +615,15 @@ async fn issue_certificate(
         "enrollment_id",
         &auth,
         Some(req.enrollment_id),
+    )
+    .await?;
+    ensure_in_use(
+        &mut *tx,
+        "m_courses.crs_enrollments",
+        "enrollment_id",
+        Some(req.enrollment_id),
+        &["DROPPED"],
+        "Peserta ini sudah berhenti, jadi sertifikat tidak bisa diterbitkan.",
     )
     .await?;
     let row = sqlx::query_as::<_, CertificateRow>(

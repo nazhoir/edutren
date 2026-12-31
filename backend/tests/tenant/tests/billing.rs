@@ -521,7 +521,7 @@ async fn klaim_masuk_slip_ditandai_dan_ditolak_dibayar_manual() {
         let run = Uuid::now_v7();
         sqlx::query(
             "INSERT INTO mod_payroll_runs (id, scope_type, scope_id, period)
-             VALUES ($1, 'INSTITUTION', $2, '2026-12')",
+             VALUES ($1, 'INSTITUTION', $2, TO_CHAR(NOW(), 'YYYY-MM'))",
         )
         .bind(run)
         .bind(scope)

@@ -79,7 +79,15 @@
     "role": "ROLE",
     "audit": true
   },
+  "DELETE /elearning/quizzes/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
   "DELETE /employees/{id}/educations/{education_id}": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "DELETE /evote/elections/{id}": {
     "role": "ROLE",
     "audit": true
   },
@@ -243,6 +251,10 @@
     "role": "ROLE",
     "audit": true
   },
+  "PATCH /counseling/cases/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
   "PATCH /counseling/classical-services/{id}": {
     "role": "ROLE",
     "audit": true
@@ -280,6 +292,10 @@
     "audit": true
   },
   "PATCH /employees/{id}/sk/{sk_id}": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "PATCH /evote/elections/{id}": {
     "role": "ROLE",
     "audit": true
   },
@@ -436,6 +452,18 @@
     "audit": true
   },
   "POST /academic/promotions": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /academic/promotions/{id}/apply": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /academic/promotions/{id}/decide": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /academic/promotions/{id}/fill": {
     "role": "ROLE",
     "audit": true
   },
@@ -607,6 +635,14 @@
     "role": "ROLE",
     "audit": true
   },
+  "POST /assets/tickets/{id}/status": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /assets/{id}/dispose": {
+    "role": "ROLE",
+    "audit": true
+  },
   "POST /assets/{id}/loans": {
     "role": "ROLE",
     "audit": true
@@ -719,6 +755,10 @@
     "role": "ROLE",
     "audit": true
   },
+  "POST /cbt/shared-banks/{id}/copy": {
+    "role": "ROLE",
+    "audit": true
+  },
   "POST /cooperative/loans": {
     "role": "ROLE",
     "audit": true
@@ -752,6 +792,10 @@
     "audit": true
   },
   "POST /counseling/cases/{id}/access": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /counseling/cases/{id}/status": {
     "role": "ROLE",
     "audit": true
   },
@@ -940,6 +984,10 @@
     "audit": true
   },
   "POST /evote/elections": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /evote/elections/{id}/candidates": {
     "role": "ROLE",
     "audit": true
   },
@@ -1275,10 +1323,6 @@
     "role": "ROLE",
     "audit": true
   },
-  "POST /kiosk/devices/{id}/heartbeat": {
-    "role": "ROLE",
-    "audit": true
-  },
   "POST /kiosk/devices/{id}/status": {
     "role": "ROLE",
     "audit": true
@@ -1515,6 +1559,14 @@
     "role": "ROLE",
     "audit": true
   },
+  "POST /portal/elearning/assignments/{id}/submission": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /portal/elearning/files/{id}/link": {
+    "role": "ROLE",
+    "audit": true
+  },
   "POST /portal/evote/elections/{id}/ballots": {
     "role": "ROLE",
     "audit": true
@@ -1548,6 +1600,10 @@
     "audit": true
   },
   "POST /portal/parent_shop/orders": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /portal/parent_shop/orders/{id}/cancel": {
     "role": "ROLE",
     "audit": true
   },
@@ -1621,6 +1677,10 @@
   },
   "POST /pos/{id}/void": {
     "role": "ROLE",
+    "audit": true
+  },
+  "POST /public/kiosk/attendance": {
+    "role": "-",
     "audit": true
   },
   "POST /public/sign/verify/token/{token}/check-file": {
@@ -1864,6 +1924,10 @@
     "audit": true
   },
   "POST /wallet/{id}/savings/{savings_id}/withdraw": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /wallet/{id}/status": {
     "role": "ROLE",
     "audit": true
   },

@@ -797,6 +797,8 @@ Unik: `UNIQUE (scope_id, letter_number)`
 | `LETTERHEAD_NOT_FOUND` | — | Kop surat tidak ditemukan pada ruang kerja ini. | DELETE /letters/letterheads/{id}; PATCH /letters/letterheads/{id}; POST /letters |
 | `LETTER_ALREADY_SIGNED` | — | Surat ini sudah selesai ditandatangani. | POST /letters/{id}/sign |
 | `LETTER_ALREADY_SUBMITTED` | — | Surat ini sudah diajukan untuk tanda tangan. | POST /letters/{id}/request-signing |
+| `LETTER_APPROVAL_REQUIRED` | — | Surat dari templat ini harus disetujui atau ditandatangani sebelum diterbitkan. | POST /letters/{id}/status |
+| `LETTER_BEING_SIGNED` | — | Surat ini sedang ditandatangani. Statusnya berubah setelah semua penanda tangan selesai. | POST /letters/{id}/status |
 | `LETTER_BODY_TOO_LARGE` | — | Isi surat terlalu panjang. | PATCH /letters/{id}; POST /letters |
 | `LETTER_DOCX_LOCKED_AFTER_SIGN` | — | Surat yang sudah diajukan atau ditandatangani tidak dapat diunduh sebagai DOCX. Unduh sebagai PDF. | GET /letters/{id}/docx |
 | `LETTER_FIELD_TOO_LONG` | — | Kolom {field} maksimal {max} karakter. | PATCH /letters/{id}; POST /letters; POST /letters/requests/{id}/status; POST /portal/letters/requests |

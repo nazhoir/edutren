@@ -6,7 +6,7 @@ export const aiAssistant: ModuleUi = {
 	label: "Asisten AI",
 	icon: "sparkles",
 	description:
-		"Tahap rencana: pengaturan siapa yang boleh bertanya dan batas pertanyaan harian. Asisten belum tersambung.",
+		"Tanya jawab tentang data lembaga dengan bantuan AI. Asistennya masih disiapkan.",
 	views: [
 		{
 			key: "pengaturan",

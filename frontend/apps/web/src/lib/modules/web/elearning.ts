@@ -25,6 +25,8 @@ export const elearning: ModuleUi = {
 					label: "Materi",
 					columns: ["position", "title", "published_at"],
 					create: true,
+					edit: true,
+					orderBy: "position",
 				},
 				{
 					table: "lms_assignments",
@@ -32,13 +34,22 @@ export const elearning: ModuleUi = {
 					label: "Tugas",
 					columns: ["title", "due_at", "max_score"],
 					create: true,
+					edit: true,
 				},
 				{
 					table: "lms_quizzes",
 					fk: "course_id",
 					label: "Kuis",
-					columns: ["title", "quiz_type", "question_count", "kktp"],
+					columns: [
+						"title",
+						"quiz_type",
+						"question_count",
+						"kktp",
+						"starts_at",
+						"ends_at",
+					],
 					create: true,
+					rowActions: true,
 				},
 				{
 					table: "lms_class_announcements",
@@ -46,6 +57,7 @@ export const elearning: ModuleUi = {
 					label: "Pengumuman",
 					columns: ["created_at", "title"],
 					create: true,
+					edit: true,
 				},
 				{
 					table: "lms_enrollments",
@@ -135,6 +147,44 @@ export const elearning: ModuleUi = {
 			hidden: true,
 			read: "ACADEMIC_READ",
 			write: "ACADEMIC_WRITE",
+			form: [
+				{
+					title: "Kuis",
+					fields: [
+						"title",
+						"bank_id",
+						"starts_at",
+						"ends_at",
+						"duration_minutes",
+						"kktp",
+						"quiz_type",
+					],
+				},
+			],
+			fields: {
+				bank_id: {
+					label: "Bank soal",
+					kind: "entity",
+					ref: "cbt_question_banks",
+					required: true,
+					hint: "Semua soal di bank ini keluar di kuis, dengan urutan acak.",
+				},
+				starts_at: {
+					label: "Dibuka",
+					hint: "Kosongkan agar siswa bisa mengerjakan sejak sekarang.",
+				},
+				ends_at: { label: "Ditutup", required: true },
+				duration_minutes: {
+					label: "Lama pengerjaan (menit)",
+					min: 1,
+					max: 600,
+					hint: "Dihitung sejak siswa mulai. Kosong berarti 30 menit.",
+				},
+				kktp: {
+					label: "Nilai minimal tuntas (KKTP)",
+					hint: "Kosong berarti 75.",
+				},
+			},
 		},
 		{
 			key: "pengumuman",

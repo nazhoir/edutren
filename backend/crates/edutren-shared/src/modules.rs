@@ -273,6 +273,19 @@ impl ModuleCode {
         }
     }
 
+    /// Why a module of the catalogue cannot be used by anyone yet: its outside service is not
+    /// connected, so installing it would only show settings that change nothing.
+    pub const fn not_ready(self) -> Option<&'static str> {
+        match self {
+            Self::DapodikEmis => {
+                Some("Belum tersedia. Sambungan ke Dapodik dan EMIS masih disiapkan.")
+            }
+            Self::Whatsapp => Some("Belum tersedia. Pengiriman WhatsApp masih disiapkan."),
+            Self::AiAssistant => Some("Belum tersedia. Asisten AI masih disiapkan."),
+            _ => None,
+        }
+    }
+
     /// Core modules are master data referenced by other modules. The rest are plugins.
     pub const fn tier(self) -> ModuleTier {
         match self {
@@ -294,7 +307,7 @@ impl ModuleCode {
             ),
             Self::Accounting => (
                 "Akuntansi",
-                "Buku besar ISAK 35 & SAK EP, RAPBS/RKAS, serta SPJ BOS (ARKAS/ERKAM)",
+                "Jurnal otomatis dari modul lain, buku besar, laporan ISAK 35 & SAK EP, dan anggaran RAPBS/RKAS",
                 ModuleCategory::Finance,
             ),
             Self::Expenses => (
@@ -309,7 +322,7 @@ impl ModuleCode {
             ),
             Self::Pos => (
                 "Kasir & Kantin",
-                "Kasir kantin, koperasi, & toko dengan dukungan offline-first & Wallet",
+                "Kasir kantin, koperasi, & toko: tunai atau dompet siswa, shift kasir, titip jual, dan pembatalan",
                 ModuleCategory::Operations,
             ),
             Self::Inventory => (
@@ -339,7 +352,7 @@ impl ModuleCode {
             ),
             Self::Payroll => (
                 "Penggajian",
-                "Slip gaji, honor mengajar & guru pengganti, serta employer costs",
+                "Slip gaji, honor mengajar & guru pengganti, serta potongan dan klaim biaya",
                 ModuleCategory::HumanResources,
             ),
             Self::Appraisals => (
@@ -384,12 +397,12 @@ impl ModuleCode {
             ),
             Self::Cbt => (
                 "Ujian CBT",
-                "Bank soal lintas unit, anti-curang SEB, Mode Lokal LAN, & Berita Acara",
+                "Bank soal bersama antarunit, ujian bertoken, catatan pindah layar, nilai otomatis, & berita acara",
                 ModuleCategory::WebAndLearning,
             ),
             Self::Library => (
                 "e-Perpus",
-                "Katalog ISBN/DDC, sirkulasi/denda, bebas pustaka, & E-Book Reader",
+                "Katalog buku, eksemplar berbarkode, peminjaman, catatan denda, & e-book",
                 ModuleCategory::WebAndLearning,
             ),
             Self::Students => (
@@ -399,7 +412,7 @@ impl ModuleCode {
             ),
             Self::Attendance => (
                 "Presensi",
-                "Presensi QR/RFID, GPS Selfie, Fingerprint, & Wajah AI (group photo)",
+                "Presensi siswa per kelas, presensi pegawai lewat GPS di ponsel, sidik jari, & anjungan kartu",
                 ModuleCategory::Education,
             ),
             Self::Academic => (
@@ -408,13 +421,13 @@ impl ModuleCode {
                 ModuleCategory::Education,
             ),
             Self::TeachingModules => (
-                "Modul Ajar & AI",
-                "Perangkat ajar lengkap 1-klik (CP/ATP/RPP/LKPD) + AI Generator ke LMS",
+                "Modul Ajar",
+                "Perangkat ajar lengkap (tujuan, kegiatan, asesmen, media), persetujuan, dan terbit ke LMS",
                 ModuleCategory::Education,
             ),
             Self::Counseling => (
                 "BK",
-                "Booking konseling, early warning otomatis, minat-bakat, & home visit",
+                "Permintaan konseling, kasus, sesi, asesmen, kunjungan rumah, & surat panggilan",
                 ModuleCategory::Education,
             ),
             Self::StudentAffairs => (
@@ -439,27 +452,27 @@ impl ModuleCode {
             ),
             Self::PddiktiConnector => (
                 "Konektor Neo Feeder",
-                "Sinkronisasi API dua arah Neo Feeder PDDIKTI & EMIS Pendis + Excel",
+                "Kirim data ke Neo Feeder PDDIKTI & EMIS Pendis, periksa sebelum kirim, dan impor CSV",
                 ModuleCategory::HigherEducation,
             ),
             Self::Repository => (
                 "Repositori",
-                "Institutional Repository OAI-PMH & Dublin Core (auto-ingest TA)",
+                "Repositori karya ilmiah dengan OAI-PMH & Dublin Core, termasuk tugas akhir",
                 ModuleCategory::HigherEducation,
             ),
             Self::Journal => (
                 "Portal Jurnal",
-                "Manajemen jurnal OJS-style double-blind review & DOI Crossref",
+                "Jurnal, terbitan, naskah, dan telaah sejawat tertutup ganda",
                 ModuleCategory::HigherEducation,
             ),
             Self::QualityAssurance => (
                 "SPMI & Akreditasi",
-                "Audit Mutu Internal (PPEPP) & Auto-Populasi LKPS BAN-PT/LAM",
+                "Audit Mutu Internal (PPEPP) & data LKPS untuk BAN-PT/LAM",
                 ModuleCategory::HigherEducation,
             ),
             Self::LppmActivities => (
                 "LPPM & Kegiatan",
-                "Hibah penelitian/PkM, HKI, BKD SISTER, & LPJ kegiatan ke SPMI",
+                "Hibah penelitian/PkM, HKI, ringkasan BKD, & kegiatan kampus sebagai bukti SPMI",
                 ModuleCategory::HigherEducation,
             ),
             Self::Courses => (

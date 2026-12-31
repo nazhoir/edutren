@@ -46,7 +46,6 @@ export const COURSE_MODULES: ModuleUi[] = [
 				],
 				read: "ACADEMIC_READ",
 				write: "ACADEMIC_WRITE",
-				archivable: true,
 				children: [
 					{
 						table: "crs_competency_units",
@@ -62,8 +61,6 @@ export const COURSE_MODULES: ModuleUi[] = [
 						columns: ["name", "starts_on", "ends_on", "quota", "status"],
 					},
 				],
-				deleteBlocked: () =>
-					"Program yang sudah punya angkatan tidak dihapus; nonaktifkan atau arsipkan.",
 				createLabel: "Tambah program",
 			},
 			{

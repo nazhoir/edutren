@@ -223,7 +223,6 @@ export const employees: ModuleUi = {
 			},
 			read: "HR_READ",
 			write: "HR_WRITE",
-			archivable: true,
 			deleteBlocked: () =>
 				"Pegawai tidak dihapus; gunakan Nonaktifkan, Pensiunkan, atau Berhentikan.",
 			sensitive: "NIK dan data keluarga hanya untuk peran SDM dan admin.",

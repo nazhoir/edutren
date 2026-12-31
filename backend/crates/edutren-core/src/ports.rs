@@ -110,6 +110,7 @@ pub fn wallet_ledger() -> Result<&'static Arc<dyn WalletLedgerPort>, AppError> {
 pub trait ApprovalPort: Send + Sync {
     /// Creates an approval request inside the active workspace using the module's
     /// default approval category (or explicit `category_code`).
+    #[allow(clippy::too_many_arguments)]
     fn create_request<'a>(
         &'a self,
         state: &'a crate::state::AppState,
@@ -118,7 +119,28 @@ pub trait ApprovalPort: Send + Sync {
         entity_id: Uuid,
         stage: &'a str,
         category_code: Option<&'a str>,
+        title: &'a str,
     ) -> PortFuture<'a, Uuid>;
+
+    /// Records a decision on a request with the rules of the approval inbox (whose turn it is,
+    /// nobody decides their own request). Returns the resulting request status.
+    fn decide<'a>(
+        &'a self,
+        state: &'a crate::state::AppState,
+        auth: &'a crate::middleware::AuthContext,
+        request_id: Uuid,
+        decision: &'a str,
+        note: Option<&'a str>,
+    ) -> PortFuture<'a, String>;
+
+    /// Closes a request whose record was taken back; a request already decided is left alone.
+    fn withdraw<'a>(
+        &'a self,
+        state: &'a crate::state::AppState,
+        auth: &'a crate::middleware::AuthContext,
+        request_id: Uuid,
+        reason: &'a str,
+    ) -> PortFuture<'a, ()>;
 }
 
 static APPROVAL_PORT: OnceLock<Arc<dyn ApprovalPort>> = OnceLock::new();

@@ -10,9 +10,12 @@ use uuid::Uuid;
 pub const MODULE_SCHEMAS: &str = "public, m_academic, m_accounting, m_ai_assistant, m_alumni, m_appraisals, m_approvals, m_assets, m_attendance, m_blog, m_boarding, m_cbt, m_cooperative, m_counseling, m_courses, m_dapodik_emis, m_discipline, m_elearning, m_employees, m_evote, m_expenses, m_front_office, m_google_workspace, m_guest_house, m_id_cards, m_industry, m_installments, m_inventory, m_invoicing, m_journal, m_kiosk, m_letters, m_library, m_lppm_activities, m_obe, m_open_api, m_parent_shop, m_payroll, m_pddikti_connector, m_pos, m_quality_assurance, m_recruitment, m_repository, m_sign, m_student_affairs, m_students, m_teaching_modules, m_time_off, m_transport, m_wallet, m_website, m_whatsapp, m_ziswaf";
 
 /// Copies this task's tenant context into connection GUCs. Used by the pool hook: RLS
-/// needs `app.current_*`, and module queries need `search_path`
-///.
-async fn apply_connection_gucs(conn: &mut PgConnection) -> Result<(), sqlx::Error> {
+/// needs `app.current_*`, module queries need `search_path`, and `CURRENT_DATE` must be the
+/// day in Indonesia: in UTC it is still yesterday until 07.00.
+async fn apply_connection_gucs(
+    conn: &mut PgConnection,
+    time_zone: &str,
+) -> Result<(), sqlx::Error> {
     let ctx = crate::tenant::current().unwrap_or_default();
     let foundation = ctx
         .foundation_id
@@ -26,12 +29,14 @@ async fn apply_connection_gucs(conn: &mut PgConnection) -> Result<(), sqlx::Erro
         "SELECT set_config('app.current_foundation_id', $1, false),
             set_config('app.current_institution_id', $2, false),
             set_config('app.bypass_rls', $3, false),
-            set_config('search_path', $4, false)",
+            set_config('search_path', $4, false),
+            set_config('TimeZone', $5, false)",
     )
     .bind(foundation)
     .bind(institution)
     .bind(if ctx.bypass { "on" } else { "off" })
     .bind(MODULE_SCHEMAS)
+    .bind(time_zone)
     .execute(&mut *conn)
     .await?;
     Ok(())
@@ -65,15 +70,31 @@ pub async fn create_pg_pool(
     database_url: &str,
     max_connections: u32,
 ) -> Result<PgPool, sqlx::Error> {
+    pool_in_zone(database_url, max_connections, "Asia/Jakarta").await
+}
+
+/// The connection the core migrations run on. It stays in UTC: the monthly audit partitions are
+/// cut at midnight UTC, in the migrations and by `edutren_ensure_audit_partitions` afterwards.
+pub async fn create_migration_pool(database_url: &str) -> Result<PgPool, sqlx::Error> {
+    pool_in_zone(database_url, 1, "UTC").await
+}
+
+async fn pool_in_zone(
+    database_url: &str,
+    max_connections: u32,
+    time_zone: &'static str,
+) -> Result<PgPool, sqlx::Error> {
     PgPoolOptions::new()
         .max_connections(max_connections)
         .acquire_timeout(Duration::from_secs(10))
         .idle_timeout(Duration::from_secs(300))
         // sqlx only calls `before_acquire` for idle connections that are
         // reused, so new connections get their GUCs here.
-        .after_connect(|conn, _meta| Box::pin(async move { apply_connection_gucs(conn).await }))
-        .before_acquire(|conn, _meta| {
-            Box::pin(async move { apply_connection_gucs(conn).await.map(|()| true) })
+        .after_connect(move |conn, _meta| {
+            Box::pin(async move { apply_connection_gucs(conn, time_zone).await })
+        })
+        .before_acquire(move |conn, _meta| {
+            Box::pin(async move { apply_connection_gucs(conn, time_zone).await.map(|()| true) })
         })
         .connect(database_url)
         .await

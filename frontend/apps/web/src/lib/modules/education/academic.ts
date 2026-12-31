@@ -943,17 +943,6 @@ export const academic: ModuleUi = {
 			icon: "trophy",
 			group: "Rapor & kenaikan",
 			units: [...SCHOOLS],
-			custom: "academic/promotion",
-			...ACADEMIC,
-		},
-		{
-			key: "proses-kenaikan",
-			table: "edu_promotion_batches",
-			label: "Riwayat proses kenaikan",
-			singular: "Proses kenaikan",
-			icon: "history",
-			group: "Rapor & kenaikan",
-			units: [...SCHOOLS],
 			columns: [
 				"name",
 				"kind",
@@ -962,6 +951,7 @@ export const academic: ModuleUi = {
 				"minutes_number",
 				"status",
 			],
+			search: ["name"],
 			filters: ["kind", "status"],
 			...ACADEMIC,
 			children: [
@@ -969,13 +959,21 @@ export const academic: ModuleUi = {
 					table: "edu_promotion_items",
 					fk: "batch_id",
 					label: "Peserta didik",
+					singular: "Keputusan",
 					columns: [
 						"student_id",
+						"from_group_id",
 						"average_score",
 						"attendance_pct",
 						"recommendation",
 						"decision",
+						"to_group_name",
 					],
+					edit: true,
+					locked: (batch) =>
+						batch.status === "APPLIED"
+							? "Hasilnya sudah diterapkan ke data siswa, jadi keputusannya terkunci."
+							: null,
 				},
 			],
 			editBlocked: (r) =>

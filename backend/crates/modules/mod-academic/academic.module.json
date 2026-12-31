@@ -603,20 +603,12 @@
           "order": 37
         },
         {
-          "id": "proses-kenaikan",
-          "label": {
-            "id": "Riwayat proses kenaikan"
-          },
-          "route": "/modules/academic/promotion-process",
-          "order": 38
-        },
-        {
           "id": "kitab",
           "label": {
             "id": "Daftar kitab"
           },
           "route": "/modules/academic/kitab",
-          "order": 40
+          "order": 39
         },
         {
           "id": "progres-kitab",
@@ -624,7 +616,7 @@
             "id": "Progres kitab & sorogan"
           },
           "route": "/modules/academic/kitab-progress",
-          "order": 41
+          "order": 40
         },
         {
           "id": "fakultas",
@@ -632,7 +624,7 @@
             "id": "Fakultas"
           },
           "route": "/modules/academic/faculties",
-          "order": 42
+          "order": 41
         },
         {
           "id": "prodi",
@@ -640,7 +632,7 @@
             "id": "Program studi"
           },
           "route": "/modules/academic/study-programs",
-          "order": 43
+          "order": 42
         },
         {
           "id": "mata-kuliah",
@@ -648,7 +640,7 @@
             "id": "Mata kuliah"
           },
           "route": "/modules/academic/courses",
-          "order": 45
+          "order": 44
         },
         {
           "id": "kelas-kuliah",
@@ -656,7 +648,7 @@
             "id": "Kelas kuliah"
           },
           "route": "/modules/academic/class-offerings",
-          "order": 46
+          "order": 45
         },
         {
           "id": "krs",
@@ -664,7 +656,7 @@
             "id": "KRS & perwalian"
           },
           "route": "/modules/academic/study-plans",
-          "order": 47
+          "order": 46
         },
         {
           "id": "nilai-mk",
@@ -672,7 +664,7 @@
             "id": "Nilai mata kuliah"
           },
           "route": "/modules/academic/course-grades",
-          "order": 49
+          "order": 48
         },
         {
           "id": "mk-lulus",
@@ -680,7 +672,7 @@
             "id": "Mata kuliah yang sudah lulus"
           },
           "route": "/modules/academic/prior-courses",
-          "order": 50
+          "order": 49
         },
         {
           "id": "khs",
@@ -688,7 +680,7 @@
             "id": "KHS & transkrip"
           },
           "route": "/modules/academic/transcripts",
-          "order": 51
+          "order": 50
         },
         {
           "id": "status-semester",
@@ -696,7 +688,7 @@
             "id": "Status & IPK mahasiswa"
           },
           "route": "/modules/academic/semester-status",
-          "order": 52
+          "order": 51
         },
         {
           "id": "cuti-akademik",
@@ -704,7 +696,7 @@
             "id": "Cuti akademik"
           },
           "route": "/modules/academic/academic-leaves",
-          "order": 53
+          "order": 52
         },
         {
           "id": "tugas-akhir",
@@ -712,7 +704,7 @@
             "id": "Tugas akhir"
           },
           "route": "/modules/academic/theses",
-          "order": 54
+          "order": 53
         },
         {
           "id": "yudisium",
@@ -720,7 +712,7 @@
             "id": "Yudisium"
           },
           "route": "/modules/academic/yudisium",
-          "order": 55
+          "order": 54
         },
         {
           "id": "wisuda",
@@ -728,7 +720,7 @@
             "id": "Wisuda"
           },
           "route": "/modules/academic/graduation-ceremonies",
-          "order": 56
+          "order": 55
         },
         {
           "id": "tracer-study",
@@ -736,7 +728,7 @@
             "id": "Tracer study"
           },
           "route": "/modules/academic/tracer-study",
-          "order": 57
+          "order": 56
         },
         {
           "id": "mbkm",
@@ -744,7 +736,7 @@
             "id": "Konversi MBKM/RPL"
           },
           "route": "/modules/academic/independent-learning",
-          "order": 58
+          "order": 57
         },
         {
           "id": "kkn",
@@ -752,7 +744,7 @@
             "id": "KKN"
           },
           "route": "/modules/academic/community-service",
-          "order": 59
+          "order": 58
         },
         {
           "id": "kkn-kelompok",
@@ -760,7 +752,7 @@
             "id": "Kelompok KKN"
           },
           "route": "/modules/academic/community-service-groups",
-          "order": 60
+          "order": 59
         },
         {
           "id": "bap",
@@ -768,7 +760,7 @@
             "id": "Berita acara perkuliahan"
           },
           "route": "/modules/academic/lecture-records",
-          "order": 62
+          "order": 61
         }
       ],
       "pages": [
@@ -990,12 +982,6 @@
           "id": "kenaikan",
           "type": "list",
           "route": "/modules/academic/promotions",
-          "entity": "edu_promotion_batches"
-        },
-        {
-          "id": "proses-kenaikan",
-          "type": "list",
-          "route": "/modules/academic/promotion-process",
           "entity": "edu_promotion_batches"
         },
         {

@@ -114,36 +114,6 @@
         ]
       }
     },
-    "/api/v1/kiosk/devices/{id}/heartbeat": {
-      "post": {
-        "operationId": "post_kiosk_kiosk_heartbeat",
-        "summary": "kiosk heartbeat",
-        "tags": [
-          "kiosk"
-        ],
-        "x-edutren-module": "kiosk",
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "400": {
-            "description": "Permintaan tidak sah (MODUL_ALASAN)."
-          },
-          "401": {
-            "description": "Token tidak ada/kedaluwarsa."
-          },
-          "403": {
-            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
-          }
-        },
-        "x-edutren-permission": "kiosk.manage",
-        "security": [
-          {
-            "bearer_auth": []
-          }
-        ]
-      }
-    },
     "/api/v1/kiosk/devices/{id}/status": {
       "post": {
         "operationId": "post_kiosk_set_kiosk_device_status",

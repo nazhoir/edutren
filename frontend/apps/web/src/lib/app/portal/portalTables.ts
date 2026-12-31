@@ -28,7 +28,9 @@ export interface PortalOpen {
 	homes?: string[];
 	/** Module it needs next to the one of the list. */
 	needs?: string;
-	dialog: () => Promise<{
+	/** The page it opens; without it the dialog. */
+	href?: (row: Row, home: string) => string;
+	dialog?: () => Promise<{
 		default: Component<{
 			row: Row;
 			onClose: () => void;
@@ -366,6 +368,13 @@ export const PORTAL_TABLES: Record<string, PortalTable> = {
 	[`${P}/elearning/courses`]: {
 		table: "lms_courses",
 		columns: ["title", "subject", name("study_group_name", "Kelas"), "status"],
+		open: {
+			label: "Buka kelas",
+			icon: "monitor",
+			primary: true,
+			shown: () => true,
+			href: (row, home) => `${home}/classes/${row.id}`,
+		},
 	},
 	[`${P}/library/catalog`]: {
 		table: "lib_catalog_books",
@@ -379,6 +388,21 @@ export const PORTAL_TABLES: Record<string, PortalTable> = {
 			"ends_at",
 			"status",
 			name("has_voted", "Sudah memilih"),
+		],
+		open: [
+			{
+				label: "Pilih",
+				icon: "vote",
+				primary: true,
+				shown: (row) => row.can_vote === true,
+				dialog: () => import("../../modules/evote/VoteDialog.svelte"),
+			},
+			{
+				label: "Lihat hasil",
+				icon: "bar-chart",
+				shown: (row) => Array.isArray(row.results),
+				dialog: () => import("../../modules/evote/VoteDialog.svelte"),
+			},
 		],
 	},
 	[`${P}/counseling/requests`]: {
@@ -469,7 +493,7 @@ export function portalFields(endpoint: string, home: string): TypedField[] {
 }
 
 export interface PortalRequest {
-	form: Omit<AddForm, "send">;
+	form: Omit<AddForm, "send" | "endpoint">;
 	endpoint?: string;
 	button: string;
 	title: string;

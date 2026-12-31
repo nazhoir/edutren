@@ -15,7 +15,7 @@ import { Banner, Button, confirmDialog, Dialog, EmptyState, Icon, PageHeader } f
 import CardFace from "./CardFace.svelte";
 import { type CardArea, cardPlace, designOf, missingParts, parseUids, sameSize, sheetGrid, type StoredDesign } from "./design";
 
-const { code = "id_cards" }: { code?: string; viewKey?: string; portal?: boolean } = $props();
+const { code = "id_cards" }: { code?: string; viewKey?: string } = $props();
 
 interface CardRow {
 	id: string;

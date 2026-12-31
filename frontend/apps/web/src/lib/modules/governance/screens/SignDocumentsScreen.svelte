@@ -29,7 +29,7 @@ import {
 } from "../../../shared/ui/index";
 import SignVerificationPanel from "../panels/SignVerificationPanel.svelte";
 
-const { code = "sign" }: { code?: string; viewKey?: string; portal?: boolean } = $props();
+const { code = "sign" }: { code?: string; viewKey?: string } = $props();
 
 interface RefUser {
 	id: string;

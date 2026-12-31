@@ -69,6 +69,7 @@ export function enumOptions(
 /** Columns filled by the system/actions, not typed by the user in the add/edit form. */
 export const AUTO_COLUMNS = new Set([
 	"billing_item_id",
+	"cbt_session_id",
 	"billing_period",
 	"catalog_key",
 	"grade_hours",

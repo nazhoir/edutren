@@ -9,7 +9,7 @@ import { managersOnly } from "../adapter";
 import { liveViewLabel } from "./liveNav";
 import { homeCrumb } from "./sessionNav";
 import { resolveViewKey } from "../viewSlugs";
-import { holds } from "../data/writeAccess";
+import { holds, readsRows } from "../data/writeAccess";
 
 const {
 	code,
@@ -23,7 +23,9 @@ const allowed = $derived(
 		(holds(session, view.read) &&
 			(Boolean(view.custom) ||
 				!managersOnly(view.table, view.module) ||
-				holds(session, "MANAGE"))),
+				session.isSuperadmin ||
+				session.permissions.length === 0 ||
+				readsRows(session.permissions, view.table))),
 );
 const label = $derived(
 	view

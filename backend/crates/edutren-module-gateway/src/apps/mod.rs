@@ -294,7 +294,11 @@ pub async fn list_apps(
                 in_bundle: bundle
                     .is_some_and(|bundle| bundle.modules.contains(&manifest.id.as_str())),
                 fit: verdict.fit,
-                unavailable_reason: foundation_reason.or(verdict.reason),
+                unavailable_reason: ModuleCode::parse(&manifest.id)
+                    .and_then(ModuleCode::not_ready)
+                    .map(str::to_string)
+                    .or(foundation_reason)
+                    .or(verdict.reason),
                 code: manifest.id,
                 kind: manifest.kind,
                 name: manifest.name.id,

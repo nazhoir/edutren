@@ -388,6 +388,15 @@ pub async fn borrow(
 ) -> Result<Json<ApiResponse<CirculationRow>>, AppError> {
     require_permission(&auth, Permission::AcademicWrite)?;
     let due_on = parse_date(&req.due_on, "due_on", "LIB_DATE_INVALID", None)?;
+    if due_on < edutren_core::input::today() {
+        return Err(invalid(
+            "due_on",
+            "LIB_DUE_PAST",
+            Some("FR-EDU-12"),
+            "Tanggal harus kembali tidak boleh sebelum hari ini.",
+            &req.due_on,
+        ));
+    }
     let (scope_type, scope_id) = auth.active_module_scope()?;
     // Person identity through the kernel port, not by reading `mod_students`.
     let person_id =
@@ -474,7 +483,7 @@ pub async fn return_copy(
         .filter(|s| !s.is_empty())
     {
         Some(value) => parse_date(value, "returned_on", "LIB_DATE_INVALID", None)?,
-        None => Utc::now().date_naive(),
+        None => edutren_core::input::today(),
     };
     let fine = parse_fine(req.fine_amount_minor)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
@@ -482,7 +491,7 @@ pub async fn return_copy(
     let returned: Option<Uuid> = sqlx::query_scalar(
         r#"
         UPDATE m_library.lib_circulations
-        SET returned_on = $1, fine_amount_minor = $2,
+        SET returned_on = $1, status = 'RETURNED', fine_amount_minor = $2,
             -- EXPAND: kolom lama tetap diisi sampai tugas CONTRACT.
             fine_amount = ($2::numeric / 100)
         WHERE id = $3 AND scope_type = $4 AND scope_id = $5 AND returned_on IS NULL

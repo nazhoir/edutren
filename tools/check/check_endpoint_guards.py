@@ -22,10 +22,10 @@ REFS_SOURCE = REPO / "backend" / "crates" / "edutren-core" / "src" / "refs.rs"
 
 
 def generic_rows_guard() -> dict:
-    """Periksa sumber jalur generik: setiap metode tulis wajib ber-guard `Manage` + audit.
+    """Periksa sumber jalur generik: setiap metode tulis wajib ber-guard baris + audit.
 
-    Guard (`require_permission(&auth, Permission::Manage)`) diperiksa di handler publik
-    yang dipanggil router; audit diperiksa di handler **atau** `*_impl` pasangannya,
+    Guard (`require_row_permission(..., true)`: `Manage` atau izin tabel di `row_grants.rs`)
+    diperiksa di handler publik yang dipanggil router; audit diperiksa di handler **atau** `*_impl` pasangannya,
     karena penulisan dan audit dipusatkan di `create_impl`/`update_impl`/`delete_impl`
     (jalur approval memakai fungsi yang sama). Audit harus ada di dalam badan fungsi,
     bukan sekadar di berkas.
@@ -51,7 +51,7 @@ def generic_rows_guard() -> dict:
         ("update_row_generic", "update_impl"),
         ("delete_row_generic", "delete_impl"),
     )
-    guarded = all("require_permission(&auth, Permission::Manage)" in body_of(handler) for handler, _ in pairs)
+    guarded = all("require_row_permission(&auth, &module, &table, true)?" in body_of(handler) for handler, _ in pairs)
     audited = all(
         "AuditRecorder::record(" in body_of(handler) or "AuditRecorder::record(" in body_of(impl)
         for handler, impl in pairs

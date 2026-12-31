@@ -3,7 +3,7 @@
   "info": {
     "title": "Portal Jurnal API",
     "version": "0.1.0",
-    "description": "Manajemen jurnal OJS-style double-blind review & DOI Crossref"
+    "description": "Jurnal, terbitan, naskah, dan telaah sejawat tertutup ganda"
   },
   "servers": [
     {
@@ -22,7 +22,7 @@
   "tags": [
     {
       "name": "journal",
-      "description": "Manajemen jurnal OJS-style double-blind review & DOI Crossref"
+      "description": "Jurnal, terbitan, naskah, dan telaah sejawat tertutup ganda"
     }
   ],
   "paths": {

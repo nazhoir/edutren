@@ -1,9 +1,11 @@
 // Who may save rows from a screen. Master data belongs to managers; the tables below have their
 // own endpoints, which let the staff member who does the work save it.
 import type { Permission } from "../../shared/core/index";
+import { NOT_SCHEDULERS } from "../../shared/core/timetableRoles";
 import { facetOfTable } from "../../modules/facets";
+import { GENERIC_GRANTS, routePermissions } from "../capabilities";
 
-/** Same permission as the write routes of the table in the backend module. */
+/** For routes whose permission cannot be read from the backend source (`routePermissions`). */
 const STAFF_TABLES: Record<string, Permission> = {
 	core_guardianships: "ACADEMIC_WRITE",
 	stu_transfers: "ACADEMIC_WRITE",
@@ -40,19 +42,49 @@ const STAFF_TABLES: Record<string, Permission> = {
 	pos_consignment_payouts: "STORE_MANAGE",
 };
 
-/** The generic `/rows` path is for managers, whatever the table. */
-export function writePermission(
+/** Teachers hold the permission for their own work; these records are kept by the office. */
+const OFFICE_TABLES: ReadonlySet<string> = new Set([
+	"edu_academic_periods",
+	"edu_academic_years",
+	"mod_students",
+	"ppdb_applications",
+	"rpt_report_periods",
+]);
+
+type WriteMethod = "post" | "patch" | "delete";
+
+/** One of these saves rows of `table` at `endpoint`; `MANAGE` always does. */
+export function writePermissions(
 	table: string,
 	endpoint: string | null,
-): Permission {
-	if (!endpoint || endpoint.startsWith("/api/v1/rows/")) return "MANAGE";
-	return STAFF_TABLES[table] ?? "MANAGE";
+	method: WriteMethod = "post",
+): readonly string[] {
+	if (!endpoint) return ["MANAGE"];
+	if (endpoint.startsWith("/api/v1/rows/"))
+		return GENERIC_GRANTS[table]?.write.length
+			? GENERIC_GRANTS[table].write
+			: ["MANAGE"];
+	const path = method === "post" ? endpoint : `${endpoint}/{id}`;
+	return (
+		routePermissions(path, method) ?? [STAFF_TABLES[table] ?? "MANAGE"]
+	);
 }
+
+/** May someone with these permissions list a table that only the generic path serves? */
+export const readsRows = (
+	permissions: readonly string[],
+	table: string,
+): boolean =>
+	["MANAGE", ...(GENERIC_GRANTS[table]?.read ?? [])].some((one) =>
+		permissions.includes(one),
+	);
 
 export interface Rights {
 	/** Who is signed in, for rows only their owner may act on. */
 	userId?: string | null;
 	isSuperadmin: boolean;
+	/** The active role; some records are kept by the office although teachers hold the permission. */
+	roleCode?: string | null;
 	permissions: readonly string[];
 	/** Installed modules; empty while the session is still loading. */
 	enabledModules: readonly string[];
@@ -108,4 +140,11 @@ export const maySave = (
 	rights: Rights,
 	table: string,
 	endpoint: string | null,
-): boolean => holds(rights, writePermission(table, endpoint));
+	method: WriteMethod = "post",
+): boolean =>
+	holds(rights, "MANAGE") ||
+	(holds(rights, writePermissions(table, endpoint, method)) &&
+		!(
+			(OFFICE_TABLES.has(table) || GENERIC_GRANTS[table]?.office) &&
+			NOT_SCHEDULERS.has((rights.roleCode ?? "").toUpperCase())
+		));

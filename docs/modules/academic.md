@@ -369,6 +369,14 @@ Tabel `grd_assessment_rules` menyimpan bobot, KKTP, dan kebijakan remedial per j
 | Tracer: daftar, detail | `AcademicRead` | `GET /higher_ed/tracer-studies`, `GET /higher_ed/tracer-studies/{id}` | filter mahasiswa | Ada |
 | Tracer: tambah, ubah, hapus | `AcademicWrite` | `POST /higher_ed/tracer-studies`, `PATCH /higher_ed/tracer-studies/{id}`, `DELETE /higher_ed/tracer-studies/{id}` | tempat dan lama menunggu kosong bila masih mencari kerja | Ada |
 
+### 7.3 Proses kenaikan kelas dan kelulusan (K-121)
+
+| Aksi | Izin | Endpoint | Efek |
+|---|---|---|---|
+| Isi daftar dari data | `AcademicWrite` | `POST /academic/promotions/{id}/fill` | menghitung nilai dan kehadiran tiap siswa lalu mengusulkan hasil; keputusan yang sudah diubah tangan tidak ditimpa |
+| Putuskan sisanya sekaligus | `AcademicWrite` | `POST /academic/promotions/{id}/decide` | satu keputusan untuk semua siswa yang belum diputuskan; keputusan per siswa diubah pada barisnya |
+| Terapkan | `AcademicWrite` | `POST /academic/promotions/{id}/apply` | siswa pindah ke kelas barunya, atau berstatus lulus; hanya sekali |
+
 ## 8. Operasi Massal
 
 | ID | Operasi | Ketentuan | Status |
@@ -510,7 +518,7 @@ status apa pun tanpa memeriksa status asal (G-03).
 | Peran terkait | `TEACHER` (Guru) |
 | UI web generik `/modules/academic` | ya |
 | Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/app/data/DynamicModuleView.svelte`, `frontend/apps/web/src/lib/modules/education/report-cards/ReportCardPanel.svelte`, `frontend/apps/web/src/lib/modules/education/screens/SubjectCatalog.svelte`, `frontend/apps/web/src/lib/modules/education/screens/academic/ClassMembers.svelte`, `frontend/apps/web/src/lib/modules/education/screens/academic/KrsClasses.svelte`, `frontend/apps/web/src/lib/modules/education/screens/academic/MyStudyPlans.svelte`, `frontend/apps/web/src/lib/modules/education/screens/marks/ClassGrades.svelte`, `frontend/apps/web/src/lib/modules/education/screens/marks/CocurricularSheet.svelte`, `frontend/apps/web/src/lib/modules/education/screens/marks/ExtracurricularSheet.svelte`, `frontend/apps/web/src/lib/modules/education/screens/timetable/BellTimes.svelte`, `frontend/apps/web/src/lib/modules/education/screens/timetable/EntryDialog.svelte`, `frontend/apps/web/src/lib/modules/education/screens/timetable/GroupRoster.svelte`, `frontend/apps/web/src/lib/modules/education/screens/timetable/TeachingHours.svelte`, `frontend/apps/web/src/lib/modules/education/screens/timetable/TimetableScreen.svelte`, `frontend/apps/web/src/lib/modules/education/screens/timetable/WeekBoard.svelte`, `frontend/apps/web/src/routes/reports/+page.svelte` |
-| Jumlah endpoint / tabel | 92 / 50 |
+| Jumlah endpoint / tabel | 95 / 50 |
 
 ### A.2 Endpoint
 
@@ -566,7 +574,10 @@ status apa pun tanpa memeriksa status asal (G-03).
 | GET | `/academic/calendar-events` | `list_events` | staff | AcademicRead | — | daftar `CalendarEventRow` | — | — |
 | POST | `/academic/calendar-events` | `create_event` | staff | AcademicWrite | CreateCalendarEventRequest | `CalendarEventRow` | gateway | — |
 | GET | `/academic/promotions` | `list_promotions` | staff | AcademicRead | — | daftar `PromotionBatchRow` | — | — |
-| POST | `/academic/promotions` | `create_promotion` | staff | AcademicWrite | CreatePromotionBatchRequest | `PromotionBatchRow` | gateway | — |
+| POST | `/academic/promotions` | `create_promotion` | staff | AcademicWrite | CreatePromotionBatchRequest | `PromotionBatchRow` | domain + gateway | — |
+| POST | `/academic/promotions/{id}/fill` | `fill_promotion` | staff | AcademicWrite | FillRequest | `Value` | domain + gateway | — |
+| POST | `/academic/promotions/{id}/decide` | `decide_promotion` | staff | AcademicWrite | DecideRequest | `Value` | domain + gateway | — |
+| POST | `/academic/promotions/{id}/apply` | `apply_promotion` | staff | AcademicWrite | path:Uuid | `Value` | domain + gateway | — |
 | GET | `/academic/subject-catalog` | `list_catalog` | staff | AcademicRead | — | daftar `CatalogItem` | — | — |
 | POST | `/academic/subject-catalog/adopt` | `adopt` | staff | AcademicWrite | AdoptRequest | `AdoptResult` | domain + gateway | — |
 | GET | `/academic/subjects/distribution` | `distribution` | staff | AcademicRead | — | `Distribution` | — | — |
@@ -870,6 +881,18 @@ _Struktur tidak ditemukan di crate (tipe bersama atau alias)._
 | `meeting_on` | `Option<NaiveDate>` | tidak | — |
 | `minutes_number` | `Option<String>` | tidak | — |
 | `note` | `Option<String>` | tidak | — |
+
+**`FillRequest`** — dipakai `POST /academic/promotions/{id}/fill`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `study_group_id` | `Option<Uuid>` | tidak | One class; empty means every class this kind of batch is for. |
+
+**`DecideRequest`** — dipakai `POST /academic/promotions/{id}/decide`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `decision` | `String` | ya | `SUGGESTION` follows the system, `ALL_PASS` promotes or graduates everyone left. |
 
 **`AdoptRequest`** — dipakai `POST /academic/subject-catalog/adopt`
 
@@ -2091,9 +2114,12 @@ Unik: `UNIQUE (scope_id, name)`
 | `ACADEMIC_OBJECTIVE_NOT_FOUND` | — | Tujuan pembelajaran tidak ditemukan pada ruang kerja ini. | DELETE /academic/learning-objectives/{id}; PATCH /academic/learning-objectives/{id} |
 | `ACADEMIC_PERIOD_DUPLICATE` | FR-EDU-04 | Semester atau periode ini sudah ada: nama yang sama, atau semester yang sama pada tahun ajaran itu. | PATCH /academic/periods/{id}; POST /academic/periods |
 | `ACADEMIC_PERIOD_NAME_INVALID` | FR-EDU-04 | Nama periode wajib diisi, maksimal 60 karakter. | PATCH /academic/periods/{id}; POST /academic/periods |
-| `ACADEMIC_PERIOD_NOT_FOUND` | — | Periode akademik tidak ditemukan. | PATCH /academic/periods/{id}; POST /academic/periods/{id}/activate; POST /academic/study-groups |
+| `ACADEMIC_PERIOD_NOT_FOUND` | — | Periode akademik tidak ditemukan. | PATCH /academic/periods/{id}; POST /academic/periods/{id}/activate; POST /academic/promotions; POST /academic/study-groups |
 | `ACADEMIC_PERIOD_OUTSIDE_YEAR` | FR-EDU-04 | Rentang semester harus berada di dalam rentang tahun ajaran. | PATCH /academic/periods/{id}; POST /academic/periods |
 | `ACADEMIC_PERIOD_RANGE_INVALID` | FR-EDU-04 | Tanggal selesai harus setelah tanggal mulai. | PATCH /academic/periods/{id}; POST /academic/periods |
+| `ACADEMIC_PROMOTION_APPLIED` | — | Proses ini sudah diterapkan dan tidak bisa diubah lagi. | POST /academic/promotions/{id}/apply; POST /academic/promotions/{id}/decide; POST /academic/promotions/{id}/fill |
+| `ACADEMIC_PROMOTION_NOT_FOUND` | — | Proses kenaikan tidak ditemukan. | POST /academic/promotions/{id}/apply; POST /academic/promotions/{id}/decide; POST /academic/promotions/{id}/fill |
+| `ACADEMIC_PROMOTION_NO_CLASS` | — | Tidak ada rombel induk untuk proses ini pada semester asal. Periksa semester asal dan tingkat kelasnya. | POST /academic/promotions/{id}/fill |
 | `ACADEMIC_REFERENCE_NOT_FOUND` | — | {field} tidak ditemukan pada ruang kerja ini. | POST /academic/teaching-assignments |
 | `ACADEMIC_ROSTER_CLASH` | FR-EDU-05 | Pembagian ini membuat jadwal bentrok. Kelompok tanpa siswa dianggap satu kelas penuh, jadi isi semua kelompok yang jamnya bersamaan. | PUT /academic/teaching-assignments/{id}/roster |
 | `ACADEMIC_ROSTER_INVALID` | FR-EDU-05 | — | PUT /academic/teaching-assignments/{id}/roster |
@@ -2190,7 +2216,6 @@ Judul: **SIAKAD** — layar `/academic/<key>` dirender `DynamicModuleView`.
 | `templat-rapor` | Templat rapor | `rpt_templates` | ya |
 | `dispensasi` | Dispensasi rapor | `rpt_dispensations` | tidak (tab anak/tautan) |
 | `kenaikan` | Kenaikan kelas & kelulusan | `edu_promotion_batches` | ya |
-| `proses-kenaikan` | Riwayat proses kenaikan | `edu_promotion_batches` | ya |
 | `keputusan-kenaikan` | Keputusan per peserta didik | `edu_promotion_items` | tidak (tab anak/tautan) |
 | `kitab` | Daftar kitab | `pst_kitabs` | ya |
 | `progres-kitab` | Progres kitab & sorogan | `pst_kitab_progress` | ya |

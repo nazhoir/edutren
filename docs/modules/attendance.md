@@ -273,8 +273,8 @@ Unik: `UNIQUE (scope_id, person_id, attendance_date)`
 | `DEVICE_REQUIRED` | — | device_id wajib diisi. | POST /attendance/fingerprint |
 | `GPS_INVALID` | — | Lokasi dari perangkat tidak valid. Coba lagi. | POST /portal/attendance/check-in; POST /portal/attendance/check-out |
 | `GPS_REQUIRED` | — | Presensi GPS memerlukan garis lintang dan garis bujur. | POST /attendance; POST /attendance/fingerprint |
-| `INSTITUTION_NOT_FOUND` | — | Lembaga tidak ditemukan. | GET /portal/attendance/today; POST /portal/attendance/check-in; POST /portal/attendance/check-out |
-| `INSTITUTION_REQUIRED` | — | Presensi mandiri hanya tersedia di lembaga, bukan di yayasan. | GET /portal/attendance/today; POST /portal/attendance/check-in; POST /portal/attendance/check-out |
+| `INSTITUTION_NOT_FOUND` | — | Lembaga tidak ditemukan. | GET /portal/attendance/today; POST /attendance; POST /portal/attendance/check-in; POST /portal/attendance/check-out |
+| `INSTITUTION_REQUIRED` | — | Presensi mandiri hanya tersedia di lembaga, bukan di yayasan. | GET /portal/attendance/today; POST /attendance; POST /portal/attendance/check-in; POST /portal/attendance/check-out |
 | `INVALID_CHECK_IN` | — | Jam masuk tidak valid. | POST /attendance; POST /attendance/fingerprint |
 | `INVALID_DATE` | — | Tanggal tidak valid. | GET /attendance; POST /attendance; POST /attendance/fingerprint |
 | `INVALID_METHOD` | — | Metode harus MANUAL, QR, RFID, GPS, atau FINGERPRINT. | POST /attendance; POST /attendance/fingerprint |

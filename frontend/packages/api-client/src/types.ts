@@ -52,6 +52,8 @@ export interface MeResponse {
 	permissions?: string[];
 	/** Per-screen feature access overrides (`module/table`) for the active role. */
 	feature_grants?: FeatureGrant[];
+	/** Minutes without activity after which the workspace signs out; empty = never. */
+	idle_limit_minutes?: number | null;
 }
 
 export interface FeatureGrant {
@@ -647,7 +649,9 @@ export interface AnnouncementDto {
 	title: string;
 	body: string;
 	audience: string;
+	pinned: boolean;
 	published_at: string | null;
+	created_at: string;
 }
 
 export interface ReportPeriodDto {

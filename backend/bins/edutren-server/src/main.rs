@@ -371,7 +371,7 @@ async fn main() -> anyhow::Result<()> {
         .migration_database_url
         .as_deref()
         .unwrap_or(&config.database_url);
-    let migration_pool = create_pg_pool(migration_url, 1).await?;
+    let migration_pool = edutren_core::db::create_migration_pool(migration_url).await?;
     // Migrations run as the schema owner, which is still subject to FORCE RLS, so
     // data migrations need an explicit bypass (same as `begin_system_tx`).
     let core_migrations = sqlx::migrate!("../../migrations");
@@ -510,7 +510,8 @@ async fn main() -> anyhow::Result<()> {
             .merge(mod_sign::public_router())
             // QR kartu identitas menunjuk `/verify/card/{token}`.
             .merge(mod_id_cards::public_router())
-            .merge(mod_journal::public_router());
+            .merge(mod_journal::public_router())
+            .merge(mod_services::public_router());
     }
     if config.modules_mode == ModulesMode::Sidecar {
         public = public.fallback(edutren_module_gateway::module_host::public_fallback);

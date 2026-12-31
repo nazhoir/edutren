@@ -11,6 +11,7 @@ import { moduleByCode } from "../modules/index";
 const MODULE_SLUG: Record<string, string> = {
 	// 64 modules: new module screens.
 	"google_workspace/akun": "accounts",
+	"cbt/bank-bersama": "shared-banks",
 	"google_workspace/pengajuan": "requests",
 	"google_workspace/grup": "groups",
 	"google_workspace/lembaga": "institutions",
@@ -134,7 +135,6 @@ const KEY_SLUG: Record<string, string> = {
 	ekskul: "extracurriculars",
 	evaluasi: "evaluations",
 	fakultas: "faculties",
-	"generator-ai": "ai-generator",
 	gudang: "warehouses",
 	halaman: "pages",
 	halaqah: "halaqah",
@@ -249,7 +249,6 @@ const KEY_SLUG: Record<string, string> = {
 	produk: "products",
 	program: "programs",
 	"progres-kitab": "kitab-progress",
-	"proses-kenaikan": "promotion-process",
 	ptk: "corrective-actions",
 	rapor: "report-cards",
 	rekap: "summary",

@@ -25,19 +25,19 @@ import { actionsFor, actionsForRow, type RowAction } from "../actions";
 import {
 	httpApiAdapter,
 	isPending,
+	httpJson,
 	managersOnly,
 	nestedEndpointForTable,
 	decidedAbove,
 	opensRecordPage,
 	overseesInstitutions,
 	UnmappedTableError,
-	writeEndpointForTable,
 } from "../adapter";
 import { approverRoles, pendingApprovalNotice } from "./approvalNotice";
 import { routeAllows } from "../capabilities";
 import ProfilePhoto from "../people/ProfilePhoto.svelte";
 import AddRowDialog from "./AddRowDialog.svelte";
-import { childForm, childView } from "./childForm";
+import { childEndpoint, childForm, childView } from "./childForm";
 import { detailPanel } from "../customScreens";
 import { detailColumns, liveColumns, typedField, visibleFields } from "./form";
 import { liveViewLabel, viewAllowedInContext } from "../shell/liveNav";
@@ -47,27 +47,24 @@ import { relationLabel } from "./relationLabels.svelte";
 import { slotsForTable } from "./slots";
 import TypedCell from "./TypedCell.svelte";
 import { viewHref } from "../viewSlugs";
-import { holds, installed, mayRead, maySave } from "./writeAccess";
+import { installed, mayRead, maySave, readsRows } from "./writeAccess";
 
 interface Props {
 	code: string;
 	viewKey: string;
 	id: string;
-	portal?: boolean;
-	home?: string;
 }
 
-const { code, viewKey, id, portal = false, home = "/" }: Props = $props();
+const { code, viewKey, id }: Props = $props();
 
 /** Records of a person, shown with a profile photo. */
 const PHOTO_TABLES = new Set(["mod_students", "mod_employees"]);
 /** Same roles as `PUT /persons/{id}/photo`. */
 const mayChangePhoto = $derived(
-	!portal &&
-		(session.isSuperadmin ||
-			["MANAGE", "HR_WRITE", "ACADEMIC_WRITE"].some((one) =>
-				session.permissions.includes(one),
-			)),
+	session.isSuperadmin ||
+		["MANAGE", "HR_WRITE", "ACADEMIC_WRITE"].some((one) =>
+			session.permissions.includes(one),
+		),
 );
 
 type HistoryEntry = {
@@ -111,19 +108,12 @@ const actions = $derived(
 		: [],
 );
 const label = $derived(view ? liveViewLabel(view, category) : "Data");
-const listHref = $derived(portal ? home : viewHref(code, viewKey));
-const crumbList = $derived(
-	portal
-		? [
-				{ label: "Beranda", href: home },
-				{ label: label, href: listHref },
-			]
-		: [
-				homeCrumb(),
-				{ label: mod?.label ?? code, href: `/modules/${code}` },
-				{ label: label, href: listHref },
-			],
-);
+const listHref = $derived(viewHref(code, viewKey));
+const crumbList = $derived([
+	homeCrumb(),
+	{ label: mod?.label ?? code, href: `/modules/${code}` },
+	{ label: label, href: listHref },
+]);
 
 let row = $state<Row | null>(null);
 let loading = $state(true);
@@ -153,11 +143,14 @@ const children = $derived<ChildConfig[]>(
 		(child) =>
 			installed(session, child.table) &&
 			mayRead(session, child.table) &&
-			(portal ||
-				Boolean(child.from) ||
-				holds(session, "MANAGE") ||
+			(Boolean(child.from) ||
+				session.isSuperadmin ||
+				session.permissions.length === 0 ||
+				readsRows(session.permissions, child.table) ||
 				!managersOnly(child.table, view?.module)) &&
-			(!child.units || !category || child.units.some((unit) => unit === category)),
+			(!child.units ||
+				!category ||
+				child.units.some((unit) => unit === category)),
 	),
 );
 const slots = $derived(
@@ -200,30 +193,30 @@ const availableActions = $derived(
 const openChild = $derived(children.find((child) => child.table === activeTab));
 /** Where a row of the open tab has a page of its own in this module, if it does. */
 const childPage = $derived(
-	portal
-		? undefined
-		: mod?.views.find(
-				(candidate) =>
-					candidate.table === openChild?.table &&
-					!candidate.hidden &&
-					!candidate.custom &&
-					viewAllowedInContext(candidate, category, scopeType) &&
-					opensRecordPage(candidate),
-			),
+	mod?.views.find(
+		(candidate) =>
+			candidate.table === openChild?.table &&
+			!candidate.hidden &&
+			!candidate.custom &&
+			viewAllowedInContext(candidate, category, scopeType) &&
+			opensRecordPage(candidate),
+	),
 );
 /** Why the rows of the open tab can no longer change, e.g. goods already ordered. */
-const childLocked = $derived(row && openChild?.locked ? openChild.locked(row) : null);
+const childLocked = $derived(
+	row && openChild?.locked ? openChild.locked(row) : null,
+);
 const RIGHTS = { post: "create", patch: "edit", delete: "delete" } as const;
 /** May this role add, change, or remove rows of the open tab? */
 function mayChange(method: keyof typeof RIGHTS): boolean {
-	if (!openChild || portal || inherited || childLocked || session.viewOnly(code))
+	if (!openChild || inherited || childLocked || session.viewOnly(code))
 		return false;
 	const { table } = openChild;
 	const owner = childView(openChild, view?.module).module ?? code;
-	const endpoint = writeEndpointForTable(table, owner, method);
+	const endpoint = childEndpoint(openChild, owner, method);
 	return (
 		endpoint !== null &&
-		maySave(session, table, endpoint) &&
+		maySave(session, table, endpoint, method) &&
 		session.featureAccess(owner, table, RIGHTS[method]) !== false
 	);
 }
@@ -239,7 +232,9 @@ const editForm = $derived(
 );
 const canRemove = $derived(Boolean(openChild?.edit) && mayChange("delete"));
 const childName = $derived(openChild?.singular ?? openChild?.label ?? "");
-const title = $derived(row && view ? titleOf(view.table, row, relationLabel) : label);
+const title = $derived(
+	row && view ? titleOf(view.table, row, relationLabel) : label,
+);
 
 async function loadRow() {
 	if (!view) return;
@@ -312,6 +307,20 @@ async function removeChild(child: ChildConfig, target: Row) {
 	}
 }
 
+/** Adds a row where the record on screen is part of the address. */
+const sendChild =
+	(endpoint: string) => async (body: Record<string, unknown>) => {
+		const { [openChild?.fk ?? ""]: _parent, ...own } = body;
+		const { data } = await httpJson(
+			endpoint.replace("{id}", encodeURIComponent(id)),
+			{
+				method: "POST",
+				body: JSON.stringify(own),
+			},
+		);
+		return data;
+	};
+
 /** Rows a tab shows in one table. */
 const CHILD_ROWS = 500;
 
@@ -341,7 +350,7 @@ async function loadChild(child: ChildConfig, module = view?.module) {
 			singular: child.label,
 		};
 		let items: Row[];
-		if (nested && !portal) {
+		if (nested) {
 			const url = base.replace("{id}", encodeURIComponent(id));
 			({ items } = await everyPage<Row>(async (cursor) => {
 				const { data, meta } = await session.client.apiList<{
@@ -460,7 +469,9 @@ async function afterAction(message: string) {
 
 async function submitAction(values: Record<string, unknown>) {
 	if (!view || !actionDialog) return;
-	const request = actionDialog.action.toBody?.(values, actionDialog.row) ?? { body: values };
+	const request = actionDialog.action.toBody?.(values, actionDialog.row) ?? {
+		body: values,
+	};
 	if ("errors" in request) {
 		actionFieldErrors = request.errors;
 		actionError = "Lengkapi isian yang ditandai.";
@@ -722,7 +733,7 @@ $effect(() => {
 	{@const form = rowDialog.row ? editForm : addForm}
 	{#if form}
 		<AddRowDialog
-			{form}
+			form={rowDialog.row ? form : { ...form, send: form.endpoint.includes("{id}") ? sendChild(form.endpoint) : undefined }}
 			row={rowDialog.row}
 			label={childName}
 			fixed={{ [child.fk]: id }}

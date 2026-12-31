@@ -22,8 +22,13 @@ _guard = _guard[: _guard.find(chr(10) + "}" + chr(10)) + 3]
 GATEWAY_AUDIT = "write_audit::audit_write" in _guard
 # POSTs that only read (file uploads for hashing, without write SQL).
 # Reviewed by hand; only add one when the handler is proven not to mutate data.
-READ_ONLY_POST = {("mod_sign", "public_check_file")}
-PUBLIC = {("mod_repository", "public_router"): "/public/repository", ("mod_website", "public_router"): "/public", ("mod_sign", "public_router"): "/public/sign", ("mod_federation", "public_router"): "/public", ("mod_invoicing", "public_router"): "/public"}
+READ_ONLY_POST = {
+    ("mod_sign", "public_check_file"),
+    # The kiosk screen sends its pairing code and the card in the body; only a press writes.
+    ("mod_services", "open_session"),
+    ("mod_services", "scan"),
+}
+PUBLIC = {("mod_repository", "public_router"): "/public/repository", ("mod_website", "public_router"): "/public", ("mod_sign", "public_router"): "/public/sign", ("mod_federation", "public_router"): "/public", ("mod_invoicing", "public_router"): "/public", ("mod_services", "public_router"): "/public"}
 
 def crate_function_bodies(f):
     """Peta nama fungsi -> badan fungsi untuk seluruh berkas crate.

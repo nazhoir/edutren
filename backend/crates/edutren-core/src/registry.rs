@@ -190,8 +190,10 @@ impl ModuleRegistry {
         Ok(catalog)
     }
 
-    /// Fills catalog/versions/instances from the embedded manifest (idempotent).
+    /// Fills catalog/versions/instances from the embedded manifest (idempotent), all at once:
+    /// whoever reads meanwhile never sees a catalog with only some of the modules.
     pub async fn sync_catalog(&self) -> Result<(), AppError> {
+        let mut tx = crate::db::begin_system_tx(&self.pool).await?;
         for manifest in crate::module_catalog::builtin() {
             sqlx::query(
                 r#"
@@ -207,7 +209,7 @@ impl ModuleRegistry {
             .bind(&manifest.kind)
             .bind(&manifest.publisher)
             .bind(&manifest.category)
-            .execute(&self.pool)
+            .execute(&mut *tx)
             .await?;
 
             let value = serde_json::to_value(manifest)
@@ -223,7 +225,7 @@ impl ModuleRegistry {
             .bind(&manifest.id)
             .bind(&manifest.version)
             .bind(value)
-            .execute(&self.pool)
+            .execute(&mut *tx)
             .await?;
 
             // K-51: modules whose new manifest is limited to the institution scale must not
@@ -237,7 +239,7 @@ impl ModuleRegistry {
                      WHERE scope_type = 'FOUNDATION' AND module_code = $1 AND is_enabled = TRUE",
                 )
                 .bind(&manifest.id)
-                .execute(&self.pool)
+                .execute(&mut *tx)
                 .await?;
             }
             sqlx::query(
@@ -255,9 +257,10 @@ impl ModuleRegistry {
             .bind(&manifest.version)
             .bind(&manifest.runtime.model)
             .bind(&manifest.data.schema)
-            .execute(&self.pool)
+            .execute(&mut *tx)
             .await?;
         }
+        tx.commit().await?;
         Ok(())
     }
 
@@ -366,6 +369,10 @@ impl ModuleRegistry {
             let Some(manifest) = catalog.iter().find(|m| m.id == *module) else {
                 continue;
             };
+            if let Some(reason) = ModuleCode::parse(module).and_then(ModuleCode::not_ready) {
+                blocked.push(format!("'{module}': {}", reason.trim_end_matches('.')));
+                continue;
+            }
             let verdict = manifest.applies_to.verdict(&facts);
             if !verdict.installable {
                 blocked.push(format!(

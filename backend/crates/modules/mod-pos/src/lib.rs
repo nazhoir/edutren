@@ -678,7 +678,7 @@ pub async fn apply_void_decision(
     request_id: Uuid,
     decision: &str,
 ) -> Result<bool, AppError> {
-    if !matches!(decision, "APPROVED" | "REJECTED") {
+    if !matches!(decision, "APPROVED" | "REJECTED" | "CANCELLED") {
         return Ok(false);
     }
     let (scope_type, scope_id) = auth.active_module_scope()?;
@@ -715,14 +715,15 @@ pub async fn apply_void_decision(
     if request_status != "PENDING" {
         return Ok(false);
     }
-    if decision == "REJECTED" {
+    if decision != "APPROVED" {
         sqlx::query(
-            "UPDATE m_pos.mod_pos_void_requests SET status = 'REJECTED'
+            "UPDATE m_pos.mod_pos_void_requests SET status = $4
              WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
         )
         .bind(request_id)
         .bind(scope_type.as_str())
         .bind(scope_id)
+        .bind(decision)
         .execute(&mut *tx)
         .await?;
         tx.commit().await?;

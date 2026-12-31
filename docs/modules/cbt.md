@@ -133,6 +133,8 @@ jumlah soal kosong; meninggalkan halaman → `anti-cheat`.
 | A-18 | Simpan jawaban berkala | `PortalSelf` | `PUT /portal/cbt/attempts/{id}/answers` | Ada |
 | A-19 | Buka gambar atau suara soal | `PortalSelf` | `POST /portal/cbt/sessions/{id}/questions/{question_id}/media` | Ada |
 | A-20 | Lihat kejadian anti-curang | `AcademicRead` | `GET /cbt/anti-cheat-events` | Ada |
+| A-21 | Bank soal bersama satu Yayasan | `AcademicRead` | `GET /cbt/shared-banks` | Ada; hanya nama, mapel, lembaga, dan jumlah soal |
+| A-22 | Salin bank bersama ke lembaga ini | `TeachingWrite` | `POST /cbt/shared-banks/{id}/copy` | Ada |
 
 ## 8. Operasi Massal
 
@@ -185,7 +187,8 @@ stateDiagram-v2
 | R-06 | Kejadian anti-curang hanya untuk percobaan milik peserta. | `CBT_ATTEMPT_NOT_FOUND` | Ada |
 | R-07 | Satu berita acara per sesi. | `CBT_PROCTOR_REPORT_DUPLICATE` | Ada |
 | R-08 | Percobaan dikumpulkan saat durasi habis atau sesi ditutup; jawaban tersimpan tetap dinilai. | `finish_overdue` | Ada |
-| R-09 | Token wajib saat mulai. | `CBT_TOKEN_INVALID` | Ada |
+| R-09 | Token wajib saat mulai, kecuali kuis kelas daring. | `CBT_TOKEN_INVALID`, `needs_token` | Ada |
+| R-10 | Bank yang dibagikan disalin dulu; bank asalnya tidak bisa diubah lembaga lain. | `shared_banks` | Ada |
 
 ## 12. Hak Akses
 
@@ -228,8 +231,8 @@ guru — esai menunggu nilai.
 | Prasyarat (informasi, tidak ditegakkan) | `academic`, `students` |
 | Peran terkait | — |
 | UI web generik `/modules/cbt` | ya |
-| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/modules/web/exams/ExamRoom.svelte`, `frontend/apps/web/src/lib/modules/web/exams/MyExams.svelte`, `frontend/apps/web/src/lib/modules/web/exams/QuestionMedia.svelte`, `frontend/apps/web/src/lib/modules/web/panels/AttemptGradingPanel.svelte` |
-| Jumlah endpoint / tabel | 23 / 8 |
+| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/modules/web/exams/ExamRoom.svelte`, `frontend/apps/web/src/lib/modules/web/exams/MyExams.svelte`, `frontend/apps/web/src/lib/modules/web/exams/QuestionMedia.svelte`, `frontend/apps/web/src/lib/modules/web/panels/AttemptGradingPanel.svelte`, `frontend/apps/web/src/lib/modules/web/screens/SharedBanks.svelte` |
+| Jumlah endpoint / tabel | 25 / 8 |
 
 ### A.2 Endpoint
 
@@ -246,6 +249,8 @@ guru — esai menunggu nilai.
 | GET | `/cbt/sessions/{id}/attempts` | `list_attempts` | staff | TeachingRead | KeysetQuery | halaman `AttemptRow` | — | — |
 | GET | `/cbt/attempts` | `list_all_attempts` | staff | TeachingRead | KeysetQuery | halaman `AttemptRow` | — | — |
 | POST | `/cbt/sessions/{id}/proctor-report` | `proctor_report` | staff | AcademicWrite | ProctorReportRequest | `Value` | gateway | — |
+| GET | `/cbt/shared-banks` | `list_shared_banks` | staff | AcademicRead | KeysetQuery | halaman `SharedBankRow` | — | — |
+| POST | `/cbt/shared-banks/{id}/copy` | `copy_shared_bank` | staff | TeachingWrite | path:Uuid | `BankRow` | gateway | — |
 | GET | `/cbt/attempts/{id}/answers` | `attempt_answers` | staff | TeachingWrite | path:Uuid | `AnswerSheet` | — | — |
 | POST | `/cbt/attempts/{id}/grade` | `grade_attempt` | staff | TeachingWrite | GradeRequest | `AnswerSheet` | domain + gateway | — |
 | GET | `/cbt/anti-cheat-events` | `list_events` | staff | AcademicRead | ListQuery | halaman `Value` | — | — |
@@ -337,7 +342,7 @@ guru — esai menunggu nilai.
 
 | Field | Tipe Rust | Wajib | Keterangan |
 |---|---|---|---|
-| `token` | `String` | ya | The exam token the proctor reads out in the room. |
+| `token` | `String` | tidak | The exam token the proctor reads out in the room; a quiz has none. |
 
 **`SubmitAttemptRequest`** — dipakai `POST /portal/cbt/attempts/{id}/submit`
 
@@ -364,9 +369,11 @@ guru — esai menunggu nilai.
 - **`ExamRow`**: `id`, `bank_id`, `title`, `starts_at`, `ends_at`, `duration_minutes`, `mode`, `token`, `created_at`
 - **`SessionRow`**: `id`, `exam_id`, `study_group_id`, `room`?, `mode`, `status`, `created_at`
 - **`AttemptRow`**: `id`, `session_id`, `student_id`, `started_at`, `submitted_at`?, `score`?, `status`
+- **`SharedBankRow`**: `id`, `name`, `subject`, `institution_name`, `question_count`
+- **`BankRow`**: `id`, `name`, `subject`, `shared_with_foundation`, `created_at`
 - **`AnswerSheet`**: `attempt_id`, `status`, `score`?, `items`
 - **`ParticipantQuestion`**: `id`, `question_type`, `prompt`, `options`, `media_key`?
-- **`MyExam`**: `session_id`, `title`, `subject`, `room`?, `starts_at`, `ends_at`, `duration_minutes`, `question_count`, `submitted_at`?, `score`?, `state`
+- **`MyExam`**: `session_id`, `title`, `subject`, `room`?, `starts_at`, `ends_at`, `duration_minutes`, `question_count`, `needs_token`, `submitted_at`?, `score`?, `state`
 - **`ExamRoom`**: `attempt_id`, `title`, `subject`, `started_at`, `deadline_at`, `now`, `answers`
 - **`SavedAnswers`**: `saved_at`, `deadline_at`
 
@@ -515,7 +522,8 @@ Unik: `UNIQUE (session_id, student_id)`
 | `CBT_ATTEMPT_NOT_FOUND` | — | Hasil ujian tidak ditemukan. | GET /cbt/attempts/{id}/answers; GET /portal/cbt/sessions/{id}/room; POST /cbt/attempts/{id}/grade; POST /portal/cbt/attempts/{id}/anti-cheat; POST /portal/cbt/attempts/{id}/submit; POST /portal/cbt/sessions/{id}/questions/{question_id}/media; PUT /portal/cbt/attempts/{id}/answers |
 | `CBT_ATTEMPT_NOT_OPEN` | FR-EDU-08 | Mulai percobaan pada sesi yang sedang dibuka terlebih dahulu. | GET /portal/cbt/sessions/{id}/questions |
 | `CBT_ATTEMPT_NOT_SUBMITTED` | — | Siswa masih mengerjakan ujian ini. Nilai setelah dikumpulkan. | POST /cbt/attempts/{id}/grade |
-| `CBT_BANK_NOT_FOUND` | — | Bank soal tidak ditemukan. | POST /cbt/exams |
+| `CBT_BANK_DUPLICATE` | FR-EDU-08 | Bank soal dengan nama ini sudah ada di lembaga Anda. Ubah dulu namanya bila ingin menyalin lagi. | POST /cbt/shared-banks/{id}/copy |
+| `CBT_BANK_NOT_FOUND` | — | Bank soal tidak ditemukan. | POST /cbt/exams; POST /cbt/shared-banks/{id}/copy |
 | `CBT_DURATION_INVALID` | FR-EDU-08 | duration_minutes harus 1-600. | POST /cbt/exams |
 | `CBT_EVENT_INVALID` | FR-EDU-08 | event_type wajib, maks 40 karakter. | POST /portal/cbt/attempts/{id}/anti-cheat |
 | `CBT_EXAM_NOT_FOUND` | — | Ujian tidak ditemukan. | POST /cbt/exams/{id}/sessions |
@@ -545,6 +553,7 @@ Judul: **Ujian CBT** — layar `/cbt/<key>` dirender `DynamicModuleView`.
 | Key | Layar | Tabel | Tampil di menu |
 |---|---|---|---|
 | `bank-soal` | Bank soal | `cbt_question_banks` | ya |
+| `bank-bersama` | Bank dari lembaga lain | `cbt_question_banks` | ya |
 | `soal` | Soal | `cbt_questions` | tidak (tab anak/tautan) |
 | `ujian` | Ujian | `cbt_exams` | ya |
 | `sesi` | Sesi & pengawasan | `cbt_exam_sessions` | ya |

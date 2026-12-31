@@ -351,6 +351,7 @@ Unik: `UNIQUE (scope_id, barcode)`
 | `LIB_BARCODE_INVALID` | FR-EDU-12 | Barcode wajib diisi, maksimal 40 karakter. | POST /library/books/{id}/copies |
 | `LIB_BOOK_NOT_FOUND` | — | Buku tidak ditemukan pada ruang kerja ini. | POST /library/books/{id}/copies; POST /library/ebooks |
 | `LIB_COPY_NOT_AVAILABLE` | FR-EDU-12 | Eksemplar tidak ditemukan atau sedang tidak tersedia. | POST /library/circulations |
+| `LIB_DUE_PAST` | FR-EDU-12 | Tanggal harus kembali tidak boleh sebelum hari ini. | POST /library/circulations |
 | `LIB_FILE_KEY_INVALID` | FR-EDU-12 | file_key wajib diisi, maksimal 200 karakter. | POST /library/ebooks |
 | `LIB_FINE_INVALID` | FR-EDU-12 | fine_amount_minor tidak boleh negatif. | POST /library/circulations/{id}/return |
 | `LIB_FORMAT_INVALID` | FR-EDU-12 | format harus PDF atau EPUB. | POST /library/ebooks |

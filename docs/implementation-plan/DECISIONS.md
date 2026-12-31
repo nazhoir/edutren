@@ -903,7 +903,7 @@ Prinsip pemilihan, berurutan:
   3. **Yang memeriksa bukan kasirnya.** Pengelola toko atau bendahara memverifikasi. Selisih baru dijurnal setelah itu: kurang ke beban, lebih ke pendapatan.
   4. **Izin `TEACHING_READ` dan `TEACHING_WRITE`** untuk komponen dan nilai, kokurikuler, nilai ekskul, progres kitab, nilai dan BAP kampus, pengumpulan tugas, soal, serta percobaan ujian. Dimiliki admin lembaga, kepala, dan guru.
   5. **Peran kustom tidak kehilangan akses.** Migrasi memberi izin baru kepada peran kustom yang sudah punya `ACADEMIC_READ`/`ACADEMIC_WRITE`.
-  6. **Layar yang izinnya tidak dipegang menolak dengan jelas**, juga bila alamatnya diketik. Daftar yang hanya dilayani jalur umum `/rows` disembunyikan dari peran tanpa `MANAGE`, karena server pasti menolaknya.
+  6. **Layar yang izinnya tidak dipegang menolak dengan jelas**, juga bila alamatnya diketik. Daftar yang hanya dilayani jalur umum `/rows` disembunyikan dari peran tanpa `MANAGE`, karena server pasti menolaknya (bagian ini diganti K-121 butir 6).
 - **Alasan**: uang di laci perlu dapat dicocokkan, dan orang yang memegang uang tidak memeriksa dirinya sendiri. Nilai siswa adalah pekerjaan guru, bukan semua pemegang izin akademik.
 - **Rujukan**: `mod-pos/src/shifts.rs`, `edutren-core/src/permissions.rs`, migrasi `20261223000143` dan `20261223000144`, `lib/app/ViewGate.svelte`, [1798042479](../tasks/1798042479_SHIFT_KASIR_DAN_IZIN_NILAI.md).
 - **Celah yang diterima**: rapor cetak tetap `ACADEMIC_READ` karena tata usaha mencetaknya. Pembatalan penjualan setelah shift ditutup dicatat terpisah sejak K-83.
@@ -1264,6 +1264,22 @@ Prinsip pemilihan, berurutan:
   5. Surat dan rapor dibagi per halaman oleh `PrintSheet` (`paged`), bukan oleh peramban. Setiap lembar dicetak sebagai satu kertas penuh termasuk margin, sehingga pemenggalan di pratinjau sama dengan di kertas. Judul tabel tidak diulang di halaman berikutnya.
   6. Pratinjau dibandingkan dengan PDF-nya, bukan dengan salinan cetak di halaman web: penyusutan oleh peramban hanya terlihat di PDF.
 - **Rujukan**: [1798747200](../tasks/1798747200_CICILAN_TAGIHAN_DAN_HALAMAN_SURAT.md).
+
+### K-121 — Yang tampil harus berfungsi
+
+- **Tanggal**: 2027-01-01 · **Status**: Diterima
+- **Konteks**: Beberapa layar, tombol, dan pengaturan ada tetapi tidak melakukan apa yang dikatakannya: kuis tanpa soal, pemilihan tanpa calon, anjungan tanpa layar, setelan yang tidak dibaca, dan ruang guru yang hanya bisa dilihat.
+- **Keputusan**:
+  1. Pengaturan, tombol, atau modul yang belum berfungsi tidak boleh bisa dipakai. Modul yang layanan luarnya belum tersambung (WhatsApp, Asisten AI, Dapodik dan EMIS) tetap terlihat di Katalog Modul dengan tulisan "Belum tersedia" dan ditolak server saat dipasang (`ModuleCode::not_ready`).
+  2. Ruang Pengajar membuka layar modul yang sama dengan yang dipakai kantor, sesuai izin guru. Tidak ada lagi salinan khusus baca.
+  3. Kuis kelas daring memakai bank soal dan ruang ujian CBT, tanpa token. Jadwal kuis diubah dengan membuat ulang kuisnya.
+  4. Pemilihan punya daftar calon. Suara menyebut calon terdaftar, dan calon tidak berubah setelah pemilihan dibuka.
+  5. Anjungan dihubungkan dengan kode perangkat, bukan akun. Layarnya hanya menampilkan yang dicentang pada perangkat itu.
+  6. Jalur umum `/rows` memakai izin per tabel (`row_grants.rs`), sama dengan izin yang menambah datanya. Ini menggantikan bagian akhir K-82 butir 6 yang menyembunyikan daftar itu dari peran tanpa `MANAGE`. Data yang sudah final tetap ditolak, dan data induk akademik hanya untuk kantor.
+  7. Status catatan biasa berpindah lewat satu daftar langkah (`status_steps.rs`). Status yang menggerakkan uang, stok, atau catatan lain tetap di handler modulnya.
+  8. Permintaan yang ditarik atau dikembalikan ikut mengubah catatan asalnya. Tombol setuju di surat memutus permintaan yang sama dengan Kotak masuk.
+  9. "Hari ini" adalah hari di Indonesia (WIB): sesi database memakai `Asia/Jakarta`, kode memakai `input::today()`, dan nomor dokumen memakai `numbering::indonesian_now()`. Partisi audit tetap dipotong tengah malam UTC.
+- **Rujukan**: [1798750800](../tasks/1798750800_YANG_TAMPIL_HARUS_BERFUNGSI.md), migrasi `20261231000168`.
 
 ## Riwayat konsolidasi
 

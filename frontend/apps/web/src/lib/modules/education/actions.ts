@@ -330,6 +330,25 @@ export const EDUCATION_ACTIONS: Record<string, RowAction[]> = {
 	bk_cases: [
 		{
 			table: "bk_cases",
+			key: "status",
+			label: "Ubah status kasus",
+			statusAction: true,
+			tone: "neutral",
+			statusColumn: "status",
+			fields: [
+				{
+					...statusFieldOf("status", "Status baru", [
+						"OPEN",
+						"MONITORING",
+						"CLOSED",
+					]),
+					allowed: (row) =>
+						["OPEN", "MONITORING", "CLOSED"].filter((s) => s !== row.status),
+				},
+			],
+		},
+		{
+			table: "bk_cases",
 			key: "access",
 			label: "Beri akses berkas",
 			statusAction: false,
@@ -358,6 +377,66 @@ export const EDUCATION_ACTIONS: Record<string, RowAction[]> = {
 					expires_at: expires_at ? `${expires_at}T23:59:59+07:00` : null,
 				},
 			}),
+		},
+	],
+	edu_promotion_batches: [
+		{
+			table: "edu_promotion_batches",
+			key: "fill",
+			label: "Isi peserta",
+			statusAction: true,
+			tone: "primary",
+			from: ["DRAFT", "SUBMITTED", "APPROVED"],
+			statusColumn: "status",
+			successMessage:
+				"Peserta terisi lengkap dengan rata-rata nilai, kehadiran, dan usulan sistem.",
+			fields: [
+				{
+					name: "study_group_id",
+					label: "Kelas",
+					kind: "entity",
+					ref: "edu_study_groups",
+					required: false,
+					hint: "Kosongkan untuk mengisi semua kelas yang sesuai dengan jenis proses ini.",
+				},
+			],
+		},
+		{
+			table: "edu_promotion_batches",
+			key: "decide",
+			label: "Putuskan sisanya",
+			statusAction: true,
+			tone: "neutral",
+			from: ["DRAFT", "SUBMITTED", "APPROVED"],
+			statusColumn: "status",
+			successMessage: "Keputusan siswa yang tersisa sudah diisi.",
+			fields: [
+				{
+					name: "decision",
+					label: "Untuk siswa yang belum diputuskan",
+					kind: "radio",
+					required: true,
+					options: [
+						{ value: "SUGGESTION", label: "Ikuti usulan sistem" },
+						{ value: "ALL_PASS", label: "Naikkan atau luluskan semua" },
+					],
+					initial: () => "SUGGESTION",
+					hint: "Keputusan yang sudah Anda isi tidak berubah.",
+				},
+			],
+		},
+		{
+			table: "edu_promotion_batches",
+			key: "apply",
+			label: "Terapkan",
+			statusAction: true,
+			tone: "primary",
+			from: ["DRAFT", "SUBMITTED", "APPROVED"],
+			statusColumn: "status",
+			confirm:
+				"Siswa yang naik dipindah ke rombel baru di tahun ajaran berikutnya, dan yang lulus berubah status menjadi Lulus. Pastikan semua siswa sudah diputuskan; langkah ini tidak bisa dibatalkan.",
+			successMessage: "Hasil rapat diterapkan ke data siswa.",
+			fields: [],
 		},
 	],
 	edu_study_groups: [
@@ -691,7 +770,6 @@ export const EDUCATION_ACTIONS: Record<string, RowAction[]> = {
 	pt_krs_entries: [
 		{
 			table: "pt_krs_entries",
-			portal: true,
 			key: "classes",
 			label: "Pilih kelas",
 			statusAction: false,
@@ -704,7 +782,6 @@ export const EDUCATION_ACTIONS: Record<string, RowAction[]> = {
 		},
 		{
 			table: "pt_krs_entries",
-			portal: true,
 			key: "status",
 			label: "Ubah status KRS",
 			statusAction: true,
@@ -727,7 +804,6 @@ export const EDUCATION_ACTIONS: Record<string, RowAction[]> = {
 	pt_class_offerings: [
 		{
 			table: "pt_class_offerings",
-			portal: true,
 			key: "grades",
 			label: "Isi nilai",
 			statusAction: false,
@@ -747,7 +823,6 @@ export const EDUCATION_ACTIONS: Record<string, RowAction[]> = {
 	pt_grades: [
 		{
 			table: "pt_grades",
-			portal: true,
 			key: "revise",
 			label: "Revisi nilai",
 			statusAction: false,

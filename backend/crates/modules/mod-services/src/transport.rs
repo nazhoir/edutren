@@ -4,8 +4,9 @@ use axum::{
     Json,
     extract::{Path, Query, State},
 };
+use edutren_core::notifications::GuardianNotice;
 use edutren_core::permissions::{Permission, require_permission, require_read_permission};
-use edutren_core::refs::ensure_reference;
+use edutren_core::refs::{ensure_in_use, ensure_reference};
 use edutren_core::{middleware::AuthContext, state::AppState};
 use edutren_shared::{ApiResponse, AppError, PaginatedResponse};
 use serde::Deserialize;
@@ -147,6 +148,15 @@ pub async fn create_transport_route(
     let mut tx = common::tenant_tx(&state, &auth).await?;
     if let Some(vehicle_id) = req.vehicle_id {
         common::one(&mut tx, VEHICLES.table, vehicle_id, scope_type, scope_id).await?;
+        ensure_in_use(
+            &mut *tx,
+            VEHICLES.table,
+            "vehicle_id",
+            Some(vehicle_id),
+            &["INACTIVE"],
+            "Kendaraan ini sedang tidak dipakai. Pilih kendaraan lain.",
+        )
+        .await?;
     }
     let id = Uuid::now_v7();
     sqlx::query(
@@ -214,6 +224,15 @@ pub async fn create_transport_passenger(
     .await?;
     let capacity =
         capacity.ok_or_else(|| AppError::not_found("ROUTE_NOT_FOUND", "Rute tidak ditemukan."))?;
+    ensure_in_use(
+        &mut *tx,
+        ROUTES.table,
+        "route_id",
+        Some(req.route_id),
+        &["INACTIVE"],
+        "Rute ini sedang tidak berjalan. Pilih rute lain.",
+    )
+    .await?;
     let taken: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM m_transport.trn_passengers
          WHERE route_id = $1 AND scope_type = $2 AND scope_id = $3",
@@ -305,6 +324,42 @@ pub async fn record_transport_boarding(
     .execute(&mut *tx)
     .await?;
     let row = common::one(&mut tx, BOARDINGS.table, id, scope_type, scope_id).await?;
+    let person = passenger
+        .get("person_id")
+        .and_then(Value::as_str)
+        .and_then(|id| Uuid::parse_str(id).ok());
+    if let Some(person_id) = person
+        && let Some(student_id) =
+            edutren_core::people::student_of_person(&mut *tx, scope_type, scope_id, person_id)
+                .await?
+    {
+        GuardianNotice::new(
+            &auth,
+            student_id,
+            "transport.boarding.recorded",
+            "/guardian/notifications",
+            format!("transport-boarding:{id}"),
+            [
+                (
+                    "what",
+                    if direction == "PICKUP" {
+                        "sudah naik kendaraan jemputan"
+                    } else {
+                        "sudah turun dari kendaraan antar jemput"
+                    }
+                    .to_string(),
+                ),
+                (
+                    "at",
+                    (chrono::Utc::now() + chrono::Duration::hours(7))
+                        .format("%H.%M WIB")
+                        .to_string(),
+                ),
+            ],
+        )
+        .enqueue(&mut tx)
+        .await?;
+    }
     tx.commit().await?;
     Ok(Json(ApiResponse::new(row)))
 }

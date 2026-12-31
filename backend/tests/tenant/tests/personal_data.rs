@@ -3,6 +3,9 @@
 //! audit retention/anonymization. Real database; skipped without `DATABASE_URL`.
 mod common;
 
+/// The retention job cleans the whole installation, so the tests that run it take turns.
+static RETENTION: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 use axum::{
     Router,
     body::Body,
@@ -728,6 +731,7 @@ fn walk(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
 
 #[tokio::test]
 async fn retensi_audit_dan_anonimisasi_data_terhapus() {
+    let _turn = RETENTION.lock().await;
     let _guard = common::lock_security_settings().await;
     let Some((state, pool, _dir)) = setup().await else {
         return;
@@ -1085,6 +1089,7 @@ fn photo_body(mark: u8) -> Value {
 
 #[tokio::test]
 async fn profile_photos_belong_to_their_person_and_workspace() {
+    let _turn = RETENTION.lock().await;
     let Some((state, pool, dir)) = setup().await else {
         return;
     };

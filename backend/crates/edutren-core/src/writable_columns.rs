@@ -481,6 +481,7 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
         "core_notification_preferences",
         &["channel", "enabled", "user_id"],
     ),
+    ("core_notification_reads", &["notification_id", "user_id"]),
     (
         "core_notification_templates",
         &["body_template", "code", "title_template"],
@@ -491,6 +492,7 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
             "audience",
             "body",
             "dedupe_key",
+            "email_held",
             "event_code",
             "kind",
             "link",
@@ -705,6 +707,7 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
         "core_tenant_archives",
         &["checksum", "content", "format", "module_code", "rows_total"],
     ),
+    ("core_user_devices", &["label", "user_id"]),
     ("core_user_mfa", &["user_id"]),
     (
         "core_users",
@@ -881,19 +884,7 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
     ),
     (
         "edu_promotion_items",
-        &[
-            "attendance_pct",
-            "batch_id",
-            "below_kktp_count",
-            "certificate_number",
-            "decision",
-            "from_group_id",
-            "person_id",
-            "reason",
-            "recommendation",
-            "student_id",
-            "to_group_name",
-        ],
+        &["certificate_number", "decision", "reason", "to_group_name"],
     ),
     (
         "edu_rooms",
@@ -1378,7 +1369,16 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
     ),
     (
         "lms_quizzes",
-        &["course_id", "kktp", "question_count", "quiz_type", "title"],
+        &[
+            "bank_id",
+            "cbt_session_id",
+            "course_id",
+            "duration_minutes",
+            "kktp",
+            "question_count",
+            "quiz_type",
+            "title",
+        ],
     ),
     (
         "lms_submissions",
@@ -2469,6 +2469,10 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
         ],
     ),
     ("saf_evote_ballots", &["candidate_ref", "election_id"]),
+    (
+        "saf_evote_candidates",
+        &["description", "election_id", "name", "position"],
+    ),
     ("saf_evote_elections", &["title"]),
     (
         "saf_evote_voter_roll",
@@ -2505,6 +2509,7 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
             "buyer_person_id",
             "note",
             "order_no",
+            "payment_method",
             "recipient_name",
         ],
     ),

@@ -26,6 +26,21 @@ export const cbt: ModuleUi = {
 					rowActions: true,
 				},
 			],
+			fields: {
+				shared_with_foundation: {
+					label: "Bagikan ke lembaga lain",
+					hint: "Lembaga lain di yayasan yang sama bisa menyalin bank ini beserta kuncinya.",
+				},
+			},
+		},
+		{
+			key: "bank-bersama",
+			table: "cbt_question_banks",
+			label: "Bank dari lembaga lain",
+			singular: "Bank bersama",
+			icon: "share",
+			custom: "cbt/shared-banks",
+			read: "TEACHING_WRITE",
 		},
 		{
 			key: "soal",
@@ -50,9 +65,9 @@ export const cbt: ModuleUi = {
 			label: "Ujian",
 			singular: "Ujian",
 			icon: "clipboard-check",
-			columns: ["title", "starts_at", "duration_minutes", "mode", "token"],
+			columns: ["title", "starts_at", "duration_minutes", "token"],
 			search: ["title"],
-			filters: ["mode", "bank_id"],
+			filters: ["bank_id"],
 			read: "ACADEMIC_READ",
 			write: "ACADEMIC_WRITE",
 			children: [
@@ -60,10 +75,12 @@ export const cbt: ModuleUi = {
 					table: "cbt_exam_sessions",
 					fk: "exam_id",
 					label: "Sesi",
-					columns: ["study_group_id", "room", "mode", "status"],
+					columns: ["study_group_id", "room", "status"],
 				},
 			],
 			fields: {
+				// Every exam runs online; nothing to choose.
+				mode: { hidden: true },
 				token: { hint: "6 karakter; dibacakan pengawas saat sesi dibuka." },
 			},
 		},
@@ -73,8 +90,8 @@ export const cbt: ModuleUi = {
 			label: "Sesi & pengawasan",
 			singular: "Sesi",
 			icon: "eye",
-			columns: ["exam_id", "study_group_id", "room", "mode", "status"],
-			filters: ["status", "mode"],
+			columns: ["exam_id", "study_group_id", "room", "status"],
+			filters: ["status"],
 			read: "ACADEMIC_READ",
 			write: "ACADEMIC_WRITE",
 			children: [

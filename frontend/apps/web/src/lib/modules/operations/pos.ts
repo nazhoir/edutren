@@ -130,7 +130,6 @@ export const pos: ModuleUi = {
 			search: ["sku", "name", "barcode"],
 			read: ["STORE_SELL", "STORE_MANAGE"],
 			write: "STORE_MANAGE",
-			archivable: true,
 			fields: {
 				price_minor: { label: "Harga jual" },
 				cost_minor: { label: "Harga pokok (HPP)" },

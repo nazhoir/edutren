@@ -129,7 +129,6 @@ export const students: ModuleUi = {
 				},
 			},
 			...ACADEMIC,
-			archivable: true,
 			deleteBlocked: () =>
 				"Peserta didik tidak dihapus; ubah status menjadi mutasi/keluar/lulus.",
 			sensitive: "NIK dimasker untuk peran tanpa izin lihat penuh.",

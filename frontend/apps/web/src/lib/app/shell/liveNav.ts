@@ -20,6 +20,7 @@ import {
 } from "../../modules/index";
 import { facetOfTable } from "../../modules/facets";
 import { managersOnly } from "../adapter";
+import { readsRows } from "../data/writeAccess";
 import { tableModule } from "../capabilities";
 import { hostsModule } from "./hostScope";
 import type { SearchItem } from "./LiveCommandPalette.svelte";
@@ -185,7 +186,7 @@ export function canReadView(
 	if (
 		!view.custom &&
 		managersOnly(view.table, view.module) &&
-		!role.grants.includes("MANAGE")
+		!readsRows(role.grants, view.table)
 	)
 		return false;
 	if (!view.read) return true;
@@ -353,6 +354,11 @@ export function buildLiveNav(input: LiveNavInput): NavSection[] {
 		href: "/notifications",
 		icon: "bell",
 		badge: input.unreadCount || undefined,
+	});
+	topLinks.push({
+		label: "Pengumuman",
+		href: "/announcements",
+		icon: "megaphone",
 	});
 
 	// The workspace profile is for whoever runs or leads the school.
@@ -624,6 +630,11 @@ function buildTeacherNavAll(
 				icon: "bell",
 				badge: unreadCount || undefined,
 			},
+			{
+				label: "Pengumuman",
+				href: portalHref("/teacher/announcements"),
+				icon: "megaphone",
+			},
 		],
 	};
 	const staff: NavSection = {
@@ -656,11 +667,15 @@ function buildTeacherNavAll(
 						href: portalHref("/teacher/grades"),
 						icon: "table",
 					},
-					{
-						label: "Progres kitab",
-						href: portalHref("/teacher/kitab"),
-						icon: "book-open",
-					},
+					...(cat === "DINIYAH"
+						? [
+							{
+								label: "Kitab & progresnya",
+								href: portalHref("/teacher/kitab"),
+								icon: "book-open",
+							},
+							]
+						: []),
 				],
 			},
 			...(cat === "PESANTREN"
@@ -738,23 +753,18 @@ function buildTeacherNavAll(
 				title: "Melatih",
 				links: [
 					{
-						label: "Jadwal sesi",
-						href: portalHref("/teacher/schedule"),
+						label: "Sesi, presensi & jurnal",
+						href: portalHref("/teacher/course-sessions"),
 						icon: "calendar",
 					},
 					{
-						label: "Angkatan saya",
-						href: portalHref("/teacher/classes"),
+						label: "Angkatan",
+						href: portalHref("/teacher/cohorts"),
 						icon: "users",
 					},
 					{
-						label: "Presensi & jurnal sesi",
-						href: portalHref("/teacher/attendance"),
-						icon: "clipboard-check",
-					},
-					{
 						label: "Penilaian kompetensi",
-						href: portalHref("/teacher/grades"),
+						href: portalHref("/teacher/competency"),
 						icon: "table",
 					},
 				],
@@ -813,7 +823,7 @@ function buildTeacherNavAll(
 					icon: "file-text",
 				},
 				{
-					label: "Usulan kenaikan kelas",
+					label: "Kenaikan kelas",
 					href: portalHref("/teacher/promotions"),
 					icon: "trophy",
 				},
@@ -866,6 +876,27 @@ function studentPortalNavAll(category?: string | null): {
 				},
 			],
 			more: [
+				{
+					label: "Pengumuman",
+					href: portalHref("/student/announcements"),
+					icon: "megaphone",
+				},
+				{
+					label: "Kelas daring",
+					href: portalHref("/student/classes"),
+					icon: "monitor",
+				},
+				{
+					label: "Ujian",
+					href: portalHref("/student/exams"),
+					icon: "clipboard",
+				},
+				{
+					label: "Perpustakaan",
+					href: portalHref("/student/library"),
+					icon: "library",
+				},
+				{ label: "E-Vote", href: portalHref("/student/evote"), icon: "vote" },
 				{
 					label: "Jadwal ngaji",
 					href: portalHref("/student/schedule"),
@@ -926,6 +957,11 @@ function studentPortalNavAll(category?: string | null): {
 			],
 			more: [
 				{
+					label: "Pengumuman",
+					href: portalHref("/student/announcements"),
+					icon: "megaphone",
+				},
+				{
 					label: "Kelas daring",
 					href: portalHref("/student/classes"),
 					icon: "monitor",
@@ -955,6 +991,7 @@ function studentPortalNavAll(category?: string | null): {
 					href: portalHref("/student/wallet"),
 					icon: "wallet",
 				},
+				{ label: "E-Vote", href: portalHref("/student/evote"), icon: "vote" },
 				{ label: "KTM", href: portalHref("/student/cards"), icon: "id-card" },
 			],
 		};
@@ -986,6 +1023,11 @@ function studentPortalNavAll(category?: string | null): {
 			],
 			more: [
 				{
+					label: "Pengumuman",
+					href: portalHref("/student/announcements"),
+					icon: "megaphone",
+				},
+				{
 					label: "Ajuan surat",
 					href: portalHref("/student/letters"),
 					icon: "file-signature",
@@ -1007,6 +1049,11 @@ function studentPortalNavAll(category?: string | null): {
 			{ label: "Dompet", href: portalHref("/student/wallet"), icon: "wallet" },
 		],
 		more: [
+				{
+					label: "Pengumuman",
+					href: portalHref("/student/announcements"),
+					icon: "megaphone",
+				},
 			{
 				label: "Jadwal",
 				href: portalHref("/student/schedule"),
@@ -1126,6 +1173,16 @@ function guardianPortalNavAll(category?: string | null): {
 						icon: "door",
 					},
 					{
+						label: "Toko",
+						href: portalHref("/guardian/shop"),
+						icon: "cart",
+					},
+					{
+						label: "Kelas daring",
+						href: portalHref("/guardian/classes"),
+						icon: "monitor",
+					},
+					{
 						label: "Sambang",
 						href: portalHref("/guardian/visits"),
 						icon: "calendar",
@@ -1162,6 +1219,16 @@ function guardianPortalNavAll(category?: string | null): {
 					},
 				]
 			: [
+					{
+						label: "Toko",
+						href: portalHref("/guardian/shop"),
+						icon: "cart",
+					},
+					{
+						label: "Kelas daring",
+						href: portalHref("/guardian/classes"),
+						icon: "monitor",
+					},
 					{
 						label: "Izin",
 						href: portalHref("/guardian/leave-permits"),

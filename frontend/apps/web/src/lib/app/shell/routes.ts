@@ -37,6 +37,8 @@ export const ROUTE_RULES: readonly (readonly [string, RouteAccess])[] = [
 	["/admission/status", "protected"],
 	["/admission", "public"],
 	["/sites", "public"],
+	// The screen in the hall pairs with its own code, without an account.
+	["/kiosk", "public"],
 	["/verify", "public"],
 	["/news", "public"],
 	["/repository", "public"],
@@ -85,7 +87,7 @@ const AREA_PREFIXES: readonly (readonly [string, Area])[] = [
 ];
 
 /** Account pages (not workspace pages) that may be opened from any area. */
-const ACCOUNT_PREFIXES = ["/profile", "/notifications", "/sso"];
+const ACCOUNT_PREFIXES = ["/profile", "/notifications", "/announcements", "/sso"];
 
 /** Modules a shop runs on; the shop area opens these and no other module. */
 export const STORE_MODULES = ["pos", "parent_shop"] as const;
@@ -257,11 +259,14 @@ export function landingAfterAuth(input: {
 }
 
 /** A `/login` URL that brings the user back to the current page. */
-export function loginHref(path: string, search = ""): string {
+export function loginHref(path: string, search = "", ended = false): string {
 	const next = safeNext(`${path}${search}`);
-	return next && next !== "/"
-		? `/login?next=${encodeURIComponent(next)}`
-		: "/login";
+	const query = [
+		next && next !== "/" ? `next=${encodeURIComponent(next)}` : "",
+		// The sign-in page then says why.
+		ended ? "sesi=habis" : "",
+	].filter(Boolean);
+	return query.length ? `/login?${query.join("&")}` : "/login";
 }
 
 /**

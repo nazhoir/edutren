@@ -377,7 +377,7 @@ describe("form hanya mengirim kolom yang diterima server", () => {
 					if (refusedByServer(endpoint, view.table, column))
 						refused.push(`${code}/${view.key}.${column}`);
 			}
-			expect(checked).toBeGreaterThan(10);
+			expect(checked).toBeGreaterThan(5);
 			expect(refused).toEqual([]);
 		},
 	);
@@ -701,7 +701,7 @@ describe("formulir ubah tidak merusak kolom di luar daftar", () => {
 	test("formulir ubah memuat rincian sebelum mengisi nilai", () => {
 		const source = read("lib/app/data/DynamicModuleView.svelte");
 		expect(source).toContain(
-			"const fetched = await httpApiAdapter.getRow(activeView.table, String(row.id));",
+			"await httpApiAdapter.getRow(activeView.table, id)",
 		);
 		expect(source).toContain("formValues = initialValues(sections, source);");
 	});

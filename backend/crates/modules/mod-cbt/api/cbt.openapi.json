@@ -3,7 +3,7 @@
   "info": {
     "title": "Ujian CBT API",
     "version": "0.1.0",
-    "description": "Bank soal lintas unit, anti-curang SEB, Mode Lokal LAN, & Berita Acara"
+    "description": "Bank soal bersama antarunit, ujian bertoken, catatan pindah layar, nilai otomatis, & berita acara"
   },
   "servers": [
     {
@@ -22,7 +22,7 @@
   "tags": [
     {
       "name": "cbt",
-      "description": "Bank soal lintas unit, anti-curang SEB, Mode Lokal LAN, & Berita Acara"
+      "description": "Bank soal bersama antarunit, ujian bertoken, catatan pindah layar, nilai otomatis, & berita acara"
     }
   ],
   "paths": {
@@ -433,6 +433,66 @@
           }
         },
         "x-edutren-permission": "cbt.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/cbt/shared-banks": {
+      "get": {
+        "operationId": "get_cbt_list_shared_banks",
+        "summary": "list shared banks",
+        "tags": [
+          "cbt"
+        ],
+        "x-edutren-module": "cbt",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "cbt.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/cbt/shared-banks/{id}/copy": {
+      "post": {
+        "operationId": "post_cbt_copy_shared_bank",
+        "summary": "copy shared bank",
+        "tags": [
+          "cbt"
+        ],
+        "x-edutren-module": "cbt",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "cbt.teaching_write",
         "security": [
           {
             "bearer_auth": []

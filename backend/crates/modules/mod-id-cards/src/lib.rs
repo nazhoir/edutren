@@ -1,3 +1,4 @@
+pub mod scan;
 use axum::{
     Json, Router,
     extract::{Path, Query, State},
@@ -701,7 +702,7 @@ pub async fn public_verify_card(
     };
     tx.commit().await?;
 
-    let today = chrono::Utc::now().date_naive();
+    let today = edutren_core::input::today();
     let effective_status = if card.status != "ACTIVE" {
         card.status.clone()
     } else if card.valid_until.is_some_and(|d| d < today) {

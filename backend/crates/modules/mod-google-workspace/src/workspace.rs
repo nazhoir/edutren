@@ -413,7 +413,7 @@ pub async fn mark(
                 dedupe_key: Some(format!(
                     "gws-connection:{}:{}",
                     connection.id,
-                    Utc::now().date_naive()
+                    edutren_core::input::today()
                 )),
                 vars: serde_json::json!({ "reason": reason }),
             },

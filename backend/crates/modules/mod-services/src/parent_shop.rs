@@ -5,16 +5,20 @@ use axum::{
     Json,
     extract::{Path, Query, State},
 };
+use edutren_core::change_log::{Change, record_change};
+use edutren_core::input::one_of;
+use edutren_core::notifications::{NotifyEvent, publish};
 use edutren_core::permissions::{Permission, require_permission, require_read_permission};
 use edutren_core::refs::ensure_reference;
 use edutren_core::{middleware::AuthContext, registry::ScopeType, state::AppState};
+use edutren_shared::journal::{JournalEntryLine, post_journal_in_tx};
 use edutren_shared::{ApiResponse, AppError, PaginatedResponse};
 use serde::Deserialize;
 use serde_json::Value;
 use sqlx::{Postgres, Row, Transaction};
 use uuid::Uuid;
 
-use crate::common::{self, ListQuery, Listing, StatusRequest};
+use crate::common::{self, ListQuery, Listing};
 
 const PRODUCTS: Listing = Listing {
     table: "m_parent_shop.shp_products",
@@ -155,7 +159,7 @@ async fn place_order(
     let order_id = Uuid::now_v7();
     let order_no = format!(
         "SHP-{}-{}",
-        chrono::Utc::now().format("%Y%m%d"),
+        edutren_core::input::today().format("%Y%m%d"),
         &order_id.simple().to_string()[24..]
     );
     sqlx::query(
@@ -298,24 +302,153 @@ pub async fn create_shop_order(
     Ok(Json(ApiResponse::new(row)))
 }
 
-/// Change an order's status. Cancelled orders return their stock.
+/// How an order was paid when it was handed over.
+const PAYMENT_METHODS: &[&str] = &["CASH", "TRANSFER", "QRIS"];
+
+#[derive(Debug, Deserialize)]
+pub struct OrderStatusRequest {
+    pub status: String,
+    /// Required when the order is handed over.
+    pub payment_method: Option<String>,
+}
+
+/// Change an order's status. Handing it over records the payment and its journal; a cancelled
+/// order returns its stock.
 pub async fn set_shop_order_status(
     State(state): State<AppState>,
     auth: AuthContext,
     Path(id): Path<Uuid>,
-    Json(req): Json<StatusRequest>,
+    Json(req): Json<OrderStatusRequest>,
 ) -> Result<Json<ApiResponse<Value>>, AppError> {
     require_permission(&auth, Permission::StoreSell)?;
-    let target = req.status.trim();
     let (scope_type, scope_id) = common::scope(&auth)?;
+    let target = req.status.trim();
+    let payment = match (target, req.payment_method.as_deref().map(str::trim)) {
+        ("DELIVERED", None | Some("")) => {
+            return Err(edutren_core::input::field_error(
+                "payment_method",
+                "PAYMENT_METHOD_REQUIRED",
+                "Pilih cara wali membayar pesanan ini.",
+            ));
+        }
+        ("DELIVERED", Some(method)) => Some(one_of(method, "payment_method", PAYMENT_METHODS)?),
+        _ => None,
+    };
     let mut tx = common::tenant_tx(&state, &auth).await?;
+    let row = move_order(&mut tx, scope_type, scope_id, id, None, target).await?;
+    let order_no = row["order_no"].as_str().unwrap_or_default().to_string();
+    let total = row["total_minor"].as_i64().unwrap_or_default();
+    if let Some(method) = payment {
+        sqlx::query(
+            "UPDATE m_parent_shop.shp_orders SET payment_method = $1, paid_at = NOW()
+             WHERE id = $2 AND scope_type = $3 AND scope_id = $4",
+        )
+        .bind(method)
+        .bind(id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
+        .execute(&mut *tx)
+        .await?;
+        post_journal_in_tx(
+            &mut tx,
+            scope_type.as_str(),
+            scope_id,
+            "parent_shop_order",
+            id,
+            &format!("Pesanan wali {order_no}"),
+            &JournalEntryLine::pair("CASH", "REVENUE", total),
+        )
+        .await?;
+    }
+    if target != "DELIVERED" {
+        tell_buyer(&state, &mut tx, (scope_type, scope_id), &row, target).await?;
+    }
+    record_change(
+        &mut tx,
+        &auth,
+        Change {
+            action: "ORDER_STATUS_CHANGED",
+            table: "shp_orders",
+            id,
+            before: None,
+            after: Some(serde_json::json!({ "status": target, "payment_method": payment })),
+        },
+    )
+    .await?;
+    let row = common::one(&mut tx, ORDERS.table, id, scope_type, scope_id).await?;
+    tx.commit().await?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+/// The guardian hears that the order can be picked up, or that it is cancelled.
+async fn tell_buyer(
+    state: &AppState,
+    tx: &mut Transaction<'_, Postgres>,
+    (scope_type, scope_id): (ScopeType, Uuid),
+    order: &Value,
+    status: &str,
+) -> Result<(), AppError> {
+    let Some(person_id) = order["buyer_person_id"]
+        .as_str()
+        .and_then(|id| id.parse().ok())
+    else {
+        return Ok(());
+    };
+    let Some(user_id) = edutren_core::people::user_of_person(&mut **tx, person_id).await? else {
+        return Ok(());
+    };
+    let id = order["id"].as_str().unwrap_or_default();
+    publish(
+        state,
+        tx,
+        NotifyEvent {
+            scope_type,
+            scope_id,
+            user_id: Some(user_id),
+            role_code: None,
+            audience: "wali",
+            kind: "INFO",
+            event_code: "parent_shop.order.updated",
+            link: Some("/guardian/shop"),
+            dedupe_key: Some(&format!("shop-order:{id}:{status}")),
+            vars: serde_json::Map::from_iter([
+                ("order".to_string(), order["order_no"].clone()),
+                (
+                    "status".to_string(),
+                    if status == "READY" {
+                        "siap diambil di koperasi"
+                    } else {
+                        "dibatalkan"
+                    }
+                    .into(),
+                ),
+            ]),
+        },
+    )
+    .await?;
+    Ok(())
+}
+
+/// Take an order one step further, and put the stock back when it is cancelled. `buyer` limits it
+/// to that person's own orders.
+async fn move_order(
+    tx: &mut Transaction<'_, Postgres>,
+    scope_type: ScopeType,
+    scope_id: Uuid,
+    id: Uuid,
+    buyer: Option<Uuid>,
+    target: &str,
+) -> Result<Value, AppError> {
     let current: Option<String> = sqlx::query_scalar(
-        "SELECT status FROM m_parent_shop.shp_orders WHERE id = $1 AND scope_type = $2 AND scope_id = $3 FOR UPDATE",
+        "SELECT status FROM m_parent_shop.shp_orders
+         WHERE id = $1 AND scope_type = $2 AND scope_id = $3
+           AND ($4::uuid IS NULL OR buyer_person_id = $4) FOR UPDATE",
     )
     .bind(id)
     .bind(scope_type.as_str())
     .bind(scope_id)
-    .fetch_optional(&mut *tx)
+    .bind(buyer)
+    .fetch_optional(&mut **tx)
     .await?;
     let current = current
         .ok_or_else(|| AppError::not_found("ORDER_NOT_FOUND", "Pesanan tidak ditemukan."))?;
@@ -323,7 +456,7 @@ pub async fn set_shop_order_status(
         return Err(AppError::conflict(
             "INVALID_ORDER_TRANSITION",
             None,
-            format!("Pesanan berstatus {current} tidak bisa diubah ke {target}."),
+            "Status pesanan ini tidak bisa diubah ke pilihan itu. Muat ulang lalu coba lagi.",
         ));
     }
     if target == "CANCELLED" {
@@ -345,17 +478,68 @@ pub async fn set_shop_order_status(
         .bind(id)
         .bind(scope_type.as_str())
         .bind(scope_id)
-        .execute(&mut *tx)
+        .execute(&mut **tx)
         .await?;
     }
-    let row = common::set_status(
-        &mut tx,
+    common::set_status(
+        tx,
         ORDERS.table,
         id,
         scope_type,
         scope_id,
         target,
         &["READY", "DELIVERED", "CANCELLED"],
+    )
+    .await
+}
+
+/// Guardian portal: take back an order the cooperative has not prepared yet.
+pub async fn portal_cancel_shop_order(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(id): Path<Uuid>,
+) -> Result<Json<ApiResponse<Value>>, AppError> {
+    require_permission(&auth, Permission::PortalSelf)?;
+    let actor = edutren_core::portal_self::actor(&state, &auth).await?;
+    let (scope_type, scope_id) = common::scope(&auth)?;
+    let mut tx = common::tenant_tx(&state, &auth).await?;
+    let ready: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM m_parent_shop.shp_orders
+          WHERE id = $1 AND buyer_person_id = $2 AND scope_type = $3 AND scope_id = $4
+            AND status = 'READY')",
+    )
+    .bind(id)
+    .bind(actor.person_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_one(&mut *tx)
+    .await?;
+    if ready {
+        return Err(AppError::conflict(
+            "ORDER_ALREADY_READY",
+            None,
+            "Pesanan sudah disiapkan. Hubungi koperasi untuk membatalkannya.",
+        ));
+    }
+    let row = move_order(
+        &mut tx,
+        scope_type,
+        scope_id,
+        id,
+        Some(actor.person_id),
+        "CANCELLED",
+    )
+    .await?;
+    record_change(
+        &mut tx,
+        &auth,
+        Change {
+            action: "ORDER_CANCELLED",
+            table: "shp_orders",
+            id,
+            before: None,
+            after: None,
+        },
     )
     .await?;
     tx.commit().await?;
@@ -384,7 +568,8 @@ pub async fn portal_shop_products(
     let rows: Vec<Value> = sqlx::query_scalar(
         r#"
         SELECT jsonb_build_object('id', p.id, 'name', p.name, 'description', p.description,
-                                  'price_minor', p.price_minor, 'in_stock', p.stock > 0)
+                                  'price_minor', p.price_minor, 'in_stock', p.stock > 0,
+                                  'stock', p.stock)
         FROM m_parent_shop.shp_products p
         WHERE p.scope_type = $1 AND p.scope_id = $2 AND p.status = 'ACTIVE'
         ORDER BY p.name LIMIT 200
@@ -408,7 +593,13 @@ pub async fn portal_shop_orders(
         &state,
         &actor,
         r#"
-        SELECT to_jsonb(o) AS row
+        SELECT to_jsonb(o) || jsonb_build_object('items', (
+                   SELECT COALESCE(jsonb_agg(jsonb_build_object(
+                              'name', p.name, 'qty', i.qty, 'price_minor', i.price_minor)
+                              ORDER BY p.name), '[]'::jsonb)
+                   FROM m_parent_shop.shp_order_items i
+                   JOIN m_parent_shop.shp_products p ON p.id = i.product_id
+                   WHERE i.order_id = o.id)) AS row
         FROM m_parent_shop.shp_orders o
         WHERE o.scope_type = $1 AND o.scope_id = $2 AND o.buyer_person_id = $3
         ORDER BY o.created_at DESC LIMIT 50

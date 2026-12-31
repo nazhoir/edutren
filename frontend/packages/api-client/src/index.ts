@@ -525,6 +525,24 @@ export class EdutrenClient {
 		return this.request<AnnouncementDto[]>("/announcements");
 	}
 
+	publishAnnouncement(payload: {
+		title: string;
+		body: string;
+		audience: string;
+		pinned: boolean;
+	}) {
+		return this.request<AnnouncementDto>("/announcements", {
+			method: "POST",
+			body: JSON.stringify(payload),
+		});
+	}
+
+	deleteAnnouncement(id: string) {
+		return this.request<unknown>(`/announcements/${encodeURIComponent(id)}`, {
+			method: "DELETE",
+		});
+	}
+
 	reportPeriods() {
 		return this.request<ReportPeriodDto[]>("/academic/report-periods");
 	}

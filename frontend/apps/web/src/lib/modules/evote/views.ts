@@ -24,12 +24,39 @@ export const EVOTE_MODULES: ModuleUi[] = [
 				detailPanel: "evote/results",
 				children: [
 					{
+						table: "saf_evote_candidates",
+						fk: "election_id",
+						label: "Calon",
+						columns: ["position", "name", "description"],
+						create: true,
+						edit: true,
+						orderBy: "position",
+						locked: (election) =>
+							election.status === "DRAFT"
+								? null
+								: "Pemilihan sudah dibuka, jadi calonnya tidak bisa diubah.",
+					},
+					{
 						table: "saf_evote_voter_roll",
 						fk: "election_id",
 						label: "DPT",
 						columns: ["student_id", "has_voted"],
 					},
 				],
+			},
+			{
+				key: "calon",
+				table: "saf_evote_candidates",
+				label: "Calon",
+				singular: "Calon",
+				hidden: true,
+				...ACADEMIC,
+				form: [{ title: "Calon", fields: ["name", "description"] }],
+				fields: {
+					position: { label: "Nomor urut" },
+					name: { hint: "Nama calon atau pasangan calon." },
+					description: { label: "Visi dan misi", kind: "textarea", rows: 5 },
+				},
 			},
 			{
 				key: "dpt",

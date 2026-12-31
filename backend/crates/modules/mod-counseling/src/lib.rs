@@ -7,6 +7,7 @@ use axum::{
     routing::{get, post},
 };
 use chrono::{DateTime, NaiveDate, Utc};
+use edutren_core::notifications::GuardianNotice;
 use edutren_core::permissions::{
     Permission, require_any_permission, require_permission, role_grants,
 };
@@ -32,8 +33,9 @@ pub fn router() -> Router<AppState> {
         .route("/cases", get(list_cases).post(create_case))
         .route("/cases/homeroom", get(homeroom_cases))
         .route("/cases/stats", get(case_stats))
-        .route("/cases/{id}", get(get_case))
+        .route("/cases/{id}", get(get_case).patch(update_case))
         .route("/cases/{id}/access", post(grant_case_access))
+        .route("/cases/{id}/status", post(set_case_status))
         .route("/interests", get(list_interests).post(create_interest))
         .route(
             "/home-visits",
@@ -709,6 +711,157 @@ pub async fn grant_case_access(
     )))
 }
 
+/// Follow a case up: open, monitored, or closed. Like access, it belongs to the responsible
+/// counselor and the coordinator.
+pub async fn set_case_status(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(id): Path<Uuid>,
+    Json(req): Json<StatusRequest>,
+) -> Result<Json<ApiResponse<Value>>, AppError> {
+    require_permission(&auth, Permission::CounselingWrite)?;
+    let status = allowed(
+        &req.status,
+        &["OPEN", "MONITORING", "CLOSED"],
+        "status",
+        "BK_INVALID",
+        None,
+        "Nilai tidak dikenal.",
+    )?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let found: Option<(Option<Uuid>, String)> = sqlx::query_as(
+        "SELECT counselor_user_id, status FROM m_counseling.bk_cases
+         WHERE id = $1 AND scope_type = $2 AND scope_id = $3 FOR UPDATE",
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some((counselor, before)) = found else {
+        return Err(AppError::not_found(
+            "BK_CASE_NOT_FOUND",
+            "Kasus tidak ditemukan.",
+        ));
+    };
+    if counselor != Some(auth.user_id) && !is_bk_coordinator(&auth) {
+        return Err(AppError::forbidden(
+            "BK_NOT_CASE_COUNSELOR",
+            Some("BR-BK-01"),
+            "Hanya konselor penanggung jawab atau koordinator BK yang dapat mengubah status kasus.",
+        ));
+    }
+    sqlx::query(
+        "UPDATE m_counseling.bk_cases SET status = $2
+         WHERE id = $1 AND scope_type = $3 AND scope_id = $4",
+    )
+    .bind(id)
+    .bind(status)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .execute(&mut *tx)
+    .await?;
+    edutren_core::change_log::record_change(
+        &mut tx,
+        &auth,
+        edutren_core::change_log::Change {
+            action: "BK_CASE_STATUS_CHANGED",
+            table: "bk_cases",
+            id,
+            before: Some(serde_json::json!({ "status": before })),
+            after: Some(serde_json::json!({ "status": status })),
+        },
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(Json(ApiResponse::new(
+        serde_json::json!({ "id": id, "status": status }),
+    )))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct UpdateCaseRequest {
+    pub severity: Option<String>,
+    pub summary: Option<String>,
+    pub share_with_guardian: Option<bool>,
+    /// Hand the case to another counselor; the coordinator decides that.
+    pub counselor_user_id: Option<Uuid>,
+}
+
+/// Correct a case. Like its status, it belongs to the responsible counselor and the coordinator.
+pub async fn update_case(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(id): Path<Uuid>,
+    Json(req): Json<UpdateCaseRequest>,
+) -> Result<Json<ApiResponse<CaseRow>>, AppError> {
+    require_permission(&auth, Permission::CounselingWrite)?;
+    let summary = req.summary.as_deref().map(case_summary).transpose()?;
+    let severity = req.severity.as_deref().map(case_severity).transpose()?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let counselor: Option<Option<Uuid>> = sqlx::query_scalar(
+        "SELECT counselor_user_id FROM m_counseling.bk_cases
+         WHERE id = $1 AND scope_type = $2 AND scope_id = $3 FOR UPDATE",
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(counselor) = counselor else {
+        return Err(AppError::not_found(
+            "BK_CASE_NOT_FOUND",
+            "Kasus tidak ditemukan.",
+        ));
+    };
+    if counselor != Some(auth.user_id) && !is_bk_coordinator(&auth) {
+        return Err(AppError::forbidden(
+            "BK_NOT_CASE_COUNSELOR",
+            Some("BR-BK-01"),
+            "Hanya konselor penanggung jawab atau koordinator BK yang dapat mengubah kasus.",
+        ));
+    }
+    let new_counselor = req.counselor_user_id.filter(|new| Some(*new) != counselor);
+    require_counselor(&state, &auth, new_counselor).await?;
+    let row = sqlx::query_as::<_, CaseRow>(&format!(
+        "UPDATE m_counseling.bk_cases c
+         SET severity = COALESCE($2, c.severity), summary = COALESCE($3, c.summary),
+             share_with_guardian = COALESCE($4, c.share_with_guardian),
+             counselor_user_id = COALESCE($5, c.counselor_user_id)
+         WHERE c.id = $1 AND c.scope_type = $6 AND c.scope_id = $7 RETURNING {CASE_COLUMNS}"
+    ))
+    .bind(id)
+    .bind(severity)
+    .bind(summary)
+    .bind(req.share_with_guardian)
+    .bind(new_counselor)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_one(&mut *tx)
+    .await?;
+    edutren_core::change_log::record_change(
+        &mut tx,
+        &auth,
+        edutren_core::change_log::Change {
+            action: "BK_CASE_UPDATED",
+            table: "bk_cases",
+            id,
+            before: Some(serde_json::json!({ "counselor_user_id": counselor })),
+            // Case summaries are intentionally not copied to the audit log.
+            after: Some(serde_json::json!({
+                "severity": row.severity,
+                "share_with_guardian": row.share_with_guardian,
+                "counselor_user_id": row.counselor_user_id,
+            })),
+        },
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
 /// Homeroom teacher: only the referral status of students in the home class they teach, without
 /// case summaries (K-19 item 2).
 #[derive(Debug, Serialize, FromRow)]
@@ -886,52 +1039,68 @@ pub async fn portal_sessions(
     })))
 }
 
-pub async fn create_case(
-    State(state): State<AppState>,
-    auth: AuthContext,
-    Json(req): Json<CreateCaseRequest>,
-) -> Result<Json<ApiResponse<CaseRow>>, AppError> {
-    require_permission(&auth, Permission::CounselingWrite)?;
-    let summary = clean_text(&req.summary, 200).ok_or_else(|| {
+fn case_summary(value: &str) -> Result<String, AppError> {
+    clean_text(value, 200).ok_or_else(|| {
         invalid(
             "summary",
             "BK_INVALID",
             Some("FR-EDU-09"),
             "Ringkasan kasus wajib diisi, maksimal 200 karakter.",
-            &req.summary,
-        )
-    })?;
-    let severity = match req.severity.as_deref() {
-        None => "LOW",
-        Some(value) => allowed(
             value,
-            &["LOW", "MEDIUM", "HIGH"],
-            "severity",
-            "BK_INVALID",
-            None,
-            "Nilai tidak dikenal.",
-        )?,
+        )
+    })
+}
+
+fn case_severity(value: &str) -> Result<&'static str, AppError> {
+    allowed(
+        value,
+        &["LOW", "MEDIUM", "HIGH"],
+        "severity",
+        "BK_INVALID",
+        None,
+        "Nilai tidak dikenal.",
+    )
+}
+
+/// Only the coordinator hands a case to someone else, and only to a member of the workspace.
+async fn require_counselor(
+    state: &AppState,
+    auth: &AuthContext,
+    other: Option<Uuid>,
+) -> Result<(), AppError> {
+    let Some(counselor) = other else {
+        return Ok(());
     };
-    let (scope_type, scope_id) = auth.active_module_scope()?;
-    require_student(&state, req.student_id, scope_type, scope_id).await?;
-    let counselor = req.counselor_user_id.unwrap_or(auth.user_id);
-    if counselor != auth.user_id && !is_bk_coordinator(&auth) {
+    if !is_bk_coordinator(auth) {
         return Err(AppError::forbidden(
             "BK_NOT_CASE_COUNSELOR",
             Some("BR-BK-01"),
             "Hanya koordinator BK yang dapat menunjuk konselor lain.",
         ));
     }
-    if counselor != auth.user_id {
-        ensure_reference(
-            &state.pool,
-            "users",
-            "counselor_user_id",
-            &auth,
-            Some(counselor),
-        )
-        .await?;
-    }
+    ensure_reference(
+        &state.pool,
+        "users",
+        "counselor_user_id",
+        auth,
+        Some(counselor),
+    )
+    .await
+}
+
+pub async fn create_case(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Json(req): Json<CreateCaseRequest>,
+) -> Result<Json<ApiResponse<CaseRow>>, AppError> {
+    require_permission(&auth, Permission::CounselingWrite)?;
+    let summary = case_summary(&req.summary)?;
+    let severity = case_severity(req.severity.as_deref().unwrap_or("LOW"))?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    require_student(&state, req.student_id, scope_type, scope_id).await?;
+    let counselor = req.counselor_user_id.unwrap_or(auth.user_id);
+    let other = Some(counselor).filter(|id| *id != auth.user_id);
+    require_counselor(&state, &auth, other).await?;
     let id = Uuid::now_v7();
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     sqlx::query(
@@ -1259,11 +1428,12 @@ pub async fn create_summons(
         .filter(|s| !s.is_empty())
     {
         Some(value) => parse_date(value, "issued_on", "BK_INVALID", None)?,
-        None => Utc::now().date_naive(),
+        None => edutren_core::input::today(),
     };
     let (scope_type, scope_id) = auth.active_module_scope()?;
     require_student(&state, req.student_id, scope_type, scope_id).await?;
     let id = Uuid::now_v7();
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     sqlx::query(
         r#"
         INSERT INTO m_counseling.bk_parent_summons
@@ -1278,7 +1448,7 @@ pub async fn create_summons(
     .bind(level)
     .bind(&reason)
     .bind(issued_on)
-    .execute(&state.pool)
+    .execute(&mut *tx)
     .await?;
     let row = sqlx::query_as::<_, SummonsRow>(
         r#"
@@ -1289,8 +1459,47 @@ pub async fn create_summons(
     .bind(id)
     .bind(scope_type.as_str())
     .bind(scope_id)
-    .fetch_one(&state.pool)
+    .fetch_one(&mut *tx)
     .await?;
+    // The reason stays between the counselor and the family: emails and lock screens are read by
+    // others too.
+    GuardianNotice::new(
+        &auth,
+        row.student_id,
+        "counseling.summons.issued",
+        "/guardian/counseling",
+        format!("counseling-summons:{}", row.id),
+        [
+            (
+                "level",
+                match row.level.as_str() {
+                    "CALL" => "Panggilan orang tua/wali".to_string(),
+                    level => format!("Surat peringatan {level}"),
+                },
+            ),
+            ("date", row.issued_on.format("%d-%m-%Y").to_string()),
+        ],
+    )
+    .enqueue(&mut tx)
+    .await?;
+    AuditRecorder::record(
+        &mut tx,
+        AuditEntry {
+            actor_user_id: Some(auth.user_id),
+            foundation_id: auth.foundation_id,
+            institution_id: auth.institution_id,
+            entity_table: "bk_parent_summons",
+            entity_id: row.id,
+            action: "SUMMONS_ISSUED",
+            before_state: None,
+            after_state: Some(
+                serde_json::json!({ "student_id": row.student_id, "level": row.level }),
+            ),
+            ip_address: auth.client_ip.as_deref(),
+        },
+    )
+    .await?;
+    tx.commit().await?;
     Ok(Json(ApiResponse::new(row)))
 }
 

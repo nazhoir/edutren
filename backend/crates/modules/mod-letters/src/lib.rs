@@ -4,6 +4,7 @@ mod ports;
 pub mod requests;
 pub mod workflows;
 
+pub use export::apply_approval_decision;
 pub use ports::register_ports;
 
 use axum::{
@@ -904,6 +905,15 @@ pub async fn request_signing(
             .collect(),
     )
     .await?;
+
+    // The officials decide by signing, so a request still waiting in the inbox has no use.
+    if letter.status == "PENDING"
+        && let Some(port) = edutren_core::ports::approval_port()
+        && let Some(request) = export::open_request(&state, &auth, id).await?
+    {
+        port.withdraw(&state, &auth, request, "Diajukan untuk ditandatangani.")
+            .await?;
+    }
 
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     sqlx::query(

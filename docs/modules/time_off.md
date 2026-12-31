@@ -239,7 +239,7 @@ wakasek kurikulum — butuh pengganti.
 | `start_date` | `DATE` | ya | — | — | — |
 | `end_date` | `DATE` | ya | — | — | — |
 | `reason` | `TEXT` | tidak | — | — | — |
-| `status` | `VARCHAR(20)` | ya | 'PENDING' | `PENDING`, `APPROVED`, `REJECTED` | — |
+| `status` | `VARCHAR(20)` | ya | 'PENDING' | `PENDING`, `APPROVED`, `REJECTED`, `CANCELLED` | — |
 | `decided_by` | `UUID` | tidak | — | — | `core_users` |
 | `created_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
 | `approval_id` | `UUID` | tidak | — | — | `mod_approval_requests` |

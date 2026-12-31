@@ -139,6 +139,7 @@ async function logout() {
 				["Nama", application.full_name],
 				["Lembaga tujuan", session.activeContext?.workspace_name],
 				["Gelombang", application.wave_name],
+				["Tahun ajaran masuk", application.academic_year],
 				["Tanggal lahir", dateId(application.birth_date)],
 				["Asal sekolah", application.origin_school],
 				["Orang tua atau wali", application.guardian_name],

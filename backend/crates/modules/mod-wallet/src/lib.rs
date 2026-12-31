@@ -1,3 +1,12 @@
+//! Cashless wallets and savings.
+//!
+//! A person has one wallet for the whole Foundation, usable at every institution (K-108): wallets
+//! belong to [`AuthContext::shared_scope`], while money that moves is written in the books of the
+//! workspace where it moved ([`AuthContext::active_module_scope`]).
+
+mod mandates;
+mod recap;
+
 use argon2::{
     Argon2,
     password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString, rand_core::OsRng},
@@ -9,10 +18,12 @@ use axum::{
 };
 use edutren_core::permissions::{Permission, require_permission, require_read_permission};
 use edutren_core::{
-    db::begin_tenant_tx,
+    db::{begin_system_tx, begin_tenant_tx},
     middleware::{AuthContext, FINANCE_ROLES, require_roles},
-    refs::ensure_reference,
+    refs::ReferenceRow,
+    registry::ScopeType,
     state::AppState,
+    tenant, wallet_owners,
 };
 use edutren_shared::{ApiResponse, AppError};
 use edutren_shared::{KeysetQuery, PaginatedResponse};
@@ -68,14 +79,6 @@ pub struct AutoDebitRequest {
 }
 
 #[derive(Debug, Deserialize)]
-pub struct MandateRequest {
-    /// The approving guardian; default: the person bound to the caller's account.
-    pub guardian_person_id: Option<Uuid>,
-    pub period_limit_minor: i64,
-    pub expires_at: Option<chrono::DateTime<chrono::Utc>>,
-}
-
-#[derive(Debug, Deserialize)]
 pub struct WithdrawalRequest {
     pub amount_minor: i64,
     pub authorized_by: String,
@@ -98,6 +101,8 @@ pub struct WalletRow {
     pub person_id: Uuid,
     pub person_name: Option<String>,
     pub person_type: String,
+    /// Institutions the owner studies or works at.
+    pub institution_name: Option<String>,
     pub balance_minor: i64,
     pub card_uid: Option<String>,
     pub status: String,
@@ -106,9 +111,15 @@ pub struct WalletRow {
     pub spent_today_minor: i64,
 }
 
-/// Wallet columns with the owner's name; the wallet is `w`.
+/// Wallet columns with the owner's name; the wallet is `w`. Needs a system transaction, because the
+/// owner may belong to another institution of the Foundation.
 const WALLET_COLUMNS: &str = "w.id, w.person_id,
     (SELECT p.full_name FROM core_persons p WHERE p.id = w.person_id) AS person_name,
+    (SELECT STRING_AGG(DISTINCT i.name, ', ')
+     FROM core_person_roles r JOIN core_institutions i ON i.id = r.scope_id
+     WHERE r.person_id = w.person_id AND r.scope_type = 'INSTITUTION' AND i.deleted_at IS NULL
+       AND r.role = CASE w.person_type WHEN 'GTK' THEN 'EMPLOYEE' ELSE 'STUDENT' END
+    ) AS institution_name,
     w.person_type, w.balance_minor, w.card_uid, w.status, w.created_at, w.daily_limit_minor,
     w.spent_today_minor";
 
@@ -162,7 +173,11 @@ pub async fn portal_wallets(
     Query(page): Query<KeysetQuery>,
 ) -> Result<Json<PaginatedResponse<serde_json::Value>>, AppError> {
     let actor = edutren_core::portal_self::actor(&state, &auth).await?;
+    let (scope_type, scope_id) = auth.shared_scope()?;
     let limit = page.clamped_limit();
+    // A child may study at another institution of the Foundation; the rows stay limited to the
+    // person of the token and their children.
+    let mut tx = begin_system_tx(&state.pool).await?;
     let rows = sqlx::query(
         r#"
         SELECT to_jsonb(w) - 'pin_hash' - 'fingerprint_hash'
@@ -178,16 +193,17 @@ pub async fn portal_wallets(
         ORDER BY w.created_at DESC, w.id DESC LIMIT $5
         "#,
     )
-    .bind(actor.scope_type.as_str())
-    .bind(actor.scope_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
     .bind(actor.person_id)
     .bind(page.cursor)
     .bind(limit + 1)
-    .fetch_all(&state.pool)
+    .fetch_all(&mut *tx)
     .await?
     .into_iter()
     .map(|row| sqlx::Row::get::<serde_json::Value, _>(&row, "row"))
     .collect();
+    tx.commit().await?;
     edutren_core::portal_self::page_of(&state, &actor, rows, limit).await
 }
 
@@ -195,6 +211,8 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/", get(list).post(create))
         .route("/export", get(export_wallets))
+        .route("/people/{kind}", get(wallet_owners::list_people))
+        .route("/recap", get(recap::show_recap))
         .route("/{id}/topup", post(topup))
         .route("/{id}/debit", post(debit))
         .route("/{id}/limit", patch(set_limit))
@@ -208,8 +226,16 @@ pub fn router() -> Router<AppState> {
             post(withdraw_savings),
         )
         .route("/{id}/auto-debit", post(auto_debit))
-        .route("/{id}/mandates", post(create_mandate))
-        .route("/{id}/mandates/{mandate_id}/revoke", post(revoke_mandate))
+        .route("/{id}/bills", get(list_bills))
+        .route("/{id}/mandates", post(mandates::create_mandate))
+        .route(
+            "/{id}/mandates/{mandate_id}/revoke",
+            post(mandates::revoke_mandate),
+        )
+        .route(
+            "/{id}/mandate-guardians",
+            get(mandates::list_mandate_guardians),
+        )
 }
 
 /// Export the wallet list as CSV; card UIDs are masked (last 4 digits only).
@@ -219,11 +245,23 @@ pub async fn export_wallets(
     axum::extract::Query(page): axum::extract::Query<edutren_shared::KeysetQuery>,
 ) -> Result<axum::response::Response, AppError> {
     require_read_permission(&auth, &[Permission::FinanceRead])?;
-    edutren_core::export::export_csv_page(
+    let (scope_type, scope_id) = auth.shared_scope()?;
+    // Owners may belong to another institution; the query names the owner scope itself.
+    let bypass = tenant::TenantContext {
+        bypass: true,
+        ..tenant::TenantContext::default()
+    };
+    let page_of_wallets = edutren_core::export::export_csv_scoped(
         &state,
-        &auth,
+        (scope_type.as_str(), scope_id),
         "dompet.csv",
-        &["pemilik", "jenis_pemilik", "saldo", "kartu_masked", "status"],
+        &[
+            "pemilik",
+            "jenis_pemilik",
+            "saldo",
+            "kartu_masked",
+            "status",
+        ],
         r#"
         SELECT id,
                (SELECT p.full_name FROM core_persons p WHERE p.id = person_id) AS owner,
@@ -238,8 +276,8 @@ pub async fn export_wallets(
         ORDER BY created_at DESC, id DESC LIMIT $4
         "#,
         &page,
-    )
-    .await
+    );
+    tenant::scope(bypass, page_of_wallets).await
 }
 
 pub async fn list(
@@ -250,7 +288,7 @@ pub async fn list(
 ) -> Result<Json<PaginatedResponse<WalletRow>>, AppError> {
     require_read_permission(&auth, &[Permission::FinanceRead])?;
 
-    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let (scope_type, scope_id) = auth.shared_scope()?;
     let limit = page.clamped_limit();
     let needle = query
         .q
@@ -258,6 +296,7 @@ pub async fn list(
         .map(str::trim)
         .filter(|q| !q.is_empty())
         .map(|q| format!("%{q}%"));
+    let mut tx = begin_system_tx(&state.pool).await?;
     let rows = sqlx::query_as::<_, WalletRow>(&format!(
         r#"
         SELECT {WALLET_COLUMNS}
@@ -273,8 +312,9 @@ pub async fn list(
     .bind(page.cursor)
     .bind(limit + 1)
     .bind(needle)
-    .fetch_all(&state.pool)
+    .fetch_all(&mut *tx)
     .await?;
+    tx.commit().await?;
     Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
         row.id
     })))
@@ -293,12 +333,7 @@ pub async fn create(
             "Jenis orang harus GTK atau STUDENT.",
         ));
     }
-    let owners = if person_type == "GTK" {
-        "employee-persons"
-    } else {
-        "student-persons"
-    };
-    ensure_reference(&state.pool, owners, "person_id", &auth, Some(req.person_id)).await?;
+    wallet_owners::ensure_owner(&state, &auth, &person_type, req.person_id).await?;
     if let Some(uid) = req.card_uid.as_deref()
         && !uid.trim().is_empty()
         && !HardwareBridge::valid_card_uid(uid)
@@ -316,7 +351,7 @@ pub async fn create(
             "Batas belanja harian tidak boleh kurang dari 0.",
         ));
     }
-    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let (scope_type, scope_id) = auth.shared_scope()?;
     let id = Uuid::now_v7();
     let fingerprint_hash = req
         .fingerprint_template
@@ -371,7 +406,7 @@ pub async fn topup(
             "Jumlah harus positif.",
         ));
     }
-    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let (scope_type, scope_id) = auth.shared_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let result = sqlx::query(
         r#"
@@ -391,11 +426,20 @@ pub async fn topup(
             "Dompet tidak ditemukan.",
         ));
     }
-    let tx_id = record_tx(&mut tx, auth.user_id, id, "TOPUP", req.amount_minor, None).await?;
+    let tx_id = record_tx(
+        &mut tx,
+        Actor::of(&auth),
+        id,
+        "TOPUP",
+        req.amount_minor,
+        None,
+    )
+    .await?;
+    let (book_type, book_id) = auth.active_module_scope()?;
     edutren_shared::journal::post_journal_in_tx(
         &mut tx,
-        scope_type.as_str(),
-        scope_id,
+        book_type.as_str(),
+        book_id,
         "wallet_topup",
         tx_id,
         &format!("Topup dompet {id}"),
@@ -419,10 +463,26 @@ pub async fn topup(
         .map(|row| Json(ApiResponse::new(row)))
 }
 
-/// Every balance change stores the actor (`actor_user_id`).
+/// Who moved the money and at which institution; `None` is the Foundation's own office.
+#[derive(Clone, Copy)]
+struct Actor {
+    user_id: Uuid,
+    institution_id: Option<Uuid>,
+}
+
+impl Actor {
+    fn of(auth: &AuthContext) -> Self {
+        Self {
+            user_id: auth.user_id,
+            institution_id: auth.institution_id,
+        }
+    }
+}
+
+/// Every balance change stores the actor and the institution where it happened.
 async fn record_tx(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
-    actor: Uuid,
+    actor: Actor,
     wallet_id: Uuid,
     tx_type: &str,
     amount_minor: i64,
@@ -431,15 +491,16 @@ async fn record_tx(
     let tx_id = Uuid::now_v7();
     sqlx::query(
         "INSERT INTO m_wallet.mod_wallet_transactions
-            (id, wallet_id, tx_type, amount_minor, reference, actor_user_id)
-         VALUES ($1, $2, $3, $4, $5, $6)",
+            (id, wallet_id, tx_type, amount_minor, reference, actor_user_id, institution_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)",
     )
     .bind(tx_id)
     .bind(wallet_id)
     .bind(tx_type)
     .bind(amount_minor)
     .bind(reference)
-    .bind(actor)
+    .bind(actor.user_id)
+    .bind(actor.institution_id)
     .execute(&mut **tx)
     .await?;
     Ok(tx_id)
@@ -466,7 +527,29 @@ pub async fn refund_tx(
     .await
 }
 
-/// Wallet refund core: used by `refund_tx` and the `WalletLedgerPort` port (F3.02).
+/// Owner of the wallets used at a workspace: its Foundation, else the workspace itself.
+async fn owner_scope(
+    conn: &mut sqlx::PgConnection,
+    scope_type: &str,
+    scope_id: Uuid,
+) -> Result<(&'static str, Uuid), AppError> {
+    if scope_type == ScopeType::Foundation.as_str() {
+        return Ok((ScopeType::Foundation.as_str(), scope_id));
+    }
+    let foundation: Option<Uuid> =
+        sqlx::query_scalar("SELECT foundation_id FROM core_institutions WHERE id = $1")
+            .bind(scope_id)
+            .fetch_optional(conn)
+            .await?
+            .flatten();
+    Ok(match foundation {
+        Some(id) => (ScopeType::Foundation.as_str(), id),
+        None => (ScopeType::Institution.as_str(), scope_id),
+    })
+}
+
+/// Wallet refund core: used by `refund_tx` and the `WalletLedgerPort` port (F3.02). The scope is
+/// the workspace that gives the money back.
 async fn credit_reversal_in_scope(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     scope_type: &str,
@@ -482,14 +565,15 @@ async fn credit_reversal_in_scope(
             "Jumlah harus positif.",
         ));
     }
+    let (owner_type, owner_id) = owner_scope(tx, scope_type, scope_id).await?;
     let updated = sqlx::query(
         "UPDATE m_wallet.mod_wallets SET balance_minor = balance_minor + $1
          WHERE id = $2 AND scope_type = $3 AND scope_id = $4 AND status = 'ACTIVE'",
     )
     .bind(amount_minor)
     .bind(wallet_id)
-    .bind(scope_type)
-    .bind(scope_id)
+    .bind(owner_type)
+    .bind(owner_id)
     .execute(&mut **tx)
     .await?;
     if updated.rows_affected() == 0 {
@@ -500,7 +584,10 @@ async fn credit_reversal_in_scope(
     }
     record_tx(
         tx,
-        actor,
+        Actor {
+            user_id: actor,
+            institution_id: (scope_type == ScopeType::Institution.as_str()).then_some(scope_id),
+        },
         wallet_id,
         "REVERSAL",
         amount_minor,
@@ -522,13 +609,15 @@ impl edutren_core::ports::WalletLedgerPort for WalletLedger {
         wallet_id: Uuid,
     ) -> edutren_core::ports::PortFuture<'a, bool> {
         Box::pin(async move {
+            let mut conn = pool.acquire().await?;
+            let (owner_type, owner_id) = owner_scope(&mut conn, scope_type, scope_id).await?;
             let found: Option<Uuid> = sqlx::query_scalar(
                 "SELECT id FROM m_wallet.mod_wallets WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
             )
             .bind(wallet_id)
-            .bind(scope_type)
-            .bind(scope_id)
-            .fetch_optional(pool)
+            .bind(owner_type)
+            .bind(owner_id)
+            .fetch_optional(&mut *conn)
             .await?;
             Ok(found.is_some())
         })
@@ -578,7 +667,7 @@ async fn credentials(
     auth: &AuthContext,
     id: Uuid,
 ) -> Result<WalletCredentials, AppError> {
-    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let (scope_type, scope_id) = auth.shared_scope()?;
     let row: Option<WalletCredentials> = sqlx::query_as(
         "SELECT status, card_uid, fingerprint_hash, pin_hash FROM m_wallet.mod_wallets
          WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
@@ -602,14 +691,14 @@ async fn debit_in_tx(
     reference: Option<&str>,
     method: Option<AuthorizationMethod>,
     enforce_daily_limit: bool,
-) -> Result<(), AppError> {
+) -> Result<Uuid, AppError> {
     if amount_minor <= 0 {
         return Err(AppError::bad_request(
             "INVALID_AMOUNT",
             "Jumlah harus positif.",
         ));
     }
-    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let (scope_type, scope_id) = auth.shared_scope()?;
     let (daily_limit_minor, spent_today_minor) = sqlx::query_as::<_, (i64, i64)>(
         r#"
         SELECT daily_limit_minor,
@@ -670,27 +759,40 @@ async fn debit_in_tx(
     };
     record_tx(
         tx,
-        auth.user_id,
+        Actor::of(auth),
         id,
         "DEBIT",
         amount_minor,
         Some(&auth_reference),
     )
-    .await?;
-    Ok(())
+    .await
 }
 
+/// A card taken out of use at one institution pays nowhere in the Foundation.
 async fn card_is_revoked(
-    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
-    scope_id: Uuid,
+    state: &AppState,
+    auth: &AuthContext,
     card_uid: &str,
 ) -> Result<bool, AppError> {
+    let mut tx = begin_system_tx(&state.pool).await?;
+    let scopes: Vec<Uuid> = match auth.foundation_id {
+        Some(foundation_id) => {
+            sqlx::query_scalar(
+                "SELECT id FROM core_institutions WHERE foundation_id = $1 UNION SELECT $1",
+            )
+            .bind(foundation_id)
+            .fetch_all(&mut *tx)
+            .await?
+        }
+        None => vec![auth.active_module_scope()?.1],
+    };
     let revoked = mod_id_cards::card_is_revoked(
-        &mut **tx,
-        scope_id,
+        &mut *tx,
+        &scopes,
         &HardwareBridge::normalize_card_uid(card_uid),
     )
     .await?;
+    tx.commit().await?;
     Ok(revoked)
 }
 
@@ -746,7 +848,7 @@ async fn authorize_debit_checked(
     fingerprint_template: Option<&str>,
     pin: Option<&str>,
 ) -> Result<Option<AuthorizationMethod>, AppError> {
-    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let (scope_type, scope_id) = auth.shared_scope()?;
     let locked = sqlx::query_scalar::<_, bool>(
         "SELECT COALESCE(pin_locked_until > NOW(), false) FROM m_wallet.mod_wallets
          WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
@@ -832,10 +934,8 @@ pub async fn debit(
         req.pin.as_deref(),
     )
     .await?;
-    let (_, scope_id) = auth.active_module_scope()?;
-    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     if let Some(uid) = req.card_uid.as_deref()
-        && card_is_revoked(&mut tx, scope_id, uid).await?
+        && card_is_revoked(&state, &auth, uid).await?
     {
         return Err(AppError::forbidden(
             "CARD_REVOKED",
@@ -843,7 +943,31 @@ pub async fn debit(
             "Kartu sudah dicabut atau diganti kartu baru.",
         ));
     }
-    debit_in_tx(&mut tx, &auth, id, req.amount_minor, None, method, true).await?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let tx_id = debit_in_tx(&mut tx, &auth, id, req.amount_minor, None, method, true).await?;
+    // Cash handed out at the counter; sales and invoices write their own journals.
+    let (book_type, book_id) = auth.active_module_scope()?;
+    edutren_shared::journal::post_journal_in_tx(
+        &mut tx,
+        book_type.as_str(),
+        book_id,
+        "wallet_withdrawal",
+        tx_id,
+        &format!("Penarikan saldo dompet {id}"),
+        &[
+            edutren_shared::journal::JournalEntryLine {
+                mapping_key: "WALLET_LIABILITY",
+                debit_minor: req.amount_minor,
+                credit_minor: 0,
+            },
+            edutren_shared::journal::JournalEntryLine {
+                mapping_key: "CASH",
+                debit_minor: 0,
+                credit_minor: req.amount_minor,
+            },
+        ],
+    )
+    .await?;
     tx.commit().await?;
     let row = fetch_wallet(&state, &auth, id).await?;
     Ok(Json(ApiResponse::new(row)))
@@ -863,7 +987,7 @@ pub async fn enroll_pin(
             "PIN harus 4-6 digit angka.",
         ));
     }
-    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let (scope_type, scope_id) = auth.shared_scope()?;
     let result = sqlx::query(
         "UPDATE m_wallet.mod_wallets SET pin_hash = $1, pin_failed_count = 0, pin_locked_until = NULL
          WHERE id = $2 AND scope_type = $3 AND scope_id = $4",
@@ -903,7 +1027,7 @@ pub async fn list_savings(
     Query(page): Query<KeysetQuery>,
 ) -> Result<Json<PaginatedResponse<SavingsRow>>, AppError> {
     require_read_permission(&auth, &[Permission::FinanceRead])?;
-    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let (scope_type, scope_id) = auth.shared_scope()?;
     let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, SavingsRow>(
         r#"
@@ -940,7 +1064,7 @@ pub async fn create_savings(
             "Nama dan target tabungan wajib diisi.",
         ));
     }
-    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let (scope_type, scope_id) = auth.shared_scope()?;
     let owned: Option<Uuid> = sqlx::query_scalar(
         "SELECT id FROM m_wallet.mod_wallets WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
     )
@@ -977,7 +1101,13 @@ pub async fn save(
     Json(req): Json<AmountRequest>,
 ) -> Result<Json<ApiResponse<serde_json::Value>>, AppError> {
     require_permission(&auth, Permission::FinanceWrite)?;
-    let (scope_type, scope_id) = auth.active_module_scope()?;
+    if req.amount_minor <= 0 {
+        return Err(AppError::bad_request(
+            "INVALID_AMOUNT",
+            "Jumlah harus positif.",
+        ));
+    }
+    let (scope_type, scope_id) = auth.shared_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let result = sqlx::query(
         r#"
@@ -1013,7 +1143,7 @@ pub async fn save(
     }
     record_tx(
         &mut tx,
-        auth.user_id,
+        Actor::of(&auth),
         id,
         "DEBIT",
         req.amount_minor,
@@ -1052,7 +1182,7 @@ pub async fn withdraw_savings(
         ));
     }
 
-    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let (scope_type, scope_id) = auth.shared_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let saved: Option<i64> = sqlx::query_scalar(
         r#"
@@ -1097,7 +1227,7 @@ pub async fn withdraw_savings(
     .await?;
     record_tx(
         &mut tx,
-        auth.user_id,
+        Actor::of(&auth),
         id,
         "TOPUP",
         req.amount_minor,
@@ -1146,7 +1276,7 @@ pub async fn internal_transfer(
             ));
         }
     };
-    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let (scope_type, scope_id) = auth.shared_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let balance: Option<i64> = sqlx::query_scalar(
         "SELECT balance_minor FROM m_wallet.mod_wallets WHERE id = $1 AND scope_type = $2 AND scope_id = $3 AND status = 'ACTIVE' FOR UPDATE",
@@ -1209,7 +1339,7 @@ pub async fn internal_transfer(
     };
     record_tx(
         &mut tx,
-        auth.user_id,
+        Actor::of(&auth),
         id,
         tx_type,
         req.amount_minor,
@@ -1237,7 +1367,7 @@ pub async fn set_limit(
             "Batas harian tidak boleh negatif.",
         ));
     }
-    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let (scope_type, scope_id) = auth.shared_scope()?;
     let result = sqlx::query(
         "UPDATE m_wallet.mod_wallets SET daily_limit_minor = $1 WHERE id = $2 AND scope_type = $3 AND scope_id = $4",
     )
@@ -1273,7 +1403,7 @@ pub async fn list_withdrawals(
 ) -> Result<Json<PaginatedResponse<WithdrawalRow>>, AppError> {
     require_read_permission(&auth, &[Permission::FinanceRead])?;
 
-    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let (scope_type, scope_id) = auth.shared_scope()?;
     let limit = page.clamped_limit();
     let rows = sqlx::query_as::<_, WithdrawalRow>(
         r#"
@@ -1297,6 +1427,28 @@ pub async fn list_withdrawals(
     })))
 }
 
+/// Unpaid bills of the wallet's owner at the active workspace.
+async fn bills_of_owner(
+    state: &AppState,
+    auth: &AuthContext,
+    id: Uuid,
+) -> Result<Vec<ReferenceRow>, AppError> {
+    let owner = fetch_wallet(state, auth, id).await?.person_id;
+    mod_invoicing::unpaid_bills_of(state, auth, owner).await
+}
+
+/// `GET /wallet/{id}/bills`: the choices for "Auto-debit tagihan".
+pub async fn list_bills(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(id): Path<Uuid>,
+) -> Result<Json<ApiResponse<Vec<ReferenceRow>>>, AppError> {
+    require_read_permission(&auth, &[Permission::FinanceRead])?;
+    Ok(Json(ApiResponse::new(
+        bills_of_owner(&state, &auth, id).await?,
+    )))
+}
+
 pub async fn auto_debit(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -1311,6 +1463,17 @@ pub async fn auto_debit(
             "ALREADY_PAID",
             None,
             "Tagihan sudah lunas.",
+        ));
+    }
+    if !bills_of_owner(&state, &auth, id)
+        .await?
+        .iter()
+        .any(|bill| bill.id == req.invoice_id)
+    {
+        return Err(AppError::forbidden(
+            "BILL_OF_ANOTHER_PERSON",
+            Some("BR-FIN-02"),
+            "Tagihan ini bukan milik pemilik dompet.",
         ));
     }
 
@@ -1375,106 +1538,13 @@ pub async fn auto_debit(
     }))))
 }
 
-/// Registers an auto-debit mandate. The approving guardian is taken from the
-/// body or, when empty, from the person bound to the caller's account.
-pub async fn create_mandate(
-    State(state): State<AppState>,
-    auth: AuthContext,
-    Path(id): Path<Uuid>,
-    Json(req): Json<MandateRequest>,
-) -> Result<Json<ApiResponse<serde_json::Value>>, AppError> {
-    require_permission(&auth, Permission::FinanceWrite)?;
-    if req.period_limit_minor <= 0 {
-        return Err(AppError::bad_request(
-            "INVALID_MANDATE_LIMIT",
-            "Batas mandat harus positif.",
-        ));
-    }
-    let guardian = match req.guardian_person_id {
-        Some(person_id) => person_id,
-        None => auth.current_person(&state.pool).await?,
-    };
-    let (scope_type, scope_id) = auth.active_module_scope()?;
-    let wallet: Option<Uuid> = sqlx::query_scalar(
-        "SELECT id FROM m_wallet.mod_wallets WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
-    )
-    .bind(id)
-    .bind(scope_type.as_str())
-    .bind(scope_id)
-    .fetch_optional(&state.pool)
-    .await?;
-    if wallet.is_none() {
-        return Err(AppError::not_found(
-            "WALLET_NOT_FOUND",
-            "Dompet tidak ditemukan.",
-        ));
-    }
-    let mandate_id = Uuid::now_v7();
-    sqlx::query(
-        r#"
-        INSERT INTO m_wallet.mod_wallet_mandates
-            (id, wallet_id, guardian_person_id, period_limit_minor, expires_at)
-        VALUES ($1, $2, $3, $4, $5)
-        ON CONFLICT (wallet_id, guardian_person_id) DO UPDATE
-            SET period_limit_minor = EXCLUDED.period_limit_minor,
-                expires_at = EXCLUDED.expires_at,
-                active = TRUE,
-                revoked_at = NULL
-        "#,
-    )
-    .bind(mandate_id)
-    .bind(id)
-    .bind(guardian)
-    .bind(req.period_limit_minor)
-    .bind(req.expires_at)
-    .execute(&state.pool)
-    .await?;
-    Ok(Json(ApiResponse::new(serde_json::json!({
-        "mandate_id": mandate_id,
-        "status": "ACTIVE",
-    }))))
-}
-
-/// Revokes a mandate; the next auto-debit is rejected with `MANDATE_REQUIRED`.
-pub async fn revoke_mandate(
-    State(state): State<AppState>,
-    auth: AuthContext,
-    Path((id, mandate_id)): Path<(Uuid, Uuid)>,
-) -> Result<Json<ApiResponse<serde_json::Value>>, AppError> {
-    require_permission(&auth, Permission::FinanceWrite)?;
-    let (scope_type, scope_id) = auth.active_module_scope()?;
-    let updated = sqlx::query(
-        r#"
-        UPDATE m_wallet.mod_wallet_mandates m SET active = FALSE, revoked_at = NOW()
-        FROM m_wallet.mod_wallets w
-        WHERE m.wallet_id = w.id AND w.id = $1 AND w.scope_type = $2 AND w.scope_id = $3
-          AND m.id = $4 AND m.active
-        "#,
-    )
-    .bind(id)
-    .bind(scope_type.as_str())
-    .bind(scope_id)
-    .bind(mandate_id)
-    .execute(&state.pool)
-    .await?;
-    if updated.rows_affected() == 0 {
-        return Err(AppError::not_found(
-            "MANDATE_NOT_FOUND",
-            "Mandat tidak ditemukan atau sudah dicabut.",
-        ));
-    }
-    Ok(Json(ApiResponse::new(serde_json::json!({
-        "mandate_id": mandate_id,
-        "status": "REVOKED",
-    }))))
-}
-
 async fn fetch_wallet(
     state: &AppState,
     auth: &AuthContext,
     id: Uuid,
 ) -> Result<WalletRow, AppError> {
-    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let (scope_type, scope_id) = auth.shared_scope()?;
+    let mut tx = begin_system_tx(&state.pool).await?;
     let row = sqlx::query_as::<_, WalletRow>(&format!(
         "SELECT {WALLET_COLUMNS} FROM m_wallet.mod_wallets w
          WHERE w.id = $1 AND w.scope_type = $2 AND w.scope_id = $3"
@@ -1482,9 +1552,10 @@ async fn fetch_wallet(
     .bind(id)
     .bind(scope_type.as_str())
     .bind(scope_id)
-    .fetch_optional(&state.pool)
+    .fetch_optional(&mut *tx)
     .await?
     .ok_or_else(|| AppError::not_found("WALLET_NOT_FOUND", "Dompet tidak ditemukan."))?;
+    tx.commit().await?;
     Ok(row)
 }
 
@@ -1520,17 +1591,17 @@ pub async fn pos_debit_tx(
         pin,
     )
     .await?;
-    if let Some(uid) = card_uid {
-        let (_, scope_id) = auth.active_module_scope()?;
-        if card_is_revoked(tx, scope_id, uid).await? {
-            return Err(AppError::forbidden(
-                "CARD_REVOKED",
-                Some("BR-CARD-01"),
-                "Kartu sudah dicabut atau diganti kartu baru.",
-            ));
-        }
+    if let Some(uid) = card_uid
+        && card_is_revoked(state, auth, uid).await?
+    {
+        return Err(AppError::forbidden(
+            "CARD_REVOKED",
+            Some("BR-CARD-01"),
+            "Kartu sudah dicabut atau diganti kartu baru.",
+        ));
     }
-    debit_in_tx(tx, auth, wallet_id, amount_minor, Some("POS"), method, true).await
+    debit_in_tx(tx, auth, wallet_id, amount_minor, Some("POS"), method, true).await?;
+    Ok(())
 }
 
 #[cfg(test)]

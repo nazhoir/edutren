@@ -84,7 +84,14 @@ impl World {
                  VALUES ('{school}', '{foundation}', 'MANAGED', 'FORMAL', 'K{tail}', 'SMA Alur')"
             ))
             .await;
-        for module in ["students", "attendance", "employees", "invoicing"] {
+        for module in [
+            "students",
+            "admissions",
+            "academic",
+            "attendance",
+            "employees",
+            "invoicing",
+        ] {
             world
                 .run(&format!(
                     "INSERT INTO core_workspace_modules
@@ -311,17 +318,50 @@ async fn an_online_applicant_becomes_a_student() {
         json!([]),
         "draf tidak terlihat publik"
     );
+    let status_path = format!("/students/ppdb-waves/{wave}/status");
+    let (status, body) = world
+        .as_user(0, "POST", &status_path, json!({ "status": "OPEN" }))
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(
+        code(&body),
+        "WAVE_YEAR_REQUIRED",
+        "pendaftar harus tahu tahun ajarannya"
+    );
+
+    // A wave made while the school has years gets the one that starts after it opens.
+    let [this_year, next_year] = [(); 2].map(|()| Uuid::now_v7());
+    world
+        .run(&format!(
+            "INSERT INTO m_academic.edu_academic_years
+                 (id, scope_type, scope_id, name, starts_on, ends_on) VALUES
+             ('{this_year}', 'INSTITUTION', '{0}', '2097/2098', '2097-07-01', '2098-06-30'),
+             ('{next_year}', 'INSTITUTION', '{0}', '2098/2099', '2098-07-01', '2099-06-30')",
+            world.school
+        ))
+        .await;
+    let automatic = json!({ "name": "Gelombang 2", "track": "REGULER", "opens_on": "2098-01-02",
+                            "closes_on": "2098-05-31", "quota": 5 });
+    let (_, body) = world
+        .as_user(0, "POST", "/students/ppdb-waves", automatic)
+        .await;
+    assert_eq!(body["data"]["academic_year_id"], json!(next_year), "{body}");
     let (status, body) = world
         .as_user(
             0,
-            "POST",
-            &format!("/students/ppdb-waves/{wave}/status"),
-            json!({ "status": "OPEN" }),
+            "PATCH",
+            &format!("/rows/students/ppdb_waves/{wave}"),
+            json!({ "academic_year_id": next_year }),
         )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, body) = world
+        .as_user(0, "POST", &status_path, json!({ "status": "OPEN" }))
         .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let (_, body) = world.call("", "GET", &open, Value::Null).await;
     assert_eq!(body["data"]["waves"][0]["id"], wave.as_str());
+    assert_eq!(body["data"]["waves"][0]["academic_year"], "2098/2099");
 
     let form = json!({ "wave_id": wave, "birth_date": "2011-02-03", "gender": "P",
                        "guardian_name": "Ibu", "guardian_phone": "08123456789" });

@@ -187,6 +187,12 @@ export const PORTAL_TABLES: Record<string, PortalTable> = {
 			"pph21_minor",
 			"net_minor",
 		],
+		open: {
+			label: "Cetak slip",
+			icon: "printer",
+			shown: () => true,
+			dialog: () => import("../../modules/hr/screens/PayslipDialog.svelte"),
+		},
 	},
 	[`${P}/academic/grades`]: {
 		table: "grd_scores",

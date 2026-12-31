@@ -352,6 +352,7 @@ export const academic: ModuleUi = {
 				"grade_level_id",
 				"group_type",
 				"homeroom_employee_id",
+				"cocurricular_coordinator_id",
 				"quota",
 				"curriculum_id",
 			],
@@ -363,6 +364,11 @@ export const academic: ModuleUi = {
 					kind: "person",
 					ref: "mod_employees",
 					label: "Wali kelas / dosen PA",
+				},
+				cocurricular_coordinator_id: {
+					kind: "person",
+					ref: "mod_employees",
+					hint: "Hanya koordinator ini yang mengisi capaian kokurikuler rombel.",
 				},
 			},
 			children: [
@@ -810,8 +816,14 @@ export const academic: ModuleUi = {
 			filters: ["dimension", "level"],
 			search: ["theme"],
 			...TEACHING,
+			readonly: true,
+			filledBy: {
+				path: "/academic/cocurricular/classes",
+				note: "Kokurikuler diisi koordinator rombel. Admin menunjuk koordinatornya lewat tombol Ubah di menu Rombel; akunnya harus tertaut ke data pegawai.",
+			},
+			emptyHint: "Capaian muncul di sini setelah koordinator rombel mengisinya.",
 			description:
-				"Capaian projek siswa per dimensi. Hasilnya ikut tercetak di rapor.",
+				"Capaian projek siswa per dimensi, diisi koordinator kokurikuler tiap rombel. Hasilnya ikut tercetak di rapor.",
 			fields: {
 				student_id: { kind: "person", ref: "mod_students" },
 				period_id: { label: "Semester" },
@@ -821,7 +833,7 @@ export const academic: ModuleUi = {
 				},
 				level: { kind: "radio", label: "Capaian" },
 			},
-			sheet: { key: "academic/cocurricular", label: "Isi per kelas" },
+			sheet: { key: "academic/cocurricular", label: "Isi kokurikuler" },
 		},
 		{
 			key: "nilai-ekskul",
@@ -834,13 +846,20 @@ export const academic: ModuleUi = {
 			columns: ["student_id", "extracurricular_id", "predicate", "note"],
 			filters: ["extracurricular_id", "predicate"],
 			...TEACHING,
-			description: "Nilai kegiatan siswa. Hasilnya ikut tercetak di rapor.",
+			readonly: true,
+			filledBy: {
+				path: "/student_affairs/extracurriculars/mine",
+				note: "Nilai diisi pembina ekstrakurikuler untuk siswa yang sudah dipilihnya. Tentukan pembina di menu Ekstrakurikuler, modul Kesiswaan; akunnya harus tertaut ke data pegawai.",
+			},
+			emptyHint: "Nilai muncul di sini setelah pembina mengisinya.",
+			description:
+				"Nilai peserta ekstrakurikuler, diisi pembinanya. Hasilnya ikut tercetak di rapor.",
 			fields: {
 				student_id: { kind: "person", ref: "mod_students" },
 				period_id: { label: "Semester" },
 				predicate: { kind: "radio" },
 			},
-			sheet: { key: "academic/extracurricular", label: "Isi per kelas" },
+			sheet: { key: "academic/extracurricular", label: "Isi nilai ekskul" },
 		},
 		// ---------------------------------------------------------------- report cards, promotion & graduation
 		// K-53 P2-3: the main door for "Periode rapor" is `/reports` (the institution page

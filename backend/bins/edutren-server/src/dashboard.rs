@@ -151,12 +151,14 @@ pub async fn summary(
     }
 
     if module_enabled(&state, &auth, "wallet").await? {
+        // One wallet serves every institution of the Foundation (K-108).
+        let (owner_type, owner_id) = auth.shared_scope()?;
         let total: i64 = sqlx::query_scalar(
             "SELECT COALESCE(SUM(balance_minor), 0)::BIGINT FROM m_wallet.mod_wallets
              WHERE scope_type = $1 AND scope_id = $2",
         )
-        .bind(&scope_type)
-        .bind(scope_id)
+        .bind(owner_type.as_str())
+        .bind(owner_id)
         .fetch_one(&state.pool)
         .await?;
         out.wallet = Some(WalletSummary {

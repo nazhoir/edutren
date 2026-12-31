@@ -188,14 +188,24 @@ describe("tombol pada baris", () => {
 	});
 
 	test("nilai ekskul butuh modul rapor", () => {
-		expect(keys("saf_extracurriculars", TEACHER)).toEqual(["grades"]);
+		expect(keys("saf_extracurriculars", TEACHER)).toEqual(["members", "grades"]);
 		expect(
 			keys("saf_extracurriculars", {
 				...TEACHER,
 				enabledModules: ["student_affairs"],
 			}),
-		).toEqual([]);
+		).toEqual(["members"]);
 	});
+});
+
+test("hanya pembina yang memilih peserta dan mengisi nilai ekskul", () => {
+	const shown = (coached_by_me: boolean) =>
+		actionsForRow(actionsFor("saf_extracurriculars", undefined, null, TEACHER), {
+			id: "e",
+			coached_by_me,
+		}).map(({ key }) => key);
+	expect(shown(true)).toEqual(["members", "grades"]);
+	expect(shown(false)).toEqual([]);
 });
 
 describe("tab pada halaman rincian", () => {

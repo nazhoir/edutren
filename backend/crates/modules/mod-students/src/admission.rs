@@ -2,6 +2,8 @@
 //!
 //! Applicants (`PPDB_APPLICANT`) hold no module permission, so these routes are public ones that
 //! only ever read and write the row of the account in the token.
+use std::collections::HashMap;
+
 use axum::{
     Json, Router,
     extract::{Query, State},
@@ -9,7 +11,8 @@ use axum::{
 };
 use chrono::{DateTime, NaiveDate, Utc};
 use edutren_core::{
-    db::begin_system_tx, input, middleware::AuthContext, registry::ScopeType, state::AppState,
+    db::begin_system_tx, input, middleware::AuthContext, public_site, refs::academic_year_names,
+    registry::ScopeType, state::AppState,
 };
 use edutren_shared::{
     ApiResponse, AppError, AuditEntry, AuditRecorder, ModuleCode, SequenceNumberEngine,
@@ -23,10 +26,13 @@ use crate::ppdb::invalid_application;
 const APPLICANT_ROLE: &str = "PPDB_APPLICANT";
 
 pub fn public_router() -> Router<AppState> {
-    Router::new().route("/ppdb/waves", get(open_waves)).route(
-        "/ppdb/application",
-        get(own_application).put(send_application),
-    )
+    Router::new()
+        .route("/ppdb/institutions", get(list_open_institutions))
+        .route("/ppdb/waves", get(open_waves))
+        .route(
+            "/ppdb/application",
+            get(own_application).put(send_application),
+        )
 }
 
 #[derive(Debug, Deserialize)]
@@ -39,8 +45,27 @@ pub struct OpenWave {
     pub id: Uuid,
     pub name: String,
     pub track: String,
+    #[sqlx(default)]
+    pub academic_year: Option<String>,
+    #[serde(skip)]
+    academic_year_id: Option<Uuid>,
     pub closes_on: NaiveDate,
     pub form_fee_minor: i64,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct HostQuery {
+    #[serde(default)]
+    pub host: String,
+}
+
+/// An institution that takes applications online, with the waves that are open today.
+#[derive(Debug, Serialize)]
+pub struct AdmissionInstitution {
+    pub id: Uuid,
+    pub code: String,
+    pub name: String,
+    pub waves: Vec<OpenWave>,
 }
 
 #[derive(Debug, Serialize)]
@@ -56,6 +81,10 @@ pub struct OwnApplication {
     pub registration_number: String,
     pub wave_id: Uuid,
     pub wave_name: String,
+    #[sqlx(default)]
+    pub academic_year: Option<String>,
+    #[serde(skip)]
+    academic_year_id: Option<Uuid>,
     pub full_name: String,
     pub birth_date: NaiveDate,
     pub gender: Option<String>,
@@ -92,20 +121,76 @@ async fn ensure_open(state: &AppState, institution_id: Uuid) -> Result<(), AppEr
     }
 }
 
+fn named(years: &HashMap<Uuid, String>, id: Option<Uuid>) -> Option<String> {
+    id.and_then(|id| years.get(&id).cloned())
+}
+
 async fn waves_of(
     conn: &mut sqlx::PgConnection,
     institution_id: Uuid,
 ) -> Result<Vec<OpenWave>, AppError> {
-    Ok(sqlx::query_as(
-        "SELECT id, name, track, closes_on, form_fee_minor FROM m_students.ppdb_waves
-         WHERE scope_type = 'INSTITUTION' AND scope_id = $1 AND status = 'OPEN'
-           AND $2 BETWEEN opens_on AND closes_on
-         ORDER BY closes_on, name",
+    Ok(open_waves_of(conn, &[institution_id])
+        .await?
+        .remove(&institution_id)
+        .unwrap_or_default())
+}
+
+async fn open_waves_of(
+    conn: &mut sqlx::PgConnection,
+    institution_ids: &[Uuid],
+) -> Result<HashMap<Uuid, Vec<OpenWave>>, AppError> {
+    #[derive(FromRow)]
+    struct Row {
+        institution_id: Uuid,
+        #[sqlx(flatten)]
+        wave: OpenWave,
+    }
+    let rows: Vec<Row> = sqlx::query_as(
+        "SELECT w.scope_id AS institution_id, w.id, w.name, w.track, w.academic_year_id,
+                w.closes_on, w.form_fee_minor
+         FROM m_students.ppdb_waves w
+         WHERE w.scope_type = 'INSTITUTION' AND w.scope_id = ANY($1) AND w.status = 'OPEN'
+           AND $2 BETWEEN w.opens_on AND w.closes_on
+         ORDER BY w.closes_on, w.name",
     )
-    .bind(institution_id)
+    .bind(institution_ids)
     .bind(input::today())
-    .fetch_all(conn)
-    .await?)
+    .fetch_all(&mut *conn)
+    .await?;
+    let years = academic_year_names(conn, rows.iter().map(|row| row.wave.academic_year_id)).await?;
+    let mut waves: HashMap<Uuid, Vec<OpenWave>> = HashMap::new();
+    for mut row in rows {
+        row.wave.academic_year = named(&years, row.wave.academic_year_id);
+        waves.entry(row.institution_id).or_default().push(row.wave);
+    }
+    Ok(waves)
+}
+
+/// `GET /public/ppdb/institutions?host=`: where people can apply at this address. A Foundation's
+/// address lists all of its institutions, an institution's address only itself.
+pub async fn list_open_institutions(
+    State(state): State<AppState>,
+    Query(query): Query<HostQuery>,
+) -> Result<Json<ApiResponse<Vec<AdmissionInstitution>>>, AppError> {
+    let mut found: Vec<AdmissionInstitution> =
+        public_site::admission_institutions(&state, &query.host)
+            .await?
+            .into_iter()
+            .map(|(id, code, name)| AdmissionInstitution {
+                id,
+                code,
+                name,
+                waves: Vec::new(),
+            })
+            .collect();
+    let ids: Vec<Uuid> = found.iter().map(|institution| institution.id).collect();
+    let mut tx = begin_system_tx(&state.pool).await?;
+    let mut waves = open_waves_of(&mut tx, &ids).await?;
+    tx.commit().await?;
+    for institution in &mut found {
+        institution.waves = waves.remove(&institution.id).unwrap_or_default();
+    }
+    Ok(Json(ApiResponse::new(found)))
 }
 
 pub async fn open_waves(
@@ -146,8 +231,9 @@ async fn find_own(
     institution_id: Uuid,
     user_id: Uuid,
 ) -> Result<Option<OwnApplication>, AppError> {
-    Ok(sqlx::query_as(
-        "SELECT a.id, a.registration_number, a.wave_id, w.name AS wave_name, a.full_name,
+    let mut own: Option<OwnApplication> = sqlx::query_as(
+        "SELECT a.id, a.registration_number, a.wave_id, w.name AS wave_name, w.academic_year_id,
+                a.full_name,
                 a.birth_date, a.gender, a.origin_school, a.guardian_name, a.guardian_phone,
                 a.status, a.created_at
          FROM m_students.ppdb_applications a
@@ -156,8 +242,13 @@ async fn find_own(
     )
     .bind(institution_id)
     .bind(user_id)
-    .fetch_optional(conn)
-    .await?)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if let Some(own) = &mut own {
+        let years = academic_year_names(conn, [own.academic_year_id]).await?;
+        own.academic_year = named(&years, own.academic_year_id);
+    }
+    Ok(own)
 }
 
 pub async fn own_application(

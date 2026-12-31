@@ -8,7 +8,7 @@ Ringkasan: **64/64 modul lulus**.
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | [academic](./academic.md) | 49 | 90 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [accounting](./accounting.md) | 6 | 10 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
-| [admissions](./admissions.md) | 0 | 7 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
+| [admissions](./admissions.md) | 0 | 8 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [ai_assistant](./ai_assistant.md) | 1 | 4 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [alumni](./alumni.md) | 2 | 6 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [appraisals](./appraisals.md) | 2 | 5 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
@@ -55,10 +55,10 @@ Ringkasan: **64/64 modul lulus**.
 | [quality_assurance](./quality_assurance.md) | 7 | 17 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [question_bank](./question_bank.md) | 0 | 4 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [recruitment](./recruitment.md) | 1 | 4 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
-| [report_cards](./report_cards.md) | 0 | 30 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
+| [report_cards](./report_cards.md) | 0 | 31 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [repository](./repository.md) | 2 | 9 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [sign](./sign.md) | 2 | 14 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
-| [student_affairs](./student_affairs.md) | 2 | 4 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
+| [student_affairs](./student_affairs.md) | 3 | 7 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [students](./students.md) | 4 | 21 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [tahfidz](./tahfidz.md) | 0 | 17 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [teaching_modules](./teaching_modules.md) | 1 | 7 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
@@ -66,7 +66,7 @@ Ringkasan: **64/64 modul lulus**.
 | [time_off](./time_off.md) | 3 | 8 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [timetable](./timetable.md) | 0 | 15 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [transport](./transport.md) | 4 | 9 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
-| [wallet](./wallet.md) | 5 | 15 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
+| [wallet](./wallet.md) | 5 | 19 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [website](./website.md) | 3 | 19 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [whatsapp](./whatsapp.md) | 2 | 6 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [ziswaf](./ziswaf.md) | 3 | 8 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |

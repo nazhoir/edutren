@@ -15,6 +15,11 @@ describe("menu situs publik", () => {
 		expect(hrefs).not.toContain("/repository");
 	});
 
+	test("situs Yayasan menampilkan pendaftaran bila salah satu lembaganya menerima", () => {
+		const hrefs = publicNav([], true).map((item) => item.href);
+		expect(hrefs).toEqual(["/", "/admission", "/verify"]);
+	});
+
 	test("item aktif: beranda persis, lainnya awalan", () => {
 		expect(isActiveNav("/", "/news")).toBe(false);
 		expect(isActiveNav("/news", "/news/judul")).toBe(true);

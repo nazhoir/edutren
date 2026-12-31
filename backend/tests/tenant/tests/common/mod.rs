@@ -45,3 +45,17 @@ pub async fn lock_security_settings() -> Option<sqlx::PgConnection> {
         .expect("kunci setelan keamanan");
     Some(conn)
 }
+
+/// An institution without a Foundation, for tests whose rows refer to the institution itself.
+#[allow(dead_code)]
+pub async fn insert_school(pool: &sqlx::PgPool, id: uuid::Uuid) {
+    sqlx::query(
+        "INSERT INTO core_institutions (id, governance_mode, category, code, name)
+         VALUES ($1, 'STANDALONE', 'FORMAL', $2, 'Lembaga Uji')",
+    )
+    .bind(id)
+    .bind(format!("U{}", &id.simple().to_string()[16..]))
+    .execute(pool)
+    .await
+    .expect("lembaga uji");
+}

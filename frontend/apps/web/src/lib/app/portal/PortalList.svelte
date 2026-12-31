@@ -18,7 +18,8 @@ import AddRowDialog from "../data/AddRowDialog.svelte";
 import { signalApiError } from "../shell/moduleSignals";
 import { PORTAL_TABLES, portalFields, portalRequest } from "./portalTables";
 import { STAFF_HOME } from "../shell/routes";
-import { homeCrumb } from "../shell/sessionNav";
+import { isNotLinked } from "./accountLink";
+import { homeCrumb, managesWorkspace } from "../shell/sessionNav";
 import TypedCell from "../data/TypedCell.svelte";
 
 const {
@@ -37,6 +38,8 @@ let nextCursor = $state<string | null>(null);
 let loading = $state(true);
 let loadingMore = $state(false);
 let error = $state<string | null>(null);
+/** The account belongs to nobody in the records yet: something to ask for, not a failure. */
+let unlinked = $state<string | null>(null);
 let search = $state("");
 let requesting = $state(false);
 let notice = $state<string | null>(null);
@@ -82,6 +85,7 @@ async function load() {
 	const seq = ++loadSeq;
 	loading = true;
 	error = null;
+	unlinked = null;
 	try {
 		const body = await readPage(null);
 		if (seq !== loadSeq) return;
@@ -92,6 +96,10 @@ async function load() {
 		rows = [];
 		nextCursor = null;
 		if (e instanceof EdutrenApiError) signalApiError(e.body.code);
+		if (e instanceof EdutrenApiError && isNotLinked(e.body.code)) {
+			unlinked = e.message;
+			return;
+		}
 		error = e instanceof Error ? e.message : "Gagal memuat data.";
 	} finally {
 		if (seq === loadSeq) loading = false;
@@ -189,7 +197,12 @@ $effect(() => {
 		<Banner tone="success">{notice}</Banner>
 	{/if}
 
-	{#if error}
+	{#if unlinked}
+		<EmptyState icon="link" title="Akun belum terhubung ke data Anda" description={unlinked}>
+			{#if managesWorkspace()}<Button variant="primary" href={`/users/${session.userId}`}>Hubungkan akun saya</Button>{/if}
+			<Button onclick={() => void load()}>Periksa lagi</Button>
+		</EmptyState>
+	{:else if error}
 		<ErrorState message={error} onRetry={load} />
 	{:else if loading}
 		<LoadingState label="Memuat data…" />

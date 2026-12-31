@@ -898,6 +898,7 @@ Unik: `UNIQUE (scope_id, nik)`
 | `mod_applicants.converted_employee_id` (modul `recruitment`) | `mod_employees` | `employees` | masuk |
 | `mod_appraisals.employee_id` (modul `appraisals`) | `mod_employees` | `employees` | masuk |
 | `edu_study_groups.homeroom_employee_id` (modul `academic`) | `mod_employees` | `employees` | masuk |
+| `edu_study_groups.cocurricular_coordinator_id` (modul `academic`) | `mod_employees` | `employees` | masuk |
 | `edu_schedules.employee_id` (modul `academic`) | `mod_employees` | `employees` | masuk |
 | `edu_schedule_substitutions.substitute_employee_id` (modul `academic`) | `mod_employees` | `employees` | masuk |
 | `bk_sessions.counselor_employee_id` (modul `counseling`) | `mod_employees` | `employees` | masuk |

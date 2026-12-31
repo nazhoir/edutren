@@ -1,3 +1,4 @@
+pub mod activities;
 pub mod agent;
 pub mod archive;
 pub mod backups;
@@ -53,6 +54,7 @@ pub mod readiness;
 pub mod records;
 pub mod refs;
 pub mod registry;
+mod row_references;
 pub mod scheduler;
 pub mod secret_box;
 pub mod security;
@@ -63,6 +65,7 @@ pub mod state;
 pub mod storage_bridge;
 pub mod system_version;
 pub mod tenant;
+pub mod wallet_owners;
 pub mod writable_columns;
 pub mod write_audit;
 

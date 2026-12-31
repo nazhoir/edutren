@@ -63,6 +63,7 @@ impl Modify for BearerSecurityAddon {
         auth::update_membership_role,
         auth::remove_membership,
         auth::reissue_activation,
+        auth::person_link::link_person,
         auth::me,
         org::create_foundation,
         org::create_institution,

@@ -26,6 +26,21 @@ pub struct ReferenceRow {
     pub hint: Option<String>,
 }
 
+/// Names of academic years, for modules that only store their ids. The caller's transaction decides
+/// which years are visible.
+pub async fn academic_year_names(
+    conn: &mut sqlx::PgConnection,
+    ids: impl IntoIterator<Item = Option<Uuid>>,
+) -> Result<HashMap<Uuid, String>, AppError> {
+    let ids: Vec<Uuid> = ids.into_iter().flatten().collect();
+    let rows: Vec<(Uuid, String)> =
+        sqlx::query_as("SELECT id, name FROM m_academic.edu_academic_years WHERE id = ANY($1)")
+            .bind(ids)
+            .fetch_all(conn)
+            .await?;
+    Ok(rows.into_iter().collect())
+}
+
 /// Reference tables readable by all staff roles.
 ///
 /// (`public name`, `table`, `label expression`, `hint expression`). Scoped tables
@@ -66,6 +81,12 @@ const REFERENCES: &[(&str, &str, &str, &str)] = &[
     (
         "periods",
         "m_academic.edu_academic_periods",
+        "name",
+        "starts_on",
+    ),
+    (
+        "academic-years",
+        "m_academic.edu_academic_years",
         "name",
         "starts_on",
     ),
@@ -330,6 +351,27 @@ pub async fn current_academic_year(
     .bind(scope_type)
     .bind(scope_id)
     .fetch_optional(pool)
+    .await?)
+}
+
+/// First day of an academic year this workspace may use, with its name.
+pub async fn academic_year(
+    conn: &mut sqlx::PgConnection,
+    auth: &AuthContext,
+    id: Uuid,
+) -> Result<Option<(String, chrono::NaiveDate)>, AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    Ok(sqlx::query_as(&format!(
+        "SELECT name, starts_on FROM (
+             SELECT * FROM m_academic.edu_academic_years WHERE {}
+         ) y WHERE id = $4",
+        crate::foundation_basic::INHERITED_SCOPE_FILTER
+    ))
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(auth.foundation_id)
+    .bind(id)
+    .fetch_optional(conn)
     .await?)
 }
 

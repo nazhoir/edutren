@@ -173,7 +173,7 @@ mencatat audit domain (sebelum/sesudah status). Notifikasi (target): pegawai - s
 | Prasyarat (informasi, tidak ditegakkan) | `employees`, `attendance`, `time_off`, `expenses` |
 | Peran terkait | — |
 | UI web generik `/modules/payroll` | ya |
-| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/app/panels/SmartDetailPanel.svelte` |
+| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/app/panels/SmartDetailPanel.svelte`, `frontend/apps/web/src/lib/modules/hr/screens/PayslipDialog.svelte` |
 | Jumlah endpoint / tabel | 13 / 4 |
 
 ### A.2 Endpoint

@@ -36,8 +36,8 @@ Modul ini adalah **facet**: tabel dan handler tetap di modul induk `academic` (s
 | F-02 | Kartu rapor | Rapor per siswa per periode. | Ada |
 | F-03 | Dispensasi | Pengecualian syarat rapor per siswa. | Ada |
 | F-04 | Rapor di portal | Siswa/wali melihat dan mencetak rapor terbit. | Ada |
-| F-05 | Kokurikuler | Capaian per siswa, tema, dan dimensi; diisi satu per satu atau sekelas (**Isi per kelas**). | Ada |
-| F-06 | Nilai ekstrakurikuler | Satu nilai per siswa, kegiatan, dan semester; diisi satu per satu atau sekelas, juga dari layar Ekstrakurikuler. | Ada |
+| F-05 | Kokurikuler | Capaian per siswa, tema, dan dimensi; diisi koordinator kokurikuler rombel (dipilih di Akademik > Rombel), satu per satu atau sekelas (**Isi kokurikuler**). Admin hanya melihat (K-107). | Ada |
+| F-06 | Nilai ekstrakurikuler | Satu nilai per siswa, kegiatan, dan semester; diisi pembina untuk peserta ekskulnya, satu per satu atau sekaligus (**Isi nilai ekskul**), juga dari layar Ekstrakurikuler (K-107). | Ada |
 
 ## 4. Entitas dan Relasi
 
@@ -72,7 +72,7 @@ Modul ini adalah **facet**: tabel dan handler tetap di modul induk `academic` (s
 | FM-05 kokurikuler | `POST /academic/cocurricular`, `PATCH /academic/cocurricular/{id}` | `student_id` (wajib), `period_id` (wajib), `theme` (wajib), `dimension` (wajib), `level` (wajib: `BB`, `MB`, `BSH`, `SB`), `note` | `STUDENT_NOT_FOUND`, `REFERENCE_NOT_FOUND`, `DUPLICATE_VALUE`, `VALUE_REQUIRED` | Ada |
 | FM-06 kokurikuler sekelas | `POST /academic/cocurricular/sheet` | `study_group_id`, `theme`, `dimension`, `marks[]` (`student_id`, `mark`, `note`) | `SHEET_SIZE_INVALID`, `SHEET_STUDENT_UNKNOWN`, `SHEET_STUDENT_TWICE`, `VALUE_UNKNOWN` | Ada |
 | FM-07 nilai ekskul | `POST /academic/extracurricular-grades`, `PATCH /academic/extracurricular-grades/{id}` | `student_id` (wajib), `period_id` (wajib), `extracurricular_id` (wajib), `predicate` (wajib), `note` | seperti FM-05 | Ada |
-| FM-08 nilai ekskul sekelas | `POST /academic/extracurricular-grades/sheet` | `study_group_id`, `extracurricular_id`, `marks[]` | seperti FM-06 | Ada |
+| FM-08 nilai ekskul per peserta | `POST /academic/extracurricular-grades/sheet` | `period_id`, `extracurricular_id`, `marks[]` | seperti FM-06 | Ada |
 
 ## 7. Tombol dan Aksi
 
@@ -94,17 +94,18 @@ Modul ini adalah **facet**: tabel dan handler tetap di modul induk `academic` (s
 | A-10 | portal report cards | terautentikasi (portal, data milik sendiri) | `GET /portal/academic/report-cards` | Ada (API) |
 | A-11 | Kokurikuler: daftar, detail, tema yang pernah dipakai | `TeachingRead` | `GET /academic/cocurricular`, `GET /academic/cocurricular/{id}`, `GET /academic/cocurricular/themes` | Ada |
 | A-12 | Kokurikuler: tambah, ubah, hapus | `TeachingWrite` | `POST /academic/cocurricular`, `PATCH /academic/cocurricular/{id}`, `DELETE /academic/cocurricular/{id}` | Ada |
-| A-13 | Kokurikuler: **Isi per kelas** | `TeachingRead` / `TeachingWrite` | `GET /academic/cocurricular/sheet`, `POST /academic/cocurricular/sheet` | Ada |
+| A-13 | Kokurikuler: **Isi kokurikuler** | `TeachingRead` / `TeachingWrite` | `GET /academic/cocurricular/sheet`, `POST /academic/cocurricular/sheet` | Ada |
+| A-13a | Kokurikuler: rombel yang saya koordinatori | `TeachingRead` | `GET /academic/cocurricular/classes` | Ada |
 | A-14 | Nilai ekskul: daftar, detail | `TeachingRead` | `GET /academic/extracurricular-grades`, `GET /academic/extracurricular-grades/{id}` | Ada |
 | A-15 | Nilai ekskul: tambah, ubah, hapus | `TeachingWrite` | `POST /academic/extracurricular-grades`, `PATCH /academic/extracurricular-grades/{id}`, `DELETE /academic/extracurricular-grades/{id}` | Ada |
-| A-16 | Nilai ekskul: **Isi per kelas** | `TeachingRead` / `TeachingWrite` | `GET /academic/extracurricular-grades/sheet`, `POST /academic/extracurricular-grades/sheet` | Ada |
+| A-16 | Nilai ekskul: **Isi nilai ekskul** | `TeachingRead` / `TeachingWrite` | `GET /academic/extracurricular-grades/sheet`, `POST /academic/extracurricular-grades/sheet` | Ada |
 
 ## 8. Operasi Massal
 
 | ID | Operasi | Ketentuan | Status |
 |---|---|---|---|
 | B-01 | Terbitkan rapor satu rombel | Siswa bernilai langsung terpilih; rapor yang belum ada dibuat, yang sudah terbit tidak berubah. | Ada |
-| B-02 | Kokurikuler dan nilai ekskul sekelas | Semua siswa rombel di satu layar. Hanya baris yang berubah yang dikirim; baris yang dikosongkan dihapus. Satu simpan, satu transaksi. | Ada |
+| B-02 | Kokurikuler dan nilai ekskul sekelas | Semua siswa rombel (kokurikuler) atau peserta (ekskul) di satu layar. Hanya baris yang berubah yang dikirim; baris yang dikosongkan dihapus. Satu simpan, satu transaksi. | Ada |
 
 ## 9. Matriks CRUD
 
@@ -127,6 +128,7 @@ Periode rapor: `DRAFT → ACTIVE → COMPLETED`. Kartu rapor: `DRAFT ⇄ PUBLISH
 |---|---|---|---|
 | R-01 | Rapor hanya terlihat di portal setelah terbit. | `portal_report_cards` memfilter `status = 'PUBLISHED'` (diperbaiki di PR 63 modul; sebelumnya draf ikut tampil) | Ada |
 | R-02 | Satu capaian per siswa, semester, tema, dan dimensi; satu nilai per siswa, semester, dan kegiatan. | indeks unik (migrasi `…139_staff_records_once`), `DUPLICATE_VALUE` | Ada |
+| R-04 | Kokurikuler hanya diisi koordinator rombel; nilai ekskul hanya diisi pembinanya, untuk peserta. | `COCURRICULAR_COORDINATOR_MISSING`, `NOT_COCURRICULAR_COORDINATOR`, `NOT_EXTRACURRICULAR_COACH`, `EXTRACURRICULAR_NOT_MEMBER` | Ada |
 | R-03 | Semester pada lembar kelas mengikuti semester rombel. | dibaca server dari rombel | Ada |
 
 ## 12. Hak Akses
@@ -165,7 +167,7 @@ Mengambil nilai dari `academic`. Audit gateway mencatat setiap endpoint tulis.
 | Peran terkait | — |
 | UI web generik `/modules/report_cards` | ya |
 | Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/app/data/DynamicModuleView.svelte`, `frontend/apps/web/src/lib/modules/education/report-cards/ReportCardPanel.svelte`, `frontend/apps/web/src/lib/modules/education/screens/SubjectCatalog.svelte`, `frontend/apps/web/src/lib/modules/education/screens/academic/ClassMembers.svelte`, `frontend/apps/web/src/lib/modules/education/screens/marks/CocurricularSheet.svelte`, `frontend/apps/web/src/lib/modules/education/screens/marks/ExtracurricularSheet.svelte`, `frontend/apps/web/src/lib/modules/education/screens/timetable/BellTimes.svelte`, `frontend/apps/web/src/lib/modules/education/screens/timetable/EntryDialog.svelte`, `frontend/apps/web/src/lib/modules/education/screens/timetable/GroupRoster.svelte`, `frontend/apps/web/src/lib/modules/education/screens/timetable/TeachingHours.svelte`, `frontend/apps/web/src/lib/modules/education/screens/timetable/TimetableScreen.svelte`, `frontend/apps/web/src/lib/modules/education/screens/timetable/WeekBoard.svelte`, `frontend/apps/web/src/routes/reports/+page.svelte` |
-| Jumlah endpoint / tabel | 30 / 0 |
+| Jumlah endpoint / tabel | 31 / 0 |
 
 ### A.2 Endpoint
 
@@ -186,6 +188,7 @@ Mengambil nilai dari `academic`. Audit gateway mencatat setiap endpoint tulis.
 | GET | `/academic/cocurricular/{id}` | `show_cocurricular` | staff | TeachingRead | path:Uuid | `Value` | — | — |
 | PATCH | `/academic/cocurricular/{id}` | `update_cocurricular` | staff | TeachingWrite | CocurricularRequest | `Value` | gateway | — |
 | DELETE | `/academic/cocurricular/{id}` | `delete_cocurricular` | staff | TeachingWrite | path:Uuid | `Value` | gateway | — |
+| GET | `/academic/cocurricular/classes` | `list_coordinated_classes` | staff | TeachingRead | — | daftar `CoordinatedClass` | — | — |
 | GET | `/academic/cocurricular/themes` | `list_cocurricular_themes` | staff | TeachingRead | — | daftar `String` | — | — |
 | GET | `/academic/cocurricular/sheet` | `show_cocurricular_sheet` | staff | TeachingRead | CocurricularSheetQuery | `Sheet` | — | — |
 | POST | `/academic/cocurricular/sheet` | `save_cocurricular_sheet` | staff | TeachingWrite | CocurricularSheetRequest | `Sheet` | domain + gateway | — |
@@ -318,8 +321,8 @@ _Struktur tidak ditemukan di crate (tipe bersama atau alias)._
 
 | Field | Tipe Rust | Wajib | Keterangan |
 |---|---|---|---|
-| `study_group_id` | `Uuid` | ya | — |
 | `extracurricular_id` | `Uuid` | ya | — |
+| `period_id` | `Option<Uuid>` | tidak | — |
 | `marks` | `Vec<Mark>` | ya | — |
 
 **`ClassCardsQuery`** — dipakai `GET /academic/report-cards/class`
@@ -346,6 +349,7 @@ _Struktur tidak ditemukan di crate (tipe bersama atau alias)._
 
 - **`ReportCardRow`**: `id`, `period_id`, `student_id`, `template_id`, `payload`, `status`, `published_at`?, `created_at`
 - **`ReportPeriodRow`**: `id`, `name`, `report_type`, `period_id`, `period_name`, `semester`, `study_group_id`?, `study_group_name`?, `fill_starts_on`, `fill_ends_on`, `status`, `note`?, `created_at`, `updated_at`
+- **`CoordinatedClass`**: `id`, `name`, `period_name`, `current_period`
 - **`ClassCards`**: `class_name`, `principal_name`?, `students`
 
 ### A.5 Tabel dan kolom
@@ -365,6 +369,7 @@ _Tidak ada FK._
 | `ACADEMIC_DATE_INVALID` | FR-EDU-04 | {field} harus berformat YYYY-MM-DD. | PATCH /academic/report-periods/{id}; POST /academic/report-cards/{id}/dispensations; POST /academic/report-periods |
 | `ACADEMIC_DISPENSATION_DUPLICATE` | FR-EDU-06 | Dispensasi untuk rapor ini sudah ada. | POST /academic/report-cards/{id}/dispensations |
 | `ACADEMIC_DISPENSATION_REASON_INVALID` | FR-EDU-06 | Alasan dispensasi wajib diisi, maksimal 200 karakter. | POST /academic/report-cards/{id}/dispensations |
+| `ACADEMIC_GROUP_NOT_FOUND` | — | Rombel tidak ditemukan. | POST /academic/cocurricular/sheet |
 | `ACADEMIC_PAYLOAD_INVALID` | FR-EDU-06 | payload harus berupa objek JSON. | POST /academic/report-cards |
 | `ACADEMIC_REFERENCE_NOT_FOUND` | — | {field} tidak ditemukan pada ruang kerja ini. | PATCH /academic/report-periods/{id}; POST /academic/report-cards; POST /academic/report-periods |
 | `ACADEMIC_REPORT_DUPLICATE` | FR-EDU-06 | Nama rapor sudah ada pada ruang kerja ini. | PATCH /academic/report-periods/{id}; POST /academic/report-periods |
@@ -372,7 +377,9 @@ _Tidak ada FK._
 | `ACADEMIC_REPORT_NOTE_INVALID` | FR-EDU-06 | Keterangan maksimal 500 karakter. | PATCH /academic/report-periods/{id} |
 | `ACADEMIC_REPORT_PERIOD_NOT_FOUND` | — | Rapor tidak ditemukan pada ruang kerja ini. | DELETE /academic/report-periods/{id}; GET /academic/report-periods/{id}; GET /academic/report-periods/{id}/pdf; PATCH /academic/report-periods/{id}; POST /academic/report-periods |
 | `ACADEMIC_REPORT_RANGE_INVALID` | FR-EDU-06 | Tanggal penutupan tidak boleh sebelum tanggal mulai pengisian. | PATCH /academic/report-periods/{id}; POST /academic/report-periods |
-| `REFERENCE_NOT_FOUND` | — | Ekskul ini tidak ditemukan pada ruang kerja ini. | GET /academic/extracurricular-grades/sheet; POST /academic/extracurricular-grades/sheet |
+| `COCURRICULAR_CLASS_MISSING` | — | Siswa ini belum masuk rombel pada semester tersebut. | DELETE /academic/cocurricular/{id}; PATCH /academic/cocurricular/{id}; POST /academic/cocurricular |
+| `COCURRICULAR_COORDINATOR_MISSING` | FR-EDU-09 | Rombel {class_name} belum punya koordinator kokurikuler. Pilih koordinatornya di Akademik > Rombel. | DELETE /academic/cocurricular/{id}; PATCH /academic/cocurricular/{id}; POST /academic/cocurricular; POST /academic/cocurricular/sheet |
+| `NOT_COCURRICULAR_COORDINATOR` | FR-EDU-09 | Nilai kokurikuler rombel {class_name} hanya diisi oleh koordinatornya. | DELETE /academic/cocurricular/{id}; PATCH /academic/cocurricular/{id}; POST /academic/cocurricular; POST /academic/cocurricular/sheet |
 | `REPORT_STUDENTS_REQUIRED` | — | Pilih minimal satu siswa. | POST /academic/report-cards/publish |
 | `REPORT_STUDENT_NOT_IN_CLASS` | — | Ada siswa yang bukan anggota rombel ini. Muat ulang daftarnya. | POST /academic/report-cards/publish |
 | `SUBJECT_FIELD_TOO_LONG` | — | {label} paling banyak {max} karakter. | POST /academic/report-cards/publish |

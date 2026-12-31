@@ -289,6 +289,7 @@ const typedCode = (text: string) =>
 				{id}
 				table={ref ?? ""}
 				endpoint={field.endpoint}
+				emptyText={field.emptyText}
 				exclude={field.notOwn ? session.activeContext?.institution_id : null}
 				{value}
 				onChange={(v) => onChange(v)}

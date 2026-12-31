@@ -174,6 +174,7 @@ export const IMPLICIT_REFS: Record<string, string> = {
 	advisor_employee_id: "mod_employees",
 	counselor_employee_id: "mod_employees",
 	homeroom_employee_id: "mod_employees",
+	cocurricular_coordinator_id: "mod_employees",
 	wallet_id: "mod_wallets",
 	// References without a DB FK that clearly point at one table.
 	period_id: "edu_academic_periods",
@@ -332,6 +333,7 @@ export interface TypedField {
 	refBy?: RefBy;
 	/** List to pick from when it is narrower than the whole target table. */
 	endpoint?: string;
+	emptyText?: string;
 	notOwn?: boolean;
 	formOnly?: boolean;
 	placeholder?: string;

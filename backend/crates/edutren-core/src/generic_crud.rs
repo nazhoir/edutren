@@ -38,6 +38,8 @@ use crate::{
     middleware::{AuthContext, RouteAudience, authorize_module},
     permissions::{Permission, require_permission},
     rbac::{FeatureAction, check_feature_override},
+    registry::ScopeType,
+    row_references::{self, Writer},
     state::AppState,
     writable_columns::writable_columns,
 };
@@ -309,7 +311,8 @@ const CHILD_TABLES: &[(&str, &str, &str)] = &[
     ("mod_wallet_transactions", "wallet_id", "mod_wallets"),
 ];
 
-fn child_of(table: &str) -> Option<(&'static str, &'static str)> {
+/// FK column and parent table of a child table without scope columns.
+pub(crate) fn parent_of(table: &str) -> Option<(&'static str, &'static str)> {
     CHILD_TABLES
         .iter()
         .find(|(name, _, _)| *name == table)
@@ -328,7 +331,7 @@ async fn scope_condition(
     if has_scope_column(tx, table).await? {
         return Ok(format!("t.scope_type = {type_ph} AND t.scope_id = {id_ph}"));
     }
-    if let Some((fk, parent)) = child_of(table) {
+    if let Some((fk, parent)) = parent_of(table) {
         return Ok(format!(
             "EXISTS (SELECT 1 FROM m_{module}.{parent} p \
              WHERE p.id = t.{fk} AND p.scope_type = {type_ph} AND p.scope_id = {id_ph})"
@@ -347,7 +350,7 @@ async fn assert_parent_in_scope(
     scope_id: Uuid,
     required: bool,
 ) -> Result<(), AppError> {
-    let Some((fk, parent)) = child_of(table) else {
+    let Some((fk, parent)) = parent_of(table) else {
         return Ok(());
     };
     let Some(raw) = values.get(fk) else {
@@ -391,6 +394,26 @@ async fn assert_parent_in_scope(
                 issue: "Rujukan tidak ditemukan.".to_string(),
             }],
         ))
+    }
+}
+
+fn writer(auth: &AuthContext) -> Result<Writer, AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    Ok(Writer {
+        scope_type,
+        scope_id,
+        foundation_id: auth.foundation_id,
+        user_id: auth.user_id,
+    })
+}
+
+/// Workspace that owns the rows of a module. Wallets belong to the Foundation, because every
+/// institution below it uses the same ones (K-108).
+fn owner_scope(auth: &AuthContext, module: &str) -> Result<(ScopeType, Uuid), AppError> {
+    if module == "wallet" {
+        auth.shared_scope()
+    } else {
+        auth.active_module_scope()
     }
 }
 
@@ -490,6 +513,8 @@ const READ_ONLY_TABLES: &[(&str, &str)] = &[
     ("academic", "rpt_cocurricular"),
     ("academic", "rpt_dispensations"),
     ("academic", "rpt_extracurricular_grades"),
+    // Picked by the coach of the activity.
+    ("student_affairs", "saf_extracurricular_members"),
     ("evote", "saf_evote_voter_roll"),
     // K-64: GTK/student identities have validated module endpoints
     // (`PATCH /employees/{id}`, `/students/{id}`, `POST .../status`). The generic
@@ -620,7 +645,7 @@ pub(crate) async fn enforce_feature_override(
         return Ok(());
     };
     let key = feature_key(module, table);
-    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let (scope_type, scope_id) = owner_scope(auth, module)?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let verdict = check_feature_override(
         &mut tx,
@@ -716,10 +741,10 @@ async fn create_impl(
 ) -> Result<Value, AppError> {
     let table_name = creatable_table_of(module, table)?;
     let qualified = qualified_table(module, table_name);
-    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let (scope_type, scope_id) = owner_scope(auth, module)?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let scoped = has_scope_column(&mut tx, table_name).await?;
-    if !scoped && child_of(table_name).is_none() {
+    if !scoped && parent_of(table_name).is_none() {
         not_scoped_error(table_name)?;
     }
     if !scoped {
@@ -735,6 +760,7 @@ async fn create_impl(
         )
         .await?;
     }
+    row_references::ensure_visible(&mut tx, &qualified, writer(auth)?, &values, None).await?;
     let mut columns = vec!["id".to_string()];
     let mut placeholders = vec!["$1".to_string()];
     if scoped {
@@ -928,7 +954,7 @@ pub(crate) async fn scoped_page(
     only: &[(&'static str, Uuid)],
 ) -> Result<PaginatedResponse<Value>, AppError> {
     let qualified = qualified_table(module, table_name);
-    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let (scope_type, scope_id) = owner_scope(auth, module)?;
     let limit = query.clamped_limit();
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     // Base predicate: one workspace (through the scope columns or the parent), not archived.
@@ -1090,7 +1116,7 @@ async fn list_package_rows(
     query: &edutren_shared::ListQuery,
 ) -> Result<Vec<Value>, AppError> {
     let schema = format!("m_{module}");
-    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let (scope_type, scope_id) = owner_scope(auth, module)?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let columns: Vec<(String, String)> = sqlx::query_as(
         "SELECT column_name, data_type FROM information_schema.columns
@@ -1175,7 +1201,7 @@ async fn get_row_generic(
     enforce_feature_override(&state, &auth, &module, &table, FeatureAction::View).await?;
     let table_name = table_of(&module, &table)?;
     let qualified = qualified_table(&module, table_name);
-    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let (scope_type, scope_id) = owner_scope(&auth, &module)?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let row = if is_foundation_basic_table(&module, table_name) {
         // The lists of these tables include the Foundation's rows, so opening one works too.
@@ -1267,7 +1293,7 @@ async fn update_impl(
             "Tidak ada kolom yang dikirim untuk diubah.",
         ));
     }
-    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let (scope_type, scope_id) = owner_scope(auth, module)?;
 
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let types = column_types(&mut tx, table_name, &values).await?;
@@ -1299,6 +1325,8 @@ async fn update_impl(
         ));
     };
     ensure_not_final(&mut tx, module, table_name, id, &payload).await?;
+    row_references::ensure_visible(&mut tx, &qualified, writer(auth)?, &values, Some(&before))
+        .await?;
 
     let mut sql = {
         // Every value is sent as text and then cast to its column type.
@@ -1391,7 +1419,7 @@ async fn delete_impl(
 ) -> Result<(), AppError> {
     let table_name = writable_table_of(module, table)?;
     let qualified = qualified_table(module, table_name);
-    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let (scope_type, scope_id) = owner_scope(auth, module)?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let condition = scope_condition(&mut tx, module, table_name, "$2", "$3").await?;
     let before = fetch_row(
@@ -1592,6 +1620,22 @@ async fn stage_change(
     else {
         return Ok(None);
     };
+    // Checked before the change is held, so nobody approves a change that cannot apply.
+    if let Some(values) = payload.as_object() {
+        let qualified = qualified_table(module, table_name);
+        let condition = scope_condition(&mut tx, module, table_name, "$2", "$3").await?;
+        let before = fetch_row(
+            &mut tx,
+            &qualified,
+            entity_id,
+            scope_type.as_str(),
+            scope_id,
+            &condition,
+        )
+        .await?;
+        row_references::ensure_visible(&mut tx, &qualified, writer(auth)?, values, before.as_ref())
+            .await?;
+    }
 
     let request_id = Uuid::now_v7();
     let stage = action.to_string();

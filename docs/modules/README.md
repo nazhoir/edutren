@@ -57,7 +57,7 @@ Urutan: Modul Inti lalu Plugin, per kategori (sama dengan katalog aplikasi).
 | 9 | Koperasi & Unit Usaha | `cooperative` | Plugin | Keuangan | 8 | 3 | ya | [cooperative.md](./cooperative.md) |
 | 10 | Pembayaran Online | `payments` | Plugin | Keuangan | 2 | 0 | ya | [payments.md](./payments.md) |
 | 11 | Pengeluaran | `expenses` | Plugin | Keuangan | 4 | 1 | ya | [expenses.md](./expenses.md) |
-| 12 | Tabungan | `wallet` | Plugin | Keuangan | 15 | 5 | ya | [wallet.md](./wallet.md) |
+| 12 | Tabungan | `wallet` | Plugin | Keuangan | 19 | 5 | ya | [wallet.md](./wallet.md) |
 | 13 | ZISWAF & Donasi | `ziswaf` | Plugin | Keuangan | 8 | 3 | ya | [ziswaf.md](./ziswaf.md) |
 | 14 | Anjungan Mandiri | `kiosk` | Plugin | Operasional | 5 | 1 | ya | [kiosk.md](./kiosk.md) |
 | 15 | Antar Jemput | `transport` | Plugin | Operasional | 9 | 4 | ya | [transport.md](./transport.md) |
@@ -87,14 +87,14 @@ Urutan: Modul Inti lalu Plugin, per kategori (sama dengan katalog aplikasi).
 | 39 | Industri/DU-DI | `industry` | Plugin | Pendidikan | 10 | 4 | ya | [industry.md](./industry.md) |
 | 40 | Jadwal Pelajaran | `timetable` | Plugin | Pendidikan | 15 | 0 | ya | [timetable.md](./timetable.md) |
 | 41 | Kesehatan Santri | `health` | Plugin | Pendidikan | 2 | 0 | ya | [health.md](./health.md) |
-| 42 | Kesiswaan | `student_affairs` | Plugin | Pendidikan | 4 | 2 | ya | [student_affairs.md](./student_affairs.md) |
+| 42 | Kesiswaan | `student_affairs` | Plugin | Pendidikan | 7 | 3 | ya | [student_affairs.md](./student_affairs.md) |
 | 43 | Kursus/LKP | `courses` | Plugin | Pendidikan | 24 | 10 | ya | [courses.md](./courses.md) |
 | 44 | Modul Ajar & AI | `teaching_modules` | Plugin | Pendidikan | 7 | 1 | ya | [teaching_modules.md](./teaching_modules.md) |
-| 45 | PPDB & PMB Online | `admissions` | Plugin | Pendidikan | 7 | 0 | ya | [admissions.md](./admissions.md) |
+| 45 | PPDB & PMB Online | `admissions` | Plugin | Pendidikan | 8 | 0 | ya | [admissions.md](./admissions.md) |
 | 46 | Perizinan & Kunjungan | `permits` | Plugin | Pendidikan | 7 | 0 | ya | [permits.md](./permits.md) |
 | 47 | Poin Pelanggaran & Pengasuhan | `discipline` | Plugin | Pendidikan | 7 | 2 | ya | [discipline.md](./discipline.md) |
 | 48 | Presensi | `attendance` | Plugin | Pendidikan | 7 | 1 | ya | [attendance.md](./attendance.md) |
-| 49 | Rapor | `report_cards` | Plugin | Pendidikan | 30 | 0 | ya | [report_cards.md](./report_cards.md) |
+| 49 | Rapor | `report_cards` | Plugin | Pendidikan | 31 | 0 | ya | [report_cards.md](./report_cards.md) |
 | 50 | Tahfidz & Hafalan | `tahfidz` | Plugin | Pendidikan | 17 | 0 | ya | [tahfidz.md](./tahfidz.md) |
 | 51 | BKD Dosen | `lecturer_workload` | Plugin | Perguruan Tinggi | 2 | 0 | ya | [lecturer_workload.md](./lecturer_workload.md) |
 | 52 | Konektor Neo Feeder | `pddikti_connector` | Plugin | Perguruan Tinggi | 9 | 3 | ya | [pddikti_connector.md](./pddikti_connector.md) |

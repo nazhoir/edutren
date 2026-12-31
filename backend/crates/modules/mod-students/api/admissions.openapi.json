@@ -202,6 +202,36 @@
         ]
       }
     },
+    "/api/v1/students/ppdb-waves/public-page": {
+      "get": {
+        "operationId": "get_admissions_show_public_page",
+        "summary": "show public page",
+        "tags": [
+          "admissions"
+        ],
+        "x-edutren-module": "admissions",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "admissions.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/students/ppdb-waves/{id}/status": {
       "post": {
         "operationId": "post_admissions_set_wave_status",

@@ -127,6 +127,9 @@ export interface ManagedUser {
 	is_portal?: boolean;
 	/** Provider the account signs in with when it has no password here. */
 	sso_provider?: "GOOGLE" | "MICROSOFT" | "EDUTREN" | null;
+	/** The person whose records the account sees as its own; `null` until linked. */
+	person_id?: string | null;
+	person_name?: string | null;
 }
 
 export interface RoleSpec {
@@ -516,6 +519,8 @@ export interface AdmissionWave {
 	id: string;
 	name: string;
 	track: string;
+	/** Academic year the applicant enters. */
+	academic_year: string | null;
 	closes_on: string;
 	form_fee_minor: number;
 }
@@ -538,6 +543,7 @@ export interface OwnApplication extends ApplicationInput {
 	id: string;
 	registration_number: string;
 	wave_name: string;
+	academic_year: string | null;
 	full_name: string;
 	status: string;
 	created_at: string;

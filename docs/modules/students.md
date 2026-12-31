@@ -319,7 +319,7 @@ Siswa non-aktif tidak muncul di pemilih siswa modul lain (tagihan baru, presensi
 | Prasyarat (informasi, tidak ditegakkan) | — |
 | Peran terkait | `OPERATOR` (Operator Data), `STUDENT` (Siswa (portal)), `GUARDIAN` (Wali (portal)), `PPDB_APPLICANT` (Calon Peserta Didik) |
 | UI web generik `/modules/students` | ya |
-| Halaman/layar lain yang memanggil API | — |
+| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/modules/education/screens/AdmissionPage.svelte` |
 | Jumlah endpoint / tabel | 21 / 4 |
 
 ### A.2 Endpoint
@@ -524,6 +524,7 @@ Unik: `UNIQUE (scope_id, registration_number)`
 | `status` | `VARCHAR(20)` | ya | 'DRAFT' | `DRAFT`, `OPEN`, `CLOSED` | — |
 | `created_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
 | `updated_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
+| `academic_year_id` | `UUID` | tidak | — | — | `edu_academic_years` |
 
 **`stu_transfers`** — migrasi `20261210000032_students_ppdb_transfers.sql`; RLS: ya
 
@@ -559,6 +560,7 @@ Unik: `UNIQUE (scope_id, registration_number)`
 | `ppdb_applications.wave_id` | `ppdb_waves` | `students` | tidak |
 | `ppdb_applications.applicant_user_id` | `core_users` | `core` | tidak |
 | `ppdb_applications.enrolled_student_id` | `mod_students` | `students` | tidak |
+| `ppdb_waves.academic_year_id` | `edu_academic_years` | `academic` | ya |
 | `stu_transfers.student_id` | `mod_students` | `students` | tidak |
 | `stu_transfers.from_unit_id` | `core_institutions` | `core` | tidak |
 | `stu_transfers.to_unit_id` | `core_institutions` | `core` | tidak |
@@ -607,6 +609,7 @@ Unik: `UNIQUE (scope_id, registration_number)`
 | `crs_session_attendance.student_id` (modul `courses`) | `mod_students` | `students` | masuk |
 | `crs_placements.student_id` (modul `courses`) | `mod_students` | `students` | masuk |
 | `crs_ratings.student_id` (modul `courses`) | `mod_students` | `students` | masuk |
+| `saf_extracurricular_members.student_id` (modul `student_affairs`) | `mod_students` | `students` | masuk |
 
 ### A.7 Kode galat
 

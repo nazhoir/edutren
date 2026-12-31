@@ -33,7 +33,7 @@ const ICON: Record<string, string> = {
 	"/verify": "shield-check",
 };
 const links = $derived(
-	publicNav(site.public_modules).filter((item) => item.href !== "/"),
+	publicNav(site.public_modules, site.admission_available).filter((item) => item.href !== "/"),
 );
 const date = (value: string | null) => (value ? dateLongId(value) : null);
 </script>
@@ -46,7 +46,7 @@ const date = (value: string | null) => (value ? dateLongId(value) : null);
 	<div class="mx-auto max-w-6xl px-4 py-12 sm:py-16">
 		<p class="text-sm font-semibold text-teal-800">Selamat datang</p>
 		<h1 class="mt-2 max-w-3xl text-3xl font-semibold tracking-tight text-slate-900 sm:text-4xl">{name}</h1>
-		{#if site.admission_institution_id}
+		{#if site.admission_available}
 			<div class="mt-6 flex flex-wrap gap-3">
 				<a href="/admission" class="inline-flex items-center gap-1.5 rounded-md bg-teal-700 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800">
 					<Icon name="user-plus" size={16} /> Pendaftaran peserta didik baru

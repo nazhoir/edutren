@@ -109,6 +109,15 @@ impl AuthContext {
         self.institution_id.is_some() && self.foundation_id.is_some()
     }
 
+    /// Owner of records every institution of a Foundation uses together, such as wallets: the
+    /// Foundation when there is one, else the institution itself.
+    pub fn shared_scope(&self) -> Result<(ScopeType, Uuid), AppError> {
+        match self.foundation_id {
+            Some(fid) => Ok((ScopeType::Foundation, fid)),
+            None => self.active_module_scope(),
+        }
+    }
+
     pub fn active_module_scope(&self) -> Result<(ScopeType, Uuid), AppError> {
         if let Some(iid) = self.institution_id {
             return Ok((ScopeType::Institution, iid));

@@ -118,7 +118,7 @@ Facet ini dibuat ulang di PR 63 modul: versi awal memakai tabel kartu sendiri (`
 | Prasyarat (informasi, tidak ditegakkan) | `wallet` |
 | Peran terkait | — |
 | UI web generik `/modules/cashless_card` | ya |
-| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/modules/finance/screens/WalletCounter.svelte`, `frontend/apps/web/src/lib/modules/operations/screens/PosCashier.svelte` |
+| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/modules/finance/screens/WalletCounter.svelte`, `frontend/apps/web/src/lib/modules/finance/screens/WalletRecap.svelte`, `frontend/apps/web/src/lib/modules/operations/screens/PosCashier.svelte` |
 | Jumlah endpoint / tabel | 2 / 0 |
 
 ### A.2 Endpoint
@@ -144,7 +144,7 @@ Facet ini dibuat ulang di PR 63 modul: versi awal memakai tabel kartu sendiri (`
 
 ### A.4 DTO response
 
-- **`WalletRow`**: `id`, `person_id`, `person_name`?, `person_type`, `balance_minor`, `card_uid`?, `status`, `created_at`, `daily_limit_minor`, `spent_today_minor`
+- **`WalletRow`**: `id`, `person_id`, `person_name`?, `person_type`, `institution_name`?, `balance_minor`, `card_uid`?, `status`, `created_at`, `daily_limit_minor`, `spent_today_minor`
 
 ### A.5 Tabel dan kolom
 

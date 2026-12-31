@@ -185,6 +185,7 @@ export const TARGET_TABLES: Record<string, TableDef & { target?: boolean }> = {
 				...req,
 				enum: ["DOMISILI", "PRESTASI", "AFIRMASI", "MUTASI", "REGULER"],
 			}),
+			c("academic_year_id", "uuid", { ref: "edu_academic_years" }),
 			c("opens_on", "date", req),
 			c("closes_on", "date", req),
 			c("quota", "int", req),

@@ -67,6 +67,10 @@
     "migrations_dir": "../../migrations",
     "tables": [
       {
+        "name": "saf_extracurricular_members",
+        "pii": "personal"
+      },
+      {
         "name": "saf_extracurriculars",
         "pii": "personal"
       },
@@ -95,6 +99,14 @@
     {
       "key": "student_affairs.read",
       "description": "Membaca data akademik modul."
+    },
+    {
+      "key": "student_affairs.teaching_read",
+      "description": "Membaca nilai, hasil belajar, dan jawaban ujian."
+    },
+    {
+      "key": "student_affairs.teaching_write",
+      "description": "Mengisi nilai, hasil belajar, dan soal ujian."
     },
     {
       "key": "student_affairs.write",

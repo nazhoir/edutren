@@ -94,6 +94,54 @@ pub async fn public_modules(
         .collect())
 }
 
+/// The workspace a guest sees at `host`: the one its domain belongs to, or the only workspace of
+/// the installation when the address is not bound to any domain (K-67).
+pub async fn guest_workspace(
+    state: &AppState,
+    host: &str,
+) -> Result<Option<PublicTenant>, AppError> {
+    let host = crate::domains::normalize_host(host);
+    if !host.is_empty()
+        && host.len() <= 253
+        && let Some(tenant) = tenant_of_host(state, &host).await?
+    {
+        return Ok(Some(tenant));
+    }
+    let mut tx = crate::db::begin_system_tx(&state.pool).await?;
+    let sole = crate::branding::sole_workspace(&mut tx).await?;
+    tx.commit().await?;
+    Ok(sole.map(|(scope_type, scope_id)| PublicTenant {
+        scope_type,
+        scope_id,
+    }))
+}
+
+/// Institutions that take applications at `host` (id, code, name): those with the student module.
+pub async fn admission_institutions(
+    state: &AppState,
+    host: &str,
+) -> Result<Vec<(Uuid, String, String)>, AppError> {
+    let Some(tenant) = guest_workspace(state, host).await? else {
+        return Ok(Vec::new());
+    };
+    let mut tx = crate::db::begin_system_tx(&state.pool).await?;
+    let rows = sqlx::query_as(
+        "SELECT i.id, i.code, i.name FROM core_institutions i
+         JOIN core_workspace_modules m
+           ON m.scope_type = 'INSTITUTION' AND m.scope_id = i.id
+          AND m.module_code = 'students' AND m.is_enabled
+         WHERE i.deleted_at IS NULL
+           AND (($1 = 'INSTITUTION' AND i.id = $2) OR ($1 = 'FOUNDATION' AND i.foundation_id = $2))
+         ORDER BY i.name, i.id LIMIT 200",
+    )
+    .bind(tenant.scope_type.as_str())
+    .bind(tenant.scope_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(rows)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

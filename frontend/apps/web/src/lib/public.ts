@@ -1,3 +1,5 @@
+import type { AdmissionWave } from "@edutren/api-client";
+
 export interface PublicBlock {
 	block_type: string;
 	content: Record<string, unknown>;
@@ -70,6 +72,8 @@ export interface HostSite {
 	public_modules: string[];
 	/** Target institution for PPDB/PMB registration; null when not open. */
 	admission_institution_id: string | null;
+	/** Someone takes applications at this address, so `/admission` exists. */
+	admission_available: boolean;
 	brand: HostBrand | null;
 }
 
@@ -105,8 +109,17 @@ export const EMPTY_HOST_SITE: HostSite = {
 	workspace_name: null,
 	public_modules: [],
 	admission_institution_id: null,
+	admission_available: false,
 	brand: null,
 };
+
+/** An institution that takes applications online, with the waves open today. */
+export interface AdmissionInstitution {
+	id: string;
+	code: string;
+	name: string;
+	waves: AdmissionWave[];
+}
 
 export interface VerifyResult {
 	id: string;

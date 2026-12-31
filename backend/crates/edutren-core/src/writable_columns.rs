@@ -937,6 +937,7 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
     (
         "edu_study_groups",
         &[
+            "cocurricular_coordinator_id",
             "curriculum_id",
             "grade_level_id",
             "group_type",
@@ -1974,7 +1975,13 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
     ),
     (
         "mod_wallet_transactions",
-        &["actor_user_id", "reference", "tx_type", "wallet_id"],
+        &[
+            "actor_user_id",
+            "institution_id",
+            "reference",
+            "tx_type",
+            "wallet_id",
+        ],
     ),
     (
         "mod_wallets",
@@ -2124,6 +2131,7 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
     (
         "ppdb_waves",
         &[
+            "academic_year_id",
             "closes_on",
             "form_fee_minor",
             "name",
@@ -2443,6 +2451,10 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
     (
         "saf_evote_voter_roll",
         &["election_id", "has_voted", "person_id", "student_id"],
+    ),
+    (
+        "saf_extracurricular_members",
+        &["extracurricular_id", "period_id", "student_id"],
     ),
     (
         "saf_extracurriculars",

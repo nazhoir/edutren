@@ -18,16 +18,27 @@ export const studentAffairs: ModuleUi = {
 			columns: ["name", "coach_employee_id", "schedule_note"],
 			search: ["name"],
 			...ACADEMIC,
-			fields: { coach_employee_id: { kind: "person", ref: "mod_employees" } },
+			description:
+				"Isi data ekstrakurikuler dan tentukan pembinanya. Pembina lalu memilih siswa yang ikut dan mengisi nilainya.",
+			fields: {
+				coach_employee_id: {
+					kind: "person",
+					ref: "mod_employees",
+					hint: "Pembina memilih peserta dan mengisi nilai lewat akunnya sendiri.",
+				},
+			},
 			children: [
+				{
+					table: "saf_extracurricular_members",
+					fk: "extracurricular_id",
+					label: "Peserta",
+					columns: ["student_id", "period_id"],
+				},
 				{
 					table: "rpt_extracurricular_grades",
 					fk: "extracurricular_id",
 					label: "Nilai peserta",
-					singular: "Nilai",
 					columns: ["student_id", "period_id", "predicate", "note"],
-					create: true,
-					edit: true,
 				},
 			],
 		},

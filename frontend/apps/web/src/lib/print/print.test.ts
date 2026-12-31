@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, test } from "bun:test";
 import {
 	defaultProfile,
@@ -85,4 +86,15 @@ describe("letter sanitizer", () => {
 	test("merge fields are escaped and unknown ones stay", () => {
 		expect(fillMergeFields("{{nama}} {{x}}", { nama: "<Ali>" })).toBe("&lt;Ali&gt; {{x}}");
 	});
+});
+
+test("lembar cetak hanya menyembunyikan halaman selama lembarnya ada", () => {
+	const source = readFileSync(
+		new URL("./PrintSheet.svelte", import.meta.url),
+		"utf8",
+	);
+	expect(source).toContain(
+		"body:has(> .edutren-print-root) > *:not(.edutren-print-root)",
+	);
+	expect(source).not.toContain("(body > *:not(.edutren-print-root))");
 });

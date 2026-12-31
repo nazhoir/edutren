@@ -134,7 +134,7 @@ erDiagram
 
 | Label | Field API | Input | Wajib | Validasi/aturan | Status |
 |---|---|---|---|---|---|
-| Kanal | `channel` | pilihan CASH/VA/QRIS/WALLET | ya | `INVALID_CHANNEL` | Ada (UI tanpa WALLET) |
+| Kanal | `channel` | pilihan CASH/VA/QRIS; dari dompet lewat Auto-debit tagihan di modul Dompet | ya | `INVALID_CHANNEL`, `PAY_FROM_WALLET` | Ada |
 | Jumlah | `amount_minor` | `MoneyInput`, default = sisa | ya | > 0 (`INVALID_PAYMENT`); ≤ sisa; tagihan tidak VOID/CREDITED (`INVOICE_NOT_PAYABLE`); belum lunas (`ALREADY_PAID`) | Ada |
 | Referensi | `reference` | teks (no. transaksi bank/QRIS) | wajib untuk VA/QRIS (target) | maks 120 | Ada (opsional) |
 
@@ -590,6 +590,7 @@ Unik: `UNIQUE (scope_id, invoice_number)`
 | `INVOICE_NOT_FOUND` | — | Tagihan tidak ditemukan. | GET /invoicing/{id}/ledger; GET /invoicing/{id}/receipts; GET /portal/invoicing/{id}/receipts; POST /invoicing; POST /invoicing/billing-items; POST /invoicing/{id}/credit-notes; POST /invoicing/{id}/pay; POST /invoicing/{id}/void |
 | `INVOICE_NOT_PAYABLE` | — | Tagihan yang dibatalkan atau dikreditkan tidak dapat dibayar. | POST /invoicing/{id}/pay |
 | `INVOICE_NOT_VOIDABLE` | BR-FIN-01 | Status tagihan ini tidak dapat dibatalkan. | POST /invoicing/{id}/void |
+| `PAY_FROM_WALLET` | — | Pembayaran dari dompet dilakukan di menu Dompet, aksi Auto-debit tagihan, supaya saldonya ikut terpotong. | POST /invoicing/{id}/pay |
 | `REASON_REQUIRED` | — | Alasan pembatalan wajib diisi. | POST /invoicing/{id}/credit-notes; POST /invoicing/{id}/void |
 | `RECEIPT_NOT_FOUND` | — | Kuitansi tidak ditemukan. | GET /invoicing/billing-items/{id}; GET /invoicing/receipts/{id}; GET /invoicing/{id}/ledger; GET /invoicing/{id}/receipts; GET /portal/invoicing/receipts/{id}; GET /portal/invoicing/{id}/receipts; POST /invoicing; POST /invoicing/billing-items; POST /invoicing/billing-items/{id}/status; POST /invoicing/{id}/credit-notes; POST /invoicing/{id}/pay; POST /invoicing/{id}/void; PUT /invoicing/billing-items/{id} |
 | `STUDENT_NOT_FOUND` | — | Siswa tidak ditemukan. | POST /invoicing; POST /invoicing/billing-items |

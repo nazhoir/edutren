@@ -652,6 +652,23 @@ export const EDUCATION_ACTIONS: Record<string, RowAction[]> = {
 	saf_extracurriculars: [
 		{
 			table: "saf_extracurriculars",
+			key: "members",
+			label: "Pilih peserta",
+			statusAction: false,
+			tone: "neutral",
+			statusColumn: "status",
+			permission: "TEACHING_WRITE",
+			allowed: (row) => row.coached_by_me === true,
+			request: {
+				method: "patch",
+				path: "/api/v1/student_affairs/extracurriculars/{id}/members",
+			},
+			writes: "saf_extracurricular_members",
+			dialog: () => import("./screens/academic/ExtracurricularMembers.svelte"),
+			fields: [],
+		},
+		{
+			table: "saf_extracurriculars",
 			key: "grades",
 			label: "Isi nilai",
 			statusAction: false,
@@ -662,6 +679,7 @@ export const EDUCATION_ACTIONS: Record<string, RowAction[]> = {
 				method: "post",
 				path: "/api/v1/academic/extracurricular-grades/sheet",
 			},
+			allowed: (row) => row.coached_by_me === true,
 			writes: "rpt_extracurricular_grades",
 			dialog: () => import("./screens/marks/ExtracurricularSheet.svelte"),
 			fields: [],

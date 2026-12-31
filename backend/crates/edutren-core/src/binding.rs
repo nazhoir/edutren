@@ -32,7 +32,7 @@ impl AuthContext {
             AppError::forbidden(
                 "PERSON_NOT_LINKED",
                 None,
-                "Akun belum terhubung ke data orang; hubungi admin lembaga.",
+                "Akun ini belum ditautkan ke data pegawai atau peserta didik. Minta admin lembaga menautkannya di menu Pengguna.",
             )
         })
     }
@@ -84,7 +84,7 @@ impl AuthContext {
             AppError::forbidden(
                 "EMPLOYEE_NOT_LINKED",
                 None,
-                "Akun ini belum terhubung ke data pegawai di lembaga ini. Hubungi admin lembaga.",
+                "Anda belum tercatat sebagai pegawai di lembaga ini. Minta admin lembaga menambahkannya di menu Pegawai.",
             )
         })
     }

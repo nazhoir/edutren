@@ -982,6 +982,14 @@ export class EdutrenClient {
 		);
 	}
 
+	/** Let an account see the attendance, leave, or grades of this person as its own. */
+	linkUserPerson(userId: string, personId: string) {
+		return this.request<{ person_id: string }>(
+			`/auth/users/${encodeURIComponent(userId)}/person`,
+			{ method: "PUT", body: JSON.stringify({ person_id: personId }) },
+		);
+	}
+
 	/** One-time link an admin hands over to someone who cannot open their email. */
 	createPasswordReset(userId: string) {
 		return this.request<{ reset_token: string; expires_at: string }>(

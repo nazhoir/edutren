@@ -1,5 +1,23 @@
 import type { ModuleUi } from "../types";
+import type { LimitOf } from "../../shared/core/types";
 import { STORE } from "./common";
+
+/** Only a withdrawal is held against what the member saved. */
+const MEMBER_SAVINGS: LimitOf = {
+	by: ["member_id", "saving_kind", "direction"],
+	read: async ({ member_id, saving_kind, direction }) => {
+		if (direction !== "OUT" || !member_id || !saving_kind) return null;
+		// Loaded when it is asked for: this file is read outside the browser too.
+		const { session } = await import("#lib");
+		const { savings_minor } = await session.client.api<{
+			savings_minor: Record<string, number>;
+		}>(`/api/v1/cooperative/members/${String(member_id)}/balance`);
+		return {
+			label: "Saldo simpanan",
+			minor: Number(savings_minor[String(saving_kind)] ?? 0),
+		};
+	},
+};
 
 export const cooperative: ModuleUi = {
 	code: "cooperative",
@@ -51,6 +69,7 @@ export const cooperative: ModuleUi = {
 			],
 			filters: ["saving_kind", "direction"],
 			...STORE,
+			fields: { amount_minor: { limit: MEMBER_SAVINGS } },
 			form: [
 				{
 					title: "Setor atau tarik",

@@ -525,7 +525,7 @@
           {
             "id": "nilai",
             "label": {
-              "id": "Nilai"
+              "id": "Daftar nilai"
             },
             "route": "/modules/academic/grades",
             "order": 26
@@ -2765,7 +2765,7 @@
           {
             "id": "asrama",
             "label": {
-              "id": "Asrama"
+              "id": "Data asrama"
             },
             "route": "/modules/boarding/dormitories",
             "order": 2
@@ -6172,15 +6172,6 @@
             "route": "/modules/id_cards/bulk-print",
             "order": 3,
             "permission": "id_cards.read"
-          },
-          {
-            "id": "templat",
-            "label": {
-              "id": "Templat"
-            },
-            "route": "/modules/id_cards/templates",
-            "order": 4,
-            "permission": "id_cards.read"
           }
         ],
         "pages": [
@@ -6203,13 +6194,6 @@
             "type": "list",
             "route": "/modules/id_cards/bulk-print",
             "entity": "mod_id_cards",
-            "permission": "id_cards.read"
-          },
-          {
-            "id": "templat",
-            "type": "list",
-            "route": "/modules/id_cards/templates",
-            "entity": "mod_id_card_templates",
             "permission": "id_cards.read"
           }
         ]
@@ -7131,7 +7115,7 @@
           {
             "id": "naskah",
             "label": {
-              "id": "Naskah"
+              "id": "Daftar naskah"
             },
             "route": "/modules/journal/submissions",
             "order": 2,
@@ -9019,7 +9003,7 @@
           {
             "id": "job",
             "label": {
-              "id": "Job sinkron"
+              "id": "Riwayat sinkronisasi"
             },
             "route": "/modules/pddikti_connector/jobs",
             "order": 2,
@@ -10076,7 +10060,7 @@
           {
             "id": "pipeline",
             "label": {
-              "id": "Pipeline"
+              "id": "Papan pelamar"
             },
             "route": "/modules/recruitment/pipeline",
             "order": 1,
@@ -10085,7 +10069,7 @@
           {
             "id": "pelamar",
             "label": {
-              "id": "Pelamar"
+              "id": "Daftar pelamar"
             },
             "route": "/modules/recruitment/applicants",
             "order": 2,
@@ -10924,7 +10908,7 @@
           {
             "id": "mutasi",
             "label": {
-              "id": "Daftar mutasi"
+              "id": "Riwayat mutasi"
             },
             "route": "/modules/students/transfers",
             "order": 5

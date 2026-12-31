@@ -1194,6 +1194,18 @@ Prinsip pemilihan, berurutan:
   5. Foto atau dokumen identitas yang diganti, dihapus, atau milik orang yang datanya dianonimkan ikut dihapus berkasnya.
 - **Rujukan**: [1798716000](../tasks/1798716000_DATA_CONTOH_DAN_FOTO_PROFIL.md).
 
+### K-115 — Dompet di loket tagihan dan satu editor per berkas
+- **Status**: BERLAKU (2026-12-31). Permintaan pemilik.
+- **Isi**:
+  1. "Catat pembayaran" menerima dompet siswa, sendiri atau digabung dengan satu cara bayar lain (tunai, transfer, VA, QRIS). Saldo selalu terlihat, dan nominal di atas saldo ditolak di layar dan di server.
+  2. Bagian dompet dan bagian lain dicatat dalam satu transaksi sebagai dua kuitansi; bila salah satu gagal, keduanya batal.
+  3. Dompet di loket hanya terbuka dengan PIN pemiliknya atau mandat wali yang masih cukup. Semua pembayaran bermandat pada bulan berjalan ikut menghabiskan batas mandat.
+  4. Tagihan induk Yayasan tetap tidak dibayar dari dompet siswa.
+  5. Formulir yang nominalnya punya batas (saldo, sisa angsuran, sisa pinjaman, dana program) menampilkan batas itu dan menolak nominal di atasnya sebelum dikirim.
+  6. Isi sebuah templat hanya punya satu editor: kartu identitas di Desainer kartu, surat di Studio Surat. Ukuran kertas kartu dipilih di layar cetaknya. Daftar templat surat hanya mengatur nama, kategori, izin pengajuan, dan status.
+  7. PIN dompet yang salah dibalas 403, bukan 401. Aplikasi menanggapi 401 dengan memperbarui sesi lalu mengirim ulang.
+- **Rujukan**: [1798732800](../tasks/1798732800_BAYAR_DARI_DOMPET_DAN_SATU_EDITOR.md).
+
 ## Riwayat konsolidasi
 
 ### 2026-12-19 — F0.03

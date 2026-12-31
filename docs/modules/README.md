@@ -46,7 +46,7 @@ Urutan: Modul Inti lalu Plugin, per kategori (sama dengan katalog aplikasi).
 
 | # | Modul | Kode | Tier | Kategori | Endpoint | Tabel | UI web generik | Spesifikasi |
 |--:|---|---|---|---|--:|--:|---|---|
-| 1 | Tagihan | `invoicing` | Inti | Keuangan | 25 | 8 | ya | [invoicing.md](./invoicing.md) |
+| 1 | Tagihan | `invoicing` | Inti | Keuangan | 26 | 8 | ya | [invoicing.md](./invoicing.md) |
 | 2 | GTK | `employees` | Inti | SDM | 33 | 9 | ya | [employees.md](./employees.md) |
 | 3 | Persetujuan | `approvals` | Inti | Tata Kelola | 8 | 4 | ya | [approvals.md](./approvals.md) |
 | 4 | Data Siswa | `students` | Inti | Pendidikan | 24 | 4 | ya | [students.md](./students.md) |

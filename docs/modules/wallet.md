@@ -172,13 +172,13 @@ bila nominal di atas ambang (approval).
 
 | ID | Aturan | Penegakan | Status |
 |---|---|---|---|
-| R-09 | Tagihan dibayar dari dompet hanya lewat auto-debit, sehingga saldo selalu ikut terpotong; loket tagihan menolak kanal dompet. | `PAY_FROM_WALLET`, `BILL_OF_ANOTHER_PERSON` | Ada |
+| R-09 | Tagihan dibayar dari dompet lewat auto-debit atau dialog Catat pembayaran di modul Tagihan; keduanya memotong saldo pada transaksi yang sama. Di loket dompet dibuka dengan PIN atau mandat wali. | `INSUFFICIENT_BALANCE`, `WALLET_PIN_REQUIRED`, `BILL_OF_ANOTHER_PERSON` | Ada |
 | R-01 | Satu dompet per orang per jenis di seluruh Yayasan. | `WALLET_EXISTS` | Ada |
 | R-02 | Nominal positif; saldo tidak negatif. | `INVALID_AMOUNT`, `INSUFFICIENT_BALANCE`, CHECK `balance_minor >= 0` | Ada |
 | R-03 | Debit: dompet aktif, kartu belum dicabut, PIN benar bila wajib, batas harian. | `WALLET_FROZEN`, `CARD_REVOKED` (BR-CARD-01), `INVALID_PIN`, `WALLET_PIN_LOCKED`, `DAILY_LIMIT_EXCEEDED` | Ada |
 | R-04 | PIN 4–6 digit, disimpan hash. | `INVALID_PIN_FORMAT` | Ada |
 | R-05 | Penarikan tabungan ditandatangani pengguna yang login. | `AUTHORIZER_MISMATCH` (BR-FIN-03) | Ada |
-| R-06 | Auto-debit wajib mandat aktif dan dalam batas periode. | `MANDATE_REQUIRED`, `MANDATE_LIMIT_EXCEEDED` (BR-FIN-02) | Ada |
+| R-06 | Auto-debit wajib mandat aktif dan dalam batas periode; semua pembayaran bermandat pada bulan berjalan ikut dihitung. | `MANDATE_REQUIRED`, `MANDATE_LIMIT_EXCEEDED` (BR-FIN-02) | Ada |
 | R-07 | Transaksi uang idempoten. | `Idempotency-Key` wajib pada topup/debit/save/withdraw/internal-transfer/auto-debit | Ada |
 | R-08 | Setiap mutasi mencatat pelaku. | `mod_wallet_transactions.actor_user_id` | Ada |
 
@@ -448,7 +448,7 @@ Unik: `UNIQUE (scope_id, person_id, person_type)`
 | `BILL_OF_ANOTHER_PERSON` | BR-FIN-02 | Tagihan ini bukan milik pemilik dompet. | POST /wallet/{id}/auto-debit |
 | `CARD_REVOKED` | BR-CARD-01 | Kartu sudah dicabut atau diganti kartu baru. | POST /wallet/{id}/debit |
 | `DAILY_LIMIT_EXCEEDED` | — | Batas belanja harian dompet terlampaui. | POST /wallet/{id}/auto-debit; POST /wallet/{id}/debit |
-| `INSUFFICIENT_BALANCE` | — | Saldo dompet tidak cukup. | POST /wallet/{id}/auto-debit; POST /wallet/{id}/debit; POST /wallet/{id}/internal-transfer; POST /wallet/{id}/savings/{savings_id}/save |
+| `INSUFFICIENT_BALANCE` | — | Saldo dompet hanya {balance}. | POST /wallet/{id}/auto-debit; POST /wallet/{id}/debit; POST /wallet/{id}/internal-transfer; POST /wallet/{id}/savings/{savings_id}/save |
 | `INSUFFICIENT_SAVINGS` | — | Saldo tabungan tidak mencukupi untuk penarikan. | POST /wallet/{id}/savings/{savings_id}/withdraw |
 | `INVALID_AMOUNT` | — | Jumlah harus positif. | POST /wallet/{id}/auto-debit; POST /wallet/{id}/debit; POST /wallet/{id}/internal-transfer; POST /wallet/{id}/savings/{savings_id}/save; POST /wallet/{id}/savings/{savings_id}/withdraw; POST /wallet/{id}/topup |
 | `INVALID_AUTHORIZED_BY` | — | Penandatangan harus berupa UUID. | POST /wallet/{id}/savings/{savings_id}/withdraw |
@@ -460,7 +460,7 @@ Unik: `UNIQUE (scope_id, person_id, person_type)`
 | `INVALID_PERSON_TYPE` | — | Jenis orang harus GTK atau STUDENT. | POST /wallet |
 | `INVALID_PIN` | — | PIN tidak valid. | POST /wallet/{id}/debit |
 | `INVALID_SAVINGS` | — | Nama dan target tabungan wajib diisi. | POST /wallet/{id}/savings |
-| `MANDATE_LIMIT_EXCEEDED` | BR-FIN-02 | Auto-debit melewati batas mandat periode ini. | POST /wallet/{id}/auto-debit |
+| `MANDATE_LIMIT_EXCEEDED` | BR-FIN-02 | Sisa batas mandat wali bulan ini hanya {left}. | POST /wallet/{id}/auto-debit |
 | `MANDATE_NOT_FOUND` | — | Mandat tidak ditemukan atau sudah dicabut. | POST /wallet/{id}/mandates/{mandate_id}/revoke |
 | `MANDATE_REQUIRED` | BR-FIN-02 | Auto-debit memerlukan mandat wali yang aktif untuk dompet ini. | POST /wallet/{id}/auto-debit |
 | `NOT_WALLET_GUARDIAN` | BR-FIN-02 | Mandat hanya bisa diberikan oleh wali pemilik dompet ini. | POST /wallet/{id}/mandates |
@@ -468,7 +468,7 @@ Unik: `UNIQUE (scope_id, person_id, person_type)`
 | `PIN_REQUIRED` | — | PIN diperlukan. | POST /wallet/{id}/debit |
 | `SAVINGS_NOT_FOUND` | — | Tabungan tidak ditemukan. | POST /wallet/{id}/internal-transfer; POST /wallet/{id}/savings/{savings_id}/save; POST /wallet/{id}/savings/{savings_id}/withdraw |
 | `WALLET_EXISTS` | — | Dompet untuk orang ini sudah ada. | POST /wallet |
-| `WALLET_FROZEN` | — | Dompet sedang dibekukan. | POST /wallet/{id}/debit |
+| `WALLET_FROZEN` | — | Dompet sedang dibekukan. | POST /wallet/{id}/auto-debit; POST /wallet/{id}/debit |
 | `WALLET_GUARDIAN_MISSING` | BR-FIN-02 | Pemilik dompet belum punya wali. Tambahkan wali di data peserta didik dulu. | POST /wallet/{id}/mandates |
 | `WALLET_NOT_FOUND` | — | Dompet tidak ditemukan. | GET /wallet/{id}/bills; GET /wallet/{id}/mandate-guardians; POST /wallet; POST /wallet/{id}/auto-debit; POST /wallet/{id}/debit; POST /wallet/{id}/internal-transfer; POST /wallet/{id}/mandates; POST /wallet/{id}/savings; POST /wallet/{id}/topup |
 | `WALLET_PIN_LOCKED` | — | PIN terkunci karena terlalu banyak percobaan gagal. Hubungi admin. | POST /wallet/{id}/debit |

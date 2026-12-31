@@ -114,7 +114,7 @@
         {
           "id": "job",
           "label": {
-            "id": "Job sinkron"
+            "id": "Riwayat sinkronisasi"
           },
           "route": "/modules/pddikti_connector/jobs",
           "order": 2,

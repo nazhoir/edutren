@@ -7,6 +7,7 @@ import type {
 	FieldOverride,
 	FilePurpose,
 	InputKind,
+	LimitOf,
 	PartDef,
 	RefBy,
 	Row,
@@ -354,6 +355,7 @@ export interface TypedField {
 	suggest?: FieldOverride["suggest"];
 	countField?: string;
 	parts?: PartDef[];
+	limit?: LimitOf;
 	initial?: unknown;
 }
 
@@ -519,6 +521,7 @@ export function typedField(view: ViewConfig, column: ColumnDef): TypedField {
 		suggest: override.suggest,
 		countField: override.countField,
 		parts: override.parts,
+		limit: override.limit,
 		initial: override.initial,
 		span:
 			override.span ??

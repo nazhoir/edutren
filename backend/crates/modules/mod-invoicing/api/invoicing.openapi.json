@@ -680,6 +680,36 @@
         ]
       }
     },
+    "/api/v1/invoicing/{id}/wallet": {
+      "get": {
+        "operationId": "get_invoicing_bill_wallet",
+        "summary": "bill wallet",
+        "tags": [
+          "invoicing"
+        ],
+        "x-edutren-module": "invoicing",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "invoicing.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/portal/invoicing": {
       "get": {
         "operationId": "get_invoicing_portal_list",

@@ -20,12 +20,13 @@ use edutren_core::permissions::{Permission, require_permission, require_read_per
 use edutren_core::{
     db::{begin_system_tx, begin_tenant_tx},
     middleware::{AuthContext, FINANCE_ROLES, require_roles},
+    ports::BillWallet,
     refs::ReferenceRow,
     registry::ScopeType,
     state::AppState,
     tenant, wallet_owners,
 };
-use edutren_shared::{ApiResponse, AppError};
+use edutren_shared::{ApiResponse, AppError, money::rupiah};
 use edutren_shared::{KeysetQuery, PaginatedResponse};
 use pos_hardware_bridge::{AuthorizationMethod, HardwareBridge};
 use serde::{Deserialize, Serialize};
@@ -597,6 +598,79 @@ async fn credit_reversal_in_scope(
     Ok(())
 }
 
+/// What the active guardian mandate still allows this month, counting the bills it already paid.
+/// The mandate stays locked until the transaction ends, so two debits cannot share one allowance.
+async fn mandate_left(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    wallet_id: Uuid,
+) -> Result<Option<i64>, AppError> {
+    let limit: Option<i64> = sqlx::query_scalar(
+        r#"
+        SELECT period_limit_minor FROM m_wallet.mod_wallet_mandates
+        WHERE wallet_id = $1 AND active AND revoked_at IS NULL
+          AND (expires_at IS NULL OR expires_at > NOW())
+        ORDER BY created_at LIMIT 1
+        FOR UPDATE
+        "#,
+    )
+    .bind(wallet_id)
+    .fetch_optional(&mut **tx)
+    .await?;
+    let Some(limit) = limit else {
+        return Ok(None);
+    };
+    // Mandate debits were written as `PIN:INVOICE:` before they had a name of their own.
+    let spent: i64 = sqlx::query_scalar(
+        r#"
+        SELECT COALESCE(SUM(amount_minor), 0)::bigint FROM m_wallet.mod_wallet_transactions
+        WHERE wallet_id = $1 AND tx_type = 'DEBIT'
+          AND (reference LIKE 'MANDATE:INVOICE:%' OR reference LIKE 'PIN:INVOICE:%')
+          AND created_at >= date_trunc('month', NOW())
+        "#,
+    )
+    .bind(wallet_id)
+    .fetch_one(&mut **tx)
+    .await?;
+    Ok(Some((limit - spent).max(0)))
+}
+
+/// Takes a bill payment that the guardian's mandate allows.
+async fn debit_by_mandate(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    auth: &AuthContext,
+    wallet_id: Uuid,
+    invoice_id: Uuid,
+    amount_minor: i64,
+) -> Result<(), AppError> {
+    let Some(left) = mandate_left(tx, wallet_id).await? else {
+        return Err(AppError::forbidden(
+            "MANDATE_REQUIRED",
+            Some("BR-FIN-02"),
+            "Auto-debit memerlukan mandat wali yang aktif untuk dompet ini.",
+        ));
+    };
+    if amount_minor > left {
+        let left = rupiah(left);
+        return Err(AppError::forbidden(
+            "MANDATE_LIMIT_EXCEEDED",
+            Some("BR-FIN-02"),
+            format!("Sisa batas mandat wali bulan ini hanya {left}."),
+        ));
+    }
+    let reference = format!("INVOICE:{invoice_id}");
+    debit_in_tx(
+        tx,
+        auth,
+        wallet_id,
+        amount_minor,
+        Some(&reference),
+        Basis::Mandate,
+        false,
+    )
+    .await?;
+    Ok(())
+}
+
 /// Wallet port implementation for other modules (e.g. `mod-invoicing` credit notes).
 struct WalletLedger;
 
@@ -646,6 +720,79 @@ impl edutren_core::ports::WalletLedgerPort for WalletLedger {
             .await
         })
     }
+
+    fn bill_wallet<'a>(
+        &'a self,
+        state: &'a AppState,
+        auth: &'a AuthContext,
+        person_id: Uuid,
+    ) -> edutren_core::ports::PortFuture<'a, Option<BillWallet>> {
+        Box::pin(async move {
+            let (scope_type, scope_id) = auth.shared_scope()?;
+            let mut tx =
+                begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+            let found: Option<(Uuid, i64, String, bool)> = sqlx::query_as(
+                "SELECT id, balance_minor, status, pin_hash IS NOT NULL
+                 FROM m_wallet.mod_wallets
+                 WHERE person_id = $1 AND person_type = 'STUDENT'
+                   AND scope_type = $2 AND scope_id = $3",
+            )
+            .bind(person_id)
+            .bind(scope_type.as_str())
+            .bind(scope_id)
+            .fetch_optional(&mut *tx)
+            .await?;
+            let Some((wallet_id, balance_minor, status, has_pin)) = found else {
+                return Ok(None);
+            };
+            let mandate_left_minor = mandate_left(&mut tx, wallet_id).await?;
+            tx.commit().await?;
+            Ok(Some(BillWallet {
+                wallet_id,
+                balance_minor,
+                status,
+                has_pin,
+                mandate_left_minor,
+            }))
+        })
+    }
+
+    fn debit_for_bill<'a, 'b: 'a>(
+        &'a self,
+        tx: &'a mut sqlx::Transaction<'b, sqlx::Postgres>,
+        state: &'a AppState,
+        auth: &'a AuthContext,
+        wallet_id: Uuid,
+        invoice_id: Uuid,
+        amount_minor: i64,
+        pin: Option<&'a str>,
+    ) -> edutren_core::ports::PortFuture<'a, ()> {
+        Box::pin(async move {
+            let Some(pin) = pin.map(str::trim).filter(|pin| !pin.is_empty()) else {
+                if mandate_left(tx, wallet_id).await?.is_none() {
+                    return Err(AppError::bad_request(
+                        "WALLET_PIN_REQUIRED",
+                        "Isi PIN dompet. Tanpa PIN, pembayaran memerlukan mandat wali yang aktif.",
+                    ));
+                }
+                return debit_by_mandate(tx, auth, wallet_id, invoice_id, amount_minor).await;
+            };
+            let wallet = credentials(state, auth, wallet_id).await?;
+            authorize_debit_checked(state, auth, wallet_id, &wallet, None, None, Some(pin)).await?;
+            let reference = format!("BILL:{invoice_id}");
+            debit_in_tx(
+                tx,
+                auth,
+                wallet_id,
+                amount_minor,
+                Some(&reference),
+                Basis::Pin,
+                false,
+            )
+            .await?;
+            Ok(())
+        })
+    }
 }
 
 /// Registers the wallet port. Called once at server startup and in test setups that use the wallet
@@ -683,13 +830,43 @@ async fn credentials(
 /// Debits a wallet inside the caller's transaction. The wallet row is locked with
 /// `FOR UPDATE` (NFR-INT-02). `enforce_daily_limit` applies the spending-pocket limit
 /// (BR-FIN-03); invoice auto-debit passes `false` because tuition is not pocket money.
+/// What allowed a debit; the first part of the reference in the wallet's history.
+#[derive(Debug, Clone, Copy)]
+enum Basis {
+    Pin,
+    Card,
+    Fingerprint,
+    Mandate,
+}
+
+impl Basis {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Pin => "PIN",
+            Self::Card => "CARD",
+            Self::Fingerprint => "FINGERPRINT",
+            Self::Mandate => "MANDATE",
+        }
+    }
+}
+
+impl From<Option<AuthorizationMethod>> for Basis {
+    fn from(method: Option<AuthorizationMethod>) -> Self {
+        match method {
+            Some(AuthorizationMethod::Card) => Self::Card,
+            Some(AuthorizationMethod::Fingerprint) => Self::Fingerprint,
+            None => Self::Pin,
+        }
+    }
+}
+
 async fn debit_in_tx(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     auth: &AuthContext,
     id: Uuid,
     amount_minor: i64,
     reference: Option<&str>,
-    method: Option<AuthorizationMethod>,
+    basis: Basis,
     enforce_daily_limit: bool,
 ) -> Result<Uuid, AppError> {
     if amount_minor <= 0 {
@@ -699,19 +876,34 @@ async fn debit_in_tx(
         ));
     }
     let (scope_type, scope_id) = auth.shared_scope()?;
-    let (daily_limit_minor, spent_today_minor) = sqlx::query_as::<_, (i64, i64)>(
-        r#"
-        SELECT daily_limit_minor,
+    let (balance_minor, status, daily_limit_minor, spent_today_minor) =
+        sqlx::query_as::<_, (i64, String, i64, i64)>(
+            r#"
+        SELECT balance_minor, status, daily_limit_minor,
                CASE WHEN spending_date = CURRENT_DATE THEN spent_today_minor ELSE 0 END
         FROM m_wallet.mod_wallets WHERE id = $1 AND scope_type = $2 AND scope_id = $3 FOR UPDATE
         "#,
-    )
-    .bind(id)
-    .bind(scope_type.as_str())
-    .bind(scope_id)
-    .fetch_optional(&mut **tx)
-    .await?
-    .ok_or_else(|| AppError::not_found("WALLET_NOT_FOUND", "Dompet tidak ditemukan."))?;
+        )
+        .bind(id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
+        .fetch_optional(&mut **tx)
+        .await?
+        .ok_or_else(|| AppError::not_found("WALLET_NOT_FOUND", "Dompet tidak ditemukan."))?;
+    if status != "ACTIVE" {
+        return Err(AppError::forbidden(
+            "WALLET_FROZEN",
+            None,
+            "Dompet sedang dibekukan.",
+        ));
+    }
+    if balance_minor < amount_minor {
+        let balance = rupiah(balance_minor);
+        return Err(AppError::bad_request(
+            "INSUFFICIENT_BALANCE",
+            format!("Saldo dompet hanya {balance}."),
+        ));
+    }
     if enforce_daily_limit
         && !within_daily_limit(spent_today_minor, amount_minor, daily_limit_minor)
     {
@@ -747,15 +939,9 @@ async fn debit_in_tx(
             "Saldo dompet tidak cukup.",
         ));
     }
-    let auth_reference = match (method, reference) {
-        (Some(AuthorizationMethod::Card), Some(reference)) => format!("CARD:{reference}"),
-        (Some(AuthorizationMethod::Fingerprint), Some(reference)) => {
-            format!("FINGERPRINT:{reference}")
-        }
-        (Some(AuthorizationMethod::Card), None) => "CARD".to_string(),
-        (Some(AuthorizationMethod::Fingerprint), None) => "FINGERPRINT".to_string(),
-        (None, Some(reference)) => format!("PIN:{reference}"),
-        (None, None) => "PIN".to_string(),
+    let auth_reference = match reference {
+        Some(reference) => format!("{}:{reference}", basis.as_str()),
+        None => basis.as_str().to_string(),
     };
     record_tx(
         tx,
@@ -798,6 +984,8 @@ async fn card_is_revoked(
 
 /// Decides how a debit is authorized. Card taps need the PIN once one is enrolled
 /// (NFR-SEC-03); a PIN alone is accepted only when no card or fingerprint is presented.
+/// Refusals are 403: apps answer a 401 by renewing the session and sending again, which would
+/// count one wrong PIN twice.
 fn authorize_debit(
     wallet: &WalletCredentials,
     card_uid: Option<&str>,
@@ -806,14 +994,18 @@ fn authorize_debit(
 ) -> Result<Option<AuthorizationMethod>, AppError> {
     let verify_enrolled_pin = |pin: Option<&str>| -> Result<(), AppError> {
         let stored_hash = wallet.pin_hash.as_deref().ok_or_else(|| {
-            AppError::unauthorized("PIN_NOT_ENROLLED", "PIN belum didaftarkan pada dompet.")
+            AppError::forbidden(
+                "PIN_NOT_ENROLLED",
+                None,
+                "PIN belum didaftarkan pada dompet.",
+            )
         })?;
         let pin = pin
             .map(str::trim)
             .filter(|p| !p.is_empty())
-            .ok_or_else(|| AppError::unauthorized("PIN_REQUIRED", "PIN diperlukan."))?;
+            .ok_or_else(|| AppError::forbidden("PIN_REQUIRED", None, "PIN diperlukan."))?;
         if !verify_pin(pin, stored_hash) {
-            return Err(AppError::unauthorized("INVALID_PIN", "PIN tidak valid."));
+            return Err(AppError::forbidden("INVALID_PIN", None, "PIN tidak valid."));
         }
         Ok(())
     };
@@ -944,7 +1136,16 @@ pub async fn debit(
         ));
     }
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
-    let tx_id = debit_in_tx(&mut tx, &auth, id, req.amount_minor, None, method, true).await?;
+    let tx_id = debit_in_tx(
+        &mut tx,
+        &auth,
+        id,
+        req.amount_minor,
+        None,
+        method.into(),
+        true,
+    )
+    .await?;
     // Cash handed out at the counter; sales and invoices write their own journals.
     let (book_type, book_id) = auth.active_module_scope()?;
     edutren_shared::journal::post_journal_in_tx(
@@ -1478,46 +1679,8 @@ pub async fn auto_debit(
     }
 
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
-    let mandate: Option<(Uuid, i64)> = sqlx::query_as(
-        r#"
-        SELECT id, period_limit_minor FROM m_wallet.mod_wallet_mandates
-        WHERE wallet_id = $1 AND active AND revoked_at IS NULL
-          AND (expires_at IS NULL OR expires_at > NOW())
-        ORDER BY created_at LIMIT 1
-        FOR UPDATE
-        "#,
-    )
-    .bind(id)
-    .fetch_optional(&mut *tx)
-    .await?;
-    let Some((_mandate_id, period_limit_minor)) = mandate else {
-        return Err(AppError::forbidden(
-            "MANDATE_REQUIRED",
-            Some("BR-FIN-02"),
-            "Auto-debit memerlukan mandat wali yang aktif untuk dompet ini.",
-        ));
-    };
-    let spent_this_period: i64 = sqlx::query_scalar(
-        r#"
-        SELECT COALESCE(SUM(amount_minor), 0)::bigint FROM m_wallet.mod_wallet_transactions
-        WHERE wallet_id = $1 AND tx_type = 'DEBIT'
-          AND reference LIKE 'INVOICE:%'
-          AND created_at >= date_trunc('month', NOW())
-        "#,
-    )
-    .bind(id)
-    .fetch_one(&mut *tx)
-    .await?;
-    if spent_this_period.saturating_add(due) > period_limit_minor {
-        return Err(AppError::forbidden(
-            "MANDATE_LIMIT_EXCEEDED",
-            Some("BR-FIN-02"),
-            "Auto-debit melewati batas mandat periode ini.",
-        ));
-    }
-
+    debit_by_mandate(&mut tx, &auth, id, req.invoice_id, due).await?;
     let reference = format!("INVOICE:{}", req.invoice_id);
-    debit_in_tx(&mut tx, &auth, id, due, Some(&reference), None, false).await?;
     let key = format!("AUTODEBIT:{}:{}", req.invoice_id, due);
     let paid = mod_invoicing::record_payment_in_tx(
         &mut tx,
@@ -1600,7 +1763,16 @@ pub async fn pos_debit_tx(
             "Kartu sudah dicabut atau diganti kartu baru.",
         ));
     }
-    debit_in_tx(tx, auth, wallet_id, amount_minor, Some("POS"), method, true).await?;
+    debit_in_tx(
+        tx,
+        auth,
+        wallet_id,
+        amount_minor,
+        Some("POS"),
+        method.into(),
+        true,
+    )
+    .await?;
     Ok(())
 }
 

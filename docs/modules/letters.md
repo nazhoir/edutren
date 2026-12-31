@@ -87,7 +87,9 @@ lewat `GET /portal/letters/requests` (identitas dari token).
 | H-01 | `/modules/letters` | list | `HrRead` | Sebagian |
 | H-02 | `/modules/letters/{id}` | detail (pratinjau berkop, ekspor PDF/DOCX, status tanda tangan, tautan verifikasi, revisi/duplikasi) | `HrRead` | Ada |
 | H-03 | `/modules/letters/editor` | studio surat 3-panel: kop, templat, format teks, variabel, multi-penandatangan, stempel, QR, riwayat, ekspor PDF/DOCX | `LetterProcess` atau `HrWrite` | Ada |
-| H-04 | `/modules/letters/templates` | manajemen templat terpadu di Studio Surat (simpan, favorit, default, duplikasi, hapus) | `LetterProcess` atau `HrWrite` | Ada |
+| H-04 | `/modules/letters/templates` | daftar templat: nama, kategori, izin pengajuan, dan status. Isi, kop, penandatangan, dan QR hanya diubah di Studio Surat (`/modules/letters/editor?template={id}`) | `LetterProcess` atau `HrWrite` | Ada |
+
+**H-04:** `PATCH /letters/templates/{id}` membiarkan kolom yang tidak dikirim; `letterhead_id: null` melepas kop dari templat.
 
 **H-01:** cari nomor/judul; filter jenis, status (draf/ditandatangani/dicabut), tanggal; kolom Nomor,
 Judul, Jenis, Status tanda tangan (teks), Dibuat oleh, Tanggal; aksi **Tanda tangani** (draf), **Unduh PDF**,
@@ -326,7 +328,7 @@ Notifikasi (target): penanda tangan — surat menunggu; pembuat — surat ditand
 | `attachment` | `Option<String>` | tidak | — |
 | `classification_code` | `Option<String>` | tidak | — |
 | `letter_date` | `Option<NaiveDate>` | tidak | — |
-| `letterhead_id` | `Option<Uuid>` | tidak | — |
+| `letterhead_id` | `Option<Option<Uuid>>` | tidak | — |
 | `design_json` | `Option<Value>` | tidak | — |
 | `signers_json` | `Option<Value>` | tidak | — |
 | `qr_config_json` | `Option<Value>` | tidak | — |
@@ -423,7 +425,7 @@ Notifikasi (target): penanda tangan — surat menunggu; pembuat — surat ditand
 | `is_favorite` | `Option<bool>` | tidak | — |
 | `is_default` | `Option<bool>` | tidak | — |
 | `access_role` | `Option<String>` | tidak | — |
-| `letterhead_id` | `Option<Uuid>` | tidak | — |
+| `letterhead_id` | `Option<Option<Uuid>>` | tidak | — |
 | `number_kind` | `Option<String>` | tidak | — |
 | `design_json` | `Option<Value>` | tidak | — |
 | `signers_json` | `Option<Value>` | tidak | — |

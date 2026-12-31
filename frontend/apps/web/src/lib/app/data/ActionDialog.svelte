@@ -3,10 +3,11 @@
 // Fields use the same typed inputs as the add form so the look is consistent.
 
 import { tick } from "svelte";
-import type { Row } from "../../shared/core/index";
+import type { LimitOf, Row } from "../../shared/core/index";
 import { Button, Dialog, Icon } from "../../shared/ui/index";
 import { actionBody, missingFields, type RowAction } from "../actions";
 import { type TypedField } from "./form";
+import { limitProblems } from "./moneyLimit";
 import TypedInput from "./TypedInput.svelte";
 
 interface Props {
@@ -36,6 +37,15 @@ const {
 	onDone,
 	onClose,
 }: Props = $props();
+
+function limitOf({ limit }: RowAction["fields"][number]): LimitOf | undefined {
+	const target = row;
+	if (!limit || !target) return undefined;
+	return {
+		by: limit.by ?? [],
+		read: (current) => limit.read(target, current),
+	};
+}
 
 /** Action fields are mapped to `TypedField` so entity/money/status pickers stay typed. */
 function toTypedField(field: RowAction["fields"][number]): TypedField {
@@ -73,7 +83,13 @@ function toTypedField(field: RowAction["fields"][number]): TypedField {
 		options,
 		ref: field.ref,
 		endpoint: row ? field.endpoint?.(row) : undefined,
-		hint: field.hint,
+		hint:
+			typeof field.hint === "function"
+				? row
+					? field.hint(row)
+					: undefined
+				: field.hint,
+		limit: limitOf(field),
 		placeholder: field.placeholder,
 		emptyText: field.emptyText,
 		accept: field.accept,
@@ -113,7 +129,14 @@ const problems = $derived({ ...fieldErrors, ...missing });
 async function submit(event: SubmitEvent) {
 	event.preventDefault();
 	const fields = action?.fields ?? [];
-	missing = missingFields(fields, values);
+	const empty = missingFields(fields, values);
+	missing = {
+		...(await limitProblems(
+			fields.map((field) => ({ name: field.name, limit: limitOf(field) })),
+			values,
+		)),
+		...empty,
+	};
 	edited = [];
 	if (Object.keys(missing).length) {
 		await tick();
@@ -176,7 +199,7 @@ async function submit(event: SubmitEvent) {
 				role="alert"
 			>
 				<Icon name="alert" size={16} class="mt-0.5 shrink-0 text-rose-700" />
-				<span>Lengkapi isian yang ditandai.</span>
+				<span>Perbaiki isian yang ditandai.</span>
 			</div>
 		{:else if error}
 			<div

@@ -23,7 +23,7 @@ export const journal: ModuleUi = {
 		{
 			key: "naskah",
 			table: "jrn_submissions",
-			label: "Naskah",
+			label: "Daftar naskah",
 			singular: "Naskah",
 			icon: "file-text",
 			columns: ["title", "author_name", "journal_id", "submitted_at", "status"],

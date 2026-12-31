@@ -335,8 +335,14 @@ onMount(async () => {
 		if (id) {
 			await loadLetter(id);
 		} else {
-			const defTpl = templates.find((t) => t.is_default);
-			if (defTpl) applyTemplate(defTpl, false);
+			const asked = page.url.searchParams.get("template");
+			const defTpl = templates.find((t) => t.id === asked) ?? templates.find((t) => t.is_default);
+			if (defTpl) await applyTemplate(defTpl, false);
+			if (asked && defTpl?.id === asked) {
+				// Show the template as it is, not with the letterhead a new letter would get.
+				letterheadId = defTpl.letterhead_id ?? "";
+				notice = `Templat "${defTpl.name}" terbuka. Setelah diubah, tekan Simpan ke templat di panel Templat.`;
+			}
 		}
 		lastSnapshot = currentSnapshot();
 	} catch (e) {
@@ -422,8 +428,8 @@ async function applyTemplate(tpl: LetterTemplateRecord, confirmReplace = true) {
 	classification = tpl.classification_code;
 	if (!title.trim()) title = tpl.name;
 	if (tpl.letterhead_id) letterheadId = tpl.letterhead_id;
-	if (tpl.header_text !== undefined && tpl.header_text !== null) headerText = tpl.header_text;
-	if (tpl.footer_text !== undefined && tpl.footer_text !== null) footerText = tpl.footer_text;
+	headerText = tpl.header_text ?? "";
+	footerText = tpl.footer_text ?? "";
 	if (tpl.design_json && Object.keys(tpl.design_json).length) {
 		design = { ...design, ...tpl.design_json, margin_mm: { ...design.margin_mm, ...(tpl.design_json.margin_mm ?? {}) } };
 	}
@@ -856,6 +862,21 @@ function openTemplateDialog() {
 	templateDialog = true;
 }
 
+/** What a template keeps of the letter on screen. */
+const templateContent = () => ({
+	category,
+	classification_code: classification.trim() || "UMUM",
+	body,
+	signer_role: signers[0]?.role_title || "Kepala Lembaga",
+	letterhead_id: letterheadId || null,
+	number_kind: category,
+	design_json: design,
+	signers_json: signers,
+	qr_config_json: qrConfig,
+	header_text: headerText.trim(),
+	footer_text: footerText.trim(),
+});
+
 async function saveTemplate() {
 	if (!tplName.trim() || !tplSignerRole.trim()) {
 		tplError = "Nama templat dan jabatan penandatangan wajib diisi.";
@@ -866,22 +887,13 @@ async function saveTemplate() {
 			method: "POST",
 			body: JSON.stringify({
 				name: tplName.trim(),
-				category,
+				...templateContent(),
 				description: tplDesc.trim() || null,
-				classification_code: classification.trim() || "UMUM",
-				body,
 				signer_role: tplSignerRole.trim(),
 				requestable: tplRequestable,
 				is_favorite: tplFavorite,
 				is_default: tplDefault,
 				access_role: tplAccessRole.trim() || null,
-				letterhead_id: letterheadId || null,
-				number_kind: category,
-				design_json: design,
-				signers_json: signers,
-				qr_config_json: qrConfig,
-				header_text: headerText.trim() || null,
-				footer_text: footerText.trim() || null,
 			}),
 		});
 		templates = [...templates, res.data];
@@ -890,6 +902,30 @@ async function saveTemplate() {
 		notice = `Templat "${res.data.name}" tersimpan lengkap dengan desain & penandatangan.`;
 	} catch (e) {
 		tplError = e instanceof Error ? e.message : "Gagal menyimpan templat.";
+	}
+}
+
+let savingTemplate = $state(false);
+const openTemplate = $derived(templates.find((t) => t.id === templateId) ?? null);
+/** Writes what is on screen back into the template that was opened. */
+async function updateTemplate() {
+	const tpl = openTemplate;
+	if (!tpl) return;
+	if (!(await confirmDialog({ title: `Simpan ke templat "${tpl.name}"?`, message: "Isi, kop, penandatangan, dan QR templat diganti dengan yang tampil sekarang. Surat yang sudah dibuat tidak berubah.", confirmLabel: "Simpan ke templat" }))) return;
+	savingTemplate = true;
+	error = null;
+	try {
+		const res = await session.client.apiWrite<LetterTemplateRecord>(`/letters/templates/${encodeURIComponent(tpl.id)}`, {
+			method: "PATCH",
+			body: JSON.stringify(templateContent()),
+		});
+		templates = templates.map((t) => (t.id === tpl.id ? res.data : t));
+		lastSnapshot = currentSnapshot();
+		notice = `Templat "${res.data.name}" diperbarui.`;
+	} catch (e) {
+		error = e instanceof Error ? e.message : "Gagal memperbarui templat.";
+	} finally {
+		savingTemplate = false;
 	}
 }
 
@@ -1093,7 +1129,11 @@ function userNameById(uid?: string): string {
 						{#each LETTER_CATEGORIES as [v, l] (v)}<option value={v}>{l}</option>{/each}
 					</select>
 					{#if canWrite && !locked}
-						<Button size="sm" full icon="plus" onclick={openTemplateDialog}>Simpan sebagai templat</Button>
+						{#if openTemplate && !letterId}
+							<Button size="sm" full icon="check" loading={savingTemplate} onclick={() => void updateTemplate()}>Simpan ke templat "{openTemplate.name}"</Button>
+						{/if}
+						<Button size="sm" full icon="plus" onclick={openTemplateDialog}>Simpan sebagai templat baru</Button>
+						<a class="block text-xs font-medium text-teal-800 underline" href={viewHref(code, "templat")}>Atur izin pengajuan dan status templat</a>
 					{/if}
 					<ul class="max-h-96 space-y-1.5 overflow-y-auto">
 						{#each filteredTemplates as tpl (tpl.id)}

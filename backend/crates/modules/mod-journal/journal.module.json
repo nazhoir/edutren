@@ -137,7 +137,7 @@
         {
           "id": "naskah",
           "label": {
-            "id": "Naskah"
+            "id": "Daftar naskah"
           },
           "route": "/modules/journal/submissions",
           "order": 2,

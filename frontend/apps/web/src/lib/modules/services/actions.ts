@@ -1,6 +1,15 @@
 // Row actions for the tables of the services modules. `app/actions.ts` decides which ones show.
 import { money, statusFieldOf } from "../../app/actionFields";
 import type { RowAction } from "../../app/actions";
+import type { Row } from "../../shared/core/types";
+
+/** What is still to be paid of the amount in `column`. */
+const left = (label: string, column: string) => ({
+	read: (row: Row) => ({
+		label,
+		minor: Number(row[column] ?? 0) - Number(row.paid_minor ?? 0),
+	}),
+});
 
 export const SERVICES_ACTIONS: Record<string, RowAction[]> = {
 	// --- 63 modules: new modules
@@ -37,7 +46,7 @@ export const SERVICES_ACTIONS: Record<string, RowAction[]> = {
 			statusAction: false,
 			tone: "primary",
 			statusColumn: "status",
-			fields: [money("amount_minor", "Jumlah dibayar")],
+			fields: [{ ...money("amount_minor", "Jumlah dibayar"), limit: left("Sisa angsuran", "amount_minor") }],
 		},
 	],
 	zis_programs: [
@@ -60,7 +69,7 @@ export const SERVICES_ACTIONS: Record<string, RowAction[]> = {
 			tone: "primary",
 			from: ["ACTIVE"],
 			statusColumn: "status",
-			fields: [money("amount_minor", "Jumlah dibayar")],
+			fields: [{ ...money("amount_minor", "Jumlah dibayar"), limit: left("Sisa pinjaman", "principal_minor") }],
 		},
 	],
 	shp_orders: [

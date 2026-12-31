@@ -92,3 +92,13 @@ pub async fn in_scope(
         .await?;
     Ok(found.is_some())
 }
+
+/// For `Option<Option<T>>` in a PATCH body with `#[serde(default)]`: a field that is not sent stays
+/// `None` (leave it), and `null` becomes `Some(None)` (clear it).
+pub fn some_or_null<'de, D, T>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: serde::Deserialize<'de>,
+{
+    Ok(Some(serde::Deserialize::deserialize(deserializer)?))
+}

@@ -103,52 +103,118 @@ pub struct UpdateRequest {
     pub gender: Option<String>,
     #[serde(default)]
     pub marital_status: Option<String>,
-    #[serde(default, deserialize_with = "some_or_null")]
+    #[serde(
+        default,
+        deserialize_with = "edutren_shared::http_helpers::some_or_null"
+    )]
     pub spouse_name: Option<Option<String>>,
-    #[serde(default, deserialize_with = "some_or_null")]
+    #[serde(
+        default,
+        deserialize_with = "edutren_shared::http_helpers::some_or_null"
+    )]
     pub position: Option<Option<String>>,
-    #[serde(default, deserialize_with = "some_or_null")]
+    #[serde(
+        default,
+        deserialize_with = "edutren_shared::http_helpers::some_or_null"
+    )]
     pub gtk_type: Option<Option<String>>,
-    #[serde(default, deserialize_with = "some_or_null")]
+    #[serde(
+        default,
+        deserialize_with = "edutren_shared::http_helpers::some_or_null"
+    )]
     pub employment_type: Option<Option<String>>,
-    #[serde(default, deserialize_with = "some_or_null")]
+    #[serde(
+        default,
+        deserialize_with = "edutren_shared::http_helpers::some_or_null"
+    )]
     pub member_number: Option<Option<String>>,
-    #[serde(default, deserialize_with = "some_or_null")]
+    #[serde(
+        default,
+        deserialize_with = "edutren_shared::http_helpers::some_or_null"
+    )]
     pub nip: Option<Option<String>>,
-    #[serde(default, deserialize_with = "some_or_null")]
+    #[serde(
+        default,
+        deserialize_with = "edutren_shared::http_helpers::some_or_null"
+    )]
     pub nuptk: Option<Option<String>>,
-    #[serde(default, deserialize_with = "some_or_null")]
+    #[serde(
+        default,
+        deserialize_with = "edutren_shared::http_helpers::some_or_null"
+    )]
     pub nidn: Option<Option<String>>,
-    #[serde(default, deserialize_with = "some_or_null")]
+    #[serde(
+        default,
+        deserialize_with = "edutren_shared::http_helpers::some_or_null"
+    )]
     pub nidk: Option<Option<String>>,
-    #[serde(default, deserialize_with = "some_or_null")]
+    #[serde(
+        default,
+        deserialize_with = "edutren_shared::http_helpers::some_or_null"
+    )]
     pub nup: Option<Option<String>>,
-    #[serde(default, deserialize_with = "some_or_null")]
+    #[serde(
+        default,
+        deserialize_with = "edutren_shared::http_helpers::some_or_null"
+    )]
     pub employee_class: Option<Option<String>>,
-    #[serde(default, deserialize_with = "some_or_null")]
+    #[serde(
+        default,
+        deserialize_with = "edutren_shared::http_helpers::some_or_null"
+    )]
     pub workforce_category: Option<Option<String>>,
-    #[serde(default, deserialize_with = "some_or_null")]
+    #[serde(
+        default,
+        deserialize_with = "edutren_shared::http_helpers::some_or_null"
+    )]
     pub employment_status: Option<Option<String>>,
-    #[serde(default, deserialize_with = "some_or_null")]
+    #[serde(
+        default,
+        deserialize_with = "edutren_shared::http_helpers::some_or_null"
+    )]
     pub functional_role: Option<Option<String>>,
-    #[serde(default, deserialize_with = "some_or_null")]
+    #[serde(
+        default,
+        deserialize_with = "edutren_shared::http_helpers::some_or_null"
+    )]
     pub started_on: Option<Option<String>>,
-    #[serde(default, deserialize_with = "some_or_null")]
+    #[serde(
+        default,
+        deserialize_with = "edutren_shared::http_helpers::some_or_null"
+    )]
     pub appointed_on: Option<Option<String>>,
-    #[serde(default, deserialize_with = "some_or_null")]
+    #[serde(
+        default,
+        deserialize_with = "edutren_shared::http_helpers::some_or_null"
+    )]
     pub satminkal_type: Option<Option<String>>,
-    #[serde(default, deserialize_with = "some_or_null")]
+    #[serde(
+        default,
+        deserialize_with = "edutren_shared::http_helpers::some_or_null"
+    )]
     pub satminkal_id: Option<Option<Uuid>>,
-    #[serde(default, deserialize_with = "some_or_null")]
+    #[serde(
+        default,
+        deserialize_with = "edutren_shared::http_helpers::some_or_null"
+    )]
     pub satminkal_name: Option<Option<String>>,
     /// Status verifikasi data (UNVERIFIED/NEEDS_REVIEW/VERIFIED).
     #[serde(default)]
     pub data_verification_status: Option<String>,
-    #[serde(default, deserialize_with = "some_or_null")]
+    #[serde(
+        default,
+        deserialize_with = "edutren_shared::http_helpers::some_or_null"
+    )]
     pub functional_position: Option<Option<String>>,
-    #[serde(default, deserialize_with = "some_or_null")]
+    #[serde(
+        default,
+        deserialize_with = "edutren_shared::http_helpers::some_or_null"
+    )]
     pub phone: Option<Option<String>>,
-    #[serde(default, deserialize_with = "some_or_null")]
+    #[serde(
+        default,
+        deserialize_with = "edutren_shared::http_helpers::some_or_null"
+    )]
     pub email: Option<Option<String>>,
     /// When sent, the whole education history is replaced and validated with BR-HR-01.
     #[serde(default)]
@@ -167,14 +233,6 @@ pub struct StatusRequest {
     /// The SK behind the status change (optional).
     #[serde(default)]
     pub sk_id: Option<Uuid>,
-}
-
-fn some_or_null<'de, D, T>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
-where
-    D: serde::Deserializer<'de>,
-    T: Deserialize<'de>,
-{
-    Ok(Some(Option::<T>::deserialize(deserializer)?))
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]

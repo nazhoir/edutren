@@ -588,7 +588,7 @@ Judul: **Asrama & Kamar** — layar `/boarding/<key>` dirender `DynamicModuleVie
 | Key | Layar | Tabel | Tampil di menu |
 |---|---|---|---|
 | `hunian` | Hunian asrama | `edu_dormitories` | ya |
-| `asrama` | Asrama | `edu_dormitories` | ya |
+| `asrama` | Data asrama | `edu_dormitories` | ya |
 | `penempatan` | Penempatan kamar | `edu_dorm_placements` | ya |
 | `kebersihan` | Kebersihan kamar | `pst_room_inspections` | ya |
 | `tahfidz` | Rekap hafalan | `edu_tahfidz_logs` | ya |

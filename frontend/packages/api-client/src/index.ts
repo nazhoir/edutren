@@ -99,7 +99,7 @@ export interface RawRequestOptions {
 	keepError?: boolean;
 }
 
-function randomUuid(): string {
+export function randomUuid(): string {
 	const c = globalThis.crypto;
 	if (c && typeof c.randomUUID === "function") {
 		return c.randomUUID();

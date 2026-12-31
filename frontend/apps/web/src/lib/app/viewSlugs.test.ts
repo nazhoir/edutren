@@ -49,6 +49,11 @@ describe("slug layar modul", () => {
 		expect(resolveViewKey("modul-paket", "apa-saja")).toBe("apa-saja");
 	});
 
+	test("layar yang disatukan tetap terbuka dari tautan lama", () => {
+		expect(resolveViewKey("id_cards", "templates")).toBe("desainer");
+		expect(resolveViewKey("id_cards", "templat")).toBe("desainer");
+	});
+
 	test("tautan memakai slug Inggris", () => {
 		expect(viewHref("students", "siswa")).toBe("/modules/students/students");
 		expect(viewHref("approvals", "kotak-masuk")).toBe(

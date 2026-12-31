@@ -1,5 +1,7 @@
 //! Dormitories, tahfidz, kitab study, permits, health, and wallets of a sample pesantren.
 
+use std::collections::{HashMap, HashSet};
+
 use chrono::Days;
 use edutren_shared::AppError;
 use serde_json::{Value, json};
@@ -408,6 +410,44 @@ impl Seeder<'_> {
         let (moves, savings) = (new(moves), new(savings));
         self.add("m_wallet.mod_wallet_transactions", moves).await?;
         self.add("m_wallet.mod_savings", savings).await?;
+        self.mandates(pupils, &added).await
+    }
+
+    /// Most parents let the wallet pay school bills up to a monthly limit; the other wallets show
+    /// what the cashier sees without one.
+    async fn mandates(
+        &mut self,
+        pupils: &[Pupil],
+        wallets: &HashSet<Uuid>,
+    ) -> Result<(), AppError> {
+        let persons: Vec<Uuid> = pupils.iter().map(|pupil| pupil.person_id).collect();
+        let guardians: HashMap<Uuid, Uuid> = sqlx::query_as::<_, (Uuid, Uuid)>(
+            "SELECT DISTINCT ON (student_person_id) student_person_id, guardian_person_id
+             FROM core_guardianships WHERE student_person_id = ANY($1)
+             ORDER BY student_person_id, is_primary DESC, guardian_person_id",
+        )
+        .bind(&persons)
+        .fetch_all(&mut *self.tx)
+        .await?
+        .into_iter()
+        .collect();
+        let rows = pupils
+            .iter()
+            .filter(|pupil| pupil.index % 4 != 3)
+            .filter_map(|pupil| {
+                let wallet = self.id(&format!("wallet:{}", pupil.index));
+                let guardian = guardians.get(&pupil.person_id)?;
+                wallets.contains(&wallet).then(|| {
+                    json!({
+                        "id": self.id(&format!("mandate:{}", pupil.index)),
+                        "wallet_id": wallet,
+                        "guardian_person_id": guardian,
+                        "period_limit_minor": 50_000_000,
+                    })
+                })
+            })
+            .collect();
+        self.add("m_wallet.mod_wallet_mandates", rows).await?;
         Ok(())
     }
 }

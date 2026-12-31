@@ -139,6 +139,19 @@ export interface PartDef {
 	maxLength?: number;
 }
 
+/** The most a money field can take, e.g. what a wallet still holds. */
+export interface MoneyLimit {
+	label: string;
+	minor: number;
+}
+
+export interface LimitOf {
+	by: string[];
+	read: (
+		values: Record<string, unknown>,
+	) => MoneyLimit | null | Promise<MoneyLimit | null>;
+}
+
 export interface FieldDef {
 	name: string;
 	label: string;
@@ -181,6 +194,8 @@ export interface FieldDef {
 	countField?: string;
 	/** For `parts`: the parts that can be filled in. */
 	parts?: PartDef[];
+	/** What the amount is compared with; `by` names the fields that decide it. */
+	limit?: LimitOf;
 }
 
 export interface FieldOverride extends Partial<Omit<FieldDef, "name">> {}

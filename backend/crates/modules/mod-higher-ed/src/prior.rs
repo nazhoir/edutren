@@ -73,16 +73,11 @@ pub struct CreatePriorRequest {
 pub struct UpdatePriorRequest {
     pub letter_grade: Option<String>,
     pub origin: Option<String>,
-    #[serde(default, deserialize_with = "some_or_null")]
+    #[serde(
+        default,
+        deserialize_with = "edutren_shared::http_helpers::some_or_null"
+    )]
     pub note: Option<Option<String>>,
-}
-
-/// Tells `null`, which empties the note, from a note that was not sent.
-fn some_or_null<'de, D>(deserializer: D) -> Result<Option<Option<String>>, D::Error>
-where
-    D: serde::Deserializer<'de>,
-{
-    Ok(Some(Option::deserialize(deserializer)?))
 }
 
 fn grade(letter: &str) -> Result<GradeStep, AppError> {

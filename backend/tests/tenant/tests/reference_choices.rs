@@ -571,3 +571,39 @@ async fn an_issue_belongs_to_the_chosen_journal() {
         "REFERENCE_MISMATCH"
     );
 }
+
+/// The letter studio is the only editor of a template, so it must also be able to take the
+/// letterhead off again, while the settings form leaves what it does not send alone.
+#[tokio::test]
+async fn a_template_keeps_or_drops_its_letterhead() {
+    let Some(w) = world().await else { return };
+    let admin = &w.ours.admin;
+    let head = w
+        .ok(admin, "/letters/letterheads", json!({"name": "Kop"}))
+        .await["id"]
+        .clone();
+    let template = w
+        .ok(
+            admin,
+            "/letters/templates",
+            json!({"name": "Surat", "category": "KETERANGAN", "classification_code": "421",
+                "body": "Isi", "signer_role": "Kepala", "letterhead_id": head}),
+        )
+        .await;
+    let path = format!(
+        "PATCH /letters/templates/{}",
+        template["id"].as_str().unwrap()
+    );
+    let renamed = w.ok(admin, &path, json!({"name": "Surat baru"})).await;
+    assert_eq!(renamed["letterhead_id"], head);
+    assert_eq!(renamed["body"], "Isi");
+    let cleared = w
+        .ok(
+            admin,
+            &path,
+            json!({"body": "Isi baru", "letterhead_id": null}),
+        )
+        .await;
+    assert_eq!(cleared["letterhead_id"], Value::Null);
+    assert_eq!(cleared["body"], "Isi baru");
+}

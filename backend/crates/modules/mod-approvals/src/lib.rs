@@ -662,24 +662,7 @@ pub async fn describe_request(
     Ok(())
 }
 
-/// `1234500` → `Rp12.345`; sen are only shown when there are any.
-pub fn rupiah(amount_minor: i64) -> String {
-    let whole = (amount_minor / 100).unsigned_abs().to_string();
-    let grouped = whole
-        .as_bytes()
-        .rchunks(3)
-        .rev()
-        .map(|part| std::str::from_utf8(part).unwrap_or_default())
-        .collect::<Vec<_>>()
-        .join(".");
-    let sen = (amount_minor % 100).unsigned_abs();
-    let sign = if amount_minor < 0 { "-" } else { "" };
-    if sen == 0 {
-        format!("{sign}Rp{grouped}")
-    } else {
-        format!("{sign}Rp{grouped},{sen:02}")
-    }
-}
+pub use edutren_shared::money::rupiah;
 
 /// Approver roles of a request in the active workspace, in stage order.
 ///

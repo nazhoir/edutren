@@ -283,7 +283,7 @@ Judul: **Rekrutmen** — layar `/recruitment/<key>` dirender `DynamicModuleView`
 
 | Key | Layar | Tabel | Tampil di menu |
 |---|---|---|---|
-| `pipeline` | Pipeline | `mod_applicants` | ya |
-| `pelamar` | Pelamar | `mod_applicants` | ya |
+| `pipeline` | Papan pelamar | `mod_applicants` | ya |
+| `pelamar` | Daftar pelamar | `mod_applicants` | ya |
 
 <!-- AUTO:END -->

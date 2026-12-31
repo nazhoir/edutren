@@ -1,6 +1,16 @@
 // Row actions for the tables of the finance modules. `app/actions.ts` decides which ones show.
 import { money, reason } from "../../app/actionFields";
 import type { RowAction } from "../../app/actions";
+import { rupiah } from "../../shared/core/format";
+import type { Row } from "../../shared/core/types";
+
+/** What the wallet of the row still holds. */
+const BALANCE = {
+	read: (row: Row) => ({
+		label: "Saldo dompet",
+		minor: Number(row.balance_minor ?? 0),
+	}),
+};
 
 export const FINANCE_ACTIONS: Record<string, RowAction[]> = {
 	// --- invoices & finance
@@ -13,28 +23,8 @@ export const FINANCE_ACTIONS: Record<string, RowAction[]> = {
 			tone: "primary",
 			from: ["UNPAID", "PARTIAL"],
 			statusColumn: "status",
-			fields: [
-				{
-					name: "channel",
-					label: "Kanal",
-					kind: "select",
-					required: true,
-					options: [
-						{ value: "CASH", label: "Tunai" },
-						{ value: "TRANSFER", label: "Transfer bank" },
-						{ value: "QRIS", label: "QRIS" },
-					],
-					hint: "Untuk membayar dari dompet, buka Dompet & Tabungan lalu pilih Auto-debit tagihan.",
-				},
-				money("amount_minor", "Nominal dibayar"),
-				{
-					name: "reference",
-					label: "Referensi",
-					kind: "text",
-					required: false,
-					placeholder: "No. transaksi / bukti",
-				},
-			],
+			dialog: () => import("./screens/billing/PayBill.svelte"),
+			fields: [],
 		},
 		{
 			table: "mod_invoices",
@@ -57,7 +47,15 @@ export const FINANCE_ACTIONS: Record<string, RowAction[]> = {
 			from: ["PAID", "PARTIAL"],
 			statusColumn: "status",
 			fields: [
-				money("amount_minor", "Nominal koreksi"),
+				{
+					...money("amount_minor", "Nominal koreksi"),
+					limit: {
+						read: (row) => ({
+							label: "Yang sudah dibayar",
+							minor: Number(row.paid_minor ?? 0),
+						}),
+					},
+				},
 				reason("Alasan koreksi"),
 			],
 		},
@@ -135,7 +133,7 @@ export const FINANCE_ACTIONS: Record<string, RowAction[]> = {
 			from: ["ACTIVE"],
 			statusColumn: "status",
 			fields: [
-				money(),
+				{ ...money(), limit: BALANCE },
 				{ name: "pin", label: "PIN dompet", kind: "password", required: false },
 			],
 		},
@@ -168,7 +166,24 @@ export const FINANCE_ACTIONS: Record<string, RowAction[]> = {
 					],
 					initial: () => "TO_SAVINGS",
 				},
-				money("amount_minor", "Jumlah"),
+				{
+					...money("amount_minor", "Jumlah"),
+					limit: {
+						by: ["direction", "savings_id"],
+						read: async (row, values) => {
+							if (values.direction !== "TO_SPENDING") return BALANCE.read(row);
+							if (!values.savings_id) return null;
+							const { session } = await import("#lib");
+							const pockets = await session.client.api<
+								{ id: string; saved_minor: number }[]
+							>(`/api/v1/wallet/${String(row.id)}/savings?limit=100`);
+							const pocket = pockets.find(({ id }) => id === values.savings_id);
+							return pocket
+								? { label: "Isi tabungan", minor: Number(pocket.saved_minor) }
+								: null;
+						},
+					},
+				},
 			],
 		},
 		{
@@ -201,7 +216,7 @@ export const FINANCE_ACTIONS: Record<string, RowAction[]> = {
 					label: "PIN baru",
 					kind: "password",
 					required: true,
-					hint: "6 angka; hanya pengguna yang berhak.",
+					hint: "4–6 angka. Mintalah pemilik dompet mengetiknya sendiri.",
 				},
 			],
 		},
@@ -267,7 +282,8 @@ export const FINANCE_ACTIONS: Record<string, RowAction[]> = {
 					ref: "mod_invoices",
 					endpoint: (row) => `/api/v1/wallet/${String(row.id)}/bills`,
 					required: true,
-					hint: "Tagihan pemilik dompet yang belum lunas di lembaga ini.",
+					hint: (row) =>
+						`Saldo dompet ${rupiah(Number(row.balance_minor ?? 0))}. Tagihan dilunasi sekaligus; bila saldonya kurang, bayar lewat Catat pembayaran pada tagihannya.`,
 					emptyText: "Pemilik dompet ini tidak punya tagihan yang belum lunas di lembaga ini.",
 				},
 			],

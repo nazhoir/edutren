@@ -15,7 +15,7 @@ import { OPERATIONS_ACTIONS } from "../modules/operations/actions";
 import { SERVICES_ACTIONS } from "../modules/services/actions";
 import { WEB_ACTIONS } from "../modules/web/actions";
 import { type ActiveRole, mayWrite } from "../shared/core/foundationPolicy";
-import type { InputKind, Permission, Row } from "../shared/core/index";
+import type { InputKind, MoneyLimit, Permission, Row } from "../shared/core/index";
 import { NOT_SCHEDULERS } from "../shared/core/timetableRoles";
 import type { ViewConfig } from "../modules/index";
 import { isBlank, statusField } from "./actionFields";
@@ -34,12 +34,20 @@ export interface ActionField {
 	ref?: string;
 	/** List to pick from for this row, when it is narrower than the whole target table. */
 	endpoint?: (row: Row) => string;
-	hint?: string;
+	hint?: string | ((row: Row) => string);
 	placeholder?: string;
 	/** For a short list of its own: said when it is empty; a single choice is picked by itself. */
 	emptyText?: string;
 	accept?: string;
 	initial?: (row: Row) => unknown;
+	/** What the amount is compared with; `by` names the fields that decide it. */
+	limit?: {
+		by?: string[];
+		read: (
+			row: Row,
+			values: Record<string, unknown>,
+		) => MoneyLimit | null | Promise<MoneyLimit | null>;
+	};
 }
 
 /** Props of an action that brings its own dialog. */

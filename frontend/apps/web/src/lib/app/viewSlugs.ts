@@ -79,7 +79,6 @@ const MODULE_SLUG: Record<string, string> = {
 	"recruitment/pipeline": "pipeline",
 	"letters/editor": "editor",
 	"letters/surat": "letters",
-	"id_cards/templat": "templates",
 	"letters/templat": "templates",
 	"academic/templat-rapor": "report-templates",
 	"counseling/beranda": "overview",
@@ -313,6 +312,12 @@ export function viewSlug(moduleCode: string | undefined, key: string): string {
 	return MODULE_SLUG[`${moduleCode}/${key}`] ?? KEY_SLUG[key] ?? key;
 }
 
+/** Screens that merged into another one: a saved link opens that one. */
+const MOVED: Record<string, string> = {
+	"id_cards/templat": "desainer",
+	"id_cards/templates": "desainer",
+};
+
 /** Match a URL segment (English slug or old key) to one module screen. */
 export function matchView<T extends Pick<ViewConfig, "key">>(
 	moduleCode: string | undefined,
@@ -336,5 +341,7 @@ export function viewHref(moduleCode: string, key: string): string {
  */
 export function resolveViewKey(moduleCode: string, segment: string): string {
 	const views = moduleByCode(moduleCode)?.views;
+	const moved = MOVED[`${moduleCode}/${segment}`];
+	if (moved) return moved;
 	return (views && matchView(moduleCode, views, segment)?.key) ?? segment;
 }

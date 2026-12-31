@@ -524,7 +524,7 @@
         {
           "id": "nilai",
           "label": {
-            "id": "Nilai"
+            "id": "Daftar nilai"
           },
           "route": "/modules/academic/grades",
           "order": 26

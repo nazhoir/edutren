@@ -802,9 +802,9 @@ async fn issue_scheduled(
         "INFO",
         &format!("{} terbit otomatis", issued.title),
         &format!(
-            "{} tagihan dibuat, total Rp{}.",
+            "{} tagihan dibuat, total {}.",
             issued.created,
-            issued.total_minor / 100
+            edutren_shared::money::rupiah(issued.total_minor)
         ),
         &format!("billing-issued:{}:{period}", item.id),
     )

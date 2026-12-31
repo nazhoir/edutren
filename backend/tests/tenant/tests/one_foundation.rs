@@ -50,6 +50,7 @@ impl World {
         let mut config = AppConfig::from_env().expect("konfigurasi uji");
         config.module_identity_public_key = None;
         config.revalidate_sessions = false;
+        mod_wallet::register_ports();
         let state = AppState::new(pool, config);
         let app = Router::new()
             .merge(edutren_api::api_v1_router())
@@ -197,11 +198,23 @@ impl World {
     }
 
     async fn call(&self, token: &str, method: &str, uri: &str, body: Value) -> (StatusCode, Value) {
+        let key = Uuid::now_v7().to_string();
+        self.call_with_key(&key, token, method, uri, body).await
+    }
+
+    async fn call_with_key(
+        &self,
+        key: &str,
+        token: &str,
+        method: &str,
+        uri: &str,
+        body: Value,
+    ) -> (StatusCode, Value) {
         let mut request = Request::builder()
             .method(method)
             .uri(uri)
             .header("content-type", "application/json")
-            .header("idempotency-key", Uuid::now_v7().to_string());
+            .header("idempotency-key", key);
         if !token.is_empty() {
             request = request.header("authorization", format!("Bearer {token}"));
         }
@@ -462,12 +475,6 @@ async fn a_bill_paid_from_a_wallet_takes_the_money() {
     ))
     .await;
 
-    let pay = format!("/invoicing/{}/pay", own["id"].as_str().expect("tagihan"));
-    let from_wallet = json!({ "channel": "WALLET", "amount_minor": 40_000 });
-    assert_eq!(
-        w.refused(&cashier, "POST", &pay, from_wallet).await,
-        "PAY_FROM_WALLET"
-    );
     let bills = format!("{path}/bills");
     let choices = w.ok(&cashier, "GET", &bills, Value::Null).await;
     assert_eq!(choices.as_array().map(Vec::len), Some(1), "{choices}");
@@ -491,6 +498,124 @@ async fn a_bill_paid_from_a_wallet_takes_the_money() {
     assert_eq!(done["wallet_balance_minor"], 60_000);
     assert_eq!(done["invoice_status"], "PAID");
     assert_eq!(w.ok(&cashier, "GET", &bills, Value::Null).await, json!([]));
+}
+
+/// The cashier sees the balance, takes part of the bill from the wallet and the rest in cash, and
+/// cannot take more than the wallet holds or than the guardian allows.
+#[tokio::test]
+async fn a_bill_is_paid_partly_from_the_wallet_and_partly_in_cash() {
+    let Some(w) = World::new().await else { return };
+    let students = "m_students.mod_students";
+    let (pupil, student) = w.person(students, 0, &w.nik(1, 1), "Siti").await;
+    let (_, classmate) = w.person(students, 0, &w.nik(1, 2), "Budi").await;
+    let user = w.account(0, "TREASURER", &w.nik(2, 1)).await;
+    let cashier = w.token(user, Some(0), "TREASURER");
+    let bill = async |student: Uuid| {
+        let body = json!({ "student_id": student, "title": "SPP",
+                           "items": [{ "label": "SPP", "amount_minor": 40_000 }] });
+        let made = w.ok(&cashier, "POST", "/invoicing", body).await;
+        format!("/invoicing/{}", made["id"].as_str().expect("tagihan"))
+    };
+    let mixed = |cash: i64, wallet: i64| json!({ "channel": "CASH", "amount_minor": cash, "wallet_minor": wallet });
+    let refused = async |uri: &str, body: Value| w.refused(&cashier, "POST", uri, body).await;
+
+    let first = bill(student).await;
+    let pay = format!("{first}/pay");
+    let seen = format!("{first}/wallet");
+    assert_eq!(w.ok(&cashier, "GET", &seen, Value::Null).await, Value::Null);
+    assert_eq!(
+        refused(&pay, mixed(10_000, 30_000)).await,
+        "WALLET_NOT_FOUND"
+    );
+    let wallet = w
+        .ok(
+            &cashier,
+            "POST",
+            "/wallet",
+            json!({ "person_id": pupil, "person_type": "STUDENT" }),
+        )
+        .await;
+    let wallet = format!("/wallet/{}", wallet["id"].as_str().expect("id"));
+    let topup = json!({ "amount_minor": 100_000 });
+    w.ok(&cashier, "POST", &format!("{wallet}/topup"), topup)
+        .await;
+    // Nobody agreed yet: no PIN and no mandate.
+    assert_eq!(
+        refused(&pay, mixed(10_000, 30_000)).await,
+        "WALLET_PIN_REQUIRED"
+    );
+    w.run(&format!(
+        "INSERT INTO m_wallet.mod_wallet_mandates
+             (id, wallet_id, guardian_person_id, period_limit_minor)
+         VALUES (gen_random_uuid(), '{}', '{pupil}', 90000)",
+        wallet.trim_start_matches("/wallet/")
+    ))
+    .await;
+    let shown = w.ok(&cashier, "GET", &seen, Value::Null).await;
+    assert_eq!(shown["balance_minor"], 100_000);
+    assert_eq!(shown["has_pin"], false);
+    assert_eq!(shown["mandate_left_minor"], 90_000);
+    assert_eq!(refused(&pay, mixed(20_000, 30_000)).await, "OVERPAYMENT");
+    assert_eq!(refused(&pay, mixed(10_000, -1)).await, "INVALID_PAYMENT");
+
+    // The same request twice, as a browser does after a lost connection.
+    for _ in 0..2 {
+        let (status, done) = w
+            .call_with_key("sekali-saja", &cashier, "POST", &pay, mixed(10_000, 30_000))
+            .await;
+        assert_eq!(status, StatusCode::OK, "{done}");
+        assert_eq!(done["data"]["status"], "PAID");
+        assert_eq!(done["data"]["paid_minor"], 40_000);
+        let shown = w.ok(&cashier, "GET", &seen, Value::Null).await;
+        assert_eq!(shown["balance_minor"], 70_000);
+        assert_eq!(shown["mandate_left_minor"], 60_000);
+    }
+    let receipts = format!("{first}/receipts");
+    let receipts = w.ok(&cashier, "GET", &receipts, Value::Null).await;
+    assert_eq!(receipts.as_array().map(Vec::len), Some(2), "{receipts}");
+
+    // The monthly limit counts what the mandate already paid.
+    let debit = format!("{wallet}/auto-debit");
+    let id_of = |path: &str| json!({ "invoice_id": path.trim_start_matches("/invoicing/") });
+    let second = bill(student).await;
+    w.ok(&cashier, "POST", &debit, id_of(&second)).await;
+    let third = bill(student).await;
+    assert_eq!(
+        refused(&debit, id_of(&third)).await,
+        "MANDATE_LIMIT_EXCEEDED"
+    );
+
+    // With the PIN the owner agrees in person, as far as the balance goes.
+    let pin = json!({ "pin": "246810" });
+    w.ok(&cashier, "POST", &format!("{wallet}/pin"), pin).await;
+    let pay = format!("{third}/pay");
+    let from_wallet =
+        |amount: i64, pin: &str| json!({ "channel": "WALLET", "amount_minor": amount, "pin": pin });
+    assert_eq!(
+        refused(&pay, from_wallet(40_000, "246810")).await,
+        "INSUFFICIENT_BALANCE"
+    );
+    // Not a 401: the web app would renew the session and send the wrong PIN once more.
+    let (status, wrong) = w
+        .call(&cashier, "POST", &pay, from_wallet(30_000, "111111"))
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{wrong}");
+    assert_eq!(wrong["error"]["code"], "INVALID_PIN");
+    let part = w
+        .ok(&cashier, "POST", &pay, from_wallet(30_000, "246810"))
+        .await;
+    assert_eq!(part["status"], "PARTIAL");
+    let rest = json!({ "channel": "TRANSFER", "amount_minor": 10_000, "reference": "TRF-1" });
+    assert_eq!(w.ok(&cashier, "POST", &pay, rest).await["status"], "PAID");
+    let seen = format!("{third}/wallet");
+    let shown = w.ok(&cashier, "GET", &seen, Value::Null).await;
+    assert_eq!(shown["balance_minor"], 0);
+
+    let theirs = bill(classmate).await;
+    assert_eq!(
+        refused(&format!("{theirs}/pay"), from_wallet(10_000, "246810")).await,
+        "WALLET_NOT_FOUND"
+    );
 }
 
 #[tokio::test]

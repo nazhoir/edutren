@@ -562,7 +562,13 @@ describe("form jalur modul cocok dengan isian yang dibaca endpoint", () => {
 	});
 
 	test("isian yang diwajibkan endpoint selalu ditanyakan", () => {
-		const missing = forms.flatMap(({ name, endpoint, names }) =>
+		// New rows of these are made on a page of their own.
+		const elsewhere = new Set(
+			VIEWS.filter(({ view }) => view.createPath).map(
+				({ code, view }) => `${code}/${view.key}`,
+			),
+		);
+		const missing = forms.filter(({ name }) => !elsewhere.has(name)).flatMap(({ name, endpoint, names }) =>
 			(BODY_REQUIRED[`post ${endpoint}`] ?? [])
 				.filter((column) => !names.includes(column))
 				.map((column) => `${name}.${column}`),

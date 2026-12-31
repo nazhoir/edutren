@@ -101,6 +101,7 @@ import { semesterChoice } from "./semesterChoice.svelte";
 import ServerModuleView from "./ServerModuleView.svelte";
 import { pairsProblem } from "./structured";
 import TypedCell from "./TypedCell.svelte";
+import { limitProblems } from "./moneyLimit";
 import TypedInput from "./TypedInput.svelte";
 import { viewHref } from "../viewSlugs";
 import { holds, maySave } from "./writeAccess";
@@ -1067,14 +1068,15 @@ async function handleSubmit(event: SubmitEvent) {
 			void showFirstProblem();
 			return;
 		}
-		const missing = formProblems(
-			visibleFields(
-				plainSections.flatMap((section) => section.fields),
-				formValues,
-			).filter((field) => !unread.has(field.name)),
+		const asked = visibleFields(
+			plainSections.flatMap((section) => section.fields),
 			formValues,
-			editingId ? storedValues : null,
-		);
+		).filter((field) => !unread.has(field.name));
+		const missing = {
+			// A stored amount already counts in what is left.
+			...(editingId ? {} : await limitProblems(asked, formValues)),
+			...formProblems(asked, formValues, editingId ? storedValues : null),
+		};
 		if (Object.keys(missing).length > 0) {
 			fieldErrors = missing;
 			formError = "Perbaiki isian yang ditandai.";
@@ -1598,8 +1600,8 @@ $effect(() => {
 
 			{#if activeView.table === "ltr_templates"}
 				<div class="mt-5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-teal-200 bg-teal-50/70 px-3 py-2.5 text-xs text-teal-900">
-					<span>Perlu mengatur kop, margin, multi-penandatangan, dan posisi QR? Rancang di Studio Surat lalu klik Simpan sebagai templat.</span>
-					<Button size="sm" icon="edit" href="/modules/letters/editor">Buka Studio Surat</Button>
+					<span>Isi, kop, penandatangan, dan QR templat ini diubah di Studio Surat.</span>
+					<Button size="sm" icon="edit" href="/modules/letters/editor?template={editingId ?? ''}">Ubah isinya di Studio Surat</Button>
 				</div>
 			{/if}
 

@@ -472,6 +472,8 @@ async fn tagihan_induk_terpecah_dan_idempoten() {
                         channel: "CASH".into(),
                         amount_minor: amount,
                         reference: Some("uji".into()),
+                        wallet_minor: None,
+                        pin: None,
                     }),
                 ),
             )

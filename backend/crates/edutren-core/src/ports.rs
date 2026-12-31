@@ -43,6 +43,39 @@ pub trait WalletLedgerPort: Send + Sync {
         reference: &'a str,
         actor: Uuid,
     ) -> PortFuture<'a, ()>;
+
+    /// The wallet a pupil can pay a bill from, with what it holds and what the payer has to show.
+    fn bill_wallet<'a>(
+        &'a self,
+        state: &'a crate::state::AppState,
+        auth: &'a crate::middleware::AuthContext,
+        person_id: Uuid,
+    ) -> PortFuture<'a, Option<BillWallet>>;
+
+    /// Takes a bill payment out of the wallet inside the caller's transaction. The owner agrees
+    /// with their PIN; without one, a guardian's mandate has to cover the amount.
+    #[allow(clippy::too_many_arguments)]
+    fn debit_for_bill<'a, 'b: 'a>(
+        &'a self,
+        tx: &'a mut Transaction<'b, Postgres>,
+        state: &'a crate::state::AppState,
+        auth: &'a crate::middleware::AuthContext,
+        wallet_id: Uuid,
+        invoice_id: Uuid,
+        amount_minor: i64,
+        pin: Option<&'a str>,
+    ) -> PortFuture<'a, ()>;
+}
+
+/// What the cashier has to know before a bill is paid from a wallet.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct BillWallet {
+    pub wallet_id: Uuid,
+    pub balance_minor: i64,
+    pub status: String,
+    pub has_pin: bool,
+    /// What the guardian's mandate still allows this month; empty without an active mandate.
+    pub mandate_left_minor: Option<i64>,
 }
 
 static WALLET_LEDGER: OnceLock<Arc<dyn WalletLedgerPort>> = OnceLock::new();

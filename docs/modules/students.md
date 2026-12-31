@@ -660,7 +660,7 @@ Judul: **Data Siswa** — layar `/students/<key>` dirender `DynamicModuleView`.
 | `wali` | Orang tua & wali | `core_guardianships` | ya |
 | `dosen-pa` | Dosen PA | `mod_students` | ya |
 | `pindah-lembaga` | Pindah lembaga & mutasi | `stu_transfers` | ya |
-| `mutasi` | Daftar mutasi | `stu_transfers` | ya |
+| `mutasi` | Riwayat mutasi | `stu_transfers` | ya |
 | `alumni` | Alumni & lulusan | `mod_students` | ya |
 | `ppdb-gelombang` | Gelombang SPMB | `ppdb_waves` | ya |
 | `ppdb-pendaftar` | Pendaftar SPMB | `ppdb_applications` | ya |

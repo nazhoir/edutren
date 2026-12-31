@@ -829,7 +829,7 @@ export const WORKFLOWS: Workflow[] = [
 			},
 			{
 				title: "Catat pembayaran",
-				text: "Tekan Catat pembayaran pada tagihan. Pembayaran sebagian boleh dicatat, sisanya tetap terhitung.",
+				text: "Tekan Catat pembayaran pada tagihan. Bisa dicicil, dari dompet siswa, atau sebagian dari dompet dan sisanya tunai.",
 				view: "invoicing/tagihan",
 			},
 			{
@@ -1243,7 +1243,6 @@ export const WORKFLOWS: Workflow[] = [
 				title: "Siapkan desain",
 				text: "Atur sisi depan dan belakang. Lewati bila memakai desain contoh bawaan.",
 				view: "id_cards/desainer",
-				also: ["id_cards/templat"],
 			},
 			{
 				title: "Terbitkan kartu",

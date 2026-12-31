@@ -166,7 +166,7 @@
         {
           "id": "mutasi",
           "label": {
-            "id": "Daftar mutasi"
+            "id": "Riwayat mutasi"
           },
           "route": "/modules/students/transfers",
           "order": 5

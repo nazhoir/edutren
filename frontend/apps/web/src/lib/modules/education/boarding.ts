@@ -22,7 +22,7 @@ export const boarding: ModuleUi = {
 		{
 			key: "asrama",
 			table: "edu_dormitories",
-			label: "Asrama",
+			label: "Data asrama",
 			singular: "Asrama",
 			icon: "home",
 			group: "Asrama",

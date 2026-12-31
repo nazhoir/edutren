@@ -1,0 +1,103 @@
+// Paying one bill at the counter: from the pupil's wallet, another way, or both. The screen checks
+// what the server checks again, so the cashier knows before the money changes hands.
+import { rupiah } from "../../shared/core/format";
+
+/** `GET /api/v1/invoicing/{id}/wallet` */
+export interface BillWallet {
+	wallet_id: string;
+	balance_minor: number;
+	status: string;
+	has_pin: boolean;
+	/** What the guardian's mandate still allows this month; empty without an active mandate. */
+	mandate_left_minor: number | null;
+}
+
+export type Channel = "CASH" | "TRANSFER" | "VA" | "QRIS";
+/** `WALLET_AND` takes part from the wallet and the rest through another channel. */
+export type Way = Channel | "WALLET" | "WALLET_AND";
+
+export const CHANNEL_LABEL: Record<Channel, string> = {
+	CASH: "Tunai",
+	TRANSFER: "Transfer bank",
+	VA: "Virtual account",
+	QRIS: "QRIS",
+};
+
+export interface Payment {
+	way: Way;
+	/** Everything paid now. */
+	total: number;
+	/** Taken from the wallet, for `WALLET_AND`. */
+	fromWallet: number;
+	/** How the rest is paid, for `WALLET_AND`. */
+	rest: Channel;
+	reference: string;
+	pin: string;
+}
+
+export const usesWallet = (way: Way) =>
+	way === "WALLET" || way === "WALLET_AND";
+
+/** The part the wallet pays. */
+export const walletPart = ({ way, total, fromWallet }: Payment): number =>
+	way === "WALLET" ? total : way === "WALLET_AND" ? fromWallet : 0;
+
+/** Why this wallet cannot pay at all. */
+export function walletRefusal(wallet: BillWallet | null): string | null {
+	if (!wallet) return "Peserta didik ini belum punya dompet.";
+	if (wallet.status !== "ACTIVE") return "Dompetnya sedang dibekukan.";
+	if (wallet.balance_minor <= 0) return "Saldo dompetnya kosong.";
+	if (!wallet.has_pin && wallet.mandate_left_minor === null)
+		return "Dompetnya belum punya PIN atau mandat wali. Setel PIN di Dompet & Tabungan dulu.";
+	return null;
+}
+
+/** The mandate of a guardian stands in for the PIN as far as it goes. */
+export const mandateCovers = (wallet: BillWallet, part: number): boolean =>
+	wallet.mandate_left_minor !== null && part <= wallet.mandate_left_minor;
+
+/** What still keeps the payment from being recorded, in the order of the form. */
+export function paymentProblem(
+	payment: Payment,
+	due: number,
+	wallet: BillWallet | null,
+): string | null {
+	const { way, total, fromWallet, pin } = payment;
+	if (total <= 0) return "Isi nominal yang dibayar.";
+	if (total > due)
+		return `Nominal melebihi sisa tagihan ${rupiah(due)}.`;
+	if (!usesWallet(way)) return null;
+	const refusal = walletRefusal(wallet);
+	if (refusal || !wallet) return refusal;
+	const part = walletPart(payment);
+	if (part <= 0) return "Isi nominal yang diambil dari dompet.";
+	if (way === "WALLET_AND" && fromWallet > total)
+		return "Bagian dari dompet melebihi nominal yang dibayar.";
+	if (part > wallet.balance_minor)
+		return `Saldo dompet kurang ${rupiah(part - wallet.balance_minor)}.`;
+	if (mandateCovers(wallet, part) || pin.trim()) return null;
+	return wallet.has_pin
+		? "Isi PIN dompet."
+		: `Mandat wali bulan ini tinggal ${rupiah(wallet.mandate_left_minor ?? 0)}. Kurangi bagian dari dompet, atau setel PIN dompet.`;
+}
+
+/** The request body; a wallet that covers everything needs no second channel. */
+export function paymentBody(payment: Payment): Record<string, unknown> {
+	const part = walletPart(payment);
+	const rest = payment.total - part;
+	const pin = payment.pin.trim();
+	const own = {
+		...(part > 0 && pin ? { pin } : {}),
+		...(rest > 0 && payment.reference.trim()
+			? { reference: payment.reference.trim() }
+			: {}),
+	};
+	if (part > 0 && rest === 0)
+		return { channel: "WALLET", amount_minor: part, ...own };
+	return {
+		channel: payment.way === "WALLET_AND" ? payment.rest : payment.way,
+		amount_minor: rest,
+		...(part > 0 ? { wallet_minor: part } : {}),
+		...own,
+	};
+}

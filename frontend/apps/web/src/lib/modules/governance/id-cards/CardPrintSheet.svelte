@@ -7,7 +7,7 @@ import { homeCrumb } from "../../../app/shell/sessionNav";
 import { viewHref } from "../../../app/viewSlugs";
 import { loadPrintProfile } from "../../../print/loadProfile";
 import PrintSheet from "../../../print/PrintSheet.svelte";
-import { defaultProfile, type PrintProfile, resolveLayout } from "../../../print/profile";
+import { defaultProfile, PAPERS, type PaperCode, type PrintProfile, resolveLayout } from "../../../print/profile";
 import { controlClass, fieldLabelClass, fieldLabelTextClass, searchClass } from "../../../shared/ui/form/control";
 import { Banner, Button, confirmDialog, Dialog, EmptyState, Icon, PageHeader } from "../../../shared/ui/index";
 import CardFace from "./CardFace.svelte";
@@ -56,6 +56,7 @@ interface Template {
 	height_mm?: number | null;
 	front_json: unknown;
 	back_json: unknown;
+	is_default?: boolean;
 }
 
 const MAX = 200;
@@ -93,7 +94,42 @@ let uidCsvText = $state("");
 let uidBusy = $state(false);
 let uidError = $state("");
 
-const layout = $derived(resolveLayout(profile, "id_cards"));
+/** The printer stays the same, so its sheet is asked for once per device. */
+const STORED = "edutren.card-sheet";
+type Sheet = { paper: PaperCode; orientation: "portrait" | "landscape"; margin: number };
+let sheet = $state<Partial<Sheet>>({});
+/** What was picked here, over what the workspace saved earlier. */
+const layout = $derived(
+	resolveLayout(
+		{
+			...profile,
+			overrides: {
+				...profile.overrides,
+				id_cards: {
+					...profile.overrides?.id_cards,
+					...(sheet.paper ? { paper: sheet.paper } : {}),
+					...(sheet.orientation ? { orientation: sheet.orientation } : {}),
+					...(sheet.margin === undefined
+						? {}
+						: { margin_mm: { top: sheet.margin, right: sheet.margin, bottom: sheet.margin, left: sheet.margin } }),
+				},
+			},
+		},
+		"id_cards",
+	),
+);
+function setSheet(change: Partial<Sheet>) {
+	sheet = { ...sheet, ...change };
+	try {
+		localStorage.setItem(STORED, JSON.stringify(sheet));
+	} catch {
+		// Private windows may refuse; the choice then lasts for this visit.
+	}
+}
+function setPaper(paper: PaperCode) {
+	// A card printer takes one card lying down; an office printer takes a sheet upright.
+	setSheet(paper === "CR80" ? { paper, orientation: "landscape", margin: 3 } : { paper, orientation: "portrait", margin: 8 });
+}
 const template = $derived(templates.find((t) => t.id === templateId) ?? null);
 const front = $derived<CardSide>(normalizeSide(template?.front_json, defaultFront()));
 const back = $derived<CardSide>(normalizeSide(template?.back_json, defaultBack()));
@@ -130,8 +166,14 @@ onMount(async () => {
 			session.client.apiList<{ data: Template[] }>("/id_cards/templates", "limit=100"),
 		]);
 		profile = loaded;
+		try {
+			sheet = JSON.parse(localStorage.getItem(STORED) ?? "{}") ?? {};
+			if (sheet.paper && !(sheet.paper in PAPERS)) sheet = {};
+		} catch {
+			sheet = {};
+		}
 		templates = tpl.data ?? [];
-		templateId = templates[0]?.id ?? "";
+		templateId = (templates.find((tpl) => tpl.is_default) ?? templates[0])?.id ?? "";
 		await Promise.all([loadCards(), loadCandidates()]);
 	} catch (e) {
 		error = e instanceof Error ? e.message : "Gagal memuat data kartu.";
@@ -332,7 +374,7 @@ const dateText = (value: string) => new Intl.DateTimeFormat("id-ID", { dateStyle
 		{#snippet actions()}
 			<Button size="sm" icon="upload" onclick={() => { uidError = ""; uidDialog = true; }}>Impor UID</Button>
 			<Button size="sm" icon="clock" onclick={expireOverdueCards}>Cek Kedaluwarsa</Button>
-			<Button size="sm" href={viewHref(code, "desainer")} icon="layout">Studio Desain</Button>
+			<Button size="sm" href={viewHref(code, "desainer")} icon="palette">Desainer kartu</Button>
 			<Button size="sm" icon="download" onclick={downloadServerPdf} loading={exportingPdf} disabled={!printCards.length}>PDF Server</Button>
 			<Button size="sm" variant="primary" icon="printer" onclick={() => window.print()} disabled={!printCards.length}>Cetak</Button>
 		{/snippet}
@@ -361,7 +403,25 @@ const dateText = (value: string) => new Intl.DateTimeFormat("id-ID", { dateStyle
 					</select>
 				</label>
 
+				<div class="grid grid-cols-2 gap-2">
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>Kertas printer</span>
+						<select class={controlClass} value={layout.paper} onchange={(e) => setPaper(e.currentTarget.value as PaperCode)}>
+							{#each Object.entries(PAPERS).filter(([key]) => key !== "CUSTOM" || layout.paper === "CUSTOM") as [key, paper] (key)}
+								<option value={key}>{key === "CR80" ? "Printer kartu (satu kartu)" : paper.label}</option>
+							{/each}
+						</select>
+					</label>
+					<label class={fieldLabelClass}>
+						<span class={fieldLabelTextClass}>Arah kertas</span>
+						<select class={controlClass} value={layout.orientation} onchange={(e) => setSheet({ orientation: e.currentTarget.value as Sheet["orientation"] })}>
+							<option value="portrait">Tegak</option>
+							<option value="landscape">Mendatar</option>
+						</select>
+					</label>
+				</div>
 				<div class="grid grid-cols-2 gap-2 text-xs">
+					<label class={fieldLabelClass}><span class="text-xs text-slate-600">Margin kertas (mm)</span><input class="{controlClass} h-9" type="number" min="0" max="50" value={layout.margin.top} oninput={(e) => setSheet({ margin: Math.min(50, Math.max(0, Number(e.currentTarget.value) || 0)) })} /></label>
 					<label class="flex min-h-9 items-center gap-2 text-slate-800"><input type="checkbox" class="size-4 accent-teal-800" bind:checked={withBack} /> Sisi belakang</label>
 					<label class="flex min-h-9 items-center gap-2 text-slate-800"><input type="checkbox" class="size-4 accent-teal-800" bind:checked={cutMarks} /> Tanda potong</label>
 					<label class={fieldLabelClass}><span class="text-xs text-slate-600">Jarak (mm)</span><input class="{controlClass} h-9" type="number" min="0" max="15" bind:value={gapMm} /></label>

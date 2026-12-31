@@ -502,13 +502,13 @@ function num(value: string, fallback: number): number {
 
 <div class="space-y-3">
 	<PageHeader
-		title="Studio Desainer ID Card"
+		title="Desainer kartu"
 		description="Rancang kartu identitas depan & belakang dengan drag-and-drop, barcode Code 128, QR verifikasi, snap grid, rotasi, dan aset transparan."
 		icon="layout"
 		crumbs={[
 			homeCrumb(),
 			{ label: "Kartu Identitas", href: `/modules/${code}` },
-			{ label: "Studio Desain" },
+			{ label: "Desainer kartu" },
 		]}
 	>
 		{#snippet actions()}

@@ -14,6 +14,7 @@ import {
 	visibleFields,
 	withChange,
 } from "./form";
+import { limitProblems } from "./moneyLimit";
 import TypedInput from "./TypedInput.svelte";
 
 const {
@@ -77,7 +78,10 @@ async function showFirstProblem() {
 async function save(event: SubmitEvent) {
 	event.preventDefault();
 	failure = null;
-	errors = formProblems(shown, values, row);
+	errors = {
+		...(await limitProblems(shown, { ...values, ...fixed })),
+		...formProblems(shown, values, row),
+	};
 	if (Object.keys(errors).length > 0) {
 		failure = "Perbaiki isian yang ditandai.";
 		void showFirstProblem();

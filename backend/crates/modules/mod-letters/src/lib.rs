@@ -85,8 +85,11 @@ pub struct UpdateRequest {
     pub classification_code: Option<String>,
     #[serde(default)]
     pub letter_date: Option<NaiveDate>,
-    #[serde(default)]
-    pub letterhead_id: Option<Uuid>,
+    #[serde(
+        default,
+        deserialize_with = "edutren_shared::http_helpers::some_or_null"
+    )]
+    pub letterhead_id: Option<Option<Uuid>>,
     #[serde(default)]
     pub design_json: Option<Value>,
     #[serde(default)]
@@ -620,7 +623,7 @@ pub async fn update_letter(
         None => current.footer_text,
     };
     let letter_date = req.letter_date.or(current.letter_date);
-    let letterhead_id = req.letterhead_id.or(current.letterhead_id);
+    let letterhead_id = req.letterhead_id.unwrap_or(current.letterhead_id);
     let design_json = req.design_json.unwrap_or(current.design_json);
     let signers_json = req.signers_json.unwrap_or(current.signers_json);
     let qr_config_json = req.qr_config_json.unwrap_or(current.qr_config_json);

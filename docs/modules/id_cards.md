@@ -13,7 +13,7 @@
 | Tier / kategori | Plugin / Tata Kelola |
 | Prefix API | `/api/v1/id_cards` |
 | Crate | `mod-id-cards` |
-| Rute web | `/modules/id_cards` (kartu), `/modules/id_cards/templat` (editor, target); mobile `ecard.tsx` |
+| Rute web | `/modules/id_cards` (kartu), `/modules/id_cards/desainer` (satu-satunya editor templat; tautan lama `/templat` diarahkan ke sini); mobile `ecard.tsx` |
 | Menu | Plugin › Tata Kelola › Kartu Identitas |
 | Dipakai oleh | `wallet` (UID kartu & pencabutan), `library`, `cbt`, `attendance` (kartu RFID/QR) |
 | Status implementasi | Backend: templat (buat), terbitkan kartu (QR token, versi, masa berlaku; kartu lama otomatis dicabut), cabut. UI web: generik (terbitkan + Cabut). Mobile: `ecard.tsx` (E-Card). |
@@ -61,7 +61,7 @@ erDiagram
 | ID | Rute web | Jenis | Izin lihat | Status |
 |---|---|---|---|---|
 | H-01 | `/modules/id_cards` | list kartu | `HrRead` | Sebagian |
-| H-02 | `/modules/id_cards/templat` | manajemen templat terpadu di Studio Desain Kartu (buat, ubah, duplikasi, hapus, favorit, default) | `HrRead` | Ada |
+| H-02 | `/modules/id_cards/desainer` | manajemen templat terpadu di Desainer kartu (buat, ubah, duplikasi, hapus, favorit, default) | `HrRead` | Ada |
 | H-03 | `/modules/id_cards/desainer` | custom (desainer kanvas 2 sisi: geser/ubah ukuran elemen, data contoh, QR, logo dari Kop & cetak) | `HrWrite` (lihat: `HrRead`) | Ada |
 | H-04 | `/modules/id_cards/cetak-massal` | pilih kartu terbit → desain → pratinjau lembar (ukuran kertas dari Kop & cetak) → cetak dengan tanda potong, sisi belakang dicerminkan untuk cetak bolak-balik | `HrRead` | Ada |
 | H-05 | mobile `ecard.tsx` | custom | pemegang | Ada |
@@ -413,6 +413,5 @@ Judul: **Kartu Identitas** — layar `/id_cards/<key>` dirender `DynamicModuleVi
 | `kartu` | Kartu terbit | `mod_id_cards` | ya |
 | `desainer` | Desainer kartu | `mod_id_card_templates` | ya |
 | `cetak-massal` | Cetak massal | `mod_id_cards` | ya |
-| `templat` | Templat | `mod_id_card_templates` | ya |
 
 <!-- AUTO:END -->

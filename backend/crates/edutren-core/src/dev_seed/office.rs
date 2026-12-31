@@ -362,7 +362,7 @@ impl Seeder<'_> {
                 &PatternContext::default(),
             )
             .await?;
-            let channel = ["CASH", "VA", "QRIS"][pupil.index % 3];
+            let channel = ["CASH", "TRANSFER", "QRIS"][pupil.index % 3];
             let paid_on = (issued_on + Days::new(2 + pupil.index as u64 % 9)).min(self.today);
             rows.push(json!({
                 "id": self.id(&format!("payment:{bill}")), "invoice_id": bill,

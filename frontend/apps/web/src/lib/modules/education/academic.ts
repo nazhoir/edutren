@@ -734,7 +734,7 @@ export const academic: ModuleUi = {
 		{
 			key: "nilai",
 			table: "grd_scores",
-			label: "Nilai",
+			label: "Daftar nilai",
 			singular: "Nilai",
 			icon: "hash",
 			group: "Penilaian",

@@ -12,13 +12,14 @@ use super::{DevSeedSummary, Term, plan::Stage, scoped_uuid};
 use crate::registry::ScopeType;
 
 /// Tables that follow their parent row and have no `scope_type` and `scope_id` of their own.
-const UNSCOPED: [&str; 6] = [
+const UNSCOPED: [&str; 7] = [
     "core_persons",
     "core_guardianships",
     "core_org_units",
     "m_invoicing.mod_invoice_payments",
     "m_wallet.mod_wallet_transactions",
     "m_wallet.mod_savings",
+    "m_wallet.mod_wallet_mandates",
 ];
 
 pub(super) struct Seeder<'a> {

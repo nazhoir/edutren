@@ -9,7 +9,7 @@ use chrono::{Months, NaiveDate};
 use edutren_core::permissions::{Permission, require_permission, require_read_permission};
 use edutren_core::refs::ensure_reference;
 use edutren_core::{middleware::AuthContext, state::AppState};
-use edutren_shared::{ApiResponse, AppError, PaginatedResponse};
+use edutren_shared::{ApiResponse, AppError, PaginatedResponse, money::rupiah};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sqlx::Row;
@@ -212,9 +212,10 @@ pub async fn pay_installment(
         ));
     }
     if paid + amount > due {
+        let left = rupiah(due - paid);
         return Err(AppError::bad_request(
             "OVERPAYMENT",
-            format!("Sisa angsuran hanya {}.", due - paid),
+            format!("Sisa angsuran hanya {left}."),
         ));
     }
     sqlx::query(

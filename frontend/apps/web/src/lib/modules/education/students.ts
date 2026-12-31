@@ -218,7 +218,7 @@ export const students: ModuleUi = {
 		{
 			key: "mutasi",
 			table: "stu_transfers",
-			label: "Daftar mutasi",
+			label: "Riwayat mutasi",
 			singular: "Mutasi",
 			icon: "list",
 			group: "Mutasi",

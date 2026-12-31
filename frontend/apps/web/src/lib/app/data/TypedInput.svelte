@@ -2,9 +2,9 @@
 // Typed input for real UI forms. Values passed on are already in API types
 // (money = cents, date = YYYY-MM-DD, datetime = ISO, relation = row id).
 
-import { onDestroy } from "svelte";
-import { dateId } from "../../shared/core/format";
-import { enumLabel } from "../../shared/core/index";
+import { onDestroy, untrack } from "svelte";
+import { dateId, rupiah } from "../../shared/core/format";
+import { enumLabel, type MoneyLimit } from "../../shared/core/index";
 import { controlClass } from "../../shared/ui/form/control";
 import FileInput from "../../shared/ui/form/FileInput.svelte";
 import MoneyInput from "../../shared/ui/form/MoneyInput.svelte";
@@ -14,6 +14,7 @@ import { session } from "#lib";
 import EntityPicker from "./EntityPicker.svelte";
 import { refIn, type TypedField } from "./form";
 import GradingScaleEditor from "../../modules/education/GradingScaleEditor.svelte";
+import { overLimit } from "./moneyLimit";
 import PairsInput from "./PairsInput.svelte";
 import PartsInput from "./PartsInput.svelte";
 import { uploadFile } from "./privateFile";
@@ -40,9 +41,30 @@ const {
 
 const id = $derived(`${idPrefix}-${field.name}`);
 const hintId = $derived(`${id}-hint`);
+const limitId = $derived(`${id}-limit`);
+/** What the amount is compared with; read again when a field that decides it changes. */
+let limit = $state<MoneyLimit | null>(null);
+let limitTurn = 0;
+const limitKey = $derived(
+	field.limit
+		? JSON.stringify(field.limit.by.map((name) => values[name] ?? null))
+		: null,
+);
+$effect(() => {
+	void limitKey;
+	const turn = ++limitTurn;
+	untrack(async () => {
+		// Without it the amount is still an amount; the server checks it.
+		const found = await Promise.resolve(field.limit?.read(values)).catch(
+			() => null,
+		);
+		if (turn === limitTurn) limit = found ?? null;
+	});
+});
+const tooMuch = $derived(error ? null : overLimit(value, limit));
 const errId = $derived(`${id}-err`);
 const describedBy = $derived(
-	[field.hint ? hintId : null, error ? errId : null]
+	[field.hint ? hintId : null, error ? errId : null, limit ? limitId : null]
 		.filter(Boolean)
 		.join(" ") || undefined,
 );
@@ -297,7 +319,7 @@ const typedCode = (text: string) =>
 				{value}
 				onChange={(v) => onChange(v)}
 				disabled={field.readonly}
-				invalid={Boolean(error)}
+				invalid={Boolean(error ?? tooMuch)}
 				{describedBy}
 				placeholder={field.placeholder}
 			/>
@@ -493,6 +515,11 @@ const typedCode = (text: string) =>
 		{/if}
 	{/if}
 
+	{#if limit}
+		<p id={limitId} class="mt-1 text-xs {tooMuch ? 'font-medium text-rose-700' : 'text-slate-600'}" aria-live="polite">
+			{tooMuch ?? `${limit.label} ${rupiah(limit.minor)}`}
+		</p>
+	{/if}
 	{#if field.hint}<p id={hintId} class="mt-1 text-xs text-slate-500">{field.hint}</p>{/if}
 	{#if error}
 		<p id={errId} class="mt-1 flex items-center gap-1 text-xs font-medium text-rose-700" role="alert">

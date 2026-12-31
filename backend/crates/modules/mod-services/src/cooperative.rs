@@ -9,7 +9,7 @@ use chrono::NaiveDate;
 use edutren_core::permissions::{Permission, require_permission, require_read_permission};
 use edutren_core::refs::ensure_reference;
 use edutren_core::{middleware::AuthContext, state::AppState};
-use edutren_shared::{ApiResponse, AppError, PaginatedResponse};
+use edutren_shared::{ApiResponse, AppError, PaginatedResponse, money::rupiah};
 use serde::Deserialize;
 use serde_json::Value;
 use sqlx::Row;
@@ -235,6 +235,7 @@ pub async fn create_cooperative_saving(
         .fetch_one(&mut *tx)
         .await?;
         if amount > balance {
+            let balance = rupiah(balance);
             return Err(AppError::conflict(
                 "INSUFFICIENT_SAVINGS",
                 None,
@@ -359,9 +360,10 @@ pub async fn pay_cooperative_loan(
         ));
     }
     if paid + amount > principal {
+        let left = rupiah(principal - paid);
         return Err(AppError::bad_request(
             "OVERPAYMENT",
-            format!("Sisa pinjaman hanya {}.", principal - paid),
+            format!("Sisa pinjaman hanya {left}."),
         ));
     }
     sqlx::query(

@@ -1,5 +1,6 @@
 // Reads a filled template: finds the header row, checks every row, and builds the requests.
 
+import { randomUuid } from "@edutren/api-client";
 import { num } from "../../shared/core/format";
 import type { ViewConfig } from "../../modules/index";
 import { writeEndpointForTable } from "../adapter";
@@ -114,7 +115,7 @@ export function parseSheet(
 	plan: ImportPlan,
 	workbook: ReadWorkbook,
 	references: ReferenceList[],
-	newKey: () => string = () => crypto.randomUUID(),
+	newKey: () => string = randomUuid,
 ): ParsedSheet {
 	const header = findHeader(workbook.sheets, plan.columns);
 	const missing = plan.columns.filter(

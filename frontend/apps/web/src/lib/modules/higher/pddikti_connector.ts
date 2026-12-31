@@ -22,7 +22,7 @@ export const pddiktiConnector: ModuleUi = {
 		{
 			key: "job",
 			table: "pddikti_sync_jobs",
-			label: "Job sinkron",
+			label: "Riwayat sinkronisasi",
 			singular: "Job",
 			icon: "list",
 			columns: [

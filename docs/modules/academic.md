@@ -2171,7 +2171,7 @@ Judul: **SIAKAD** — layar `/academic/<key>` dirender `DynamicModuleView`.
 | `penilaian` | Penilaian per mapel | `grd_components` | ya |
 | `buku-nilai` | Buku nilai | `grd_scores` | ya |
 | `komponen` | Asesmen & komponen | `grd_components` | ya |
-| `nilai` | Nilai | `grd_scores` | ya |
+| `nilai` | Daftar nilai | `grd_scores` | ya |
 | `remedial` | Log remedial | `grd_remedial_logs` | ya |
 | `kokurikuler` | Kokurikuler | `rpt_cocurricular` | ya |
 | `academic/cocurricular` | Isi kokurikuler | `` | ya |

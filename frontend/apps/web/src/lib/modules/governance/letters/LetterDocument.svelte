@@ -119,10 +119,7 @@ function alignJustify(align: "left" | "center" | "right"): string {
 }
 </script>
 
-<div
-	class="letter"
-	style:min-height={qrDraggable ? `${contentHeightMm}mm` : undefined}
->
+<div class="letter">
 	<div class="letter-date">{place ? `${place}, ` : ""}{dateText}</div>
 	<table class="letter-meta">
 		<tbody>

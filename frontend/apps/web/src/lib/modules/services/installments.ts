@@ -24,7 +24,7 @@ export const installments: ModuleUi = {
 			search: ["title"],
 			filters: ["status"],
 			...FINANCE,
-			// Bill references are filled from the bills screen (a soft cross-module reference).
+			// Set by integrations through the API, which checks the bill.
 			fields: { invoice_ref: { hidden: true } },
 			form: [
 				{

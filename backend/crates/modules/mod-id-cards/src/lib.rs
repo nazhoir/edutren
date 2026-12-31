@@ -323,7 +323,6 @@ pub fn router() -> Router<AppState> {
         .route("/bulk-issue", post(bulk_issue))
         .route("/import-uids", post(import_uids))
         .route("/expire-overdue", post(expire_overdue))
-        .route("/sheet-pdf", post(sheet_pdf))
         .route("/candidates", get(list_candidates))
         .route("/assets", get(list_assets).post(upload_asset))
         .route("/assets/{id}", get(get_asset).delete(delete_asset))
@@ -358,29 +357,6 @@ pub struct ImportUidItem {
     /// Student NIS/NISN or employee NIP/member_number.
     pub number: String,
     pub card_uid: String,
-}
-
-#[derive(Debug, Deserialize)]
-pub struct SheetPdfRequest {
-    pub card_ids: Vec<Uuid>,
-    #[serde(default)]
-    pub sheet_width_mm: Option<f64>,
-    #[serde(default)]
-    pub sheet_height_mm: Option<f64>,
-    #[serde(default)]
-    pub margin_mm: Option<f64>,
-    #[serde(default)]
-    pub card_width_mm: Option<f64>,
-    #[serde(default)]
-    pub card_height_mm: Option<f64>,
-    #[serde(default)]
-    pub gap_mm: Option<f64>,
-    #[serde(default)]
-    pub cut_marks: Option<bool>,
-    #[serde(default)]
-    pub include_back: Option<bool>,
-    #[serde(default)]
-    pub accent_hex: Option<String>,
 }
 
 /// Serves a card holder's photo only when the unguessable `public_token` is valid
@@ -617,113 +593,6 @@ async fn expire_overdue(
     Ok(Json(ApiResponse::new(
         serde_json::json!({ "expired": affected }),
     )))
-}
-
-/// Generates a server-side multi-card PDF sheet with vector QR, Code 128B barcode,
-/// crop marks, and optional mirrored back pages.
-async fn sheet_pdf(
-    State(state): State<AppState>,
-    auth: AuthContext,
-    Json(req): Json<SheetPdfRequest>,
-) -> Result<axum::response::Response, AppError> {
-    require_permission(&auth, Permission::HrRead)?;
-    if req.card_ids.is_empty() || req.card_ids.len() > MAX_PRINT_CARDS {
-        return Err(AppError::bad_request(
-            "CARD_IDS_INVALID",
-            format!("Pilih 1 sampai {MAX_PRINT_CARDS} kartu untuk dicetak."),
-        ));
-    }
-    let (scope_type, scope_id) = auth.active_module_scope()?;
-    let cards = sqlx::query_as::<_, PrintCardRow>(
-        "SELECT id, person_id, template_id, holder_name, card_uid, qr_payload, public_token,
-                card_version, valid_until, status
-         FROM m_id_cards.mod_id_cards
-         WHERE scope_type = $1 AND scope_id = $2 AND id = ANY($3)
-         ORDER BY holder_name, id",
-    )
-    .bind(scope_type.as_str())
-    .bind(scope_id)
-    .bind(&req.card_ids)
-    .fetch_all(&state.pool)
-    .await?;
-    if cards.is_empty() {
-        return Err(AppError::not_found(
-            "CARD_NOT_FOUND",
-            "Tidak ada kartu yang ditemukan pada ruang kerja ini.",
-        ));
-    }
-    let persons: Vec<Uuid> = cards.iter().map(|c| c.person_id).collect();
-    let labels: std::collections::HashMap<Uuid, edutren_core::people::CardHolderLabel> =
-        edutren_core::people::card_holder_labels(&state.pool, scope_type, scope_id, &persons)
-            .await?
-            .into_iter()
-            .map(|l| (l.person_id, l))
-            .collect();
-    let institution_name: String = match scope_type {
-        edutren_core::registry::ScopeType::Foundation => {
-            sqlx::query_scalar("SELECT name FROM core_foundations WHERE id = $1")
-                .bind(scope_id)
-                .fetch_optional(&state.pool)
-                .await?
-                .unwrap_or_else(|| "Edutren".to_string())
-        }
-        edutren_core::registry::ScopeType::Institution => {
-            sqlx::query_scalar("SELECT name FROM core_institutions WHERE id = $1")
-                .bind(scope_id)
-                .fetch_optional(&state.pool)
-                .await?
-                .unwrap_or_else(|| "Edutren".to_string())
-        }
-    };
-    let sheet_cards = cards
-        .into_iter()
-        .map(|c| {
-            let lbl = labels.get(&c.person_id);
-            let role_label = match lbl.map(|l| l.role.as_str()) {
-                Some("STUDENT") => "Siswa",
-                Some("EMPLOYEE") => "Pegawai",
-                _ => "Anggota",
-            }
-            .to_string();
-            let verify_url = c
-                .public_token
-                .as_deref()
-                .map(card_verify_url)
-                .unwrap_or_else(|| c.qr_payload.clone());
-            edutren_shared::CardSheetCard {
-                holder_name: c.holder_name,
-                role_label,
-                number: lbl.and_then(|l| l.number.clone()),
-                unit: lbl.and_then(|l| l.unit.clone()),
-                valid_until: c.valid_until.map(|d| d.format("%d-%m-%Y").to_string()),
-                card_uid: c.card_uid,
-                verify_url,
-            }
-        })
-        .collect();
-    let spec = edutren_shared::CardSheetPdfSpec {
-        sheet_width_mm: req.sheet_width_mm.unwrap_or(210.0),
-        sheet_height_mm: req.sheet_height_mm.unwrap_or(297.0),
-        margin_mm: req.margin_mm.unwrap_or(10.0),
-        card_width_mm: req.card_width_mm.unwrap_or(85.6),
-        card_height_mm: req.card_height_mm.unwrap_or(54.0),
-        gap_mm: req.gap_mm.unwrap_or(4.0),
-        cut_marks: req.cut_marks.unwrap_or(true),
-        include_back: req.include_back.unwrap_or(true),
-        institution_name,
-        accent_hex: req.accent_hex.unwrap_or_else(|| "#0B6B4E".to_string()),
-        cards: sheet_cards,
-    };
-    let bytes = edutren_shared::build_card_sheet_pdf(&spec)?;
-    Ok(axum::response::Response::builder()
-        .status(axum::http::StatusCode::OK)
-        .header(axum::http::header::CONTENT_TYPE, "application/pdf")
-        .header(
-            axum::http::header::CONTENT_DISPOSITION,
-            "attachment; filename=\"lembar-kartu-id.pdf\"",
-        )
-        .body(axum::body::Body::from(bytes))
-        .expect("PDF response valid"))
 }
 
 #[derive(Debug, FromRow)]
@@ -1225,7 +1094,7 @@ pub async fn update_template(
     Ok(Json(ApiResponse::new(row)))
 }
 
-async fn delete_template(
+pub async fn delete_template(
     State(state): State<AppState>,
     auth: AuthContext,
     Path(id): Path<Uuid>,
@@ -1240,7 +1109,16 @@ async fn delete_template(
     .bind(scope_type.as_str())
     .bind(scope_id)
     .execute(&mut *tx)
-    .await?;
+    .await
+    .map_err(|e| match &e {
+        // Cards keep the design they were issued with, also when they are printed again.
+        sqlx::Error::Database(db) if db.code().as_deref() == Some("23503") => AppError::conflict(
+            "TEMPLATE_IN_USE",
+            None,
+            "Desain ini dipakai kartu yang sudah terbit, jadi tidak bisa dihapus.",
+        ),
+        _ => e.into(),
+    })?;
     if res.rows_affected() == 0 {
         return Err(AppError::not_found(
             "TEMPLATE_NOT_FOUND",

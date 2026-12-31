@@ -256,7 +256,6 @@ async fn pembayaran_ulang_dengan_key_sama_tidak_menggandakan() {
 }
 
 async fn insert_wallet(pool: &PgPool, scope_id: Uuid, person_id: Uuid, balance: i64) -> Uuid {
-    common::insert_school(pool, scope_id).await;
     let id = Uuid::now_v7();
     sqlx::query(
         "INSERT INTO mod_wallets (id, scope_type, scope_id, person_id, person_type, balance_minor)
@@ -297,6 +296,8 @@ async fn auto_debit_wajib_mandat_dan_atomik() {
     let user = insert_user(&pool).await;
     let guardian = tenant::scope(bypass(), insert_person(&pool)).await;
     let (wallet, invoice) = tenant::scope(bypass(), async {
+        // A pupil written before the workspace exists would get no profile.
+        common::insert_school(&pool, scope).await;
         let student = insert_student(&pool, scope).await;
         let owner = insert_person(&pool).await;
         let invoice = insert_invoice(&pool, scope, student, 60_000).await;
@@ -414,6 +415,8 @@ async fn credit_note_mengembalikan_dana_dan_mencatat_reversal() {
     let user = insert_user(&pool).await;
     let auth = auth_for(scope, user);
     let (wallet, invoice) = tenant::scope(bypass(), async {
+        // A pupil written before the workspace exists would get no profile.
+        common::insert_school(&pool, scope).await;
         let student = insert_student(&pool, scope).await;
         let invoice = insert_invoice(&pool, scope, student, 100_000).await;
         (insert_wallet(&pool, scope, student, 0).await, invoice)

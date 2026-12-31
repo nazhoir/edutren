@@ -58,6 +58,14 @@ const styleTag = $derived(
 	`<style>${pageRule(page)} @media print { html, body { background: #fff !important; } }</style>`,
 );
 
+/** One full page in both copies, so a page footer stands at the bottom on paper too. The printed one
+ *  is a little shorter: a rounding difference must not start an empty page. */
+function minHeight(screen: boolean): string | undefined {
+	if (fitHeight) return undefined;
+	const { top, bottom } = layout.margin;
+	return `${screen ? layout.heightMm : Math.max(0, layout.heightMm - top - bottom - 0.5)}mm`;
+}
+
 function portal(node: HTMLElement) {
 	document.body.appendChild(node);
 	return {
@@ -80,7 +88,7 @@ function portal(node: HTMLElement) {
 		style:font-size="{layout.fontSizePt}pt"
 		style:line-height={layout.lineHeight}
 		style:width={screen ? `${layout.widthMm}mm` : undefined}
-		style:min-height={screen && !fitHeight ? `${layout.heightMm}mm` : undefined}
+		style:min-height={minHeight(screen)}
 		style:padding={screen
 			? `${layout.margin.top}mm ${layout.margin.right}mm ${layout.margin.bottom}mm ${layout.margin.left}mm`
 			: undefined}
@@ -138,6 +146,17 @@ function portal(node: HTMLElement) {
 		color: #000;
 		color-scheme: light;
 		overflow-wrap: anywhere;
+		/* The preview sits inside a dialog or panel, the printed copy in <body>: neither may hand its
+		   own text style down, and shading shown in the preview is printed too. */
+		font-weight: 400;
+		font-style: normal;
+		letter-spacing: normal;
+		text-align: left;
+		text-transform: none;
+		white-space: normal;
+		text-rendering: geometricPrecision;
+		print-color-adjust: exact;
+		-webkit-print-color-adjust: exact;
 	}
 	/* Headings take the font of the print settings, not the display font of the app. */
 	.sheet :global(:is(h1, h2, h3)) {

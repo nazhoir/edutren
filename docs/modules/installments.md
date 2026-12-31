@@ -55,7 +55,7 @@ Relasi: `ins_plans.payer_person_id` → `core_persons`; `ins_schedules.plan_id` 
 
 | Form | Endpoint | Field | Galat | Status |
 |---|---|---|---|---|
-| FM-01 create_installment_plan | `POST /installments` | `title` (wajib), `total_minor` (wajib), `installment_count` (wajib), `first_due_on` (wajib), `invoice_ref`, `payer_person_id` | `INVALID_INSTALLMENT_COUNT`, `INVALID_AMOUNT`, `ROW_NOT_FOUND` | Ada (API) |
+| FM-01 create_installment_plan | `POST /installments` | `title` (wajib), `total_minor` (wajib), `installment_count` (wajib), `first_due_on` (wajib), `invoice_ref` (tagihan di ruang kerja ini; total paling banyak sisa tagihannya), `payer_person_id` (kosong = orang yang ditagih) | `INVALID_INSTALLMENT_COUNT`, `INVALID_AMOUNT`, `INVOICE_NOT_FOUND`, `PLAN_ABOVE_INVOICE`, `REFERENCE_NOT_FOUND` | Ada (API) |
 | FM-02 set_installment_plan_status | `POST /installments/{id}/status` | `status` (wajib) | `INVALID_STATUS`, `ROW_NOT_FOUND` | Ada (API) |
 | FM-03 pay_installment | `POST /installments/schedules/{id}/pay` | `amount_minor` (wajib) | `SCHEDULE_NOT_FOUND`, `PLAN_NOT_ACTIVE`, `ROW_NOT_FOUND` | Ada (API) |
 
@@ -231,6 +231,8 @@ Unik: `UNIQUE (plan_id, seq)`
 | `INVALID_AMOUNT` | — | Total terlalu kecil untuk dibagi ke semua angsuran. | POST /installments |
 | `INVALID_INSTALLMENT_COUNT` | — | Jumlah angsuran harus 1 sampai 60. | POST /installments |
 | `INVALID_STATUS` | — | Status tidak dikenal. Pilihan: {}. | POST /installments/{id}/status |
+| `INVOICE_NOT_FOUND` | — | Tagihan ini tidak ditemukan. | POST /installments |
+| `PLAN_ABOVE_INVOICE` | — | Sisa tagihan hanya {}. | POST /installments |
 | `PLAN_NOT_ACTIVE` | — | Rencana cicilan ini tidak aktif. | POST /installments/schedules/{id}/pay |
 | `ROW_NOT_FOUND` | — | Data tidak ditemukan. | POST /installments; POST /installments/schedules/{id}/pay; POST /installments/{id}/status |
 | `SCHEDULE_NOT_FOUND` | — | Angsuran tidak ditemukan. | POST /installments/schedules/{id}/pay |

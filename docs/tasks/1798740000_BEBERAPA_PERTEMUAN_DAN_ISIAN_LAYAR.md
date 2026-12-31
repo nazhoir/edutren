@@ -25,6 +25,7 @@
 - Keputusan: K-117 dan K-118.
 
 ## Belum dikerjakan
+Kedua butir ini selesai di [1798743600](1798743600_CETAK_KARTU_SAMA_DENGAN_DESAINER.md).
 - `approvals.entity_id` dan `ins_plans.invoice_ref` menunjuk banyak jenis data, sehingga tidak dijaga kunci asing.
 - Uji `people_kernel::semua_baris_ber_ruang_kerja_sah_punya_person_id` menghitung seluruh isi database uji, sehingga kadang gagal bila berjalan bersamaan dengan suite lain. Penyebab pastinya belum dicari.
 

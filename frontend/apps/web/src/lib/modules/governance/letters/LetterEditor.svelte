@@ -1475,8 +1475,8 @@ function userNameById(uid?: string): string {
 					</section>
 				{/if}
 
-				{#if viewMode !== "edit"}
-					<div class="min-w-0 overflow-x-auto {mobilePane === 'editor' ? 'hidden xl:block' : ''}">
+					<!-- Stays mounted while only the editor is shown: the Cetak button prints this sheet. -->
+					<div class="min-w-0 overflow-x-auto {viewMode === 'edit' ? 'hidden' : mobilePane === 'editor' ? 'hidden xl:block' : ''}">
 						<PrintSheet
 							layout={resolvedLayout}
 							letterhead={design.show_letterhead}
@@ -1516,7 +1516,6 @@ function userNameById(uid?: string): string {
 							/>
 						</PrintSheet>
 					</div>
-				{/if}
 			</div>
 		</main>
 

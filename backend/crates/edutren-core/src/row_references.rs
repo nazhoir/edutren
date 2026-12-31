@@ -20,6 +20,7 @@ const UNCONSTRAINED: &[(&str, &str, &str)] = &[
     ("study_program_id", "m_academic", "pt_study_programs"),
     ("wallet_id", "m_wallet", "mod_wallets"),
     ("user_id", "public", "core_users"),
+    ("invoice_ref", "m_invoicing", "mod_invoices"),
 ];
 
 /// Choices of one row that must agree: the row `column` points at in `source` carries the same

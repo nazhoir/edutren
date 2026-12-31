@@ -412,6 +412,18 @@ async fn card_designs_and_print_data() {
     .0
     .data;
 
+    // The card is printed with this design, so the design stays.
+    let removed = tenant::scope(
+        t,
+        mod_id_cards::delete_template(State(state.clone()), admin.clone(), Path(template)),
+    )
+    .await;
+    assert!(
+        code(&removed).contains("TEMPLATE_IN_USE"),
+        "{}",
+        code(&removed)
+    );
+
     let print = tenant::scope(
         t,
         mod_id_cards::print_data(

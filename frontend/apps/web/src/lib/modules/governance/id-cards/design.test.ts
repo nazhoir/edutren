@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import {
+	barcodeValue,
+	type CardElement,
+	cardPlace,
 	cardSize,
 	defaultFront,
 	designOf,
@@ -7,10 +10,13 @@ import {
 	fitSide,
 	isStarter,
 	limitNumber,
+	missingParts,
 	normalizeSide,
 	outsideCard,
 	parseUids,
 	qrPath,
+	sameSize,
+	sheetGrid,
 	starterSide,
 } from "./design";
 
@@ -99,5 +105,48 @@ describe("card design", () => {
 			],
 			incomplete: [4],
 		});
+	});
+});
+
+describe("card print", () => {
+	const card = { width: 85.6, height: 54 };
+	const a4 = { width: 194, height: 281, gap: 4 };
+
+	test("a sheet the size of the card holds exactly one card at the corner", () => {
+		for (const size of [card, { width: 54, height: 85.6 }, { width: 74, height: 105 }]) {
+			const sheet = { ...size, gap: 0 };
+			expect(sheetGrid(size, sheet)).toEqual({ cols: 1, rows: 1, fits: true });
+			expect(cardPlace(0, size, size, sheet, false)).toEqual({ left: 0, top: 0 });
+			expect(cardPlace(0, size, size, sheet, true).left).toBeCloseTo(0);
+		}
+		expect(sheetGrid({ width: 74, height: 105 }, { ...card, gap: 0 }).fits).toBe(false);
+	});
+
+	test("the back lies behind its own front, also for a smaller card in the batch", () => {
+		const small = { width: 60, height: 40 };
+		expect(sheetGrid(card, a4)).toEqual({ cols: 2, rows: 4, fits: true });
+		for (const [index, one] of [card, small, small, card].entries()) {
+			const front = cardPlace(index, one, card, a4, false);
+			const back = cardPlace(index, one, card, a4, true);
+			expect(back.top).toBe(front.top);
+			expect(back.left + one.width).toBeCloseTo(a4.width - front.left);
+		}
+		expect(sameSize(card, small)).toBe(false);
+	});
+
+	test("a card says what stays empty and carries no made-up barcode", () => {
+		const design = designOf([], null);
+		const holder = { holder_name: "Ani", number: null, card_uid: null, photo_url: null };
+		expect(missingParts(design, holder, null)).toEqual(["logo", "foto", "nomor induk", "isi barcode"]);
+		expect(missingParts(design, { ...holder, number: "12", photo_url: "x" }, "logo")).toEqual([]);
+		const bars = { id: "b", type: "barcode", x: 0, y: 0, w: 9, h: 9, barcode_field: "number" } as CardElement;
+		expect(barcodeValue(bars, holder)).toBe("");
+		expect(barcodeValue(bars, { ...holder, card_uid: "AA01" })).toBe("AA01");
+	});
+
+	test("designer, preview, and paper draw the elements with the same markup", async () => {
+		const source = await Bun.file(new URL("./CardFace.svelte", import.meta.url)).text();
+		expect(source.split("{@render content(el)}")).toHaveLength(2);
+		expect(source.slice(source.indexOf('class="hit"')).split("</button>")[0]).not.toContain("content");
 	});
 });

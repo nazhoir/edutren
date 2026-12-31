@@ -33,7 +33,7 @@ Ringkasan: **64/64 modul lulus**.
 | [google_workspace](./google_workspace.md) | 7 | 35 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [guest_house](./guest_house.md) | 2 | 6 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [health](./health.md) | 0 | 2 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
-| [id_cards](./id_cards.md) | 3 | 19 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
+| [id_cards](./id_cards.md) | 3 | 18 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [industry](./industry.md) | 4 | 10 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [installments](./installments.md) | 2 | 6 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [inventory](./inventory.md) | 3 | 6 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |

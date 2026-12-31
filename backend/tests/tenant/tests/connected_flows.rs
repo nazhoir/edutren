@@ -44,6 +44,7 @@ impl World {
         };
         let pool = create_pg_pool(&url, 5).await.expect("koneksi database uji");
         common::migrate(&url).await;
+        mod_invoicing::register_ports();
         let mut config = AppConfig::from_env().expect("konfigurasi uji");
         config.module_identity_public_key = None;
         config.revalidate_sessions = false;
@@ -55,6 +56,7 @@ impl World {
             .nest("/approvals", mod_approvals::router())
             .nest("/expenses", mod_expenses::router())
             .nest("/open_api", mod_services::open_api_router())
+            .nest("/installments", mod_services::installments_router())
             .nest("/public", mod_students::public_router())
             .layer(from_fn_with_state(state.clone(), tenant_scope))
             .with_state(state.clone());
@@ -459,6 +461,88 @@ async fn approvals_say_what_is_asked_only_to_who_may_know() {
     let detail = format!("/approvals/{}", row["id"].as_str().unwrap());
     let (_, detail) = world.as_user(3, "GET", &detail, Value::Null).await;
     assert_eq!(detail["data"]["title"], Value::Null);
+}
+
+#[tokio::test]
+async fn approvals_and_plans_point_at_records_of_the_workspace() {
+    let (Some(world), Some(other)) = (World::new().await, World::new().await) else {
+        return;
+    };
+    let ask = |module: &str, id: Uuid| json!({ "module_code": module, "entity_id": id, "stage": "REVIEW" });
+    let claim = Uuid::now_v7();
+    world
+        .run(&format!(
+            "INSERT INTO m_expenses.mod_expense_claims
+                 (id, scope_type, scope_id, employee_id, amount_minor, receipt_key)
+             VALUES ('{claim}', 'INSTITUTION', '{}', '{}', 5000000, 'NOTA-2')",
+            world.school, world.employee
+        ))
+        .await;
+    let (_, unknown) = world
+        .as_user(1, "POST", "/approvals", ask("expenses", Uuid::now_v7()))
+        .await;
+    assert_eq!(code(&unknown), "REFERENCE_NOT_FOUND", "{unknown}");
+    let (_, foreign) = other
+        .as_user(1, "POST", "/approvals", ask("expenses", claim))
+        .await;
+    assert_eq!(code(&foreign), "REFERENCE_NOT_FOUND", "{foreign}");
+    let (_, unsupported) = world
+        .as_user(1, "POST", "/approvals", ask("library", claim))
+        .await;
+    assert_eq!(code(&unsupported), "APPROVAL_NOT_SUPPORTED");
+    let (status, body) = world
+        .as_user(1, "POST", "/approvals", ask("expenses", claim))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (_, twice) = world
+        .as_user(1, "POST", "/approvals", ask("expenses", claim))
+        .await;
+    assert_eq!(code(&twice), "APPROVAL_ALREADY_PENDING", "{twice}");
+
+    // An instalment plan names a bill of the same workspace and stays within what is still open.
+    let (student, invoice) = (Uuid::now_v7(), Uuid::now_v7());
+    world
+        .run(&format!(
+            "INSERT INTO m_students.mod_students
+                 (id, scope_type, scope_id, nik, full_name, birth_date)
+             VALUES ('{student}', 'INSTITUTION', '{}', '{}', 'Siswa Cicil', '2011-01-01')",
+            world.school,
+            digits(16)
+        ))
+        .await;
+    world
+        .run(&format!(
+            "INSERT INTO m_invoicing.mod_invoices
+                 (id, scope_type, scope_id, invoice_number, student_id, person_id,
+                  total_minor, paid_minor)
+             SELECT '{invoice}', 'INSTITUTION', '{}', 'C-1', id, person_id, 100000, 40000
+             FROM m_students.mod_students WHERE id = '{student}'",
+            world.school
+        ))
+        .await;
+    let plan = |total: i64| {
+        json!({ "title": "Cicil SPP", "total_minor": total, "installment_count": 3,
+                "first_due_on": "2027-01-10", "invoice_ref": invoice })
+    };
+    let (_, foreign) = other
+        .as_user(0, "POST", "/installments", plan(60_000))
+        .await;
+    assert_eq!(code(&foreign), "INVOICE_NOT_FOUND", "{foreign}");
+    let (_, above) = world
+        .as_user(0, "POST", "/installments", plan(60_001))
+        .await;
+    assert_eq!(code(&above), "PLAN_ABOVE_INVOICE", "{above}");
+    let (status, made) = world
+        .as_user(0, "POST", "/installments", plan(60_000))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{made}");
+    let payer = world
+        .one(&format!(
+            "SELECT person_id::text FROM m_students.mod_students WHERE id = '{student}'"
+        ))
+        .await;
+    assert!(payer.is_some());
+    assert_eq!(made["data"]["payer_person_id"].as_str(), payer.as_deref());
 }
 
 #[tokio::test]

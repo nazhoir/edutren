@@ -64,7 +64,7 @@ async function copyVerifyUrl() {
 			{#if card?.verify_url}
 				<Button icon="shield-check" onclick={copyVerifyUrl}>Salin tautan QR</Button>
 			{/if}
-			<Button href={viewHref(code, "cetak-massal")} icon="printer">Cetak kartu</Button>
+			<Button href={`${viewHref(code, "cetak-massal")}?kartu=${encodeURIComponent(String(row.id))}`} icon="printer">Cetak kartu</Button>
 		</div>
 	</div>
 	{#if notice}<Banner tone="success" onDismiss={() => (notice = null)}>{notice}</Banner>{/if}

@@ -32,7 +32,7 @@ Status tugas **hanya** di `docs/implementation-plan/PROGRESS.md`; ringkasan di b
 Fakta teknis yang sering dibutuhkan:
 - **Data pribadi** (F1.06): masker bersama `edutren-shared/src/pii.rs`; berkas privat `edutren-core/src/files.rs` (`EDUTREN_PRIVATE_STORAGE_DIR`, tautan ≤ 10 menit); retensi job `core.data_retention`; kebijakan `docs/07-deployment/kebijakan-data-pribadi.md`; gerbang `tools/check/pii_log_lint.py`.
 - **Keamanan keluar/rantai pasok** (F1.09–F1.11): URL isian tenant wajib lewat `edutren-core/src/outbound.rs` (SSRF; host internal hanya `EDUTREN_OUTBOUND_ALLOW_HOSTS`); `cargo deny check` (`backend/deny.toml`), `infra/dev/web.sh audit`, SBOM `tools/release/sbom.sh`; sidik jari hanya hash ID perangkat (K-68).
-- **Otorisasi**: 499 endpoint tulis dan 386 endpoint baca terautentikasi, semuanya ber-guard (`tools/check/check_endpoint_guards.py` menolak tulis tanpa guard/audit). `GET /api/v1/audit-logs` untuk ADMIN.
+- **Otorisasi**: 498 endpoint tulis dan 386 endpoint baca terautentikasi, semuanya ber-guard (`tools/check/check_endpoint_guards.py` menolak tulis tanpa guard/audit). `GET /api/v1/audit-logs` untuk ADMIN.
 - **Tenant/RLS** (D-09): `edutren_app` non-owner + `FORCE`; konteks tenant per koneksi dari token; hutang scope 0 (`scope_debt.json`, 250 tabel ber-scope, 0 temuan).
 - **Skema**: 241 tabel modul (`module_facts.json`) dan 51 skema `m_<modul>` (+ `public` = 52 entri di `MODULE_SCHEMAS` pada `edutren-core/src/db.rs`). Total 192 berkas migrasi di `backend/migrations/`; terakhir `20261231000166_class_more_meetings.sql`.
 - **Bridge layanan & versi**: `storage_bridge.rs` (local / S3 / bridge R2), `email_bridge.rs` (SMTP / bridge SES + demo sandbox via `EDUTREN_DEMO_SANDBOX_SECRET`), dan `system_version.rs`.

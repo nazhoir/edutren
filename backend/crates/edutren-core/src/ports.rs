@@ -13,7 +13,7 @@ use std::pin::Pin;
 use std::sync::{Arc, OnceLock};
 
 use edutren_shared::AppError;
-use sqlx::{PgPool, Postgres, Transaction};
+use sqlx::{PgConnection, PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
 /// Async port result; `Send` so it can be used in Axum handlers.
@@ -166,4 +166,42 @@ pub fn register_signed_document_port(port: Arc<dyn SignedDocumentPort>) {
 /// Gets the registered owner, if linked into this process.
 pub fn signed_document_port() -> Option<&'static Arc<dyn SignedDocumentPort>> {
     SIGNED_DOCUMENT_PORT.get()
+}
+
+/// What is still open on a bill, and who it is for.
+#[derive(Debug, Clone, Copy)]
+pub struct OpenBill {
+    pub open_minor: i64,
+    pub person_id: Option<Uuid>,
+}
+
+/// Lets a module that arranges how a bill is paid (`mod-services` instalment plans) ask the owner
+/// of bills (`mod-invoicing`) about one.
+pub trait BillPort: Send + Sync {
+    /// The bill in workspace `(scope_type, scope_id)`; `None` when it is not there.
+    fn open_bill<'a>(
+        &'a self,
+        conn: &'a mut PgConnection,
+        scope_type: &'a str,
+        scope_id: Uuid,
+        invoice_id: Uuid,
+    ) -> PortFuture<'a, Option<OpenBill>>;
+}
+
+static BILL_PORT: OnceLock<Arc<dyn BillPort>> = OnceLock::new();
+
+/// Registers the owner of bills.
+pub fn register_bill_port(port: Arc<dyn BillPort>) {
+    let _ = BILL_PORT.set(port);
+}
+
+/// Gets the registered owner; an internal error when nobody registered, so no plan is written
+/// for a bill nobody checked.
+pub fn bill_port() -> Result<&'static Arc<dyn BillPort>, AppError> {
+    BILL_PORT.get().ok_or_else(|| {
+        AppError::Internal(
+            "port tagihan belum didaftarkan; panggil mod_invoicing::register_ports() saat startup."
+                .into(),
+        )
+    })
 }

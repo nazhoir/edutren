@@ -8,6 +8,7 @@ use axum::{
 use chrono::{Months, NaiveDate};
 use edutren_core::permissions::{Permission, require_permission, require_read_permission};
 use edutren_core::refs::ensure_reference;
+use edutren_core::registry::ScopeType;
 use edutren_core::{middleware::AuthContext, state::AppState};
 use edutren_shared::{ApiResponse, AppError, PaginatedResponse, money::rupiah};
 use serde::Deserialize;
@@ -96,6 +97,13 @@ pub async fn create_installment_plan(
         req.payer_person_id,
     )
     .await?;
+    let payer = match req.invoice_ref {
+        Some(invoice) => {
+            let billed = invoice_payer(&mut tx, scope_type, scope_id, invoice, total).await?;
+            req.payer_person_id.or(billed)
+        }
+        None => req.payer_person_id,
+    };
     sqlx::query(
         r#"
         INSERT INTO m_installments.ins_plans
@@ -108,7 +116,7 @@ pub async fn create_installment_plan(
     .bind(scope_type.as_str())
     .bind(scope_id)
     .bind(req.invoice_ref)
-    .bind(req.payer_person_id)
+    .bind(payer)
     .bind(title)
     .bind(total)
     .bind(req.installment_count)
@@ -137,6 +145,30 @@ pub async fn create_installment_plan(
     let row = common::one(&mut tx, PLANS.table, id, scope_type, scope_id).await?;
     tx.commit().await?;
     Ok(Json(ApiResponse::new(row)))
+}
+
+/// Checks the bill a plan is for: it is of this workspace, and the plan does not ask more than what
+/// is still open. Returns the person billed, who pays when the caller names nobody else.
+async fn invoice_payer(
+    conn: &mut sqlx::PgConnection,
+    scope_type: ScopeType,
+    scope_id: Uuid,
+    invoice: Uuid,
+    total: i64,
+) -> Result<Option<Uuid>, AppError> {
+    let bill = edutren_core::ports::bill_port()?
+        .open_bill(conn, scope_type.as_str(), scope_id, invoice)
+        .await?
+        .ok_or_else(|| {
+            AppError::bad_request("INVOICE_NOT_FOUND", "Tagihan ini tidak ditemukan.")
+        })?;
+    if total > bill.open_minor {
+        return Err(AppError::bad_request(
+            "PLAN_ABOVE_INVOICE",
+            format!("Sisa tagihan hanya {}.", rupiah(bill.open_minor)),
+        ));
+    }
+    Ok(bill.person_id)
 }
 
 pub async fn set_installment_plan_status(

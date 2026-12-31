@@ -311,7 +311,7 @@ async function duplicateTemplate(id: string) {
 }
 
 async function deleteTemplate(id: string) {
-	if (!(await confirmDialog({ title: "Hapus templat kartu?", message: "Kartu yang sudah diterbitkan tidak berubah." }))) return;
+	if (!(await confirmDialog({ title: "Hapus templat kartu?", message: "Desain yang sudah dipakai kartu terbit tidak bisa dihapus." }))) return;
 	error = null;
 	try {
 		await session.client.apiWrite(`/id_cards/templates/${encodeURIComponent(id)}`, { method: "DELETE" });
@@ -630,7 +630,7 @@ const categoryLabel = (value?: string) =>
 		{#snippet actions()}
 			<Button size="sm" icon="rotate-ccw" onclick={undo} disabled={!canWrite || !undoStack.length}>Urungkan</Button>
 			<Button size="sm" icon="rotate-cw" onclick={redo} disabled={!canWrite || !redoStack.length}>Ulangi</Button>
-			<Button size="sm" href={viewHref(code, "cetak-massal")} icon="printer">Terbit &amp; cetak massal</Button>
+			<Button size="sm" href={`${viewHref(code, "cetak-massal")}${templateId ? `?desain=${encodeURIComponent(templateId)}` : ""}`} icon="printer">Terbit &amp; cetak massal</Button>
 			{#if canWrite}
 				<Button size="sm" variant="primary" icon="check" onclick={save} loading={saving} reason={templateId && !name.trim() ? "Isi nama templat dulu" : null} disabled={!dirty}>Simpan desain</Button>
 			{/if}

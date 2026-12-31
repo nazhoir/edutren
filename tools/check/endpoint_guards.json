@@ -1143,10 +1143,6 @@
     "role": "ROLE",
     "audit": true
   },
-  "POST /id_cards/sheet-pdf": {
-    "role": "ROLE",
-    "audit": true
-  },
   "POST /id_cards/templates": {
     "role": "ROLE",
     "audit": true

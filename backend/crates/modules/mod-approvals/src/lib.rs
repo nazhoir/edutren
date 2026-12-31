@@ -10,6 +10,7 @@ use chrono::Utc;
 use edutren_core::permissions::{
     Permission, auth_grants, require_permission, require_read_permission,
 };
+use edutren_core::refs::ensure_reference;
 use edutren_core::{
     db::begin_tenant_tx,
     middleware::AuthContext,
@@ -691,6 +692,64 @@ pub async fn approver_roles(
     Ok(roles)
 }
 
+fn parse_module(code: &str) -> Result<ModuleCode, AppError> {
+    ModuleCode::parse(code).ok_or_else(|| {
+        AppError::bad_request("UNKNOWN_MODULE", format!("Modul '{code}' tidak dikenali."))
+    })
+}
+
+/// Table that holds what a module asks approval for. A request names its record only by module and
+/// id, so the database cannot check it with a foreign key. Modules name a row they just wrote;
+/// [`ensure_entity`] checks an id that comes from a client.
+fn entity_table(module: ModuleCode) -> Option<&'static str> {
+    Some(match module {
+        ModuleCode::Employees => "m_employees.hr_sk_documents",
+        ModuleCode::Expenses => "m_expenses.mod_expense_claims",
+        ModuleCode::Invoicing => "m_invoicing.mod_invoice_adjustments",
+        ModuleCode::Letters => "m_letters.mod_letters",
+        ModuleCode::Pos => "m_pos.mod_pos_void_requests",
+        ModuleCode::TimeOff => "m_time_off.mod_leave_requests",
+        _ => return None,
+    })
+}
+
+/// Refuse a request about a record that is not in this workspace, or that already waits for a
+/// decision.
+async fn ensure_entity(
+    conn: &mut sqlx::PgConnection,
+    auth: &AuthContext,
+    module: ModuleCode,
+    entity_id: Uuid,
+) -> Result<(), AppError> {
+    let table = entity_table(module).ok_or_else(|| {
+        AppError::bad_request(
+            "APPROVAL_NOT_SUPPORTED",
+            "Modul ini tidak punya data yang diajukan untuk persetujuan.",
+        )
+    })?;
+    ensure_reference(&mut *conn, table, "entity_id", auth, Some(entity_id)).await?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let waiting: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM m_approvals.mod_approval_requests
+         WHERE scope_type = $1 AND scope_id = $2 AND module_code = $3 AND entity_id = $4
+           AND action IS NULL AND status IN ('PENDING', 'REVISION_REQUESTED'))",
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(module.as_str())
+    .bind(entity_id)
+    .fetch_one(conn)
+    .await?;
+    if waiting {
+        return Err(AppError::conflict(
+            "APPROVAL_ALREADY_PENDING",
+            None,
+            "Data ini sudah diajukan dan menunggu persetujuan.",
+        ));
+    }
+    Ok(())
+}
+
 /// Creates a request bound to a workflow category, if one is given.
 pub async fn issue_request_with_category(
     state: &AppState,
@@ -701,12 +760,7 @@ pub async fn issue_request_with_category(
     category_code: Option<&str>,
     amount_minor: Option<i64>,
 ) -> Result<Uuid, AppError> {
-    if ModuleCode::parse(module_code).is_none() {
-        return Err(AppError::bad_request(
-            "UNKNOWN_MODULE",
-            format!("Modul '{module_code}' tidak dikenali."),
-        ));
-    }
+    parse_module(module_code)?;
     if stage.trim().is_empty() {
         return Err(AppError::bad_request(
             "STAGE_REQUIRED",
@@ -828,6 +882,10 @@ pub async fn create(
 ) -> Result<Json<ApiResponse<ApprovalRow>>, AppError> {
     require_permission(&auth, Permission::SelfService)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let module = parse_module(&req.module_code)?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    ensure_entity(&mut tx, &auth, module, req.entity_id).await?;
+    tx.commit().await?;
     let id = issue_request_with_category(
         &state,
         &auth,

@@ -57,13 +57,33 @@ let dragStart = {
 	pxPerMm: 1,
 };
 
+/** Height left for the letter on its page: the letterhead and the page footer take their part. */
+function roomMm(): number {
+	const letter = cardEl?.closest(".letter");
+	const body = letter?.parentElement;
+	const width = letter?.getBoundingClientRect().width ?? 0;
+	if (!body || !width) return boundsHeightMm;
+	const height = body.getBoundingClientRect().height / (width / Math.max(1, boundsWidthMm));
+	return Math.min(boundsHeightMm, height);
+}
+
 function clampCoord(xMm: number, yMm: number): [number, number] {
 	const maxX = Math.max(0, boundsWidthMm - config.size_mm);
-	const maxY = Math.max(0, boundsHeightMm - config.size_mm);
+	const label = config.label ? 4 : 0;
+	const maxY = Math.max(0, Math.floor((roomMm() - config.size_mm - label) * 2) / 2);
 	const x = Math.round(Math.max(0, Math.min(maxX, xMm)) * 2) / 2;
 	const y = Math.round(Math.max(0, Math.min(maxY, yMm)) * 2) / 2;
 	return [x, y];
 }
+
+// A typed position, too, stays on the page: one below it would print on a second sheet.
+$effect(() => {
+	if (!draggable || !isFree || dragging || !onMove) return;
+	const x = config.x_mm ?? 0;
+	const y = config.y_mm ?? 0;
+	const [, top] = clampCoord(x, y);
+	if (top < y) onMove(x, top);
+});
 
 function handlePointerDown(event: PointerEvent) {
 	if (!draggable || event.button !== 0 || !cardEl) return;
@@ -216,16 +236,14 @@ function handleKeyDown(event: KeyboardEvent) {
 	.qr-card.draggable {
 		cursor: grab;
 		touch-action: none;
-		padding: 0.8mm;
 		border-radius: 1.2mm;
+		/* The frame is drawn outside the code, so the code stays where it will be printed. */
 		outline: 0.35mm dashed rgba(15, 118, 110, 0.55);
-		outline-offset: 0.5mm;
-		background: rgba(255, 255, 255, 0.9);
+		outline-offset: 1.3mm;
 	}
 	.qr-card.draggable:hover,
 	.qr-card.draggable:focus-visible {
 		outline: 0.5mm solid #0f766e;
-		outline-offset: 0.8mm;
 	}
 	.qr-card.dragging {
 		cursor: grabbing;
@@ -236,8 +254,6 @@ function handleKeyDown(event: KeyboardEvent) {
 		.qr-card.draggable {
 			outline: none;
 			box-shadow: none;
-			padding: 0;
-			background: transparent;
 		}
 	}
 	.qr-box {

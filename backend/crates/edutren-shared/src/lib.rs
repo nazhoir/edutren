@@ -2,7 +2,6 @@ pub mod applicability;
 pub mod approval;
 pub mod audit;
 pub mod bundles;
-pub mod card_pdf;
 pub mod discipline_referral;
 pub mod docx;
 pub mod error;
@@ -27,7 +26,6 @@ pub use applicability::{Applicability, AppliesTo, WorkspaceFacts, evaluate};
 pub use approval::{ApprovalBridge, ApprovalEnvelope};
 pub use audit::{AuditEntry, AuditRecorder};
 pub use bundles::{BUNDLES, Bundle, bundle_for};
-pub use card_pdf::{CardSheetCard, CardSheetPdfSpec, build_card_sheet_pdf};
 pub use discipline_referral::{
     DISCIPLINE_REFERRAL_EVENT, DISCIPLINE_REFERRAL_TARGET, DisciplineReferral,
 };

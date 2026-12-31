@@ -2,6 +2,7 @@
 // Bulk ID card generation (from DB members: students/employees) & multi-card sheet printing
 // with crop marks, gap, mirrored backs, and the browser's own print or save as PDF.
 import { onDestroy, onMount } from "svelte";
+import { page } from "$app/state";
 import { session } from "#lib";
 import { homeCrumb } from "../../../app/shell/sessionNav";
 import { viewHref } from "../../../app/viewSlugs";
@@ -12,7 +13,7 @@ import { isoDate, num } from "../../../shared/core/format";
 import { controlClass, fieldLabelClass, fieldLabelTextClass, searchClass } from "../../../shared/ui/form/control";
 import { Banner, Button, confirmDialog, Dialog, EmptyState, Icon, PageHeader } from "../../../shared/ui/index";
 import CardFace from "./CardFace.svelte";
-import { cardSize, designOf, parseUids, type StoredDesign } from "./design";
+import { type CardArea, cardPlace, designOf, missingParts, parseUids, sameSize, sheetGrid, type StoredDesign } from "./design";
 
 const { code = "id_cards" }: { code?: string; viewKey?: string; portal?: boolean } = $props();
 
@@ -24,6 +25,7 @@ interface CardRow {
 	status: string;
 	issued_at: string;
 	valid_until?: string | null;
+	template_id?: string | null;
 }
 interface Candidate {
 	person_id: string;
@@ -141,25 +143,52 @@ const size = $derived.by(() => {
 		height: Math.max(...sizes.map((s) => s.height)),
 	};
 });
-/** A card printer feeds one blank card, so the design fills it edge to edge. */
+/** A card printer feeds one blank card at a time: the paper is the card, edge to edge. */
 const cardPrinter = $derived(chosen.paper === "CR80");
-const layout = $derived.by(() => {
-	if (!cardPrinter) return chosen;
-	const { width, height } = cardSize("CR80", size.height > size.width ? "portrait" : "landscape");
-	return {
-		...chosen,
-		orientation: height > width ? ("portrait" as const) : ("landscape" as const),
-		widthMm: width,
-		heightMm: height,
-		margin: { top: 0, right: 0, bottom: 0, left: 0 },
-	};
-});
+const layout = $derived(
+	cardPrinter
+		? {
+				...chosen,
+				orientation: size.height > size.width ? ("portrait" as const) : ("landscape" as const),
+				widthMm: size.width,
+				heightMm: size.height,
+				margin: { top: 0, right: 0, bottom: 0, left: 0 },
+			}
+		: chosen,
+);
 const today = isoDate(new Date());
-const contentW = $derived(layout.widthMm - layout.margin.left - layout.margin.right);
-const contentH = $derived(layout.heightMm - layout.margin.top - layout.margin.bottom);
-const cols = $derived(Math.max(1, Math.floor((contentW + gapMm) / (size.width + gapMm))));
-const tooLarge = $derived(size.width > contentW + 0.05 || size.height > contentH + 0.05);
-const rows = $derived(Math.max(1, Math.floor((contentH + gapMm) / (size.height + gapMm))));
+const area = $derived({
+	width: layout.widthMm - layout.margin.left - layout.margin.right,
+	height: layout.heightMm - layout.margin.top - layout.margin.bottom,
+	gap: cardPrinter ? 0 : gapMm,
+});
+const grid = $derived(sheetGrid(size, area));
+const cols = $derived(grid.cols);
+const rows = $derived(grid.rows);
+const mixed = $derived([...designs.values()].some((d) => !sameSize(d.size, size)));
+/** Why these cards cannot go to the printer yet. */
+const blocked = $derived(
+	!printCards.length
+		? "Tampilkan pratinjau kartu dulu"
+		: !grid.fits
+			? "Kartu tidak muat di kertas"
+			: cardPrinter && mixed
+				? "Ukuran kartunya berbeda-beda"
+				: null,
+);
+const mm = (s: CardArea) => `${num(s.width)} × ${num(s.height)} mm`;
+const designName = (id: string | null | undefined) =>
+	(templates.find((t) => t.id === id) ?? templates.find((t) => t.is_default) ?? templates[0])?.name ?? "Desain contoh bawaan";
+const usedDesigns = $derived([...new Set(printCards.map((card) => designName(printTemplateId || card.template_id)))]);
+/** Parts of the design that stay empty, with the number of cards. */
+const missing = $derived.by(() => {
+	const count = new Map<string, number>();
+	for (const card of printCards) {
+		const design = designs.get(card.id);
+		if (design) for (const part of missingParts(design, card, logo)) count.set(part, (count.get(part) ?? 0) + 1);
+	}
+	return [...count];
+});
 const perPage = $derived(cols * rows);
 const pages = $derived.by(() => {
 	const out: PrintCard[][] = [];
@@ -167,6 +196,7 @@ const pages = $derived.by(() => {
 	return out;
 });
 const institution = $derived(session.activeContext?.workspace_name ?? "");
+const logo = $derived(profile.letterhead.logo ?? null);
 
 onMount(async () => {
 	try {
@@ -182,8 +212,13 @@ onMount(async () => {
 			sheet = {};
 		}
 		templates = tpl.data ?? [];
-		templateId = (templates.find((tpl) => tpl.is_default) ?? templates[0])?.id ?? "";
-		await Promise.all([loadCards(), loadCandidates()]);
+		// The designer opens this screen for the design it shows, a card opens it for itself.
+		const design = page.url.searchParams.get("desain");
+		if (design && templates.some((tpl) => tpl.id === design)) printTemplateId = design;
+		templateId = printTemplateId || ((templates.find((tpl) => tpl.is_default) ?? templates[0])?.id ?? "");
+		const card = page.url.searchParams.get("kartu");
+		if (card) selectedCards = new Set([card]);
+		await Promise.all([loadCards(), loadCandidates(), card ? prepare([card]) : null]);
 	} catch (e) {
 		error = e instanceof Error ? e.message : "Gagal memuat data kartu.";
 	} finally {
@@ -361,13 +396,9 @@ async function importRfidUids() {
 	}
 }
 
-function position(index: number, mirrored: boolean) {
-	const row = Math.floor(index / cols);
-	const col = index % cols;
-	const c = mirrored ? cols - 1 - col : col;
-	const usedW = cols * size.width + (cols - 1) * gapMm;
-	const offsetX = Math.max(0, (contentW - usedW) / 2);
-	return `left:${offsetX + c * (size.width + gapMm)}mm;top:${row * (size.height + gapMm)}mm`;
+function position(index: number, card: CardArea, back: boolean) {
+	const at = cardPlace(index, card, size, area, back);
+	return `left:${at.left}mm;top:${at.top}mm;width:${card.width}mm;height:${card.height}mm`;
 }
 
 function cardState(card: CardRow): string {
@@ -395,7 +426,7 @@ const dateText = (value: string) => new Intl.DateTimeFormat("id-ID", { dateStyle
 				<Button size="sm" icon="clock" onclick={expireOverdueCards}>Tandai kedaluwarsa</Button>
 			{/if}
 			<Button size="sm" href={viewHref(code, "desainer")} icon="palette">Desainer kartu</Button>
-			<Button size="sm" variant="primary" icon="printer" onclick={() => window.print()} reason={printCards.length ? null : "Tampilkan pratinjau kartu dulu"}>Cetak / simpan PDF</Button>
+			<Button size="sm" variant="primary" icon="printer" onclick={() => window.print()} reason={blocked}>Cetak / simpan PDF</Button>
 		{/snippet}
 	</PageHeader>
 
@@ -435,7 +466,7 @@ const dateText = (value: string) => new Intl.DateTimeFormat("id-ID", { dateStyle
 						<span class={fieldLabelTextClass}>Kertas printer</span>
 						<select class={controlClass} value={layout.paper} onchange={(e) => setPaper(e.currentTarget.value as PaperCode)}>
 							{#each Object.entries(PAPERS).filter(([key]) => key !== "CUSTOM" || layout.paper === "CUSTOM") as [key, paper] (key)}
-								<option value={key}>{key === "CR80" ? "Printer kartu (satu kartu)" : paper.label}</option>
+								<option value={key}>{key === "CR80" ? "Printer kartu (seukuran kartunya)" : paper.label}</option>
 							{/each}
 						</select>
 					</label>
@@ -476,7 +507,7 @@ const dateText = (value: string) => new Intl.DateTimeFormat("id-ID", { dateStyle
 									<input type="checkbox" class="size-4 accent-teal-800" checked={selectedCards.has(card.id)} onchange={() => (selectedCards = toggleSet(selectedCards, card.id))} />
 									<span class="min-w-0 flex-1">
 										<span class="block truncate text-sm font-medium text-slate-900">{card.holder_name}</span>
-										<span class="block text-xs text-slate-600">Cetakan ke-{card.card_version} · {dateText(card.issued_at)}{cardState(card)}</span>
+										<span class="block text-xs text-slate-600">Cetakan ke-{card.card_version} · {dateText(card.issued_at)}{cardState(card)} · {designName(card.template_id)}</span>
 									</span>
 								</label>
 							</li>
@@ -537,25 +568,33 @@ const dateText = (value: string) => new Intl.DateTimeFormat("id-ID", { dateStyle
 					<EmptyState icon="printer" title="Belum ada pratinjau lembar cetak" description="Pilih kartu terbit atau terbitkan massal dari daftar anggota untuk melihat susunannya di lembar cetak." />
 				{:else}
 					<p class="text-xs text-slate-600">
-						{printCards.length} kartu {perPage > 1 ? ` · ${perPage} kartu per lembar` : ""} · {pages.length} lembar depan{withBack ? ` + ${pages.length} lembar belakang (cetak bolak-balik, balik di sisi ${layout.widthMm > layout.heightMm ? "pendek" : "panjang"})` : ""}.
+						{printCards.length} kartu · {mixed ? "beberapa ukuran" : mm(size)} · {usedDesigns.length > 1 ? `${usedDesigns.length} desain` : usedDesigns[0]}{perPage > 1 ? ` · ${perPage} kartu per lembar` : ""} · {pages.length} lembar depan{withBack ? ` + ${pages.length} lembar belakang (cetak bolak-balik, balik di sisi ${layout.widthMm > layout.heightMm ? "pendek" : "panjang"})` : ""}.
 					</p>
-					{#if tooLarge}
-						<Banner tone="danger">Kartu {num(size.width)} × {num(size.height)} mm tidak muat di area cetak. Pilih kertas yang lebih besar, ubah arahnya, atau kecilkan marginnya.</Banner>
+					{#if !grid.fits}
+						<Banner tone="danger">Kartu {mm(size)} tidak muat di area cetak. Pilih kertas yang lebih besar, ubah arahnya, atau kecilkan jarak dari tepinya.</Banner>
+					{:else if cardPrinter && mixed}
+						<Banner tone="danger">Kartu yang dipilih punya ukuran berbeda. Pilih satu desain, atau cetak kartu per ukuran.</Banner>
 					{/if}
+					{#if missing.length}
+						<Banner tone="warning">Belum terisi di desain: {missing.map(([part, count]) => `${part} (${count} kartu)`).join(", ")}. Bagian itu tercetak kosong.</Banner>
+					{/if}
+					<p class="text-xs text-slate-600">
+						Di jendela cetak, pilih skala 100% atau "Ukuran sebenarnya", bukan "Sesuaikan ke halaman". {cardPrinter ? `Ukuran kertas di printer juga harus ${mm(size)}.` : ""}
+					</p>
 					<PrintSheet {layout} letterhead={false} label="Pratinjau lembar kartu">
 						{#each pages as pageCards, p (p)}
 							{#each withBack ? [false, true] : [false] as isBack (isBack)}
-								<div class="page" style="height:{contentH}mm">
+								<div class="page" style="width:{area.width}mm;height:{area.height}mm">
 									{#each pageCards as card, i (card.id)}
 										{@const design = designs.get(card.id) ?? designOf(templates, null)}
-										<div class="slot" class:marks={cutMarks && !cardPrinter} style="{position(i, isBack)};width:{design.size.width}mm;height:{design.size.height}mm">
+										<div class="slot" class:marks={cutMarks && !cardPrinter} style={position(i, design.size, isBack)}>
 											<CardFace
 												side={isBack ? design.back : design.front}
 												width={design.size.width}
 												height={design.size.height}
 												data={card}
 												{institution}
-												logo={profile.letterhead.logo ?? null}
+												{logo}
 											/>
 										</div>
 									{/each}

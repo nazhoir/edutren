@@ -371,25 +371,6 @@ export class EdutrenClient {
 		return this.apiBlob(`/backups/${encodeURIComponent(id)}/download`);
 	}
 
-	downloadIdCardSheetPdf(payload: {
-		card_ids: string[];
-		sheet_width_mm?: number;
-		sheet_height_mm?: number;
-		margin_mm?: number;
-		card_width_mm?: number;
-		card_height_mm?: number;
-		gap_mm?: number;
-		cut_marks?: boolean;
-		include_back?: boolean;
-		accent_hex?: string;
-	}): Promise<Blob> {
-		return this.apiBlob("/id_cards/sheet-pdf", {
-			method: "POST",
-			headers: { "content-type": "application/json" },
-			body: JSON.stringify(payload),
-		});
-	}
-
 	verifyCheckFileByToken<T = Record<string, unknown>>(
 		token: string,
 		file: Blob | ArrayBuffer,

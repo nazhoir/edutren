@@ -446,6 +446,66 @@ export function parseUids(text: string) {
 	return { items, incomplete };
 }
 
+/** Text of a barcode; empty when the holder has no number, so no card carries a made-up code. */
+export function barcodeValue(el: CardElement, data: CardData | null): string {
+	if (!data) return el.barcode_field === "holder_name" ? "AHMAD FAUZAN" : "2026070123";
+	if (el.barcode_field === "holder_name") return data.holder_name;
+	if (el.barcode_field !== "number") return data.card_uid || data.number || "";
+	// A made-up chip number is long: its bars would be too thin for a scanner.
+	return data.number || (data.card_uid && data.card_uid.length <= 20 ? data.card_uid : "");
+}
+
+const SAME = 0.05;
+export const sameSize = (a: CardArea, b: CardArea) =>
+	Math.abs(a.width - b.width) < SAME && Math.abs(a.height - b.height) < SAME;
+
+/** What stays empty on this card although the design asks for it, in words for the screen. */
+export function missingParts(design: CardDesign, data: CardData, logo: string | null): string[] {
+	const missing = new Set<string>();
+	for (const el of [...design.front.elements, ...design.back.elements]) {
+		if (el.type === "photo" && !data.photo_url) missing.add("foto");
+		else if (el.type === "logo" && !el.src && !logo) missing.add("logo");
+		else if (el.type === "signature" && !el.src) missing.add("tanda tangan");
+		else if (el.type === "stamp" && !el.src) missing.add("stempel");
+		else if (el.type === "image" && !el.src) missing.add("gambar");
+		else if (el.type === "barcode" && !barcodeValue(el, data)) missing.add("isi barcode");
+		else if (el.type === "field" && el.field === "number" && !data.number) missing.add("nomor induk");
+	}
+	return [...missing];
+}
+
+export interface Sheet {
+	/** Printable area, inside the margins. */
+	width: number;
+	height: number;
+	gap: number;
+}
+
+/** How cards are laid on a sheet. One slot is as large as the largest card of the batch. */
+export function sheetGrid(slot: CardArea, sheet: Sheet) {
+	const count = (room: number, one: number) =>
+		Math.max(1, Math.floor((room + sheet.gap + SAME) / (one + sheet.gap)));
+	return {
+		cols: count(sheet.width, slot.width),
+		rows: count(sheet.height, slot.height),
+		fits: slot.width <= sheet.width + SAME && slot.height <= sheet.height + SAME,
+	};
+}
+
+/**
+ * Where a card lies on the sheet, in mm. The back is the front seen from behind: measured from the
+ * other edge, so both sides meet on paper also when the batch holds cards of several sizes.
+ */
+export function cardPlace(index: number, card: CardArea, slot: CardArea, sheet: Sheet, back: boolean) {
+	const { cols } = sheetGrid(slot, sheet);
+	const used = cols * slot.width + (cols - 1) * sheet.gap;
+	const left = Math.max(0, (sheet.width - used) / 2) + (index % cols) * (slot.width + sheet.gap);
+	return {
+		left: back ? sheet.width - left - card.width : left,
+		top: Math.floor(index / cols) * (slot.height + sheet.gap),
+	};
+}
+
 /** Value shown for a data element. */
 export function fieldValue(
 	field: CardField | undefined,

@@ -2,8 +2,10 @@ pub mod billing;
 pub mod gateway;
 pub mod parent;
 mod portal_pay;
+mod ports;
 pub mod receipts;
 pub use gateway::public_router;
+pub use ports::register_ports;
 
 use axum::{
     Json, Router,
@@ -15,7 +17,7 @@ use edutren_core::permissions::{Permission, require_permission, require_read_per
 use edutren_core::{
     db::begin_tenant_tx,
     middleware::AuthContext,
-    ports::{self, BillConsent, BillWallet},
+    ports::{BillConsent, BillWallet, wallet_ledger},
     refs::ReferenceRow,
     state::AppState,
 };
@@ -205,9 +207,7 @@ async fn wallet_of_bill(
     let enabled = state.modules.enabled_ids(scope_type, scope_id).await?;
     match person {
         Some(person) if enabled.contains("wallet") => {
-            ports::wallet_ledger()?
-                .bill_wallet(state, auth, person)
-                .await
+            wallet_ledger()?.bill_wallet(state, auth, person).await
         }
         _ => Ok(None),
     }
@@ -529,7 +529,7 @@ pub async fn pay(
             .await?,
         );
         if !repeated {
-            ports::wallet_ledger()?
+            wallet_ledger()?
                 .debit_for_bill(
                     &mut tx,
                     &state,
@@ -839,7 +839,7 @@ pub async fn credit_note(
     }
     if let Some(wallet_id) = req.refund_wallet_id {
         let (scope_type, scope_id) = auth.active_module_scope()?;
-        let exists = ports::wallet_ledger()?
+        let exists = wallet_ledger()?
             .wallet_in_scope(&state.pool, scope_type.as_str(), scope_id, wallet_id)
             .await?;
         if !exists {
@@ -1145,7 +1145,7 @@ async fn refund_wallet(
     invoice_id: Uuid,
     actor: Uuid,
 ) -> Result<(), AppError> {
-    ports::wallet_ledger()?
+    wallet_ledger()?
         .credit_reversal(
             tx,
             scope_type,

@@ -1237,6 +1237,21 @@ Prinsip pemilihan, berurutan:
   7. Templat surat wajib punya nama dan isi, dan pembuatannya tercatat di audit.
 - **Rujukan**: [1798740000](../tasks/1798740000_BEBERAPA_PERTEMUAN_DAN_ISIAN_LAYAR.md).
 
+### K-119 — Yang tampil di layar sama dengan yang tercetak
+
+- **Tanggal**: 2027-01-01 · **Status**: Diterima
+- **Konteks**: Kartu yang dicetak tidak sama dengan di desainer: letak teks bergeser, kartu selain ukuran ATM terpotong, dan endpoint PDF di server menggambar desainnya sendiri. Sebagian rujukan juga menunjuk data tanpa diperiksa.
+- **Keputusan**:
+  1. Desainer, pratinjau, dan cetakan kartu memakai satu gambar yang sama (`CardFace`). Desainer hanya menaruh tombol transparan di atasnya.
+  2. "Printer kartu" berarti kertas seukuran desain kartu, apa pun ukurannya. Kartu berukuran campur tidak bisa dicetak sekaligus di mode ini.
+  3. Sisi belakang dicerminkan dari letak kartunya sendiri, sehingga tepat di balik sisi depan juga di lembar berisi beberapa ukuran.
+  4. Penanda kosong (logo, tanda tangan, stempel, gambar, barcode) tidak dicetak; layar menyebut bagian yang kosong. Tempat foto tetap dicetak supaya foto bisa ditempel.
+  5. `POST /id_cards/sheet-pdf` dihapus karena mengabaikan desain. PDF dibuat dari jendela cetak.
+  6. Desain yang dipakai kartu terbit tidak bisa dihapus.
+  7. Semua lembar cetak (`PrintSheet`) tidak mewarisi gaya teks dari layar, mencetak warna latar, dan tingginya satu halaman penuh, sehingga kaki halaman berada di bawah.
+  8. Rujukan tanpa kunci asing diperiksa server: data yang diajukan lewat `POST /approvals` dan tagihan pada rencana cicilan harus ada di ruang kerja yang sama.
+- **Rujukan**: [1798743600](../tasks/1798743600_CETAK_KARTU_SAMA_DENGAN_DESAINER.md).
+
 ## Riwayat konsolidasi
 
 ### 2026-12-19 — F0.03

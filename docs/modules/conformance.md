@@ -21,7 +21,7 @@ Ringkasan: **64/64 modul lulus**.
 | [cbt](./cbt.md) | 8 | 23 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [cooperative](./cooperative.md) | 3 | 8 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [counseling](./counseling.md) | 12 | 46 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
-| [course_registration](./course_registration.md) | 0 | 6 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
+| [course_registration](./course_registration.md) | 0 | 11 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [courses](./courses.md) | 10 | 24 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [dapodik_emis](./dapodik_emis.md) | 1 | 4 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [discipline](./discipline.md) | 2 | 7 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |

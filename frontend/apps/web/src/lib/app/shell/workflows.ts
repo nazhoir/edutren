@@ -386,7 +386,7 @@ export const WORKFLOWS: Workflow[] = [
 			},
 			{
 				title: "Buka kelas kuliah",
-				text: "Tentukan dosen, ruang, hari, jam, dan kapasitas untuk semester ini.",
+				text: "Tentukan dosen, ruang, jadwal, dan kapasitas untuk semester ini.",
 				view: "academic/kelas-kuliah",
 			},
 		],
@@ -398,8 +398,8 @@ export const WORKFLOWS: Workflow[] = [
 		units: CAMPUS,
 		steps: [
 			{
-				title: "Catat KRS",
-				text: "Paling banyak 24 SKS. Mahasiswa dengan IPS di bawah 3,00 dibatasi 21 SKS; periksa sendiri karena batas ini tidak dicek otomatis.",
+				title: "Buat KRS dan pilih kelasnya",
+				text: "Tekan Pilih kelas pada KRS mahasiswa. Total SKS terhitung sendiri: paling banyak 24, atau 21 bila IPS terakhir di bawah 3,00.",
 				view: "academic/krs",
 			},
 			{
@@ -409,17 +409,18 @@ export const WORKFLOWS: Workflow[] = [
 			},
 			{
 				title: "Dosen PA menyetujui atau menolak",
-				text: "KRS yang disetujui terkunci. KRS yang ditolak diperbaiki, lalu diajukan lagi.",
+				text: "KRS yang disetujui terkunci dan mahasiswanya masuk daftar nilai kelas. KRS yang ditolak diperbaiki, lalu diajukan lagi.",
 				view: "academic/krs",
 			},
 			{
 				title: "Isi nilai mata kuliah",
-				text: "Nilai yang sudah final tidak bisa diubah lewat formulir biasa.",
-				view: "academic/nilai-mk",
+				text: "Dosen pengampu menekan Isi nilai pada kelasnya, lalu Kunci nilai setelah lengkap. Nilai final hanya berubah lewat Revisi nilai.",
+				view: "academic/kelas-kuliah",
+				also: ["academic/nilai-mk"],
 			},
 			{
 				title: "Periksa KHS",
-				text: "Lihat SKS, IPS, dan IPK mahasiswa.",
+				text: "SKS, IPS, dan IPK dihitung sendiri dari nilai yang sudah dikunci.",
 				view: "academic/khs",
 				also: ["academic/status-semester"],
 			},

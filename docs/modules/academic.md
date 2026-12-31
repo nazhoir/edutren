@@ -506,7 +506,7 @@ status apa pun tanpa memeriksa status asal (G-03).
 | Prasyarat (informasi, tidak ditegakkan) | `students`, `employees` |
 | Peran terkait | `TEACHER` (Guru) |
 | UI web generik `/modules/academic` | ya |
-| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/app/data/DynamicModuleView.svelte`, `frontend/apps/web/src/lib/modules/education/report-cards/ReportCardPanel.svelte`, `frontend/apps/web/src/lib/modules/education/screens/SubjectCatalog.svelte`, `frontend/apps/web/src/lib/modules/education/screens/academic/ClassMembers.svelte`, `frontend/apps/web/src/lib/modules/education/screens/marks/CocurricularSheet.svelte`, `frontend/apps/web/src/lib/modules/education/screens/marks/ExtracurricularSheet.svelte`, `frontend/apps/web/src/lib/modules/education/screens/timetable/BellTimes.svelte`, `frontend/apps/web/src/lib/modules/education/screens/timetable/EntryDialog.svelte`, `frontend/apps/web/src/lib/modules/education/screens/timetable/GroupRoster.svelte`, `frontend/apps/web/src/lib/modules/education/screens/timetable/TeachingHours.svelte`, `frontend/apps/web/src/lib/modules/education/screens/timetable/TimetableScreen.svelte`, `frontend/apps/web/src/lib/modules/education/screens/timetable/WeekBoard.svelte`, `frontend/apps/web/src/routes/reports/+page.svelte` |
+| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/app/data/DynamicModuleView.svelte`, `frontend/apps/web/src/lib/modules/education/report-cards/ReportCardPanel.svelte`, `frontend/apps/web/src/lib/modules/education/screens/SubjectCatalog.svelte`, `frontend/apps/web/src/lib/modules/education/screens/academic/ClassMembers.svelte`, `frontend/apps/web/src/lib/modules/education/screens/academic/KrsClasses.svelte`, `frontend/apps/web/src/lib/modules/education/screens/marks/ClassGrades.svelte`, `frontend/apps/web/src/lib/modules/education/screens/marks/CocurricularSheet.svelte`, `frontend/apps/web/src/lib/modules/education/screens/marks/ExtracurricularSheet.svelte`, `frontend/apps/web/src/lib/modules/education/screens/timetable/BellTimes.svelte`, `frontend/apps/web/src/lib/modules/education/screens/timetable/EntryDialog.svelte`, `frontend/apps/web/src/lib/modules/education/screens/timetable/GroupRoster.svelte`, `frontend/apps/web/src/lib/modules/education/screens/timetable/TeachingHours.svelte`, `frontend/apps/web/src/lib/modules/education/screens/timetable/TimetableScreen.svelte`, `frontend/apps/web/src/lib/modules/education/screens/timetable/WeekBoard.svelte`, `frontend/apps/web/src/routes/reports/+page.svelte` |
 | Jumlah endpoint / tabel | 90 / 49 |
 
 ### A.2 Endpoint
@@ -1079,7 +1079,7 @@ _Struktur tidak ditemukan di crate (tipe bersama atau alias)._
 - **`GroupRow`**: `id`, `batch_id`, `village`, `dpl_employee_id`?, `created_at`
 - **`KknLogRow`**: `id`, `group_id`, `log_date`, `activity`, `photo_key`?, `latitude`?, `longitude`?, `created_at`
 - **`CourseRow`**: `id`, `code`, `name`, `credits`, `semester_no`?, `is_active`, `study_program_id`?, `prerequisite_course_id`?
-- **`OfferingRow`**: `id`, `period_id`, `course_id`, `class_code`, `room`?, `capacity`, `lecturer_employee_id`?, `schedule_label`?
+- **`OfferingRow`**: `id`, `period_id`, `course_id`, `class_code`, `room`?, `capacity`, `lecturer_employee_id`?, `schedule_label`?, `taught_by_me`
 
 ### A.5 Tabel dan kolom
 
@@ -1710,6 +1710,7 @@ Unik: `UNIQUE (student_id, period_id)`
 | `created_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
 | `updated_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
 | `person_id` | `UUID` | tidak | — | — | `core_persons` |
+| `krs_id` | `UUID` | tidak | — | — | `pt_krs_entries` |
 
 Unik: `UNIQUE (student_id, offering_id)`
 
@@ -1985,6 +1986,7 @@ Unik: `UNIQUE (scope_id, name)`
 | `pt_krs_items.student_id` | `mod_students` | `students` | ya |
 | `pt_krs_items.offering_id` | `pt_class_offerings` | `academic` | tidak |
 | `pt_krs_items.person_id` | `core_persons` | `core` | tidak |
+| `pt_krs_items.krs_id` | `pt_krs_entries` | `academic` | tidak |
 | `pt_student_semesters.student_id` | `mod_students` | `students` | ya |
 | `pt_student_semesters.period_id` | `edu_academic_periods` | `academic` | tidak |
 | `pt_student_semesters.person_id` | `core_persons` | `core` | tidak |

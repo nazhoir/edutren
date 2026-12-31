@@ -53,6 +53,8 @@ pub struct OfferingRow {
     pub capacity: i32,
     pub lecturer_employee_id: Option<Uuid>,
     pub schedule_label: Option<String>,
+    /// The caller fills in the grades of this class.
+    pub taught_by_me: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -172,9 +174,11 @@ async fn list_offerings(
     require_permission(&auth, Permission::AcademicRead)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let limit = page.clamped_limit();
+    let me = auth.linked_employee(&state.pool).await?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let rows = sqlx::query_as::<_, OfferingRow>(
-        "SELECT id, period_id, course_id, class_code, room, capacity, lecturer_employee_id, schedule_label FROM m_academic.pt_class_offerings
+        "SELECT id, period_id, course_id, class_code, room, capacity, lecturer_employee_id, schedule_label,
+                COALESCE(lecturer_employee_id = $5, FALSE) AS taught_by_me FROM m_academic.pt_class_offerings
          WHERE scope_type = $1 AND scope_id = $2 AND ($3::uuid IS NULL OR (class_code, id) > (SELECT class_code, id FROM m_academic.pt_class_offerings WHERE id = $3))
         ORDER BY class_code, id LIMIT $4",
     )
@@ -182,6 +186,7 @@ async fn list_offerings(
     .bind(scope_id)
     .bind(page.cursor)
     .bind(limit + 1)
+    .bind(me)
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;
@@ -197,6 +202,7 @@ async fn create_offering(
 ) -> Result<Json<ApiResponse<OfferingRow>>, AppError> {
     require_permission(&auth, Permission::AcademicWrite)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let me = auth.linked_employee(&state.pool).await?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     ensure_reference(
         &mut *tx,
@@ -218,7 +224,8 @@ async fn create_offering(
     let row = sqlx::query_as::<_, OfferingRow>(
         "INSERT INTO m_academic.pt_class_offerings (id, scope_type, scope_id, period_id, course_id, class_code, room, capacity, lecturer_employee_id, schedule_label)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-         RETURNING id, period_id, course_id, class_code, room, capacity, lecturer_employee_id, schedule_label",
+         RETURNING id, period_id, course_id, class_code, room, capacity, lecturer_employee_id, schedule_label,
+                   COALESCE(lecturer_employee_id = $11, FALSE) AS taught_by_me",
     )
     .bind(Uuid::now_v7())
     .bind(scope_type.as_str())
@@ -230,6 +237,7 @@ async fn create_offering(
     .bind(req.capacity.unwrap_or(40))
     .bind(req.lecturer_employee_id)
     .bind(edutren_core::input::optional_text(req.schedule_label.as_deref(), "schedule_label", 120)?)
+    .bind(me)
     .fetch_one(&mut *tx)
     .await?;
     tx.commit().await?;

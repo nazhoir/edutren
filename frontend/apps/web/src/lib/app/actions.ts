@@ -87,6 +87,8 @@ export interface RowAction {
 	dialog?: () => Promise<{ default: Component<ActionPanelProps> }>;
 	/** Hidden for roles that may only read the timetable. */
 	schedulerOnly?: boolean;
+	/** Also offered in the portal, where screens are read-only otherwise. */
+	portal?: boolean;
 	/** Hidden for roles without this permission, when it differs from saving the row. */
 	permission?: Permission | readonly Permission[];
 	/** Hidden on this row for this user, e.g. the drawer of another cashier. */

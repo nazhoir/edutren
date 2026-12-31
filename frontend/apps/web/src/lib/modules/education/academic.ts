@@ -821,7 +821,8 @@ export const academic: ModuleUi = {
 				path: "/academic/cocurricular/classes",
 				note: "Kokurikuler diisi koordinator rombel. Admin menunjuk koordinatornya lewat tombol Ubah di menu Rombel; akunnya harus tertaut ke data pegawai.",
 			},
-			emptyHint: "Capaian muncul di sini setelah koordinator rombel mengisinya.",
+			emptyHint:
+				"Capaian muncul di sini setelah koordinator rombel mengisinya.",
 			description:
 				"Capaian projek siswa per dimensi, diisi koordinator kokurikuler tiap rombel. Hasilnya ikut tercetak di rapor.",
 			fields: {
@@ -1188,22 +1189,36 @@ export const academic: ModuleUi = {
 			columns: [
 				"student_id",
 				"study_program_id",
+				"period_id",
 				"semester",
 				"total_sks",
 				"status",
 			],
-			filters: ["status", "study_program_id", "semester"],
+			filters: ["status", "period_id", "study_program_id", "semester"],
 			...ACADEMIC,
 			fields: {
-				student_id: { kind: "person", ref: "mod_students" },
-				total_sks: {
-					max: 24,
-					hint: "Maksimal 24 SKS (IPS ≥ 3,00); 21 SKS bila IPS < 3,00.",
+				student_id: {
+					kind: "person",
+					ref: "mod_students",
+					label: "Mahasiswa",
 				},
+				// Counted from the classes.
+				total_sks: { hidden: true },
 			},
+			description:
+				"Buat KRS mahasiswa, tekan Pilih kelas, lalu ajukan ke dosen PA. Total SKS dihitung dari kelas yang dipilih.",
 			editBlocked: (r) =>
-				r.status === "APPROVED" ? "KRS yang disetujui PA terkunci." : null,
-			children: [],
+				["DRAFT", "REJECTED"].includes(String(r.status ?? "DRAFT"))
+					? null
+					: "KRS yang sudah diajukan terkunci. Kembalikan ke draf lewat Ubah status KRS.",
+			children: [
+				{
+					table: "pt_krs_items",
+					fk: "krs_id",
+					label: "Kelas yang diambil",
+					columns: ["offering_id", "status"],
+				},
+			],
 		},
 		{
 			key: "krs-item",
@@ -1231,10 +1246,18 @@ export const academic: ModuleUi = {
 			],
 			filters: ["status", "course_id"],
 			...TEACHING,
-			fields: { student_id: { kind: "person", ref: "mod_students" } },
+			description:
+				"Nilai diisi dosen pengampu lewat Isi nilai di Kelas kuliah, untuk mahasiswa yang KRS-nya disetujui.",
+			fields: {
+				student_id: {
+					kind: "person",
+					ref: "mod_students",
+					label: "Mahasiswa",
+				},
+			},
 			editBlocked: (r) =>
 				r.status === "FINAL"
-					? "Nilai final; perubahan melalui aksi Revisi nilai dengan alasan."
+					? "Nilai sudah final. Ubah lewat Revisi nilai dengan alasan."
 					: null,
 		},
 		{

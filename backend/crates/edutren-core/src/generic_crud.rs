@@ -216,6 +216,24 @@ const EDITABLE_WHILE: &[(&str, &[&str], &str, &str)] = &[
         "Skor tidak bisa diubah karena penilaian sudah final.",
     ),
     (
+        "pt_class_offerings",
+        &["course_id", "period_id"],
+        "NOT EXISTS (SELECT 1 FROM m_academic.pt_krs_items i WHERE i.offering_id = t.id)",
+        "Mata kuliah dan semester kelas ini tidak bisa diubah karena sudah ada pesertanya.",
+    ),
+    (
+        "pt_krs_entries",
+        &["student_id", "study_program_id", "period_id", "semester"],
+        "t.status IN ('DRAFT', 'REJECTED')",
+        "KRS yang sudah diajukan tidak bisa diubah. Kembalikan ke draf dulu.",
+    ),
+    (
+        "pt_krs_entries",
+        &["student_id", "study_program_id", "period_id"],
+        "NOT EXISTS (SELECT 1 FROM m_academic.pt_krs_items i WHERE i.krs_id = t.id)",
+        "Mahasiswa, program studi, dan semester tidak bisa diubah selama KRS memuat kelas. Lepas dulu kelasnya.",
+    ),
+    (
         "pt_mbkm_rpl_conversions",
         &["sks"],
         "t.status IN ('PROPOSED')",
@@ -223,15 +241,15 @@ const EDITABLE_WHILE: &[(&str, &[&str], &str, &str)] = &[
     ),
 ];
 
-/// Condition and message guarding the final columns of `table` that `payload` touches.
-fn final_columns_guard(table: &str, payload: &Value) -> Option<(&'static str, &'static str)> {
-    let object = payload.as_object()?;
+/// Conditions and messages guarding the final columns of `table` that `payload` touches.
+fn final_columns_guards(table: &str, payload: &Value) -> Vec<(&'static str, &'static str)> {
     EDITABLE_WHILE
         .iter()
-        .find(|(name, columns, _, _)| {
-            *name == table && columns.iter().any(|column| object.contains_key(*column))
+        .filter(|(name, columns, _, _)| {
+            *name == table && columns.iter().any(|column| payload.get(*column).is_some())
         })
         .map(|(_, _, condition, message)| (*condition, *message))
+        .collect()
 }
 
 /// Refuse the change when it touches a column that is already final on this row.
@@ -242,19 +260,18 @@ async fn ensure_not_final(
     id: Uuid,
     payload: &Value,
 ) -> Result<(), AppError> {
-    let Some((condition, message)) = final_columns_guard(table, payload) else {
-        return Ok(());
-    };
-    // `FOR UPDATE` keeps the status still until the caller's own UPDATE commits.
-    let open: Option<bool> = sqlx::query_scalar(&format!(
-        "SELECT {condition} FROM {} t WHERE t.id = $1 FOR UPDATE",
-        qualified_table(module, table)
-    ))
-    .bind(id)
-    .fetch_optional(&mut **tx)
-    .await?;
-    if open == Some(false) {
-        return Err(AppError::conflict("COLUMN_FINAL", None, message));
+    for (condition, message) in final_columns_guards(table, payload) {
+        // `FOR UPDATE` keeps the status still until the caller's own UPDATE commits.
+        let open: Option<bool> = sqlx::query_scalar(&format!(
+            "SELECT {condition} FROM {} t WHERE t.id = $1 FOR UPDATE",
+            qualified_table(module, table)
+        ))
+        .bind(id)
+        .fetch_optional(&mut **tx)
+        .await?;
+        if open == Some(false) {
+            return Err(AppError::conflict("COLUMN_FINAL", None, message));
+        }
     }
     Ok(())
 }
@@ -1255,7 +1272,7 @@ async fn update_row_generic(
     enforce_feature_override(&state, &auth, &module, &table, FeatureAction::Edit).await?;
     let table_name = writable_table_of(&module, &table)?;
     ensure_foundation_basic_writable(&auth, &module, table_name)?;
-    if final_columns_guard(table_name, &payload).is_some() {
+    if !final_columns_guards(table_name, &payload).is_empty() {
         // Checked before the change is held too, so nobody approves a change that cannot apply.
         let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
         ensure_not_final(&mut tx, &module, table_name, id, &payload).await?;
@@ -1954,11 +1971,11 @@ mod tests {
             for column in *columns {
                 assert!(allowed.contains(column), "{table}.{column} tidak terdaftar");
                 let payload = json!({ *column: 1 });
-                assert!(final_columns_guard(table, &payload).is_some());
+                assert!(!final_columns_guards(table, &payload).is_empty());
             }
         }
         // Editing another column of the same row is not affected by the guard.
-        assert!(final_columns_guard("lppm_grants", &json!({ "title": "x" })).is_none());
+        assert!(final_columns_guards("lppm_grants", &json!({ "title": "x" })).is_empty());
     }
 
     #[test]

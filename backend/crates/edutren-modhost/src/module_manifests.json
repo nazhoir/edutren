@@ -3900,6 +3900,10 @@
         "description": "Membaca nilai, hasil belajar, dan jawaban ujian."
       },
       {
+        "key": "course_registration.teaching_write",
+        "description": "Mengisi nilai, hasil belajar, dan soal ujian."
+      },
+      {
         "key": "course_registration.write",
         "description": "Menulis data akademik modul."
       }

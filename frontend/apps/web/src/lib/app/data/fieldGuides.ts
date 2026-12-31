@@ -275,13 +275,32 @@ export const FIELD_GUIDES: Record<string, Record<string, FieldOverride>> = {
 	pt_bap_logs: { held_on: TODAY },
 	pt_class_offerings: {
 		capacity: { min: 1 },
+		period_id: { label: "Semester akademik" },
+		course_id: { label: "Mata kuliah" },
 		class_code: { placeholder: "misalnya: A" },
+		schedule_label: { placeholder: "misalnya: Senin 08.00–09.40" },
 		room: { suggest: { list: "rooms" } },
 	},
-	pt_grades: { numeric_score: PERCENT, grade_point: GRADE_POINT },
+	pt_grades: {
+		course_id: { label: "Mata kuliah" },
+		numeric_score: PERCENT,
+		grade_point: GRADE_POINT,
+	},
 	pt_kkn_daily_logs: { latitude: LATITUDE, longitude: LONGITUDE },
 	pt_kkn_groups: { village: { label: "Desa atau kelurahan" } },
-	pt_krs_entries: { semester: { min: 1, max: 14 } },
+	pt_krs_entries: {
+		period_id: { label: "Semester akademik" },
+		semester: {
+			label: "Semester ke",
+			min: 1,
+			max: 14,
+			hint: "Semester kuliah mahasiswa, misalnya 3.",
+		},
+	},
+	pt_krs_items: {
+		student_id: { label: "Mahasiswa" },
+		offering_id: { label: "Kelas kuliah" },
+	},
 	pt_mbkm_rpl_conversions: { sks: { min: 1, max: 30 } },
 	pt_student_semesters: {
 		semester_no: { min: 1, max: 14 },

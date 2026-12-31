@@ -129,7 +129,7 @@ Lulusan dapat diteruskan ke `alumni`. Audit gateway mencatat setiap endpoint tul
 | Prasyarat (informasi, tidak ditegakkan) | `academic` |
 | Peran terkait | — |
 | UI web generik `/modules/thesis` | ya |
-| Halaman/layar lain yang memanggil API | — |
+| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/modules/education/screens/academic/KrsClasses.svelte`, `frontend/apps/web/src/lib/modules/education/screens/marks/ClassGrades.svelte` |
 | Jumlah endpoint / tabel | 7 / 0 |
 
 ### A.2 Endpoint

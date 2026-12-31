@@ -1039,6 +1039,10 @@
     "role": "ROLE",
     "audit": true
   },
+  "POST /higher_ed/class-offerings/{id}/grades": {
+    "role": "ROLE",
+    "audit": true
+  },
   "POST /higher_ed/concentrations": {
     "role": "ROLE",
     "audit": true
@@ -1048,6 +1052,10 @@
     "audit": true
   },
   "POST /higher_ed/faculties": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /higher_ed/grades/{id}/revise": {
     "role": "ROLE",
     "audit": true
   },
@@ -1940,6 +1948,10 @@
     "audit": true
   },
   "PUT /google_workspace/settings": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "PUT /higher_ed/krs/{id}/classes": {
     "role": "ROLE",
     "audit": true
   },

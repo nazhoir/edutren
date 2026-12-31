@@ -7,9 +7,14 @@ import {
 	today,
 } from "../../app/actionFields";
 import type { RowAction } from "../../app/actions";
-import { NEXT_STUDENT_STEPS, stepsFrom } from "../transferSteps";
+import {
+	NEXT_KRS_STEPS,
+	NEXT_STUDENT_STEPS,
+	stepsFrom,
+} from "../transferSteps";
 
 const nextTransferSteps = stepsFrom(NEXT_STUDENT_STEPS);
+const nextKrsSteps = stepsFrom(NEXT_KRS_STEPS);
 
 export const EDUCATION_ACTIONS: Record<string, RowAction[]> = {
 	ind_pkl_placements: [
@@ -510,7 +515,10 @@ export const EDUCATION_ACTIONS: Record<string, RowAction[]> = {
 			tone: "neutral",
 			statusColumn: "status",
 			permission: "ACADEMIC_READ",
-			request: { method: "get", path: "/api/v1/students/transfers/{id}/letter" },
+			request: {
+				method: "get",
+				path: "/api/v1/students/transfers/{id}/letter",
+			},
 			hideWhen: (row) =>
 				row.kind === "IN" ||
 				["REJECTED", "CANCELLED"].includes(String(row.status)),
@@ -688,18 +696,82 @@ export const EDUCATION_ACTIONS: Record<string, RowAction[]> = {
 	pt_krs_entries: [
 		{
 			table: "pt_krs_entries",
+			portal: true,
+			key: "classes",
+			label: "Pilih kelas",
+			statusAction: false,
+			tone: "neutral",
+			statusColumn: "status",
+			permission: "ACADEMIC_WRITE",
+			request: { method: "put", path: "/api/v1/higher_ed/krs/{id}/classes" },
+			dialog: () => import("./screens/academic/KrsClasses.svelte"),
+			fields: [],
+		},
+		{
+			table: "pt_krs_entries",
+			portal: true,
 			key: "status",
 			label: "Ubah status KRS",
 			statusAction: true,
 			tone: "primary",
 			statusColumn: "status",
 			fields: [
-				statusFieldOf("status", "Status", [
-					"DRAFT",
-					"SUBMITTED",
-					"APPROVED",
-					"REJECTED",
-				]),
+				{
+					...statusFieldOf(
+						"status",
+						"Status",
+						["DRAFT", "SUBMITTED", "APPROVED", "REJECTED"],
+						(row) => nextKrsSteps(row)[0],
+					),
+					allowed: nextKrsSteps,
+				},
+			],
+		},
+	],
+	pt_class_offerings: [
+		{
+			table: "pt_class_offerings",
+			portal: true,
+			key: "grades",
+			label: "Isi nilai",
+			statusAction: false,
+			tone: "neutral",
+			statusColumn: "status",
+			permission: "TEACHING_WRITE",
+			allowed: (row) => row.taught_by_me === true,
+			request: {
+				method: "post",
+				path: "/api/v1/higher_ed/class-offerings/{id}/grades",
+			},
+			writes: "pt_grades",
+			dialog: () => import("./screens/marks/ClassGrades.svelte"),
+			fields: [],
+		},
+	],
+	pt_grades: [
+		{
+			table: "pt_grades",
+			portal: true,
+			key: "revise",
+			label: "Revisi nilai",
+			statusAction: false,
+			tone: "neutral",
+			statusColumn: "status",
+			from: ["FINAL"],
+			permission: "TEACHING_WRITE",
+			allowed: (row) => row.taught_by_me === true,
+			request: { method: "post", path: "/api/v1/higher_ed/grades/{id}/revise" },
+			successMessage: "Nilai direvisi. IPS dan IPK sudah dihitung ulang.",
+			fields: [
+				{
+					name: "numeric_score",
+					label: "Nilai angka baru",
+					kind: "decimal",
+					required: true,
+					hint: "0 sampai 100. Nilai huruf mengikuti angkanya.",
+					initial: (row) => row.numeric_score,
+				},
+				reason("Alasan revisi"),
 			],
 		},
 	],

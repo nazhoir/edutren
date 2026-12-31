@@ -1164,6 +1164,16 @@ Prinsip pemilihan, berurutan:
 - **Isi**: setiap id yang dikirim formulir harus menunjuk ke data ruang kerja sendiri (`refs::ensure_reference`), karena kunci asing mengabaikan RLS. Dua pilihan dalam satu data yang harus sejalan diperiksa dengan `refs::ensure_matches`; jalur `/rows` memakai daftar `AGREEMENTS` dan `SPANS` di `row_references.rs`. Di web, batas dan petunjuk isian ditulis sekali di `app/data/fieldGuides.ts` dan diperiksa sebelum dikirim.
 - **Rujukan**: [1798691187](../tasks/1798691187_ISIAN_JELAS_DAN_RELASI.md).
 
+### K-112 — KRS dan nilai mata kuliah
+- **Status**: BERLAKU (2026-12-31). Permintaan pemilik.
+- **Isi**:
+  1. KRS berisi kelas kuliah yang dipilih; total SKS dihitung dari kelasnya, tidak diketik. Batas 24 SKS, atau 21 bila IPS semester terakhir di bawah 3,00. Satu mata kuliah hanya dari satu kelas, dan kelas penuh ditolak.
+  2. Urutan status: draf atau ditolak, diajukan, lalu disetujui atau ditolak. KRS yang disetujui bisa dibuka lagi hanya selama belum ada nilai.
+  3. Prasyarat yang belum lulus hanya diperingatkan, karena kampus yang baru memakai Edutren belum punya nilai lama.
+  4. Nilai hanya diisi dosen pengampu, per kelas, untuk mahasiswa yang KRS-nya disetujui. Huruf mengikuti angka: A mulai 85, B 75, C 65, D 50, selain itu E.
+  5. Nilai dikunci sekaligus satu kelas setelah lengkap, lalu IPS dan IPK dihitung. Mata kuliah yang diulang dihitung sekali dengan nilai terbaik. Nilai terkunci hanya berubah lewat revisi dengan alasan.
+- **Rujukan**: [1798694400](../tasks/1798694400_PILIH_KELAS_KRS.md).
+
 ## Riwayat konsolidasi
 
 ### 2026-12-19 — F0.03

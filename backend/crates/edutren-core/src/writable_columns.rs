@@ -2269,7 +2269,10 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
         "pt_krs_entries",
         &["period_id", "semester", "student_id", "study_program_id"],
     ),
-    ("pt_krs_items", &["offering_id", "person_id", "student_id"]),
+    (
+        "pt_krs_items",
+        &["krs_id", "offering_id", "person_id", "student_id"],
+    ),
     (
         "pt_mbkm_rpl_conversions",
         &["activity", "evidence_key", "sks", "student_id"],

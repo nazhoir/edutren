@@ -693,7 +693,7 @@ function buildTeacherNavAll(
 					},
 					{
 						label: "Kelas kuliah",
-						href: portalHref("/teacher/classes"),
+						href: portalHref("/teacher/lectures"),
 						icon: "users",
 					},
 					{
@@ -703,7 +703,7 @@ function buildTeacherNavAll(
 					},
 					{
 						label: "Nilai mata kuliah",
-						href: portalHref("/teacher/grades"),
+						href: portalHref("/teacher/course-grades"),
 						icon: "table",
 					},
 					{

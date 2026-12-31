@@ -90,6 +90,8 @@ export const PORTAL_ROUTES: Record<string, PortalTarget> = {
 	"/teacher/lms": module("elearning", "kelas"),
 	"/teacher/exams": module("cbt", "ujian"),
 	"/teacher/advising": module("academic", "krs"),
+	"/teacher/lectures": module("academic", "kelas-kuliah"),
+	"/teacher/course-grades": module("academic", "nilai-mk"),
 	"/teacher/lesson-plans": module("teaching_modules", "modul"),
 	"/teacher/report-cards": module("academic", "rapor"),
 	"/teacher/promotions": module("academic", "proses-kenaikan"),

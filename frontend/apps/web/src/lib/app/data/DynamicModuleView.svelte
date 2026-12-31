@@ -447,11 +447,14 @@ const canDetail = $derived(
 );
 // Workflow actions are derived from real POST routes; empty when the view is read-only.
 const actions = $derived(
-	readonly || !canAct || activeView?.rowActions === false
+	!canAct || !activeView || activeView.rowActions === false
 		? []
-		: activeView
-			? actionsFor(activeView.table, code, session.activeContext, session)
-			: [],
+		: actionsFor(
+				activeView.table,
+				code,
+				session.activeContext,
+				session,
+			).filter((action) => !readonly || (portal && action.portal)),
 );
 const statusColumn = $derived(
 	activeView ? statusColumnOf(activeView.table) : "status",

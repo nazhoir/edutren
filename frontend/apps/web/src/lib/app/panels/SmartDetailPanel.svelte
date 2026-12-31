@@ -2,11 +2,18 @@
 // Shared detail panel; `panelSpecs.ts` says what each one shows.
 import { session } from "#lib";
 import { rupiah } from "../../shared/core/format";
-import type { Row } from "../../shared/core/index";
+import type { ColumnDef, Row } from "../../shared/core/index";
+import { periodLabel } from "../../shared/core/format";
+import ReportDialog from "../../print/ReportDialog.svelte";
+import type { ReportTable } from "../../print/report";
+import { SCHEMA } from "../../shared/schema/schema";
+import { titleOf } from "../../shared/schema/titles";
 import { moduleByCode } from "../../modules/index";
 import { Banner, Button } from "../../shared/ui/index";
 import ObjectView from "../data/ObjectView.svelte";
-import { everyPage } from "../shell/pages";
+import { cellText } from "../data/cellText";
+import { liveColumns, typedField } from "../data/form";
+import { relationLabel, relationPending } from "../data/relationLabels.svelte";
 import { SMART_PANEL_SPECS } from "./panelSpecs";
 
 const { code, viewKey, row }: { code: string; viewKey: string; row: Row } = $props();
@@ -27,19 +34,66 @@ let figures = $state<{ label: string; text: string }[]>([]);
 let loading = $state(false);
 let error = $state<string | null>(null);
 let loadSeq = 0;
+let printing = $state(false);
 
-/** Payslips read for the totals; a run has one per employee. */
-const MAX_PAYSLIPS = 2000;
+const payroll = $derived(spec?.kind === "payroll-totals");
+const draft = $derived(payroll && row.status !== "POSTED");
+const SLIP_COLUMNS = [
+	{ name: "gross_minor", label: "Bruto" },
+	{ name: "employee_bpjs_minor", label: "BPJS pegawai" },
+	{ name: "pph21_minor", label: "PPh 21" },
+	{ name: "net_minor", label: "Gaji bersih" },
+];
+const slipTable = $derived.by((): ReportTable | undefined => {
+	if (!payroll || !printing) return undefined;
+	const nameOf = (employee: unknown) =>
+		relationLabel("mod_employees", employee) ??
+		(relationPending("mod_employees", employee) ? "…" : "–");
+	return {
+		columns: [
+			{ label: "Pegawai" },
+			...SLIP_COLUMNS.map(({ label }) => ({ label, right: true })),
+		],
+		rows: slips
+			.map((slip) => [
+				nameOf(slip.employee_id),
+				...SLIP_COLUMNS.map(({ name }) => rupiah(slip[name] ?? 0)),
+			])
+			.sort((a, b) => a[0].localeCompare(b[0], "id")),
+		total: [
+			"Jumlah",
+			...SLIP_COLUMNS.map(({ name }) =>
+				rupiah(slips.reduce((total, slip) => total + Number(slip[name] ?? 0), 0)),
+			),
+		],
+	};
+});
+/** The record's own columns, so the sheet says what it is about. */
+const recordFacts = $derived.by(() => {
+	if (!view || payroll) return [];
+	const fields = new Map(
+		liveColumns(SCHEMA[view.table]?.columns as ColumnDef[] | undefined).map(
+			(column) => [column.name, typedField(view, column)],
+		),
+	);
+	// The depreciation figures already tell these two.
+	const told = spec?.kind === "depreciation" ? ["purchase_minor", "useful_life_months"] : [spec?.field];
+	return (view.columns ?? [])
+		.filter((name) => !told.includes(name) && row[name] != null && row[name] !== "")
+		.map((name) => ({
+			label: fields.get(name)?.label ?? name,
+			text: cellText(name, row[name], fields.get(name), row),
+		}));
+});
+
+/** The payslips behind the totals, for the printed recap. */
+let slips = $state<Row[]>([]);
 
 async function payrollTotals() {
-	const { items } = await everyPage<Row>(async (cursor) => {
-		const body = await session.client.apiList<{
-			data?: Row[];
-			meta?: { next_cursor?: string | null };
-		}>("/payroll/payslips", `limit=100${cursor ? `&cursor=${cursor}` : ""}`);
-		return { items: body.data ?? [], next: body.meta?.next_cursor };
-	}, MAX_PAYSLIPS);
-	const slips = items.filter((slip) => slip.run_id === id);
+	const body = await session.client.apiList<{ data?: Row[] }>(
+		`/payroll/runs/${encodeURIComponent(id)}/payslips`,
+	);
+	slips = body.data ?? [];
 	const sum = (column: string) =>
 		rupiah(slips.reduce((total, slip) => total + Number(slip[column] ?? 0), 0));
 	return [
@@ -95,8 +149,8 @@ $effect(() => {
 				<h2 class="text-base font-semibold text-slate-900">{spec.title}</h2>
 				<p class="text-xs text-slate-600">{spec.description}</p>
 			</div>
-			{#if spec.printable}
-				<Button size="sm" variant="secondary" icon="printer" onclick={() => window.print()}>Cetak</Button>
+			{#if spec.printable && !loading && !error && !(payroll && slips.length === 0)}
+				<Button size="sm" variant="secondary" icon="printer" onclick={() => (printing = true)}>Cetak</Button>
 			{/if}
 		</div>
 
@@ -126,4 +180,30 @@ $effect(() => {
 			</dl>
 		{/if}
 	</section>
+{/if}
+
+{#if printing && spec}
+	<ReportDialog
+		title={payroll ? `Rekap gaji${draft ? " (draf)" : ""}` : spec.title}
+		subtitle={payroll
+			? `Periode ${periodLabel(row.period)}`
+			: view
+				? titleOf(view.table, row, relationLabel)
+				: ""}
+		facts={payroll
+			? [{ label: "Jumlah pegawai", text: String(slips.length) }]
+			: [...recordFacts, ...figures]}
+		table={slipTable}
+		signers={payroll ? ["Pimpinan", "Bagian Keuangan"] : []}
+		warning={draft ? "Periode ini belum diposting, jadi rekap tercetak dengan tanda \"Draf\"." : ""}
+		onClose={() => (printing = false)}
+	>
+		{#if spec.kind === "content"}
+			{#if typeof content === "string"}
+				<div style="white-space:pre-wrap">{content}</div>
+			{:else}
+				<ObjectView value={content} parts={view?.fields?.[spec.field ?? ""]?.parts} />
+			{/if}
+		{/if}
+	</ReportDialog>
 {/if}

@@ -115,6 +115,7 @@ export type InputKind =
 	| "parts"
 	| "pairs"
 	| "answers"
+	| "meetings"
 	| "email"
 	| "tel"
 	| "url"

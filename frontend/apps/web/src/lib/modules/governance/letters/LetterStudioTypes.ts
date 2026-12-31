@@ -286,3 +286,91 @@ export function normalizeSigners(raw: unknown): SignerBlock[] {
 				item.align === "left" || item.align === "center" ? item.align : "right",
 		}));
 }
+
+export const LETTERHEAD_MODE_LABELS = { MANUAL: "Teks", IMAGE: "Gambar" } as const;
+
+export const ASSET_KIND_LABELS: Record<LetterAssetRecord["kind"], string> = {
+	LETTERHEAD: "Gambar kop",
+	LOGO: "Logo",
+	SIGNATURE: "Tanda tangan",
+	STAMP: "Stempel",
+	QR_LOGO: "Logo tengah QR",
+	BODY_IMAGE: "Gambar isi surat",
+};
+
+export const categoryLabel = (category: string): string =>
+	LETTER_CATEGORIES.find(([key]) => key === category)?.[1] ?? category;
+
+/** A typed number kept between its limits; an emptied field goes back to `fallback`. */
+const within = (value: unknown, min: number, max: number, fallback: number): number =>
+	typeof value === "number" && Number.isFinite(value)
+		? Math.min(max, Math.max(min, value))
+		: fallback;
+
+/** The limits the number fields show, applied once the writer leaves a field. */
+export function tidyDesign(design: LetterDesign): LetterDesign {
+	const base = defaultDesign();
+	const margin = (side: keyof Margins) =>
+		within(design.margin_mm?.[side], 0, 50, base.margin_mm[side]);
+	return {
+		...design,
+		custom_width_mm: within(design.custom_width_mm, 80, 600, base.custom_width_mm),
+		custom_height_mm: within(design.custom_height_mm, 80, 600, base.custom_height_mm),
+		margin_mm: {
+			top: margin("top"),
+			right: margin("right"),
+			bottom: margin("bottom"),
+			left: margin("left"),
+		},
+		font_size_pt: within(design.font_size_pt, 8, 16, base.font_size_pt),
+		line_height: within(design.line_height, 1, 2.5, base.line_height),
+		signer_gap_mm: within(design.signer_gap_mm, 2, 40, base.signer_gap_mm),
+	};
+}
+
+export function tidyQr(qr: LetterQrConfig, widthMm: number, heightMm: number): LetterQrConfig {
+	const size = within(qr.size_mm, 14, 55, defaultQrConfig().size_mm);
+	return {
+		...qr,
+		size_mm: size,
+		x_mm: within(qr.x_mm, 0, Math.max(0, widthMm - size), 0),
+		y_mm: within(qr.y_mm, 0, Math.max(0, heightMm - size), 0),
+	};
+}
+
+export function tidySigner(signer: SignerBlock): SignerBlock {
+	const base = newSignerBlock();
+	return {
+		...signer,
+		signature_height_mm: within(signer.signature_height_mm, 8, 45, base.signature_height_mm),
+		stamp_size_mm: within(signer.stamp_size_mm, 10, 50, base.stamp_size_mm),
+		stamp_offset_x_mm: within(signer.stamp_offset_x_mm, -40, 40, base.stamp_offset_x_mm),
+		stamp_offset_y_mm: within(signer.stamp_offset_y_mm, -30, 30, base.stamp_offset_y_mm),
+	};
+}
+
+/** A block nobody filled in yet; a stored signer takes its place instead of standing beside it. */
+export const isBlankSigner = (signer: SignerBlock): boolean =>
+	!signer.user_id && !signer.full_name.trim() && !signer.identity_number.trim();
+
+export interface BulkRecipient {
+	name: string;
+	role: string | null;
+	address: string | null;
+}
+
+/**
+ * One recipient per line: name; position; address. Only a semicolon or a tab (pasted from
+ * a spreadsheet) separates them, because names carry commas ("Siti Aminah, S.Pd.").
+ */
+export function parseRecipients(text: string): BulkRecipient[] {
+	return text
+		.split(/\r?\n/)
+		.map((line) => line.split(/[;\t]/).map((part) => part.trim()))
+		.filter(([name]) => Boolean(name))
+		.map(([name = "", role = "", ...address]) => ({
+			name,
+			role: role || null,
+			address: address.filter(Boolean).join("; ") || null,
+		}));
+}

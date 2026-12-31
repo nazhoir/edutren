@@ -1,6 +1,11 @@
 // Shapes and small rules of picking the classes of a study plan. The server checks them again.
-import { minutesToClock } from "../../../../shared/core/format";
-import { DAY_NAMES } from "../../../../shared/core/labels";
+import {
+	type Meeting,
+	meetingsClash,
+	meetingText,
+	meetingTime,
+	roomText,
+} from "../../../../shared/core/meetings";
 
 export interface ClassOption {
 	id: string;
@@ -12,9 +17,8 @@ export interface ClassOption {
 	/** Semester the curriculum puts the course in. */
 	semester_no: number | null;
 	lecturer_name: string | null;
-	day_of_week: number | null;
-	starts_minute: number | null;
-	ends_minute: number | null;
+	/** Every weekly meeting, each with its room. */
+	meetings: Meeting[];
 	/** A note, e.g. a block course. */
 	schedule_label: string | null;
 	room: string | null;
@@ -45,24 +49,25 @@ export const creditsOf = (
 	classes.reduce((sum, one) => sum + (chosen.has(one.id) ? one.credits : 0), 0);
 
 const overlap = (a: ClassOption, b: ClassOption): boolean =>
-	a.day_of_week !== null &&
-	a.day_of_week === b.day_of_week &&
-	Number(a.starts_minute) < Number(b.ends_minute) &&
-	Number(b.starts_minute) < Number(a.ends_minute);
+	a.meetings.some((one) => b.meetings.some((two) => meetingsClash(one, two)));
 
-/** "Senin 08.00–09.40 · Kuliah blok"; empty when nothing is filled in. */
-export const scheduleText = (one: ClassOption): string =>
-	[
-		one.day_of_week !== null &&
-			`${DAY_NAMES[one.day_of_week % 7]} ${minutesToClock(one.starts_minute)}–${minutesToClock(one.ends_minute)}`,
+/**
+ * "Senin 08.00–09.40 dan Kamis 10.00–11.40 · Ruang 101 · Kuliah blok"; the room stands next to
+ * each time when it differs.
+ */
+export function scheduleText(one: ClassOption): string {
+	const rooms = new Set(one.meetings.map(({ room }) => room ?? ""));
+	const apart = rooms.size > 1;
+	return [
+		one.meetings
+			.map(apart ? meetingText : meetingTime)
+			.join(apart ? "; " : " dan ") || (!one.schedule_label && "Jadwal belum diisi"),
+		!apart && roomText([...rooms][0] || one.room),
 		one.schedule_label,
 	]
 		.filter(Boolean)
 		.join(" · ");
-
-/** Rooms are typed as "101" and as "Ruang 101"; both read the same here. */
-export const roomText = (room: string | null): string =>
-	room ? (/^\p{L}{3}/u.test(room) ? room : `Ruang ${room}`) : "";
+}
 
 /** Why this class cannot be ticked now; `null` when it can. */
 export function whyNot(

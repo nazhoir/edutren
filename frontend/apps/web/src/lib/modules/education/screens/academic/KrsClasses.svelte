@@ -21,7 +21,6 @@ import {
 	creditsOf,
 	found,
 	type KrsClasses,
-	roomText,
 	scheduleText,
 	whyNot,
 } from "./krsClasses";
@@ -179,8 +178,7 @@ async function save() {
 										one.course_code,
 										one.semester_no ? `Semester ${one.semester_no}` : "",
 										one.lecturer_name ?? "Dosen belum diisi",
-										scheduleText(one) || "Jadwal belum diisi",
-										roomText(one.room),
+										scheduleText(one),
 									].filter(Boolean).join(" · ")}
 								</span>
 								{#if reason}

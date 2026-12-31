@@ -2223,6 +2223,7 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
             "day_of_week",
             "ends_minute",
             "lecturer_employee_id",
+            "more_meetings",
             "period_id",
             "person_id",
             "room",

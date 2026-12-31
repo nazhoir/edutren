@@ -562,6 +562,8 @@ pub struct CardCandidateFilter<'a> {
     pub unit: Option<&'a str>,
     pub query: Option<&'a str>,
     pub include_inactive: bool,
+    /// Only these people; the workspace check stays the same.
+    pub person_ids: Option<&'a [Uuid]>,
     pub limit: i64,
 }
 
@@ -636,6 +638,7 @@ where
                OR LOWER(c.full_name) LIKE $5
                OR LOWER(COALESCE(c.number, '')) LIKE $5
                OR LOWER(COALESCE(c.unit, '')) LIKE $5)
+          AND ($8::uuid[] IS NULL OR c.person_id = ANY($8))
         ORDER BY c.role, c.unit NULLS LAST, c.full_name
         LIMIT $7
         "#,
@@ -647,6 +650,7 @@ where
     .bind(q)
     .bind(include_inactive)
     .bind(clamped)
+    .bind(filter.person_ids)
     .fetch_all(executor)
     .await?)
 }

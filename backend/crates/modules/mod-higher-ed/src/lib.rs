@@ -5,6 +5,7 @@ pub mod marks;
 mod own_krs;
 pub mod prior;
 pub mod records;
+mod schedule;
 pub mod siakad;
 
 use axum::{

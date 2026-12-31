@@ -2,7 +2,7 @@
 // One scheduled lesson: room, alternating weeks, moving, removing, and a substitute teacher.
 import { untrack } from "svelte";
 import { session } from "#lib";
-import { dateLongId } from "../../../../shared/core/format";
+import { dayDateId, dateLongId, isoDate } from "../../../../shared/core/format";
 import {
 	controlClass,
 	fieldLabelClass,
@@ -16,15 +16,15 @@ import {
 } from "../../../../shared/ui/index";
 import {
 	type Board,
-	blockedReason,
 	clockRange,
 	dayName,
 	type Entry,
+	lessonDates,
 	lessonsOf,
-	nextDate,
 	roomTaken,
 	roomTakenText,
 	type Slot,
+	substituteBusy,
 	type Weeks,
 	weeksLabel,
 	weeksOf,
@@ -58,7 +58,15 @@ let busy = $state(false);
 let error = $state<string | null>(null);
 let notice = $state<string | null>(null);
 let away = $state(false);
-let date = $state(nextDate(initial.day_of_week));
+const today = isoDate(new Date());
+/** Only dates the lesson takes place on; a past one can still be recorded. */
+const dates = untrack(() =>
+	lessonDates(
+		initial,
+		board.periods.find((p) => p.id === initial.period_id),
+	),
+);
+let date = $state(dates.find((d) => d >= today) ?? dates.at(-1) ?? "");
 let substitute = $state("");
 let reason = $state("");
 
@@ -82,7 +90,6 @@ const roomUser = $derived(
 				entry.id,
 			]),
 );
-const dateDay = $derived(((new Date(`${date}T00:00:00`).getDay() + 6) % 7) + 1);
 
 async function run(work: () => Promise<void>, fallback: string) {
 	busy = true;
@@ -143,10 +150,6 @@ async function remove() {
 const saveSubstitute = () =>
 	run(async () => {
 		if (!substitute) throw new Error("Pilih guru pengganti.");
-		if (entry.schedule_mode !== "CUSTOM_DATES" && dateDay !== entry.day_of_week)
-			throw new Error(
-				`Pelajaran ini hari ${dayName(entry.day_of_week)}. Pilih tanggal yang jatuh pada hari itu.`,
-			);
 		await session.client.apiWrite(
 			`/academic/schedules/${encodeURIComponent(entry.id)}/substitutions`,
 			{
@@ -164,15 +167,15 @@ const saveSubstitute = () =>
 		reason = "";
 	}, "Guru pengganti gagal disimpan.");
 
-const busyAs = (teacher: { id: string; name: string }) =>
-	slot
-		? blockedReason(
-				board,
-				{ group_id: "", employee_id: teacher.id, teacher: teacher.name },
-				entry.day_of_week,
-				slot,
-			)
-		: null;
+const candidates = $derived(
+	board.teachers
+		.filter((t) => t.id !== entry.employee_id)
+		.map((t) => ({ ...t, busy: date ? substituteBusy(board, entry, t.id, date) : null })),
+);
+// Another date can make the chosen teacher unavailable.
+$effect(() => {
+	if (candidates.find((t) => t.id === substitute)?.busy) substitute = "";
+});
 </script>
 
 <Dialog
@@ -198,15 +201,16 @@ const busyAs = (teacher: { id: string; name: string }) =>
 					<div class="grid gap-3 sm:grid-cols-2">
 						<label class={fieldLabelClass}>
 							<span class={fieldLabelTextClass}>Tanggal</span>
-							<input type="date" class={controlClass} bind:value={date} />
+							<select class={controlClass} bind:value={date} disabled={!dates.length}>
+								{#each dates as option (option)}<option value={option}>{dayDateId(option)}{option === today ? " (hari ini)" : ""}</option>{:else}<option value="">Tidak ada tanggal di semester ini</option>{/each}
+							</select>
 						</label>
 						<label class={fieldLabelClass}>
 							<span class={fieldLabelTextClass}>Digantikan oleh</span>
 							<select class={controlClass} bind:value={substitute}>
 								<option value="" disabled>Pilih guru</option>
-								{#each board.teachers.filter((t) => t.id !== entry.employee_id) as teacher (teacher.id)}
-									{@const taken = busyAs(teacher)}
-									<option value={teacher.id} disabled={Boolean(taken)}>{taken ?? teacher.name}</option>
+								{#each candidates as teacher (teacher.id)}
+									<option value={teacher.id} disabled={Boolean(teacher.busy)}>{teacher.name}{teacher.busy ? ` (${teacher.busy})` : ""}</option>
 								{/each}
 							</select>
 						</label>
@@ -215,7 +219,7 @@ const busyAs = (teacher: { id: string; name: string }) =>
 						<span class={fieldLabelTextClass}>Alasan (opsional)</span>
 						<input class={controlClass} maxlength="200" bind:value={reason} placeholder="Mis. sakit" />
 					</label>
-					<Button variant="primary" loading={busy} onclick={() => void saveSubstitute()}>Simpan pengganti</Button>
+					<Button variant="primary" loading={busy} reason={!date ? "Pelajaran ini tidak punya tanggal di semester ini" : !substitute ? "Pilih guru pengganti dulu" : null} onclick={() => void saveSubstitute()}>Simpan pengganti</Button>
 				</section>
 			{/if}
 

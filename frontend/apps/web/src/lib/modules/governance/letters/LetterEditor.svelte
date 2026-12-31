@@ -5,7 +5,7 @@
 // Right: Contextual Inspector (Metadata, Kertas/Margin/Font/Header/Footer, Penandatangan, QR)
 import { onDestroy, onMount, tick } from "svelte";
 import { session } from "#lib";
-import { goto, replaceState } from "$app/navigation";
+import { beforeNavigate, goto, replaceState } from "$app/navigation";
 import { page } from "$app/state";
 import { viewHref } from "../../../app/viewSlugs";
 import { loadPrintProfile } from "../../../print/loadProfile";
@@ -30,13 +30,17 @@ import {
 } from "../../../print/sanitize";
 import { controlClass, fieldLabelClass, fieldLabelTextClass } from "../../../shared/ui/form/control";
 import { Banner, Button, confirmDialog, Dialog, Icon, StatusBadge } from "../../../shared/ui/index";
-import { dateTimeShortId } from "../../../shared/core/format";
+import { dateTimeShortId, isoDate } from "../../../shared/core/format";
 import LetterDocument from "./LetterDocument.svelte";
 import {
+	ASSET_KIND_LABELS,
+	categoryLabel,
 	defaultDesign,
 	defaultQrConfig,
+	isBlankSigner,
 	LETTER_CATEGORIES,
 	LETTER_STATUS_LABELS,
+	LETTERHEAD_MODE_LABELS,
 	type LetterAssetRecord,
 	type LetterDesign,
 	type LetterheadRecord,
@@ -47,9 +51,13 @@ import {
 	newSignerBlock,
 	normalizeSigners,
 	OPENING_PHRASE_PRESETS,
+	parseRecipients,
 	type SignerBlock,
 	type SignerProfileRecord,
 	type SignerStatusRecord,
+	tidyDesign,
+	tidyQr,
+	tidySigner,
 } from "./LetterStudioTypes";
 
 interface RefUser {
@@ -111,7 +119,7 @@ let recipientRole = $state("");
 let recipientAddress = $state("");
 let attachment = $state("");
 let classification = $state("");
-let letterDate = $state(new Date().toISOString().slice(0, 10));
+let letterDate = $state(isoDate(new Date()));
 let headerText = $state("");
 let footerText = $state("");
 let body = $state("");
@@ -123,7 +131,10 @@ let editor = $state<HTMLDivElement | null>(null);
 // Undo / redo history stack (lightweight snapshots)
 let undoStack = $state<string[]>([]);
 let redoStack = $state<string[]>([]);
-let lastSnapshot = "";
+let lastSnapshot = $state("");
+/** What the server holds; anything else on screen is unsaved. */
+let savedSnapshot = $state("");
+let autosaveFailed = $state(false);
 let autosaveTimer: ReturnType<typeof setTimeout> | null = null;
 
 // Dialogs
@@ -131,7 +142,6 @@ let templateDialog = $state(false);
 let tplName = $state("");
 let tplDesc = $state("");
 let tplSignerRole = $state("");
-let tplAccessRole = $state("");
 let tplRequestable = $state(false);
 let tplFavorite = $state(false);
 let tplDefault = $state(false);
@@ -238,7 +248,7 @@ const pageCountEst = $derived(
 const overflowWarning = $derived(body.replace(/<[^>]*>/g, "").length > 2600 && !body.includes("[PAGE_BREAK]"));
 
 function currentSnapshot() {
-	return JSON.stringify({ title, body, recipient, recipientRole, recipientAddress, attachment, classification, headerText, footerText, design, signers, qrConfig });
+	return JSON.stringify({ title, body, recipient, recipientRole, recipientAddress, attachment, classification, letterDate, letterheadId, headerText, footerText, design, signers, qrConfig });
 }
 
 function pushUndo() {
@@ -262,6 +272,8 @@ function restoreSnapshot(snap: string) {
 		recipientAddress = s.recipientAddress ?? "";
 		attachment = s.attachment ?? "";
 		classification = s.classification ?? "";
+		letterDate = s.letterDate ?? letterDate;
+		letterheadId = s.letterheadId ?? "";
 		headerText = s.headerText ?? "";
 		footerText = s.footerText ?? "";
 		if (s.design) design = s.design;
@@ -294,13 +306,59 @@ function scheduleAutosave() {
 	if (!letterId || locked) return;
 	if (autosaveTimer) clearTimeout(autosaveTimer);
 	autosaveTimer = setTimeout(() => {
+		autosaveTimer = null;
 		void saveLetter(false, true);
 	}, 2500);
 }
 
+/** Writes a waiting automatic save at once, before its letter leaves the screen. */
+async function flushAutosave() {
+	if (!autosaveTimer) return;
+	clearTimeout(autosaveTimer);
+	autosaveTimer = null;
+	await saveLetter(false, true);
+}
 onDestroy(() => {
-	if (autosaveTimer) clearTimeout(autosaveTimer);
+	void flushAutosave();
 });
+
+const unsaved = $derived(canWrite && !locked && !loading && lastSnapshot !== savedSnapshot);
+let leaving = false;
+const askToLeave = () =>
+	confirmDialog({
+		title: "Buang surat ini?",
+		message: "Surat belum disimpan. Isian yang sudah Anda ketik akan hilang.",
+		confirmLabel: "Buang",
+		cancelLabel: "Lanjut menulis",
+	});
+beforeNavigate((navigation) => {
+	// A stored draft saves itself; only a letter that was never stored can get lost.
+	if (leaving || letterId || !unsaved) return;
+	navigation.cancel();
+	const target = navigation.to?.url;
+	if (!target || navigation.willUnload) return;
+	void askToLeave().then((leave) => {
+		if (!leave) return;
+		leaving = true;
+		void goto(target);
+	});
+});
+
+/** Limits apply when a field is left, so typing "12" is not corrected at the "1". */
+function tidyNumbers() {
+	if (locked) return;
+	if (!letterDate) letterDate = isoDate(new Date());
+	design = tidyDesign(design);
+	qrConfig = tidyQr(qrConfig, contentWidthMm, contentHeightMm);
+	signers = signers.map(tidySigner);
+	pushUndo();
+}
+
+function pickLetterhead(id: string) {
+	if (locked) return;
+	letterheadId = id;
+	pushUndo();
+}
 
 onMount(async () => {
 	try {
@@ -344,7 +402,7 @@ onMount(async () => {
 				notice = `Templat "${defTpl.name}" terbuka. Setelah diubah, tekan Simpan ke templat di panel Templat.`;
 			}
 		}
-		lastSnapshot = currentSnapshot();
+		markSaved();
 	} catch (e) {
 		error = e instanceof Error ? e.message : "Gagal memuat studio surat.";
 	} finally {
@@ -353,6 +411,12 @@ onMount(async () => {
 		setEditorHtml(body);
 	}
 });
+
+function markSaved() {
+	lastSnapshot = currentSnapshot();
+	savedSnapshot = lastSnapshot;
+	autosaveFailed = false;
+}
 
 async function loadLetter(id: string) {
 	const rec = await session.client.api<LetterRecord>(`/letters/${encodeURIComponent(id)}`);
@@ -365,6 +429,7 @@ async function loadLetter(id: string) {
 	signDocumentId = rec.sign_document_id;
 	signersStatus = Array.isArray(rec.signers_status) ? rec.signers_status : [];
 	templateId = rec.template_id ?? "";
+	category = templates.find((t) => t.id === templateId)?.category ?? category;
 	letterheadId = rec.letterhead_id ?? "";
 	title = rec.title;
 	recipient = rec.recipient ?? "";
@@ -384,6 +449,9 @@ async function loadLetter(id: string) {
 	if (rec.qr_config_json && Object.keys(rec.qr_config_json).length) {
 		qrConfig = { ...defaultQrConfig(), ...rec.qr_config_json };
 	}
+	undoStack = [];
+	redoStack = [];
+	markSaved();
 	revisions = await session.client.api<LetterRevisionRecord[]>(`/letters/${encodeURIComponent(id)}/revisions`).catch(() => []);
 }
 
@@ -422,6 +490,7 @@ function insertPageBreak() {
 }
 
 async function applyTemplate(tpl: LetterTemplateRecord, confirmReplace = true) {
+	if (locked) return;
 	if (confirmReplace && body.replace(/<[^>]*>/g, "").trim() && !(await confirmDialog({ title: "Pakai templat ini?", message: "Isi dan tata letak surat yang sekarang akan diganti.", confirmLabel: "Ganti isi surat" }))) return;
 	templateId = tpl.id;
 	category = tpl.category;
@@ -449,19 +518,25 @@ async function saveLetter(saveRevision = true, silent = false): Promise<boolean>
 		if (!silent) error = "Perihal dan isi surat wajib diisi.";
 		return false;
 	}
+	if (autosaveTimer) {
+		clearTimeout(autosaveTimer);
+		autosaveTimer = null;
+	}
 	if (silent) autosaving = true;
 	else saving = true;
 	error = null;
 	if (!silent) notice = null;
 
+	const sent = currentSnapshot();
+	// An empty text clears the stored one; leaving it out would keep the old value.
 	const payload = {
 		title: title.trim(),
 		body,
-		recipient: recipient.trim() || null,
-		recipient_role: recipientRole.trim() || null,
-		recipient_address: recipientAddress.trim() || null,
-		attachment: attachment.trim() || null,
-		classification_code: classification.trim() || null,
+		recipient: recipient.trim(),
+		recipient_role: recipientRole.trim(),
+		recipient_address: recipientAddress.trim(),
+		attachment: attachment.trim(),
+		classification_code: classification.trim(),
 		letter_date: letterDate || null,
 		letterhead_id: letterheadId || null,
 		design_json: design,
@@ -499,6 +574,8 @@ async function saveLetter(saveRevision = true, silent = false): Promise<boolean>
 		status = saved.status;
 		versionNo = saved.version_no ?? 1;
 		verificationToken = saved.verification_token ?? verificationToken;
+		savedSnapshot = sent;
+		autosaveFailed = false;
 		lastSavedAt = new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
 		if (!silent) {
 			notice = `Tersimpan (${saved.letter_number}, versi ${versionNo}).`;
@@ -506,7 +583,8 @@ async function saveLetter(saveRevision = true, silent = false): Promise<boolean>
 		}
 		return true;
 	} catch (e) {
-		if (!silent) error = e instanceof Error ? e.message : "Gagal menyimpan surat.";
+		if (silent) autosaveFailed = true;
+		else error = e instanceof Error ? e.message : "Gagal menyimpan surat.";
 		return false;
 	} finally {
 		saving = false;
@@ -663,7 +741,10 @@ async function exportBinary(kind: "pdf" | "docx" | "csv") {
 		// before requesting the server-rendered PDF or DOCX.
 		if (kind !== "csv" && !locked && canWrite && letterId) {
 			const ok = await saveLetter(false, true);
-			if (!ok) return;
+			if (!ok) {
+				error = "Perubahan terakhir belum tersimpan, jadi berkas belum dibuat. Tekan Simpan untuk melihat penyebabnya.";
+				return;
+			}
 		}
 		const blob =
 			kind === "pdf"
@@ -690,17 +771,9 @@ async function runBulkMerge() {
 		bulkError = "Pilih templat terlebih dahulu di panel Templat.";
 		return;
 	}
-	const recipients = bulkText
-		.split(/\r?\n/)
-		.map((line) => line.trim())
-		.filter(Boolean)
-		.map((line) => {
-			const [name = "", role = "", address = ""] = line.split(/[;,]/).map((s) => s.trim());
-			return { name, role: role || null, address: address || null };
-		})
-		.filter((r) => r.name.length > 0);
+	const recipients = parseRecipients(bulkText);
 	if (!recipients.length) {
-		bulkError = "Isi minimal satu penerima (format: Nama; Jabatan; Alamat).";
+		bulkError = "Isi minimal satu penerima. Pisahkan nama, jabatan, dan alamat dengan titik koma.";
 		return;
 	}
 	bulkBusy = true;
@@ -845,8 +918,14 @@ function applySignerProfile(sp: SignerProfileRecord) {
 		stamp_url: stpAsset?.data_url ?? "",
 		extra_info: sp.extra_info ?? "",
 	};
-	signers = [...signers, block];
-	activeSignerIdx = signers.length - 1;
+	const blank = signers.findIndex(isBlankSigner);
+	if (blank >= 0) {
+		signers = signers.map((s, i) => (i === blank ? { ...block, step_order: s.step_order } : s));
+		activeSignerIdx = blank;
+	} else {
+		signers = [...signers, block];
+		activeSignerIdx = signers.length - 1;
+	}
 	pushUndo();
 }
 
@@ -854,7 +933,6 @@ function openTemplateDialog() {
 	tplName = title.trim();
 	tplDesc = "";
 	tplSignerRole = signers[0]?.role_title ?? "Kepala Lembaga";
-	tplAccessRole = "";
 	tplRequestable = false;
 	tplFavorite = false;
 	tplDefault = false;
@@ -893,8 +971,7 @@ async function saveTemplate() {
 				requestable: tplRequestable,
 				is_favorite: tplFavorite,
 				is_default: tplDefault,
-				access_role: tplAccessRole.trim() || null,
-			}),
+				}),
 		});
 		templates = [...templates, res.data];
 		templateId = res.data.id;
@@ -920,7 +997,7 @@ async function updateTemplate() {
 			body: JSON.stringify(templateContent()),
 		});
 		templates = templates.map((t) => (t.id === tpl.id ? res.data : t));
-		lastSnapshot = currentSnapshot();
+		markSaved();
 		notice = `Templat "${res.data.name}" diperbarui.`;
 	} catch (e) {
 		error = e instanceof Error ? e.message : "Gagal memperbarui templat.";
@@ -965,10 +1042,12 @@ async function deleteTemplate(id: string) {
 	}
 }
 
-function newLetter() {
+async function newLetter() {
+	await flushAutosave();
 	letterId = null;
 	letterNumber = "";
 	manualNumber = false;
+	unitCode = "";
 	status = "DRAFT";
 	versionNo = 1;
 	verificationToken = null;
@@ -977,14 +1056,27 @@ function newLetter() {
 	signers = [newSignerBlock("Kepala Lembaga", "", 1)];
 	qrConfig = defaultQrConfig();
 	activeSignerIdx = 0;
+	templateId = "";
+	letterheadId = letterheads.find((lh) => lh.is_default)?.id ?? "";
+	category = "UNDANGAN";
 	title = "";
 	recipient = "";
 	recipientRole = "";
 	recipientAddress = "";
 	attachment = "";
+	classification = "";
+	letterDate = isoDate(new Date());
+	headerText = "";
+	footerText = "";
 	body = "";
 	revisions = [];
+	undoStack = [];
+	redoStack = [];
+	lastSavedAt = "";
+	notice = null;
+	error = null;
 	setEditorHtml("");
+	markSaved();
 	replaceState("?", {});
 }
 
@@ -993,6 +1085,25 @@ function userNameById(uid?: string): string {
 	return workspaceUsers.find((u) => u.id === uid)?.label ?? "";
 }
 </script>
+
+{#snippet alignIcon(side: "left" | "center" | "right" | "full")}
+	<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+		{#each [14, side === "full" ? 14 : 8, 14, side === "full" ? 14 : 8] as width, i (i)}
+			<line
+				x1={side === "right" ? 15 - width : side === "center" ? 8 - width / 2 : 1}
+				x2={side === "right" ? 15 : side === "center" ? 8 + width / 2 : 1 + width}
+				y1={3 + i * 3.4}
+				y2={3 + i * 3.4}
+			/>
+		{/each}
+	</svg>
+{/snippet}
+
+<svelte:window
+	onbeforeunload={(event) => {
+		if (unsaved) event.preventDefault();
+	}}
+/>
 
 <div class="flex min-h-svh flex-col bg-slate-100 xl:h-svh xl:overflow-hidden">
 	<header class="z-20 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-2 xl:shrink-0">
@@ -1004,10 +1115,10 @@ function userNameById(uid?: string): string {
 				</h1>
 			</div>
 			<span class="whitespace-nowrap rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">
-				{LETTER_STATUS_LABELS[status] ?? status} · v{versionNo}{#if autosaving} · Menyimpan...{:else if lastSavedAt} · {lastSavedAt}{/if}
+				{LETTER_STATUS_LABELS[status] ?? status} · v{versionNo}{#if autosaving} · Menyimpan...{:else if lastSavedAt && !autosaveFailed} · {lastSavedAt}{/if}
 			</span>
+			{#if autosaveFailed}<span role="status" class="text-xs font-medium text-red-700">Belum tersimpan, tekan Simpan</span>{/if}
 		</div>
-
 		<div class="flex flex-wrap items-center gap-1.5">
 			<button
 				type="button"
@@ -1036,9 +1147,9 @@ function userNameById(uid?: string): string {
 			{#if !docxLocked}
 				<Button size="sm" icon="file-text" onclick={() => exportBinary("docx")} disabled={!letterId}>DOCX</Button>
 			{/if}
-			<Button size="sm" icon="table" onclick={() => exportBinary("csv")}>CSV</Button>
+			<Button size="sm" icon="table" onclick={() => exportBinary("csv")} label="Unduh daftar surat keluar (CSV)">Daftar surat</Button>
 			{#if canWrite}
-				<Button size="sm" icon="users" onclick={() => { bulkError = ""; bulkDialog = true; }} disabled={!templateId}>Massal</Button>
+				<Button size="sm" icon="users" onclick={() => { bulkError = ""; bulkDialog = true; }} reason={templateId ? null : "Pilih templat di panel Templat dulu"}>Surat massal</Button>
 			{/if}
 			<Button size="sm" icon="printer" onclick={() => window.print()} disabled={loading}>Cetak</Button>
 			{#if myActiveSlot}
@@ -1111,7 +1222,7 @@ function userNameById(uid?: string): string {
 			class="min-w-0 space-y-3 rounded-xl border border-slate-200 bg-white p-3 xl:h-full xl:overflow-y-auto {mobilePane === 'panel' ? '' : 'hidden'} {showLeftPanel ? 'xl:block' : 'xl:hidden'}"
 		>
 			<div class="grid grid-cols-4 gap-1" role="tablist" aria-label="Pustaka surat">
-				{#each [["templat", "Templat"], ["kop", "Kop"], ["variabel", "Variabel"], ["ttd", "TTD"], ["qr", "QR"], ["aset", "Aset"], ["riwayat", "Riwayat"]] as [k, lbl] (k)}
+				{#each [["templat", "Templat"], ["kop", "Kop"], ["variabel", "Data"], ["ttd", "TTD"], ["qr", "QR"], ["aset", "Aset"], ["riwayat", "Riwayat"]] as [k, lbl] (k)}
 					<button
 						type="button"
 						role="tab"
@@ -1139,7 +1250,7 @@ function userNameById(uid?: string): string {
 						{#each filteredTemplates as tpl (tpl.id)}
 							<li class="rounded-lg border border-slate-200 p-2 text-xs">
 								<div class="flex items-start justify-between gap-1">
-									<button type="button" class="text-left font-semibold text-slate-900 hover:text-teal-800" onclick={() => applyTemplate(tpl)}>
+									<button type="button" class="text-left font-semibold text-slate-900 hover:text-teal-800 disabled:cursor-default disabled:hover:text-slate-900" disabled={locked} onclick={() => applyTemplate(tpl)}>
 										{tpl.is_favorite ? "★ " : ""}{tpl.name}
 									</button>
 									{#if canWrite}
@@ -1150,7 +1261,7 @@ function userNameById(uid?: string): string {
 										</div>
 									{/if}
 								</div>
-								<div class="mt-0.5 text-[11px] text-slate-500">{tpl.category} · {tpl.classification_code}{tpl.is_default ? " · Default" : ""}</div>
+								<div class="mt-0.5 text-[11px] text-slate-500">{categoryLabel(tpl.category)} · {tpl.classification_code}{tpl.is_default ? " · Bawaan" : ""}</div>
 							</li>
 						{:else}
 							<li class="p-2 text-xs text-slate-500">Belum ada templat pada kategori ini.</li>
@@ -1166,15 +1277,15 @@ function userNameById(uid?: string): string {
 					</label>
 					<ul class="space-y-1.5">
 						<li>
-							<button type="button" class="w-full rounded-lg border px-2.5 py-2 text-left text-xs {!letterheadId ? 'border-teal-800 bg-teal-50 text-teal-900' : 'border-slate-200 hover:bg-slate-50'}" onclick={() => (letterheadId = "")}>
-								Kop default pengaturan cetak
+							<button type="button" class="w-full rounded-lg border px-2.5 py-2 text-left text-xs {!letterheadId ? 'border-teal-800 bg-teal-50 text-teal-900' : 'border-slate-200 hover:bg-slate-50'} disabled:cursor-default" disabled={locked} onclick={() => pickLetterhead("")}>
+								Kop dari menu Kop &amp; cetak
 							</button>
 						</li>
 						{#each letterheads as lh (lh.id)}
 							<li>
-								<button type="button" class="w-full rounded-lg border px-2.5 py-2 text-left text-xs {letterheadId === lh.id ? 'border-teal-800 bg-teal-50 text-teal-900' : 'border-slate-200 hover:bg-slate-50'}" onclick={() => (letterheadId = lh.id)}>
+								<button type="button" class="w-full rounded-lg border px-2.5 py-2 text-left text-xs {letterheadId === lh.id ? 'border-teal-800 bg-teal-50 text-teal-900' : 'border-slate-200 hover:bg-slate-50'} disabled:cursor-default" disabled={locked} onclick={() => pickLetterhead(lh.id)}>
 									<div class="font-medium">{lh.name}</div>
-									<div class="text-[11px] text-slate-500">{lh.mode === "IMAGE" ? "Gambar" : "Manual"}{lh.is_default ? " · Default" : ""}</div>
+									<div class="text-[11px] text-slate-500">{LETTERHEAD_MODE_LABELS[lh.mode] ?? lh.mode}{lh.is_default ? " · Bawaan" : ""}</div>
 								</button>
 							</li>
 						{/each}
@@ -1183,7 +1294,7 @@ function userNameById(uid?: string): string {
 				</div>
 			{:else if leftTab === "variabel"}
 				<div class="space-y-2">
-					<p class="text-xs text-slate-600">Klik variabel untuk menyisipkan ke isi surat:</p>
+					<p class="text-xs text-slate-600">Klik untuk menyisipkan ke isi surat. Isinya terisi sendiri dari data surat ini.</p>
 					<div class="flex flex-col gap-1.5">
 						{#each MERGE_FIELDS as f (f.key)}
 							<button type="button" class="flex items-center justify-between rounded-md border border-slate-200 px-2.5 py-2 text-left text-xs hover:border-teal-700 hover:bg-teal-50 disabled:opacity-40" disabled={locked} onclick={() => insertText(`{${f.key}}`)}>
@@ -1236,7 +1347,7 @@ function userNameById(uid?: string): string {
 				<div class="space-y-2 text-xs">
 					<p class="text-slate-600">Atur tampilan QR verifikasi publik. Tarik langsung blok QR pada pratinjau surat untuk memindahkannya ke mana saja.</p>
 					<div class="rounded-md bg-slate-50 p-2 text-[11px] text-slate-700">
-						Mode: <span class="font-semibold">{qrConfig.free_position ? `Posisi bebas (${qrConfig.x_mm ?? 0} mm, ${qrConfig.y_mm ?? 0} mm)` : `Otomatis di bawah (${qrConfig.position})`}</span>
+						Mode: <span class="font-semibold">{qrConfig.free_position ? `Posisi bebas (${qrConfig.x_mm ?? 0} mm, ${qrConfig.y_mm ?? 0} mm)` : `Otomatis di bawah (${qrConfig.position === "left" ? "kiri" : qrConfig.position === "center" ? "tengah" : "kanan"})`}</span>
 					</div>
 					<Button size="sm" full icon="settings" onclick={() => (inspectorTab = "qr")}>Buka pengaturan QR</Button>
 					{#if verificationToken}
@@ -1267,7 +1378,7 @@ function userNameById(uid?: string): string {
 								<img src={asset.data_url} alt={asset.name} class="size-9 shrink-0 rounded bg-slate-50 object-contain" />
 								<div class="min-w-0 flex-1">
 									<div class="truncate font-medium">{asset.name}</div>
-									<div class="text-[10px] text-slate-500">{asset.kind}</div>
+									<div class="text-[10px] text-slate-500">{ASSET_KIND_LABELS[asset.kind] ?? asset.kind}</div>
 									<div class="mt-0.5 flex flex-wrap gap-1">
 										{#if asset.kind === "BODY_IMAGE"}
 											<button type="button" class="text-[10px] font-medium text-teal-800 underline" disabled={locked} onclick={() => exec("insertHTML", `<img src="${asset.data_url}" alt="${asset.name}" width="260">`)}>Sisipkan</button>
@@ -1276,7 +1387,7 @@ function userNameById(uid?: string): string {
 										{:else if asset.kind === "STAMP" && activeSigner}
 											<button type="button" class="text-[10px] font-medium text-teal-800 underline" disabled={locked} onclick={() => updateSigner(activeSignerIdx, { stamp_url: asset.data_url })}>Pakai stempel</button>
 										{:else if asset.kind === "QR_LOGO"}
-											<button type="button" class="text-[10px] font-medium text-teal-800 underline" disabled={locked} onclick={() => (qrConfig = { ...qrConfig, logo_url: asset.data_url })}>Logo QR</button>
+											<button type="button" class="text-[10px] font-medium text-teal-800 underline" disabled={locked} onclick={() => { qrConfig = { ...qrConfig, logo_url: asset.data_url, error_correction: "H" }; pushUndo(); }}>Pakai di QR</button>
 										{/if}
 									</div>
 								</div>
@@ -1335,21 +1446,21 @@ function userNameById(uid?: string): string {
 				{#if viewMode !== "preview"}
 					<section class="rounded-xl border border-slate-200 bg-white {mobilePane === 'preview' ? 'hidden xl:block' : ''}">
 						<div class="flex flex-wrap items-center gap-1 border-b border-slate-200 p-1.5" role="toolbar" aria-label="Format teks">
-							<button type="button" class="grid size-9 place-items-center rounded font-bold hover:bg-slate-100 disabled:opacity-40" aria-label="Tebal" disabled={locked} onclick={() => exec("bold")}>B</button>
-							<button type="button" class="grid size-9 place-items-center rounded italic hover:bg-slate-100 disabled:opacity-40" aria-label="Miring" disabled={locked} onclick={() => exec("italic")}>I</button>
-							<button type="button" class="grid size-9 place-items-center rounded underline hover:bg-slate-100 disabled:opacity-40" aria-label="Garis bawah" disabled={locked} onclick={() => exec("underline")}>U</button>
+							<button type="button" class="grid size-9 place-items-center rounded font-bold hover:bg-slate-100 disabled:opacity-40" title="Tebal" aria-label="Tebal" disabled={locked} onclick={() => exec("bold")}>B</button>
+							<button type="button" class="grid size-9 place-items-center rounded italic hover:bg-slate-100 disabled:opacity-40" title="Miring" aria-label="Miring" disabled={locked} onclick={() => exec("italic")}>I</button>
+							<button type="button" class="grid size-9 place-items-center rounded underline hover:bg-slate-100 disabled:opacity-40" title="Garis bawah" aria-label="Garis bawah" disabled={locked} onclick={() => exec("underline")}>U</button>
 							<span class="mx-1 h-5 w-px bg-slate-200"></span>
-							<button type="button" class="grid size-9 place-items-center rounded hover:bg-slate-100 disabled:opacity-40" aria-label="Rata kiri" disabled={locked} onclick={() => exec("justifyLeft")}>L</button>
-							<button type="button" class="grid size-9 place-items-center rounded hover:bg-slate-100 disabled:opacity-40" aria-label="Rata tengah" disabled={locked} onclick={() => exec("justifyCenter")}>C</button>
-							<button type="button" class="grid size-9 place-items-center rounded hover:bg-slate-100 disabled:opacity-40" aria-label="Rata kanan" disabled={locked} onclick={() => exec("justifyRight")}>R</button>
-							<button type="button" class="grid size-9 place-items-center rounded hover:bg-slate-100 disabled:opacity-40" aria-label="Rata penuh" disabled={locked} onclick={() => exec("justifyFull")}>J</button>
+							<button type="button" class="grid size-9 place-items-center rounded hover:bg-slate-100 disabled:opacity-40" title="Rata kiri" aria-label="Rata kiri" disabled={locked} onclick={() => exec("justifyLeft")}>{@render alignIcon("left")}</button>
+							<button type="button" class="grid size-9 place-items-center rounded hover:bg-slate-100 disabled:opacity-40" title="Rata tengah" aria-label="Rata tengah" disabled={locked} onclick={() => exec("justifyCenter")}>{@render alignIcon("center")}</button>
+							<button type="button" class="grid size-9 place-items-center rounded hover:bg-slate-100 disabled:opacity-40" title="Rata kanan" aria-label="Rata kanan" disabled={locked} onclick={() => exec("justifyRight")}>{@render alignIcon("right")}</button>
+							<button type="button" class="grid size-9 place-items-center rounded hover:bg-slate-100 disabled:opacity-40" title="Rata penuh" aria-label="Rata penuh" disabled={locked} onclick={() => exec("justifyFull")}>{@render alignIcon("full")}</button>
 							<span class="mx-1 h-5 w-px bg-slate-200"></span>
-							<button type="button" class="grid size-9 place-items-center rounded hover:bg-slate-100 disabled:opacity-40" aria-label="Daftar poin" disabled={locked} onclick={() => exec("insertUnorderedList")}><Icon name="list" size={14} /></button>
-							<button type="button" class="grid size-9 place-items-center rounded text-xs font-semibold hover:bg-slate-100 disabled:opacity-40" aria-label="Daftar bernomor" disabled={locked} onclick={() => exec("insertOrderedList")}>1.</button>
-							<button type="button" class="grid size-9 place-items-center rounded hover:bg-slate-100 disabled:opacity-40" aria-label="Indentasi kanan" disabled={locked} onclick={() => exec("indent")}>⇥</button>
-							<button type="button" class="grid size-9 place-items-center rounded hover:bg-slate-100 disabled:opacity-40" aria-label="Indentasi kiri" disabled={locked} onclick={() => exec("outdent")}>⇤</button>
-							<button type="button" class="grid size-9 place-items-center rounded hover:bg-slate-100 disabled:opacity-40" aria-label="Sisipkan tabel" disabled={locked} onclick={insertTable}><Icon name="table" size={14} /></button>
-							<button type="button" class="min-h-9 rounded px-2 text-[11px] font-medium hover:bg-slate-100 disabled:opacity-40" disabled={locked} onclick={insertPageBreak}>+ Halaman</button>
+							<button type="button" class="grid size-9 place-items-center rounded hover:bg-slate-100 disabled:opacity-40" title="Daftar poin" aria-label="Daftar poin" disabled={locked} onclick={() => exec("insertUnorderedList")}><Icon name="list" size={14} /></button>
+							<button type="button" class="grid size-9 place-items-center rounded text-xs font-semibold hover:bg-slate-100 disabled:opacity-40" title="Daftar bernomor" aria-label="Daftar bernomor" disabled={locked} onclick={() => exec("insertOrderedList")}>1.</button>
+							<button type="button" class="grid size-9 place-items-center rounded hover:bg-slate-100 disabled:opacity-40" title="Indentasi kanan" aria-label="Indentasi kanan" disabled={locked} onclick={() => exec("indent")}>⇥</button>
+							<button type="button" class="grid size-9 place-items-center rounded hover:bg-slate-100 disabled:opacity-40" title="Indentasi kiri" aria-label="Indentasi kiri" disabled={locked} onclick={() => exec("outdent")}>⇤</button>
+							<button type="button" class="grid size-9 place-items-center rounded hover:bg-slate-100 disabled:opacity-40" title="Sisipkan tabel" aria-label="Sisipkan tabel" disabled={locked} onclick={insertTable}><Icon name="table" size={14} /></button>
+							<button type="button" class="min-h-9 rounded px-2 text-[11px] font-medium hover:bg-slate-100 disabled:opacity-40" disabled={locked} onclick={insertPageBreak}>Halaman baru</button>
 						</div>
 						<div
 							bind:this={editor}
@@ -1414,6 +1525,8 @@ function userNameById(uid?: string): string {
 			id="letter-right-panel"
 			aria-label="Properti surat"
 			class="min-w-0 space-y-3 rounded-xl border border-slate-200 bg-white p-3 xl:h-full xl:overflow-y-auto {mobilePane === 'panel' ? '' : 'hidden'} {showRightPanel ? 'xl:block' : 'xl:hidden'}"
+			oninput={pushUndo}
+			onchange={tidyNumbers}
 		>
 			<div class="grid grid-cols-4 gap-1" role="tablist" aria-label="Properti surat">
 				{#each [["dokumen", "Info"], ["halaman", "Kertas"], ["ttd", "TTD"], ["qr", "QR"]] as [k, lbl] (k)}
@@ -1429,30 +1542,36 @@ function userNameById(uid?: string): string {
 
 			{#if inspectorTab === "dokumen"}
 				<div class="space-y-2.5">
-					<label class={fieldLabelClass}>
-						<span class={fieldLabelTextClass}>Jenis surat</span>
-						<select class={controlClass} bind:value={category} disabled={locked || Boolean(letterId)}>
-							{#each LETTER_CATEGORIES as [v, l] (v)}<option value={v}>{l}</option>{/each}
-						</select>
-					</label>
-					<label class="flex min-h-9 items-center gap-2 text-xs text-slate-700">
-						<input type="checkbox" class="size-4 accent-teal-800" bind:checked={manualNumber} disabled={locked || Boolean(letterId)} />
-						Nomor surat manual
-					</label>
-					{#if manualNumber || letterId}
-						<label class={fieldLabelClass}>
-							<span class={fieldLabelTextClass}>Nomor surat</span>
-							<input class={controlClass} bind:value={letterNumber} placeholder="mis. 015/HUMAS/UND/XII/2026" disabled={locked || Boolean(letterId)} />
-						</label>
+					{#if letterId}
+						<div class="text-sm"><span class={fieldLabelTextClass}>Nomor surat</span><span class="font-semibold text-slate-900">{letterNumber}</span></div>
 					{:else}
 						<label class={fieldLabelClass}>
-							<span class={fieldLabelTextClass}>Kode unit ({`{kode_unit}`})</span>
-							<input class={controlClass} bind:value={unitCode} placeholder="mis. HUMAS" disabled={locked} />
+							<span class={fieldLabelTextClass}>Jenis surat</span>
+							<select class={controlClass} bind:value={category} disabled={locked}>
+								{#each LETTER_CATEGORIES as [v, l] (v)}<option value={v}>{l}</option>{/each}
+							</select>
+							<span class="mt-1 block text-[11px] text-slate-600">Menentukan format nomor surat.</span>
 						</label>
+						<label class="flex min-h-9 items-center gap-2 text-xs text-slate-700">
+							<input type="checkbox" class="size-4 accent-teal-800" bind:checked={manualNumber} disabled={locked} />
+							Isi nomor surat sendiri
+						</label>
+						{#if manualNumber}
+							<label class={fieldLabelClass}>
+								<span class={fieldLabelTextClass}>Nomor surat</span>
+								<input class={controlClass} bind:value={letterNumber} maxlength="120" placeholder="mis. 015/HUMAS/UND/XII/2026" disabled={locked} />
+							</label>
+						{:else}
+							<label class={fieldLabelClass}>
+								<span class={fieldLabelTextClass}>Kode unit pada nomor (opsional)</span>
+								<input class={controlClass} bind:value={unitCode} maxlength="20" placeholder="mis. HUMAS" disabled={locked} />
+								<span class="mt-1 block text-[11px] text-slate-600">Nomor terbit otomatis saat draf disimpan. Kosongkan untuk memakai kode lembaga.</span>
+							</label>
+						{/if}
 					{/if}
 					<label class={fieldLabelClass}>
-						<span class={fieldLabelTextClass}>Kode klasifikasi</span>
-						<input class={controlClass} bind:value={classification} placeholder="mis. UND / 005" disabled={locked} />
+						<span class={fieldLabelTextClass}>Kode klasifikasi arsip (opsional)</span>
+						<input class={controlClass} bind:value={classification} maxlength="20" placeholder="mis. UND atau 005" disabled={locked} />
 					</label>
 					<label class={fieldLabelClass}>
 						<span class={fieldLabelTextClass}>Tanggal surat</span>
@@ -1460,10 +1579,10 @@ function userNameById(uid?: string): string {
 					</label>
 					<label class={fieldLabelClass}>
 						<span class={fieldLabelTextClass}>Perihal</span>
-						<input class={controlClass} bind:value={title} maxlength="200" placeholder="Perihal surat" disabled={locked} oninput={pushUndo} />
+						<input class={controlClass} bind:value={title} maxlength="200" placeholder="mis. Undangan rapat wali murid" disabled={locked} />
 					</label>
 					<label class={fieldLabelClass}>
-						<span class={fieldLabelTextClass}>Lampiran</span>
+						<span class={fieldLabelTextClass}>Lampiran (opsional)</span>
 						<input class={controlClass} bind:value={attachment} maxlength="120" placeholder="mis. 1 berkas" disabled={locked} />
 					</label>
 					<label class={fieldLabelClass}>
@@ -1471,19 +1590,19 @@ function userNameById(uid?: string): string {
 						<input class={controlClass} bind:value={recipient} maxlength="200" placeholder="Bapak/Ibu..." disabled={locked} />
 					</label>
 					<label class={fieldLabelClass}>
-						<span class={fieldLabelTextClass}>Jabatan penerima</span>
-						<input class={controlClass} bind:value={recipientRole} maxlength="160" disabled={locked} />
+						<span class={fieldLabelTextClass}>Jabatan penerima (opsional)</span>
+						<input class={controlClass} bind:value={recipientRole} maxlength="160" placeholder="mis. Ketua Komite" disabled={locked} />
 					</label>
 					<label class={fieldLabelClass}>
 						<span class={fieldLabelTextClass}>Alamat penerima</span>
-						<textarea class="{controlClass} py-1.5" rows="2" bind:value={recipientAddress} placeholder="di Tempat" disabled={locked}></textarea>
+						<textarea class="{controlClass} py-1.5" rows="2" maxlength="500" bind:value={recipientAddress} placeholder="di Tempat" disabled={locked}></textarea>
 					</label>
 					{#if letterId && canWrite}
 						<hr class="border-slate-200" />
 						<div class="space-y-1.5">
 							<p class="text-xs font-semibold text-slate-800">Status dokumen</p>
 							<div class="flex flex-wrap gap-1.5">
-								{#if status === "DRAFT"}<Button size="sm" onclick={() => changeStatus("PENDING")}>Ajukan</Button><Button size="sm" onclick={() => changeStatus("FINAL")}>Tandai final</Button>{/if}
+								{#if status === "DRAFT"}<Button size="sm" onclick={() => changeStatus("PENDING")}>Minta persetujuan</Button><Button size="sm" onclick={() => changeStatus("FINAL")}>Tandai final</Button>{/if}
 								{#if canApprove && (status === "PENDING" || status === "FINAL")}<Button size="sm" onclick={() => changeStatus("APPROVED")}>Setujui</Button>{/if}
 								{#if canApprove && (status === "SIGNED" || status === "APPROVED" || status === "FINAL")}<Button size="sm" onclick={() => changeStatus("PUBLISHED")}>Terbitkan</Button>{/if}
 								{#if status !== "CANCELLED" && status !== "REVOKED" && !signDocumentId}
@@ -1518,9 +1637,9 @@ function userNameById(uid?: string): string {
 					</label>
 					<div class="grid grid-cols-2 gap-2">
 						<label class={fieldLabelClass}><span class="text-xs text-slate-600">Margin atas (mm)</span><input class={controlClass} type="number" min="0" max="50" bind:value={design.margin_mm.top} disabled={locked} /></label>
-						<label class={fieldLabelClass}><span class="text-xs text-slate-600">Margin kanan</span><input class={controlClass} type="number" min="0" max="50" bind:value={design.margin_mm.right} disabled={locked} /></label>
-						<label class={fieldLabelClass}><span class="text-xs text-slate-600">Margin bawah</span><input class={controlClass} type="number" min="0" max="50" bind:value={design.margin_mm.bottom} disabled={locked} /></label>
-						<label class={fieldLabelClass}><span class="text-xs text-slate-600">Margin kiri</span><input class={controlClass} type="number" min="0" max="50" bind:value={design.margin_mm.left} disabled={locked} /></label>
+						<label class={fieldLabelClass}><span class="text-xs text-slate-600">Margin kanan (mm)</span><input class={controlClass} type="number" min="0" max="50" bind:value={design.margin_mm.right} disabled={locked} /></label>
+						<label class={fieldLabelClass}><span class="text-xs text-slate-600">Margin bawah (mm)</span><input class={controlClass} type="number" min="0" max="50" bind:value={design.margin_mm.bottom} disabled={locked} /></label>
+						<label class={fieldLabelClass}><span class="text-xs text-slate-600">Margin kiri (mm)</span><input class={controlClass} type="number" min="0" max="50" bind:value={design.margin_mm.left} disabled={locked} /></label>
 					</div>
 					<label class={fieldLabelClass}>
 						<span class={fieldLabelTextClass}>Jenis huruf</span>
@@ -1534,15 +1653,16 @@ function userNameById(uid?: string): string {
 					</div>
 					<label class={fieldLabelClass}>
 						<span class={fieldLabelTextClass}>Kota penetapan</span>
-						<input class={controlClass} bind:value={design.place} placeholder="mis. Jakarta" disabled={locked} />
+						<input class={controlClass} bind:value={design.place} maxlength="80" placeholder={baseProfile.place || "mis. Jombang"} disabled={locked} />
+						<span class="mt-1 block text-[11px] text-slate-600">Tampil sebelum tanggal surat.{baseProfile.place ? ` Kosongkan untuk memakai ${baseProfile.place}.` : ""}</span>
 					</label>
 					<label class={fieldLabelClass}>
-						<span class={fieldLabelTextClass}>Header halaman</span>
-						<input class={controlClass} bind:value={headerText} placeholder="Opsional" disabled={locked} oninput={pushUndo} />
+						<span class={fieldLabelTextClass}>Teks atas tiap halaman (opsional)</span>
+						<input class={controlClass} bind:value={headerText} maxlength="1000" placeholder="mis. Dokumen internal" disabled={locked} />
 					</label>
 					<label class={fieldLabelClass}>
-						<span class={fieldLabelTextClass}>Footer halaman</span>
-						<input class={controlClass} bind:value={footerText} placeholder="Opsional" disabled={locked} oninput={pushUndo} />
+						<span class={fieldLabelTextClass}>Teks bawah tiap halaman (opsional)</span>
+						<input class={controlClass} bind:value={footerText} maxlength="1000" placeholder="mis. Dicetak dari Edutren" disabled={locked} />
 					</label>
 					<label class="flex min-h-9 items-center gap-2 text-xs text-slate-800">
 						<input type="checkbox" class="size-4 accent-teal-800" bind:checked={design.show_page_numbers} disabled={locked} onchange={pushUndo} />
@@ -1607,9 +1727,12 @@ function userNameById(uid?: string): string {
 							onchange={(e) => {
 								const uid = e.currentTarget.value;
 								const found = workspaceUsers.find((u) => u.id === uid);
+								// A name that came from the earlier account follows the new one.
+								const typed = activeSigner.full_name.trim();
+								const follows = !typed || typed === userNameById(activeSigner.user_id);
 								updateSigner(activeSignerIdx, {
 									user_id: uid,
-									...(found && !activeSigner.full_name.trim() ? { full_name: found.label } : {}),
+									...(found && follows ? { full_name: found.label } : {}),
 								});
 							}}
 						>
@@ -1621,22 +1744,21 @@ function userNameById(uid?: string): string {
 						<span class="text-[11px] text-slate-500">Hanya akun yang dipilih yang dapat memproses tanda tangan ini.</span>
 					</label>
 					<label class={fieldLabelClass}>
-						<span class="text-xs text-slate-600">Tahap / urutan</span>
+						<span class="text-xs text-slate-600">Giliran tanda tangan</span>
 						<input
 							class={controlClass}
 							type="number"
 							min="1"
 							value={activeSigner.step_order ?? activeSignerIdx + 1}
 							disabled={locked}
-							oninput={(e) => updateSigner(activeSignerIdx, { step_order: Math.max(1, Number(e.currentTarget.value) || 1) })}
+							oninput={(e) => updateSigner(activeSignerIdx, { step_order: Math.max(1, Math.round(Number(e.currentTarget.value)) || 1) })}
 						/>
+						<span class="text-[11px] text-slate-500">Giliran dengan nomor sama boleh menandatangani bersamaan.</span>
 					</label>
 					<label class={fieldLabelClass}>
-						<span class={fieldLabelTextClass}>Kalimat pembuka</span>
-						<select class={controlClass} value={activeSigner.opening_phrase} disabled={locked} onchange={(e) => updateSigner(activeSignerIdx, { opening_phrase: e.currentTarget.value })}>
-							<option value="">(kosong)</option>
-							{#each OPENING_PHRASE_PRESETS as p (p)}<option value={p}>{p}</option>{/each}
-						</select>
+						<span class={fieldLabelTextClass}>Kalimat di atas jabatan (opsional)</span>
+						<input class={controlClass} list="signer-openings" maxlength="80" placeholder="mis. Hormat kami," value={activeSigner.opening_phrase} disabled={locked} oninput={(e) => updateSigner(activeSignerIdx, { opening_phrase: e.currentTarget.value })} />
+						<datalist id="signer-openings">{#each OPENING_PHRASE_PRESETS as p (p)}<option value={p}></option>{/each}</datalist>
 					</label>
 					<label class={fieldLabelClass}>
 						<span class={fieldLabelTextClass}>Jabatan</span>
@@ -1647,13 +1769,13 @@ function userNameById(uid?: string): string {
 						<input class={controlClass} value={activeSigner.full_name} disabled={locked} oninput={(e) => updateSigner(activeSignerIdx, { full_name: e.currentTarget.value })} />
 					</label>
 					<div class="grid grid-cols-2 gap-2">
-						<label class={fieldLabelClass}><span class="text-xs text-slate-600">Label ID</span><input class={controlClass} value={activeSigner.identity_label} placeholder="NIP/NIY/NIK" disabled={locked} oninput={(e) => updateSigner(activeSignerIdx, { identity_label: e.currentTarget.value })} /></label>
-						<label class={fieldLabelClass}><span class="text-xs text-slate-600">Nomor ID</span><input class={controlClass} value={activeSigner.identity_number} disabled={locked} oninput={(e) => updateSigner(activeSignerIdx, { identity_number: e.currentTarget.value })} /></label>
+						<label class={fieldLabelClass}><span class="text-xs text-slate-600">Jenis nomor</span><input class={controlClass} value={activeSigner.identity_label} placeholder="NIP/NIY/NIK" disabled={locked} oninput={(e) => updateSigner(activeSignerIdx, { identity_label: e.currentTarget.value })} /></label>
+						<label class={fieldLabelClass}><span class="text-xs text-slate-600">Nomor (opsional)</span><input class={controlClass} value={activeSigner.identity_number} disabled={locked} oninput={(e) => updateSigner(activeSignerIdx, { identity_number: e.currentTarget.value })} /></label>
 					</div>
-					<label class={fieldLabelClass}><span class="text-xs text-slate-600">Pangkat / golongan</span><input class={controlClass} value={activeSigner.rank_title} disabled={locked} oninput={(e) => updateSigner(activeSignerIdx, { rank_title: e.currentTarget.value })} /></label>
-					<label class={fieldLabelClass}><span class="text-xs text-slate-600">Keterangan tambahan</span><input class={controlClass} value={activeSigner.extra_info} disabled={locked} oninput={(e) => updateSigner(activeSignerIdx, { extra_info: e.currentTarget.value })} /></label>
+					<label class={fieldLabelClass}><span class="text-xs text-slate-600">Pangkat / golongan (opsional)</span><input class={controlClass} value={activeSigner.rank_title} disabled={locked} oninput={(e) => updateSigner(activeSignerIdx, { rank_title: e.currentTarget.value })} /></label>
+					<label class={fieldLabelClass}><span class="text-xs text-slate-600">Keterangan di bawah nama (opsional)</span><input class={controlClass} value={activeSigner.extra_info} disabled={locked} oninput={(e) => updateSigner(activeSignerIdx, { extra_info: e.currentTarget.value })} /></label>
 					<label class={fieldLabelClass}>
-						<span class="text-xs text-slate-600">Perataan blok</span>
+						<span class="text-xs text-slate-600">Letak tanda tangan</span>
 						<select class={controlClass} value={activeSigner.align} disabled={locked} onchange={(e) => updateSigner(activeSignerIdx, { align: e.currentTarget.value as SignerBlock["align"] })}>
 							<option value="left">Kiri</option>
 							<option value="center">Tengah</option>
@@ -1668,8 +1790,8 @@ function userNameById(uid?: string): string {
 						</label>
 						{#if activeSigner.signature_url}
 							<div class="flex items-center justify-between gap-2">
-								<label class="flex-1 text-[11px]">Tinggi (mm) <input class="ml-1 w-14 rounded border border-slate-300 px-1 py-0.5" type="number" min="8" max="45" value={activeSigner.signature_height_mm} oninput={(e) => updateSigner(activeSignerIdx, { signature_height_mm: Number(e.currentTarget.value) || 18 })} /></label>
-								<button type="button" class="text-[11px] text-red-700 underline" onclick={() => updateSigner(activeSignerIdx, { signature_url: "" })}>Hapus</button>
+								<label class="flex-1 text-[11px]">Tinggi (mm) <input class="ml-1 w-14 rounded border border-slate-300 px-1 py-0.5" type="number" min="8" max="45" disabled={locked} value={activeSigner.signature_height_mm} oninput={(e) => updateSigner(activeSignerIdx, { signature_height_mm: Number(e.currentTarget.value) })} /></label>
+								<button type="button" class="text-[11px] text-red-700 underline" disabled={locked} onclick={() => updateSigner(activeSignerIdx, { signature_url: "" })}>Hapus</button>
 							</div>
 						{/if}
 					</div>
@@ -1681,17 +1803,20 @@ function userNameById(uid?: string): string {
 						</label>
 						{#if activeSigner.stamp_url}
 							<div class="grid grid-cols-3 gap-1 text-[10px]">
-								<label>Ukuran <input class="w-full rounded border px-1 py-0.5" type="number" min="10" max="50" value={activeSigner.stamp_size_mm} oninput={(e) => updateSigner(activeSignerIdx, { stamp_size_mm: Number(e.currentTarget.value) || 24 })} /></label>
-								<label>X <input class="w-full rounded border px-1 py-0.5" type="number" min="-40" max="40" value={activeSigner.stamp_offset_x_mm} oninput={(e) => updateSigner(activeSignerIdx, { stamp_offset_x_mm: Number(e.currentTarget.value) || 0 })} /></label>
-								<label>Y <input class="w-full rounded border px-1 py-0.5" type="number" min="-30" max="30" value={activeSigner.stamp_offset_y_mm} oninput={(e) => updateSigner(activeSignerIdx, { stamp_offset_y_mm: Number(e.currentTarget.value) || 0 })} /></label>
+								<label>Ukuran (mm) <input class="w-full rounded border px-1 py-0.5" type="number" min="10" max="50" disabled={locked} value={activeSigner.stamp_size_mm} oninput={(e) => updateSigner(activeSignerIdx, { stamp_size_mm: Number(e.currentTarget.value) })} /></label>
+								<label>Geser kanan (mm) <input class="w-full rounded border px-1 py-0.5" type="number" disabled={locked} min="-40" max="40" value={activeSigner.stamp_offset_x_mm} oninput={(e) => updateSigner(activeSignerIdx, { stamp_offset_x_mm: Number(e.currentTarget.value) || 0 })} /></label>
+								<label>Geser bawah (mm) <input class="w-full rounded border px-1 py-0.5" type="number" disabled={locked} min="-30" max="30" value={activeSigner.stamp_offset_y_mm} oninput={(e) => updateSigner(activeSignerIdx, { stamp_offset_y_mm: Number(e.currentTarget.value) || 0 })} /></label>
 							</div>
-							<button type="button" class="text-[11px] text-red-700 underline" onclick={() => updateSigner(activeSignerIdx, { stamp_url: "" })}>Hapus stempel</button>
+							<button type="button" class="text-[11px] text-red-700 underline" disabled={locked} onclick={() => updateSigner(activeSignerIdx, { stamp_url: "" })}>Hapus stempel</button>
 						{/if}
 					</div>
 					{#if canWrite}
-						<div class="flex gap-1">
-							<input class="{controlClass} h-9 flex-1 text-xs" placeholder="Simpan sbg profil..." bind:value={signerProfileLabel} />
-							<Button size="sm" onclick={saveCurrentSignerProfile}>Simpan</Button>
+						<div class="space-y-1">
+							<p class="text-xs font-medium text-slate-800">Simpan untuk surat berikutnya</p>
+							<div class="flex gap-1">
+								<input class="{controlClass} h-9 flex-1 text-xs" maxlength="120" aria-label="Nama profil penandatangan" placeholder="mis. Kepala sekolah 2026" bind:value={signerProfileLabel} />
+								<Button size="sm" reason={signerProfileLabel.trim() ? null : "Isi nama profil dulu"} onclick={saveCurrentSignerProfile}>Simpan</Button>
+							</div>
 						</div>
 					{/if}
 				</div>
@@ -1711,7 +1836,7 @@ function userNameById(uid?: string): string {
 						{#if qrConfig.free_position}
 							<div class="mt-2 grid grid-cols-2 gap-2">
 								<label class={fieldLabelClass}>
-									<span class="text-[11px] text-slate-600">X (mm)</span>
+									<span class="text-[11px] text-slate-600">Dari kiri (mm)</span>
 									<input
 										class={controlClass}
 										type="number"
@@ -1727,7 +1852,7 @@ function userNameById(uid?: string): string {
 									/>
 								</label>
 								<label class={fieldLabelClass}>
-									<span class="text-[11px] text-slate-600">Y (mm)</span>
+									<span class="text-[11px] text-slate-600">Dari atas (mm)</span>
 									<input
 										class={controlClass}
 										type="number"
@@ -1765,12 +1890,12 @@ function userNameById(uid?: string): string {
 						</label>
 					{/if}
 					<label class={fieldLabelClass}>
-						<span class="text-xs text-slate-600">Koreksi kesalahan (ECC)</span>
+						<span class="text-xs text-slate-600">Ketahanan QR bila rusak</span>
 						<select class={controlClass} bind:value={qrConfig.error_correction} disabled={locked}>
-							<option value="L">L (7%)</option>
-							<option value="M">M (15%)</option>
-							<option value="Q">Q (25%)</option>
-							<option value="H">H (30% - cocok dgn logo)</option>
+							<option value="L">Rendah (7%)</option>
+							<option value="M">Sedang (15%)</option>
+							<option value="Q">Tinggi (25%)</option>
+							<option value="H">Tertinggi (30%), untuk QR berlogo</option>
 						</select>
 					</label>
 					<label class={fieldLabelClass}>
@@ -1778,15 +1903,15 @@ function userNameById(uid?: string): string {
 						<input class="h-10 w-full cursor-pointer rounded-md border border-slate-300 bg-white" type="color" bind:value={qrConfig.color} disabled={locked} />
 					</label>
 					<label class={fieldLabelClass}>
-						<span class="text-xs text-slate-600">Label bawah QR</span>
+						<span class="text-xs text-slate-600">Tulisan di bawah QR (opsional)</span>
 						<input class={controlClass} bind:value={qrConfig.label} maxlength="80" disabled={locked} />
 					</label>
 					<label class="flex min-h-9 cursor-pointer items-center justify-center rounded-md border border-dashed border-slate-300 bg-slate-50 px-2 text-xs font-medium text-slate-700 hover:bg-slate-100">
 						Unggah logo tengah QR
-						<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" class="sr-only" disabled={locked} onchange={(e) => uploadAssetFile(e, "QR_LOGO", (url) => (qrConfig = { ...qrConfig, logo_url: url, error_correction: "H" }))} />
+						<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" class="sr-only" disabled={locked} onchange={(e) => uploadAssetFile(e, "QR_LOGO", (url) => { qrConfig = { ...qrConfig, logo_url: url, error_correction: "H" }; pushUndo(); })} />
 					</label>
 					{#if qrConfig.logo_url}
-						<button type="button" class="text-xs text-red-700 underline" onclick={() => (qrConfig = { ...qrConfig, logo_url: "" })}>Hapus logo QR</button>
+						<button type="button" class="text-xs text-red-700 underline" disabled={locked} onclick={() => { qrConfig = { ...qrConfig, logo_url: "" }; pushUndo(); }}>Hapus logo QR</button>
 					{/if}
 				</div>
 			{/if}
@@ -1797,14 +1922,19 @@ function userNameById(uid?: string): string {
 <Dialog open={templateDialog} title="Simpan sebagai templat surat" description="Menyimpan isi, desain halaman, kop, penandatangan, dan konfigurasi QR." onClose={() => (templateDialog = false)}>
 	<div class="space-y-3">
 		<label class={fieldLabelClass}><span class={fieldLabelTextClass}>Nama templat</span><input class={controlClass} maxlength="160" bind:value={tplName} /></label>
-		<label class={fieldLabelClass}><span class={fieldLabelTextClass}>Deskripsi</span><input class={controlClass} maxlength="300" bind:value={tplDesc} /></label>
+		<label class={fieldLabelClass}><span class={fieldLabelTextClass}>Deskripsi (opsional)</span><input class={controlClass} maxlength="300" bind:value={tplDesc} /></label>
 		<div class="grid grid-cols-2 gap-3">
+			<label class={fieldLabelClass}>
+				<span class={fieldLabelTextClass}>Jenis surat</span>
+				<select class={controlClass} bind:value={category}>
+					{#each LETTER_CATEGORIES as [v, l] (v)}<option value={v}>{l}</option>{/each}
+				</select>
+			</label>
 			<label class={fieldLabelClass}><span class={fieldLabelTextClass}>Jabatan penandatangan</span><input class={controlClass} maxlength="100" bind:value={tplSignerRole} /></label>
-			<label class={fieldLabelClass}><span class={fieldLabelTextClass}>Akses peran (opsional)</span><input class={controlClass} maxlength="40" placeholder="mis. ADMIN" bind:value={tplAccessRole} /></label>
 		</div>
 		<label class="flex min-h-9 items-center gap-2 text-sm text-slate-800"><input type="checkbox" class="size-4 accent-teal-800" bind:checked={tplFavorite} /> Tandai favorit</label>
-		<label class="flex min-h-9 items-center gap-2 text-sm text-slate-800"><input type="checkbox" class="size-4 accent-teal-800" bind:checked={tplDefault} /> Jadikan templat default</label>
-		<label class="flex min-h-9 items-center gap-2 text-sm text-slate-800"><input type="checkbox" class="size-4 accent-teal-800" bind:checked={tplRequestable} /> Bisa diajukan dari portal</label>
+		<label class="flex min-h-9 items-center gap-2 text-sm text-slate-800"><input type="checkbox" class="size-4 accent-teal-800" bind:checked={tplDefault} /> Pakai otomatis untuk surat baru</label>
+		<label class="flex min-h-9 items-center gap-2 text-sm text-slate-800"><input type="checkbox" class="size-4 accent-teal-800" bind:checked={tplRequestable} /> Boleh diajukan siswa, wali, dan guru dari portal</label>
 		{#if tplError}<Banner tone="danger">{tplError}</Banner>{/if}
 	</div>
 	{#snippet footer()}
@@ -1842,11 +1972,11 @@ function userNameById(uid?: string): string {
 	{/snippet}
 </Dialog>
 
-<Dialog open={bulkDialog} title="Surat massal (Mail Merge)" description="Satu baris per penerima: Nama; Jabatan; Alamat. Setiap baris menghasilkan satu draf bernomor otomatis." onClose={() => (bulkDialog = false)}>
+<Dialog open={bulkDialog} title="Surat massal" description="Satu baris per penerima, dipisah titik koma: nama; jabatan; alamat. Tiap baris menjadi satu draf bernomor otomatis dari templat {openTemplate?.name ?? 'terpilih'}." onClose={() => (bulkDialog = false)}>
 	<div class="space-y-3">
 		<label class={fieldLabelClass}>
 			<span class={fieldLabelTextClass}>Daftar penerima</span>
-			<textarea class="{controlClass} py-2 font-mono text-xs" rows="6" bind:value={bulkText} placeholder="Budi Santoso; Wali Kelas VII A; Jakarta&#10;Siti Aminah; Wali Kelas VII B; Bogor"></textarea>
+			<textarea class="{controlClass} py-2 font-mono text-xs" rows="6" bind:value={bulkText} placeholder="Budi Santoso, S.Pd.; Wali Kelas VII A; Jakarta&#10;Siti Aminah; Wali Kelas VII B; Bogor"></textarea>
 		</label>
 		{#if bulkError}<Banner tone="danger">{bulkError}</Banner>{/if}
 	</div>

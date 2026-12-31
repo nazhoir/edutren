@@ -95,6 +95,11 @@ export const PORTAL_ROUTES: Record<string, PortalTarget> = {
 	"/teacher/notifications": { kind: "notifications" },
 	"/teacher/profile": { kind: "profile" },
 	"/teacher/schedule": module("academic", "jadwal"),
+	"/teacher/lecture-schedule": portal(
+		"/api/v1/portal/higher_ed/teaching-schedule",
+		"Jadwal kuliah",
+		"Kelas yang Anda ajar pada semester berjalan dan berikutnya.",
+	),
 	"/teacher/grades": module("academic", "nilai"),
 	"/teacher/classes": module("academic", "rombel"),
 	"/teacher/attendance": module("attendance", "catatan"),
@@ -148,6 +153,11 @@ export const PORTAL_ROUTES: Record<string, PortalTarget> = {
 		"/api/v1/portal/academic/schedules",
 		"Jadwal saya",
 		"Jadwal pelajaran rombel Anda.",
+	),
+	"/student/lecture-schedule": portal(
+		"/api/v1/portal/higher_ed/schedule",
+		"Jadwal kuliah",
+		"Kelas dari KRS Anda yang sudah disetujui dosen PA.",
 	),
 	"/student/dormitory": portal(
 		"/api/v1/portal/boarding/placements",
@@ -357,8 +367,11 @@ export function requiredModule(target: PortalTarget | null): string | null {
 	if (target.kind === "module") return target.code;
 	if (target.kind === "exams" || target.kind === "exam-room") return "cbt";
 	if (target.kind === "study-plan") return "academic";
-	if (target.kind === "portal")
-		return /^\/api\/v1\/portal\/([a-z_]+)/.exec(target.endpoint)?.[1] ?? null;
+	if (target.kind === "portal") {
+		const code = /^\/api\/v1\/portal\/([a-z_]+)/.exec(target.endpoint)?.[1];
+		// The campus routes belong to the academic module.
+		return code === "higher_ed" ? "academic" : (code ?? null);
+	}
 	return null;
 }
 

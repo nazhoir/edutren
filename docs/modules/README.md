@@ -50,7 +50,7 @@ Urutan: Modul Inti lalu Plugin, per kategori (sama dengan katalog aplikasi).
 | 2 | GTK | `employees` | Inti | SDM | 33 | 9 | ya | [employees.md](./employees.md) |
 | 3 | Persetujuan | `approvals` | Inti | Tata Kelola | 8 | 4 | ya | [approvals.md](./approvals.md) |
 | 4 | Data Siswa | `students` | Inti | Pendidikan | 24 | 4 | ya | [students.md](./students.md) |
-| 5 | SIAKAD | `academic` | Inti | Pendidikan | 90 | 50 | ya | [academic.md](./academic.md) |
+| 5 | SIAKAD | `academic` | Inti | Pendidikan | 92 | 50 | ya | [academic.md](./academic.md) |
 | 6 | Akuntansi | `accounting` | Plugin | Keuangan | 10 | 6 | ya | [accounting.md](./accounting.md) |
 | 7 | Cicilan & Tunggakan | `installments` | Plugin | Keuangan | 6 | 2 | ya | [installments.md](./installments.md) |
 | 8 | Kartu Non-Tunai & Uang Saku | `cashless_card` | Plugin | Keuangan | 2 | 0 | ya | [cashless_card.md](./cashless_card.md) |

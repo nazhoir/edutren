@@ -242,7 +242,7 @@ Semua form berstatus API **Ada**, UI **Belum** kecuali disebut lain. Relasi mema
 | Jam mulai/selesai | `starts_at`, `ends_at` | waktu HH:MM | ya | format (`ACADEMIC_TIME_INVALID`); selesai > mulai (`ACADEMIC_TIME_RANGE_INVALID`); tidak bentrok (`ACADEMIC_SCHEDULE_CONFLICT`) |
 | Ruang | `room` | teks | tidak | — |
 
-### FM-08 Guru pengganti — `POST /academic/schedules/{id}/substitutions`: Pengganti* (`substitute_employee_id`), Tanggal* (`substitute_date`), Alasan (`reason`); galat `ACADEMIC_SCHEDULE_NOT_FOUND`, `ACADEMIC_SUBSTITUTION_DUPLICATE`, `ACADEMIC_DATE_INVALID`.
+### FM-08 Guru pengganti — `POST /academic/schedules/{id}/substitutions`: Pengganti* (`substitute_employee_id`), Tanggal* (`substitute_date`), Alasan (`reason`); galat `ACADEMIC_SCHEDULE_NOT_FOUND`, `ACADEMIC_SUBSTITUTION_DUPLICATE`, `ACADEMIC_DATE_INVALID`, `ACADEMIC_SUBSTITUTION_DATE_INVALID` (pelajaran itu tidak berlangsung pada tanggal tersebut), `ACADEMIC_SUBSTITUTION_SAME_TEACHER`, `ACADEMIC_SUBSTITUTION_BUSY` (guru pengganti sedang mengajar pada jam itu) (K-118).
 
 ### FM-09 Komponen nilai — `POST /academic/grade-components`
 Kelas dan mapel yang diajar* (`assignment_id`, `ACADEMIC_CLASS_REQUIRED`), Nama* (`ACADEMIC_COMPONENT_NAME_INVALID`, unik `ACADEMIC_COMPONENT_DUPLICATE`), Jenis (`kind`), TP yang diukur (`objective_code`), Tanggal. Hanya guru pengampu. Bobot, KKTP, dan kebijakan remedial disalin dari `GET /academic/grade-rules` (K-105).
@@ -340,7 +340,9 @@ Endpoint berikut dipasang lewat `.merge(...)` di router modul dan baru terdata s
 | list courses | `AcademicRead` | `GET /higher_ed/courses` | — | Ada (API) |
 | create course | `AcademicWrite` | `POST /higher_ed/courses` | `INVALID_CREDITS` | Ada (API) |
 | list offerings | `AcademicRead` | `GET /higher_ed/class-offerings` | — | Ada (API) |
-| create offering | `AcademicWrite`, bagian akademik | `POST /higher_ed/class-offerings` | `PT_SCHEDULE_INVALID`, `PT_CLASS_SCHEDULE_CLASH`, `PT_CAPACITY_INVALID`, `ACADEMIC_OFFICE_ONLY` (K-113) | Ada (API) |
+| create offering | `AcademicWrite`, bagian akademik | `POST /higher_ed/class-offerings` | `PT_SCHEDULE_INVALID`, `PT_CLASS_SCHEDULE_CLASH`, `PT_CAPACITY_INVALID`, `ACADEMIC_OFFICE_ONLY` (K-113). `more_meetings` memuat sampai 6 pertemuan lain dalam sepekan: hari, jam mulai, jam selesai, dan ruang bila berbeda (K-117) | Ada (API) |
+| jadwal kuliah sendiri (portal) | mahasiswa, atau wali untuk anaknya; kelas dari KRS yang disetujui | `GET /portal/higher_ed/schedule` | — | Ada (K-117) |
+| jadwal mengajar sendiri (portal) | dosen; kelas yang ia ajar | `GET /portal/higher_ed/teaching-schedule` | — | Ada (K-117) |
 ### 7.1a Penilaian, tujuan pembelajaran, dan aturan bobot (K-105)
 
 Tabel `grd_assessment_rules` menyimpan bobot, KKTP, dan kebijakan remedial per jenis penilaian. Admin mengisinya sekali; penilaian baru menyalin aturan itu.
@@ -508,7 +510,7 @@ status apa pun tanpa memeriksa status asal (G-03).
 | Peran terkait | `TEACHER` (Guru) |
 | UI web generik `/modules/academic` | ya |
 | Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/app/data/DynamicModuleView.svelte`, `frontend/apps/web/src/lib/modules/education/report-cards/ReportCardPanel.svelte`, `frontend/apps/web/src/lib/modules/education/screens/SubjectCatalog.svelte`, `frontend/apps/web/src/lib/modules/education/screens/academic/ClassMembers.svelte`, `frontend/apps/web/src/lib/modules/education/screens/academic/KrsClasses.svelte`, `frontend/apps/web/src/lib/modules/education/screens/academic/MyStudyPlans.svelte`, `frontend/apps/web/src/lib/modules/education/screens/marks/ClassGrades.svelte`, `frontend/apps/web/src/lib/modules/education/screens/marks/CocurricularSheet.svelte`, `frontend/apps/web/src/lib/modules/education/screens/marks/ExtracurricularSheet.svelte`, `frontend/apps/web/src/lib/modules/education/screens/timetable/BellTimes.svelte`, `frontend/apps/web/src/lib/modules/education/screens/timetable/EntryDialog.svelte`, `frontend/apps/web/src/lib/modules/education/screens/timetable/GroupRoster.svelte`, `frontend/apps/web/src/lib/modules/education/screens/timetable/TeachingHours.svelte`, `frontend/apps/web/src/lib/modules/education/screens/timetable/TimetableScreen.svelte`, `frontend/apps/web/src/lib/modules/education/screens/timetable/WeekBoard.svelte`, `frontend/apps/web/src/routes/reports/+page.svelte` |
-| Jumlah endpoint / tabel | 90 / 50 |
+| Jumlah endpoint / tabel | 92 / 50 |
 
 ### A.2 Endpoint
 
@@ -572,6 +574,8 @@ status apa pun tanpa memeriksa status asal (G-03).
 | GET | `/portal/academic/grades` | `portal_grades` | portal | terautentikasi (tanpa izin khusus) | KeysetQuery | halaman `Value` | — | — |
 | GET | `/portal/academic/semesters` | `portal_semesters` | portal | terautentikasi (tanpa izin khusus) | KeysetQuery | halaman `Value` | — | — |
 | GET | `/portal/academic/classes` | `portal_classes` | portal | terautentikasi (tanpa izin khusus) | — | daftar `Value` | — | — |
+| GET | `/portal/higher_ed/schedule` | `own_lectures` | portal | terautentikasi (tanpa izin khusus) | — | daftar `Lecture` | — | — |
+| GET | `/portal/higher_ed/teaching-schedule` | `own_teaching` | portal | terautentikasi (tanpa izin khusus) | — | daftar `Lecture` | — | — |
 | GET | `/higher_ed/faculties` | `list_faculties` | staff | AcademicRead | KeysetQuery | halaman `FacultyRow` | — | — |
 | POST | `/higher_ed/faculties` | `create_faculty` | staff | AcademicWrite | CreateFacultyRequest | `FacultyRow` | gateway | — |
 | GET | `/higher_ed/study-programs` | `list_programs` | staff | AcademicRead | FacultyQuery | halaman `ProgramRow` | — | — |
@@ -1015,6 +1019,7 @@ _Struktur tidak ditemukan di crate (tipe bersama atau alias)._
 | `starts_minute` | `Option<i16>` | tidak | — |
 | `ends_minute` | `Option<i16>` | tidak | — |
 | `room_shared` | `bool` | tidak | — |
+| `more_meetings` | `Vec<Meeting>` | tidak | — |
 | `schedule_label` | `Option<String>` | tidak | — |
 
 **`ListQuery`** — dipakai `GET /higher_ed/academic-leaves`
@@ -1075,6 +1080,7 @@ _Struktur tidak ditemukan di crate (tipe bersama atau alias)._
 - **`RoomRow`**: `id`, `code`, `name`, `kind`, `capacity`?, `building`?, `status`, `scope_type`
 - **`CalendarEventRow`**: `id`, `title`, `kind`, `starts_on`, `ends_on`, `audience`, `scope_type`, `is_effective_day`, `note`?
 - **`PromotionBatchRow`**: `id`, `name`, `kind`, `period_from_id`, `academic_year_to`, `status`, `meeting_on`?, `minutes_number`?, `note`?
+- **`Lecture`**: `id`, `period_id`, `period_name`, `day_of_week`?, `starts_minute`?, `ends_minute`?, `course_name`, `class_code`, `lecturer_employee_id`?, `lecturer_name`?, `room`?, `schedule_label`?
 - **`FacultyRow`**: `id`, `name`, `code`, `dean_employee_id`?, `created_at`
 - **`ProgramRow`**: `id`, `faculty_id`, `name`, `code`, `level`, `accreditation`?, `head_employee_id`?, `created_at`
 - **`ConcentrationRow`**: `id`, `study_program_id`, `name`, `created_at`
@@ -1084,7 +1090,7 @@ _Struktur tidak ditemukan di crate (tipe bersama atau alias)._
 - **`GroupRow`**: `id`, `batch_id`, `village`, `dpl_employee_id`?, `created_at`
 - **`KknLogRow`**: `id`, `group_id`, `log_date`, `activity`, `photo_key`?, `latitude`?, `longitude`?, `created_at`
 - **`CourseRow`**: `id`, `code`, `name`, `credits`, `semester_no`?, `is_active`, `study_program_id`?, `prerequisite_course_id`?
-- **`OfferingRow`**: `id`, `period_id`, `course_id`, `class_code`, `room`?, `capacity`, `lecturer_employee_id`?, `day_of_week`?, `starts_minute`?, `ends_minute`?, `room_shared`, `schedule_label`?, `taught_by_me`
+- **`OfferingRow`**: `id`, `period_id`, `course_id`, `class_code`, `room`?, `capacity`, `lecturer_employee_id`?, `day_of_week`?, `starts_minute`?, `ends_minute`?, `room_shared`, `more_meetings`, `schedule_label`?, `taught_by_me`
 
 ### A.5 Tabel dan kolom
 
@@ -1579,6 +1585,7 @@ Unik: `UNIQUE (schedule_id, held_on)`
 | `starts_minute` | `SMALLINT` | tidak | — | — | — |
 | `ends_minute` | `SMALLINT` | tidak | — | — | — |
 | `room_shared` | `BOOLEAN` | ya | FALSE | — | — |
+| `more_meetings` | `JSONB` | ya | '[]' | — | — |
 
 **`pt_concentrations`** — migrasi `20261209000180_fase4_siakad_pt.sql`; RLS: ya
 

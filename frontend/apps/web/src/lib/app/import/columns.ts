@@ -72,6 +72,7 @@ const UNSUPPORTED = new Set([
 	"json",
 	"parts",
 	"pairs",
+	"meetings",
 	"answers",
 	"grading_scale",
 	"password",

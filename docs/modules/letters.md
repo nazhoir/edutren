@@ -100,7 +100,7 @@ Judul, Jenis, Status tanda tangan (teks), Dibuat oleh, Tanggal; aksi **Tanda tan
 | Form | Endpoint | Field (Input; Wajib) | Validasi | Status |
 |---|---|---|---|---|
 | FM-01 Buat surat | `POST /letters` | Templat/jenis (target), Judul (`title`; ya), Isi (`body`, editor teks kaya; ya) | `LETTER_INCOMPLETE` | Ada |
-| FM-02 Templat | `POST /letters/templates` | Kategori (12 nilai), nama, deskripsi, kop, isi dengan variabel, penandatangan, QR, akses peran, favorit/default | `INVALID_CATEGORY`, `CONFIG_TOO_LARGE` | Ada |
+| FM-02 Templat | `POST /letters/templates` | Kategori (12 nilai), nama, deskripsi, kop, isi dengan variabel, penandatangan, QR, akses peran, favorit/default | `INVALID_CATEGORY`, `CONFIG_TOO_LARGE`, `LETTER_TEMPLATE_INCOMPLETE` (nama dan isi wajib) | Ada |
 
 ## 7. Tombol dan Aksi
 
@@ -270,7 +270,7 @@ Notifikasi (target): penanda tangan — surat menunggu; pembuat — surat ditand
 | DELETE | `/letters/templates/{id}` | `delete_template` | staff | HrWrite atau LetterProcess | path:Uuid | `Value` | domain + gateway | — |
 | POST | `/letters/templates/{id}/duplicate` | `duplicate_template` | staff | HrWrite atau LetterProcess | path:Uuid | `Value` | domain + gateway | — |
 | GET | `/letters/templates` | `list_templates` | staff | HrRead atau LetterProcess atau SelfService | — | daftar `TemplateRow` | — | — |
-| POST | `/letters/templates` | `create_template` | staff | HrWrite atau LetterProcess | CreateTemplateRequest | `TemplateRow` | gateway | — |
+| POST | `/letters/templates` | `create_template` | staff | HrWrite atau LetterProcess | CreateTemplateRequest | `TemplateRow` | domain + gateway | — |
 | GET | `/letters/requests` | `list_requests` | staff | HrRead atau LetterProcess atau SelfService | KeysetQuery | halaman `RequestRow` | — | — |
 | POST | `/letters/requests` | `create_request` | staff | HrWrite atau LetterProcess atau SelfService | CreateLetterRequest | `RequestRow` | gateway | — |
 | GET | `/letters/incoming` | `list_incoming` | staff | HrRead atau LetterProcess | KeysetQuery | halaman `IncomingRow` | — | — |
@@ -807,6 +807,7 @@ Unik: `UNIQUE (scope_id, letter_number)`
 | `LETTER_NOT_REQUESTABLE` | — | Surat ini tidak dapat diajukan dari portal. | POST /portal/letters/requests |
 | `LETTER_NOT_SIGNABLE` | — | Surat ini tidak dapat diajukan untuk tanda tangan. | POST /letters/{id}/request-signing; POST /letters/{id}/sign |
 | `LETTER_NUMBER_EXISTS` | — | Nomor surat sudah digunakan pada ruang kerja ini. | POST /letters; POST /letters/{id}/duplicate; POST /letters/{id}/revise |
+| `LETTER_TEMPLATE_INCOMPLETE` | — | Nama dan isi templat wajib diisi. | POST /letters/templates |
 | `LETTER_TEMPLATE_NOT_FOUND` | — | Templat surat tidak ditemukan pada ruang kerja ini. | DELETE /letters/templates/{id}; PATCH /letters/templates/{id}; POST /letters; POST /letters/bulk-generate; POST /letters/templates/{id}/duplicate |
 | `MULTI_SIGNER_REQUIRES_REQUEST` | — | Surat ini melibatkan penanda tangan lain atau lebih dari satu penanda tangan. Gunakan tombol Ajukan TTD agar setiap penanda tangan memproses gilirannya. | POST /letters/{id}/sign |
 | `NAME_REQUIRED` | — | Nama kop surat wajib diisi (maksimal 160 karakter). | PATCH /letters/letterheads/{id}; POST /letters/assets; POST /letters/letterheads |

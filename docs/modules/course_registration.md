@@ -91,6 +91,8 @@ Modul ini adalah **facet**: tabel dan handler tetap di modul induk `academic` (s
 | A-20 | mahasiswa membuat KRS-nya | portal, data milik sendiri; status aktif dan punya program studi | `GET /portal/higher_ed/krs/periods`, `POST /portal/higher_ed/krs` | Ada |
 | A-21 | mahasiswa memilih kelas | portal, KRS sendiri yang draf atau ditolak, semester belum berakhir | `GET /portal/higher_ed/krs/{id}/classes`, `PUT /portal/higher_ed/krs/{id}/classes` | Ada |
 | A-22 | mahasiswa mengajukan atau menarik KRS | portal, tidak pernah memutuskan (K-116) | `POST /portal/higher_ed/krs/{id}/status` | Ada |
+| A-23 | mahasiswa melihat jadwal kuliahnya; wali melihat jadwal anaknya | portal, kelas dari KRS yang disetujui pada semester yang belum berakhir (K-117) | `GET /portal/higher_ed/schedule` | Ada |
+| A-24 | dosen melihat jadwal mengajarnya | portal, kelas yang ia ajar pada semester yang belum berakhir (K-117) | `GET /portal/higher_ed/teaching-schedule` | Ada |
 
 ## 8. Operasi Massal
 

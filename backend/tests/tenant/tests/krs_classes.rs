@@ -861,6 +861,130 @@ async fn a_lecturer_a_room_and_a_student_hold_one_class_at_a_time() {
 }
 
 #[tokio::test]
+async fn a_class_meets_more_than_once_a_week() {
+    let Some(c) = campus().await else { return };
+    let courses = [
+        c.course("MK1", 3, json!({})).await,
+        c.course("MK2", 3, json!({})).await,
+        c.course("MK3", 3, json!({})).await,
+    ];
+    let [nadia, _] = c.students;
+    let nobody = json!({"lecturer_employee_id": null});
+    let at = |day: i64, from: i64, to: i64| json!({"day_of_week": day, "starts_minute": from * 60, "ends_minute": to * 60});
+    let also = |more: Value| with(monday(8, 10), json!({"room": "R 1", "more_meetings": more}));
+    let thursday = with(at(4, 10, 12), json!({"room": " LAB "}));
+    let first = c
+        .class(courses[0], "A", also(json!([thursday, at(5, 8, 9)])))
+        .await;
+
+    const PATH: &str = "/higher-ed/class-offerings";
+    let refuse = async |extra: Value| {
+        let body = json!({"course_id": courses[1], "period_id": c.periods[0], "class_code": "A"});
+        c.refused(&c.admin, PATH, with(body, extra)).await
+    };
+    // The lecturer, the room named for that meeting, and the room of the class are all taken.
+    for taken in [
+        with(at(4, 11, 12), json!({"lecturer_employee_id": c.employee})),
+        with(at(4, 11, 12), json!({"room": "lab"})),
+        with(at(5, 8, 10), json!({"room": "R 1"})),
+        with(
+            at(2, 8, 10),
+            json!({"room": "R 1", "more_meetings": [at(5, 8, 10)]}),
+        ),
+        // Meetings of one class may not overlap, and each needs a day and a time.
+        with(at(2, 8, 10), json!({"more_meetings": [at(2, 9, 11)]})),
+        with(at(2, 8, 10), json!({"more_meetings": [at(3, 11, 9)]})),
+        with(at(2, 8, 10), json!({"more_meetings": [at(8, 9, 11)]})),
+    ] {
+        assert_eq!(
+            refuse(taken.clone()).await,
+            "PT_CLASS_SCHEDULE_CLASH",
+            "{taken}"
+        );
+    }
+    assert_eq!(
+        refuse(json!({"more_meetings": [at(3, 9, 11)]})).await,
+        "PT_SCHEDULE_INVALID"
+    );
+
+    let second = c
+        .class(courses[1], "A", with(at(4, 9, 11), nobody.clone()))
+        .await;
+    let third = c.class(courses[2], "A", with(at(2, 13, 15), nobody)).await;
+    let plan = c.plan(nadia, 0).await;
+    assert_eq!(
+        c.pick_refused(plan, &[first, second]).await,
+        "PT_CLASS_CLASH"
+    );
+    let picked = c.pick(plan, &[first, third]).await;
+    let mine = picked["classes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|one| one["id"] == json!(first))
+        .unwrap()["meetings"]
+        .clone();
+    assert_eq!(mine.as_array().unwrap().len(), 3, "{mine}");
+    assert_eq!(
+        [&mine[0]["room"], &mine[1]["room"], &mine[2]["room"]],
+        ["R 1", "LAB", "R 1"]
+    );
+
+    // The generic edit checks the further meetings against the students of the class too.
+    let row = format!("PATCH /rows/academic/pt_class_offerings/{third}");
+    for body in [
+        json!({"more_meetings": [at(5, 8, 10)]}),
+        json!({"more_meetings": [{"day_of_week": 3}]}),
+        json!({"day_of_week": null, "starts_minute": null, "ends_minute": null,
+               "more_meetings": [at(3, 8, 10)]}),
+    ] {
+        assert_eq!(
+            c.refused(&c.admin, &row, body.clone()).await,
+            "SCHEDULE_OR_GROUP_CONFLICT",
+            "{body}"
+        );
+    }
+    c.ok(&c.admin, &row, json!({"more_meetings": [at(3, 8, 10)]}))
+        .await;
+
+    // Student and lecturer each see their own week; the plan counts once it is approved.
+    let week = async |who: &str, path: &str| {
+        let rows = c
+            .ok(who, &format!("GET /portal/higher-ed/{path}"), Value::Null)
+            .await;
+        rows.as_array()
+            .unwrap()
+            .iter()
+            .map(|row| {
+                assert_eq!(row["period_name"], "Ganjil");
+                format!(
+                    "{} {} {}",
+                    row["day_of_week"],
+                    row["course_name"].as_str().unwrap(),
+                    row["room"].as_str().unwrap_or("-")
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    assert!(week(&c.portal[0], "schedule").await.is_empty());
+    c.move_to(plan, "SUBMITTED").await;
+    c.move_to(plan, "APPROVED").await;
+    assert_eq!(
+        week(&c.portal[0], "schedule").await,
+        ["1 MK1 R 1", "2 MK3 -", "3 MK3 -", "4 MK1 LAB", "5 MK1 R 1"]
+    );
+    assert!(week(&c.portal[1], "schedule").await.is_empty());
+    assert_eq!(
+        week(&c.teacher, "teaching-schedule").await,
+        ["1 MK1 R 1", "4 MK1 LAB", "5 MK1 R 1"]
+    );
+    let (status, _) = c
+        .send(&c.teacher, "GET /portal/higher-ed/schedule", &Value::Null)
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
 async fn the_class_timetable_and_the_lectures_share_their_teachers() {
     let Some(c) = campus().await else { return };
     let course = c.course("MK1", 3, json!({})).await;

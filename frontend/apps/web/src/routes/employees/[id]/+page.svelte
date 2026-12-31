@@ -14,7 +14,7 @@ import {
 	categoryOfGtk,
 	FUNCTIONAL_POSITION_HINT,
 } from "../../../lib/shared/core/functionalRoles";
-import { dateId, dateTimeId } from "../../../lib/shared/core/format";
+import { dateId, dateTimeId, isoDate } from "../../../lib/shared/core/format";
 import {
 	controlClass,
 	fieldLabelClass,
@@ -524,7 +524,7 @@ let assignmentForm = $state({
 	unit_type: "",
 	unit_id: "",
 	unit_label: "",
-	starts_on: new Date().toISOString().slice(0, 10),
+	starts_on: isoDate(new Date()),
 	ends_on: "",
 	tmt: "",
 	decided_on: "",
@@ -544,7 +544,7 @@ function openAssignmentForm() {
 		unit_type: "",
 		unit_id: "",
 		unit_label: "",
-		starts_on: new Date().toISOString().slice(0, 10),
+		starts_on: isoDate(new Date()),
 		ends_on: "",
 		tmt: "",
 		decided_on: "",
@@ -872,7 +872,7 @@ let statusFormOpen = $state(false);
 function openStatusForm() {
 	statusForm = {
 		status: employee?.status ?? "ACTIVE",
-		effective_on: new Date().toISOString().slice(0, 10),
+		effective_on: isoDate(new Date()),
 		reason: "",
 		sk_id: "",
 	};

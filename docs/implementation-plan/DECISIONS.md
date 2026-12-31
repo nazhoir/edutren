@@ -1179,7 +1179,7 @@ Prinsip pemilihan, berurutan:
 - **Isi**:
   1. KRS hanya disetujui, ditolak, atau dibuka lagi setelah disetujui oleh dosen PA mahasiswa atau ketua program studinya. Tidak ada pengecualian untuk admin. KRS yang belum diputuskan boleh ditarik ke draf oleh pemegang izin akademik. Tanpa dosen PA dan ketua program studi, KRS tidak bisa diajukan.
   2. Dosen PA, program studi, kelas kuliah, dan mata kuliah yang sudah lulus hanya diatur bagian akademik; peran pengajar, pustakawan, dan petugas kesehatan ditolak walau punya izin tulis akademik.
-  3. Jadwal kelas kuliah berisi hari, jam mulai, dan jam selesai; satu kelas satu pertemuan pekanan. Dosen, ruang, mahasiswa peserta, dan jadwal rombel tidak boleh bentrok, dan basis data yang menolaknya. Ruang boleh ditandai dipakai bersama. Teks lama yang tidak terbaca sebagai hari dan jam tetap disimpan sebagai catatan.
+  3. Jadwal kelas kuliah berisi hari, jam mulai, dan jam selesai; satu kelas satu pertemuan pekanan (dikoreksi K-117: boleh lebih dari satu). Dosen, ruang, mahasiswa peserta, dan jadwal rombel tidak boleh bentrok, dan basis data yang menolaknya. Ruang boleh ditandai dipakai bersama. Teks lama yang tidak terbaca sebagai hari dan jam tetap disimpan sebagai catatan.
   4. Kelas yang jamnya bentrok atau prasyaratnya belum lulus tidak bisa dipilih di KRS.
   5. Mata kuliah yang lulus sebelum memakai Edutren, pindahan, atau RPL dicatat dengan nilai A sampai D. Catatan itu memenuhi prasyarat dan masuk IPK serta total SKS, tidak masuk IPS.
 - **Rujukan**: [1798697100](../tasks/1798697100_DOSEN_PA_JADWAL_BENTROK_DAN_PRASYARAT.md).
@@ -1216,6 +1216,26 @@ Prinsip pemilihan, berurutan:
   5. Akun peserta didik tidak bisa membayar tagihan dari portal.
   6. Satu kode pilihan boleh dibaca berbeda per kolom (`COLUMN_VALUE_LABELS`): `TRANSFER` berarti "Transfer" pada pembayaran dan "Mutasi" pada SK. Kata umum dipakai bila kolomnya tidak disebut.
 - **Rujukan**: [1798736400](../tasks/1798736400_KRS_PORTAL_DAN_BAYAR_WALI.md).
+
+### K-117 — Kelas kuliah dengan beberapa pertemuan sepekan
+- **Status**: BERLAKU (2026-12-31). Permintaan pemilik. Mengoreksi K-113 butir 3.
+- **Isi**:
+  1. Satu kelas kuliah punya satu sampai tujuh pertemuan sepekan. Pertemuan pertama tetap di kolom hari dan jam; sisanya di `pt_class_offerings.more_meetings`. Ruang yang dikosongkan berarti ruang kelas itu.
+  2. Pemeriksaan bentrok dosen, ruang, peserta, dan rombel membaca semua pertemuan lewat satu fungsi basis data (`m_academic.pt_meetings`). Pertemuan sekelas juga tidak boleh saling tumpang tindih.
+  3. Jadwal kuliah di portal mahasiswa, wali, dan dosen diambil dari kelas kuliahnya, bukan dari jadwal pelajaran rombel. Mahasiswa hanya melihat kelas dari KRS yang sudah disetujui.
+- **Rujukan**: [1798740000](../tasks/1798740000_BEBERAPA_PERTEMUAN_DAN_ISIAN_LAYAR.md).
+
+### K-118 — Isian di editor surat, desainer kartu, dan papan jadwal
+- **Status**: BERLAKU (2026-12-31). Permintaan pemilik.
+- **Isi**:
+  1. Isian yang tidak dipakai oleh kode mana pun dihapus dari layar: "Akses peran" di surat dan kartu, deskripsi desain kartu, serta ukuran kustom dan PDF server di cetak massal kartu.
+  2. Perubahan yang belum tersimpan tidak hilang diam-diam: pengguna ditanya sebelum pindah, dan setiap isian ikut "Urungkan". Isian surat yang dikosongkan benar-benar dikosongkan di data.
+  3. Desain kartu mengikuti ukuran dan arah kartunya. Elemen yang melewati tepi diberi tahu dan bisa dimuatkan ke ukuran kartu. Printer kartu mencetak satu kartu penuh tanpa margin; arah dan margin hanya diatur untuk kertas biasa.
+  4. Setiap kartu dicetak dengan desain saat ia diterbitkan, kecuali pengguna memilih desain lain.
+  5. Penerbitan massal mencakup semua anggota yang dipilih atau batal seluruhnya; masa berlaku tidak boleh lampau. UID ganda saat impor chip hanya menggagalkan barisnya sendiri.
+  6. Guru pengganti hanya untuk tanggal pelajaran itu benar-benar berlangsung, bukan guru yang sama, dan bukan guru yang sedang mengajar.
+  7. Templat surat wajib punya nama dan isi, dan pembuatannya tercatat di audit.
+- **Rujukan**: [1798740000](../tasks/1798740000_BEBERAPA_PERTEMUAN_DAN_ISIAN_LAYAR.md).
 
 ## Riwayat konsolidasi
 

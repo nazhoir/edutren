@@ -13,6 +13,7 @@ import {
 	rupiah,
 } from "../../shared/core/index";
 import { moduleByCode } from "../../modules/index";
+import { asMeetings, meetingText } from "../../shared/core/meetings";
 import { StatusBadge } from "../../shared/ui/index";
 import FileLink from "./FileLink.svelte";
 import { refIn, type TypedField } from "./form";
@@ -28,7 +29,7 @@ interface Props {
 
 const { field, row }: Props = $props();
 const value = $derived(row[field.name]);
-const empty = $derived(value === null || value === undefined || value === "");
+const empty = $derived(value === null || value === undefined || value === "" || (field.kind === "meetings" && asMeetings(value).length === 0));
 
 const BADGE_FIELDS = new Set([
 	"status",
@@ -115,6 +116,8 @@ const columnKind = $derived<ColumnDef["kind"]>(
 	<span class="whitespace-nowrap">{dateTimeId(value)}</span>
 {:else if field.kind === "grading_scale"}
 	<span class="text-slate-800">{formatGradingScaleSummary(value)}</span>
+{:else if field.kind === "meetings"}
+	{#each asMeetings(value) as one, index (index)}<span class="block">{meetingText(one)}</span>{/each}
 {:else if typeof value === "object"}
 	<ObjectView {value} parts={field.parts} />
 {:else}

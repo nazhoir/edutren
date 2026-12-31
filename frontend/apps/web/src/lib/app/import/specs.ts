@@ -266,6 +266,7 @@ export const IMPORT_SPECS: Record<string, ImportSpec> = {
 		omit: ["schedule_label"],
 		notes: [
 			"Hari, jam mulai, dan jam selesai diisi bersamaan. Baris yang jadwalnya bentrok ditolak.",
+			"Untuk kelas yang bertemu lebih dari sekali sepekan, tambahkan pertemuan lainnya lewat Edit setelah impor.",
 		],
 	},
 	pt_prior_courses: {

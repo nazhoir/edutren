@@ -6,7 +6,7 @@ Ringkasan: **64/64 modul lulus**.
 
 | Modul | Tabel | Rute | manifest | sync | table_parity | permission | write_guard | write_audit | openapi | rls | money | fk_privacy | ui |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| [academic](./academic.md) | 50 | 90 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
+| [academic](./academic.md) | 50 | 92 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [accounting](./accounting.md) | 6 | 10 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [admissions](./admissions.md) | 0 | 8 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [ai_assistant](./ai_assistant.md) | 1 | 4 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |

@@ -655,9 +655,11 @@ async fn contradictions(world: &World, id: Uuid) -> String {
                 UNION ALL
                 SELECT 'kelas kuliah bentrok', count(*)
                 FROM m_academic.pt_class_offerings a JOIN m_academic.pt_class_offerings b
-                  ON a.id < b.id AND a.scope_id = b.scope_id AND a.period_id = b.period_id AND a.day_of_week = b.day_of_week
+                  ON a.id < b.id AND a.scope_id = b.scope_id AND a.period_id = b.period_id
                  AND (a.lecturer_employee_id = b.lecturer_employee_id OR a.room = b.room)
-                 AND a.starts_minute < b.ends_minute AND b.starts_minute < a.ends_minute
+                JOIN LATERAL m_academic.pt_meetings(a.day_of_week, a.starts_minute, a.ends_minute, a.room, a.more_meetings) x ON TRUE
+                JOIN LATERAL m_academic.pt_meetings(b.day_of_week, b.starts_minute, b.ends_minute, b.room, b.more_meetings) y ON x.day_of_week = y.day_of_week
+                 AND x.starts_minute < y.ends_minute AND y.starts_minute < x.ends_minute
                 WHERE a.scope_id = '{id}'
                 UNION ALL
                 SELECT 'siswa tanpa kelas atau prodi', count(*) FROM m_students.mod_students

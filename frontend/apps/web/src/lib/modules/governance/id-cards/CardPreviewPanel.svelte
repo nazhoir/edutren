@@ -7,37 +7,19 @@ import { loadPrintProfile } from "../../../print/loadProfile";
 import type { Row } from "../../../shared/core/index";
 import { Banner, Button } from "../../../shared/ui/index";
 import CardFace from "./CardFace.svelte";
-import { type CardData, cardSize, defaultBack, defaultFront, normalizeSide } from "./design";
+import { type CardData, designOf, type StoredDesign } from "./design";
 
 const { code, row }: { code: string; viewKey: string; row: Row } = $props();
 
-interface Template {
-	id: string;
-	size_code: string;
-	width_mm?: number | null;
-	height_mm?: number | null;
-	front_json: unknown;
-	back_json: unknown;
-}
-
 const MM = 96 / 25.4;
 let card = $state<(CardData & { template_id: string | null }) | null>(null);
-let template = $state<Template | null>(null);
+let designs = $state<StoredDesign[]>([]);
 let logo = $state<string | null>(null);
 let error = $state<string | null>(null);
 let notice = $state<string | null>(null);
 let width = $state(0);
 
-const front = $derived(normalizeSide(template?.front_json, defaultFront()));
-const back = $derived(normalizeSide(template?.back_json, defaultBack()));
-const size = $derived(
-	cardSize(
-		template?.size_code,
-		front.orientation ?? "landscape",
-		template?.width_mm,
-		template?.height_mm,
-	),
-);
+const { front, back, size } = $derived(designOf(designs, card?.template_id));
 const scale = $derived(
 	width > 0 ? Math.min(3, (width / (width >= 640 ? 2 : 1) - 24) / (size.width * MM)) : 2,
 );
@@ -50,12 +32,12 @@ onMount(async () => {
 				`/id_cards/print-data?ids=${encodeURIComponent(String(row.id))}`,
 			),
 			session.client
-				.apiList<{ data: Template[] }>("/id_cards/templates", "limit=100")
+				.apiList<{ data: StoredDesign[] }>("/id_cards/templates", "limit=100")
 				.then((res) => res.data ?? []),
 		]);
 		logo = profile.letterhead.logo ?? null;
 		card = cards[0] ?? null;
-		template = templates.find((t) => t.id === card?.template_id) ?? templates[0] ?? null;
+		designs = templates;
 	} catch (e) {
 		error = e instanceof Error ? e.message : "Gagal memuat pratinjau kartu.";
 	}
@@ -76,7 +58,7 @@ async function copyVerifyUrl() {
 	<div class="flex flex-wrap items-center justify-between gap-2">
 		<div>
 			<h2 class="text-base font-semibold text-slate-900">Pratinjau kartu</h2>
-			<p class="text-sm text-slate-600">Tampilan kartu sesuai desain{template ? "" : " contoh bawaan"}.</p>
+			<p class="text-sm text-slate-600">Tampilan kartu sesuai desain{designs.length ? "" : " contoh bawaan"}.</p>
 		</div>
 		<div class="flex flex-wrap gap-2">
 			{#if card?.verify_url}

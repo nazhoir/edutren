@@ -20,8 +20,28 @@ use edutren_shared::{ApiResponse, AppError};
 use edutren_shared::{KeysetQuery, PaginatedResponse};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use sqlx::FromRow;
+use sqlx::{FromRow, types::Json as Stored};
 use uuid::Uuid;
+
+/// One weekly meeting of a class.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Meeting {
+    pub day_of_week: i16,
+    /// Minutes since midnight.
+    pub starts_minute: i16,
+    pub ends_minute: i16,
+    /// Empty when it is the room of the class.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub room: Option<String>,
+}
+
+impl Meeting {
+    pub fn clashes_with(&self, other: &Self) -> bool {
+        self.day_of_week == other.day_of_week
+            && self.starts_minute < other.ends_minute
+            && other.starts_minute < self.ends_minute
+    }
+}
 
 #[derive(Debug, Serialize, FromRow)]
 pub struct CourseRow {
@@ -59,6 +79,8 @@ pub struct OfferingRow {
     pub starts_minute: Option<i16>,
     pub ends_minute: Option<i16>,
     pub room_shared: bool,
+    /// Meetings after the first one of the week.
+    pub more_meetings: Stored<Vec<Meeting>>,
     /// A note next to the day and time.
     pub schedule_label: Option<String>,
     /// The caller fills in the grades of this class.
@@ -78,19 +100,27 @@ pub struct CreateOfferingRequest {
     pub ends_minute: Option<i16>,
     #[serde(default)]
     pub room_shared: bool,
+    #[serde(default)]
+    pub more_meetings: Vec<Meeting>,
     pub schedule_label: Option<String>,
 }
 
 const OFFERING_COLUMNS: &str = "id, period_id, course_id, class_code, room, capacity,
-    lecturer_employee_id, day_of_week, starts_minute, ends_minute, room_shared, schedule_label";
+    lecturer_employee_id, day_of_week, starts_minute, ends_minute, room_shared, more_meetings,
+    schedule_label";
 
 /// Raised by the trigger `pt_enforce_class_schedule`; its message names what is in the way.
 const SCHEDULE_CLASH: &str = "ex_pt_class_schedule";
 
-/// Day, start, and end come together or not at all.
+/// Day, start, and end come together or not at all, and further meetings follow a first one. The
+/// trigger checks the further meetings themselves, as it does for the generic edit.
 fn check_schedule(req: &CreateOfferingRequest) -> Result<(), AppError> {
     let refuse = |field, message| Err(field_error(field, "PT_SCHEDULE_INVALID", message));
     match (req.day_of_week, req.starts_minute, req.ends_minute) {
+        (None, None, None) if !req.more_meetings.is_empty() => refuse(
+            "day_of_week",
+            "Isi hari dan jam pertemuan pertama dulu, atau hapus pertemuan lainnya.",
+        ),
         (None, None, None) => Ok(()),
         (Some(day), Some(from), Some(to)) => match () {
             () if !(1..=7).contains(&day) => {
@@ -285,9 +315,9 @@ async fn create_offering(
         "INSERT INTO m_academic.pt_class_offerings
              (id, scope_type, scope_id, period_id, course_id, class_code, room, capacity,
               lecturer_employee_id, day_of_week, starts_minute, ends_minute, room_shared,
-              schedule_label)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
-         RETURNING {OFFERING_COLUMNS}, COALESCE(lecturer_employee_id = $15, FALSE) AS taught_by_me"
+              schedule_label, more_meetings)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+         RETURNING {OFFERING_COLUMNS}, COALESCE(lecturer_employee_id = $16, FALSE) AS taught_by_me"
     ))
     .bind(Uuid::now_v7())
     .bind(scope_type.as_str())
@@ -303,6 +333,7 @@ async fn create_offering(
     .bind(req.ends_minute)
     .bind(req.room_shared)
     .bind(note)
+    .bind(Stored(&req.more_meetings))
     .bind(me)
     .fetch_one(&mut *tx)
     .await;

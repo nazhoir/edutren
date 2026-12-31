@@ -122,10 +122,12 @@ payload QR, status; aksi Cabut.
 
 | ID | Aturan | Penegakan | Status |
 |---|---|---|---|
-| R-01 | Nama pemegang wajib; tanggal berlaku valid. | `HOLDER_REQUIRED`, `INVALID_VALID_UNTIL` | Ada |
+| R-01 | Nama pemegang wajib; masa berlaku kartu baru paling awal hari ini. | `HOLDER_REQUIRED`, `INVALID_VALID_UNTIL` | Ada |
 | R-02 | UID kartu unik per ruang kerja. | `CARD_UID_USED` | Ada |
 | R-03 | Satu kartu aktif per orang; penerbitan baru mencabut yang lama. | `UPDATE … SET status = 'REVOKED'` (BR-CARD-01) | Ada |
 | R-04 | Kartu tercabut ditolak di dompet/perpustakaan/CBT. | `wallet`: `CARD_REVOKED` | Ada (dompet) |
+| R-05 | Penerbitan massal mencakup semua anggota yang dipilih; satu saja tidak dikenal, semuanya batal (K-118). | `CARD_HOLDER_NOT_FOUND` | Ada |
+| R-06 | UID ganda di impor hanya menggagalkan barisnya sendiri; baris lain tetap terpasang (K-118). | `POST /id_cards/import-uids` | Ada |
 
 ## 12. Hak Akses
 
@@ -172,7 +174,7 @@ dicabut/diterbitkan ulang.
 
 | Method | Path | Handler | Audiens | Guard | Request | Response | Audit | Idempotency |
 |---|---|---|---|---|---|---|---|---|
-| GET | `/id_cards` | `list` | staff | HrRead | KeysetQuery | halaman `CardRow` | — | — |
+| GET | `/id_cards` | `list` | staff | HrRead | CardListQuery | halaman `CardRow` | — | — |
 | POST | `/id_cards` | `issue` | staff | HrWrite | IssueRequest | `CardRow` | gateway | — |
 | POST | `/id_cards/bulk-issue` | `bulk_issue` | staff | HrWrite | BulkIssueRequest | daftar `CardRow` | domain + gateway | — |
 | POST | `/id_cards/import-uids` | `import_uids` | staff | HrWrite | ImportUidsRequest | `Value` | domain + gateway | — |
@@ -194,12 +196,14 @@ dicabut/diterbitkan ulang.
 
 ### A.3 DTO request
 
-**`KeysetQuery`** — dipakai `GET /id_cards`
+**`CardListQuery`** — dipakai `GET /id_cards`
 
 | Field | Tipe Rust | Wajib | Keterangan |
 |---|---|---|---|
 | `cursor` | `Option<Uuid>` | tidak | — |
 | `limit` | `Option<i64>` | tidak | — |
+| `q` | `Option<String>` | tidak | Part of the holder's name or the card UID. |
+| `status` | `Option<String>` | tidak | — |
 
 **`IssueRequest`** — dipakai `POST /id_cards`
 
@@ -264,6 +268,13 @@ dicabut/diterbitkan ulang.
 | `name` | `String` | ya | — |
 | `mime_type` | `String` | ya | — |
 | `data_base64` | `String` | ya | — |
+
+**`KeysetQuery`** — dipakai `GET /id_cards/templates`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `cursor` | `Option<Uuid>` | tidak | — |
+| `limit` | `Option<i64>` | tidak | — |
 
 **`TemplateRequest`** — dipakai `POST /id_cards/templates`
 
@@ -393,13 +404,14 @@ Unik: `UNIQUE (scope_id, card_uid)`
 | `BULK_IDS_INVALID` | — | Pilih 1 sampai {MAX_PRINT_CARDS} anggota untuk penerbitan massal. | POST /id_cards/bulk-issue |
 | `CARD_DESIGN_INVALID` | — | Desain kartu tidak dikenali. Simpan ulang dari desainer kartu. | PATCH /id_cards/templates/{id}; POST /id_cards/templates |
 | `CARD_DESIGN_TOO_LARGE` | — | Desain kartu terlalu besar. Perkecil gambar latar atau logo. | PATCH /id_cards/templates/{id}; POST /id_cards/templates |
+| `CARD_HOLDER_NOT_FOUND` | — | Ada anggota terpilih yang tidak terdaftar di ruang kerja ini. Muat ulang daftar anggota. | POST /id_cards/bulk-issue |
 | `CARD_IDS_INVALID` | — | Pilih 1 sampai {MAX_PRINT_CARDS} kartu untuk dicetak. | GET /id_cards/print-data; POST /id_cards/sheet-pdf |
 | `CARD_NOT_FOUND` | — | Tidak ada kartu yang ditemukan pada ruang kerja ini. | POST /id_cards/sheet-pdf; POST /id_cards/{id}/revoke |
 | `CARD_SIZE_INVALID` | — | Ukuran kartu tidak dikenal. | PATCH /id_cards/templates/{id}; POST /id_cards/templates |
 | `CARD_UID_USED` | — | UID kartu sudah dipakai. | POST /id_cards |
 | `HOLDER_REQUIRED` | — | Nama pemegang wajib diisi. | POST /id_cards |
 | `IMPORT_INVALID` | — | Kirim 1 sampai 500 baris nomor induk dan UID kartu. | POST /id_cards/import-uids |
-| `INVALID_VALID_UNTIL` | — | valid_until harus YYYY-MM-DD. | POST /id_cards; POST /id_cards/bulk-issue |
+| `INVALID_VALID_UNTIL` | — | Tanggal masa berlaku kartu tidak dikenali. | POST /id_cards; POST /id_cards/bulk-issue |
 | `NAME_REQUIRED` | — | Nama aset wajib diisi (maksimal 160 karakter). | PATCH /id_cards/templates/{id}; POST /id_cards/assets; POST /id_cards/templates |
 | `TEMPLATE_EXISTS` | — | Template dengan nama itu sudah ada. | PATCH /id_cards/templates/{id}; POST /id_cards/templates; POST /id_cards/templates/{id}/duplicate |
 | `TEMPLATE_NOT_FOUND` | — | Template kartu tidak ditemukan. | DELETE /id_cards/templates/{id}; PATCH /id_cards/templates/{id}; POST /id_cards/templates/{id}/duplicate |

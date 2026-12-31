@@ -2626,6 +2626,66 @@
        }
       ]
      }
+    },
+    "/api/v1/portal/higher_ed/schedule": {
+     "get": {
+      "operationId": "get_academic_own_lectures",
+      "summary": "own lectures",
+      "tags": [
+       "academic"
+      ],
+      "x-edutren-module": "academic",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "academic.portal",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     }
+    },
+    "/api/v1/portal/higher_ed/teaching-schedule": {
+     "get": {
+      "operationId": "get_academic_own_teaching",
+      "summary": "own teaching",
+      "tags": [
+       "academic"
+      ],
+      "x-edutren-module": "academic",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "academic.portal",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     }
     }
    }
   },

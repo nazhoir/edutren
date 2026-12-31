@@ -688,7 +688,7 @@ function buildTeacherNavAll(
 				links: [
 					{
 						label: "Jadwal kuliah",
-						href: portalHref("/teacher/schedule"),
+						href: portalHref("/teacher/lecture-schedule"),
 						icon: "calendar",
 					},
 					{
@@ -915,7 +915,7 @@ function studentPortalNavAll(category?: string | null): {
 				},
 				{
 					label: "Jadwal",
-					href: portalHref("/student/schedule"),
+					href: portalHref("/student/lecture-schedule"),
 					icon: "calendar",
 				},
 				{

@@ -15,6 +15,7 @@ import EntityPicker from "./EntityPicker.svelte";
 import { refIn, type TypedField } from "./form";
 import GradingScaleEditor from "../../modules/education/GradingScaleEditor.svelte";
 import { overLimit } from "./moneyLimit";
+import MeetingsInput from "./MeetingsInput.svelte";
 import PairsInput from "./PairsInput.svelte";
 import PartsInput from "./PartsInput.svelte";
 import { uploadFile } from "./privateFile";
@@ -262,13 +263,15 @@ const typedCode = (text: string) =>
 		</fieldset>
 	{:else if field.kind === "answers"}
 		<QuestionAnswers {id} {value} type={String(values.question_type ?? "")} {describedBy} {onChange} />
-	{:else if field.kind === "parts" || field.kind === "pairs"}
+	{:else if field.kind === "parts" || field.kind === "pairs" || field.kind === "meetings"}
 		<fieldset aria-describedby={describedBy} class="rounded-md border border-slate-200 p-3 sm:p-4">
 			<legend class="px-1 text-sm font-semibold text-slate-900">
 				{field.label}{#if field.required}<span class="text-rose-600">&nbsp;*</span>{/if}
 			</legend>
 			{#if field.kind === "parts"}
 				<PartsInput {id} {value} parts={field.parts ?? []} readonly={field.readonly} {onChange} />
+			{:else if field.kind === "meetings"}
+				<MeetingsInput {id} {value} readonly={field.readonly} {onChange} />
 			{:else}
 				<PairsInput {id} {value} readonly={field.readonly} {onChange} />
 			{/if}

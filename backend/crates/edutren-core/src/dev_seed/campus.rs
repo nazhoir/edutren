@@ -1,6 +1,6 @@
 //! Study programs, courses, class offerings, study plans, and grades of a sample campus.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use chrono::Datelike;
 use edutren_shared::AppError;
@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use super::{
     Term,
-    plan::{BLOCKS, LEARNERS, timetable},
+    plan::{BLOCKS, LEARNERS, Lesson, timetable},
     writer::{Pupil, Seeder, Semester},
 };
 
@@ -333,29 +333,45 @@ impl Seeder<'_> {
         for program in 0..campus.programs.len() {
             // Semester 0 is the one before a cohort arrived.
             for (cohort, _) in semesters.iter().enumerate().filter(|(_, one)| **one > 0) {
-                for place in 0..PER_SEMESTER {
+                for (place, credits) in CREDITS.into_iter().enumerate() {
                     let group = program * 2 + cohort;
-                    wanted.push((group, place, (group * 3 + place) % 10));
+                    // A four-credit course meets twice a week.
+                    for _ in 0..if credits < 4 { 1 } else { 2 } {
+                        wanted.push((group, place, (group * 3 + place) % 10));
+                    }
                 }
             }
         }
-        let rows: Vec<Value> = timetable(wanted)
+        let mut classes: BTreeMap<(usize, usize), Vec<Lesson>> = BTreeMap::new();
+        for one in timetable(wanted) {
+            classes
+                .entry((one.class, one.subject))
+                .or_default()
+                .push(one);
+        }
+        let rows: Vec<Value> = classes
             .into_iter()
-            .map(|one| {
-                let program = &campus.programs[one.class / 2];
-                let semester = semesters[one.class % 2];
-                let (from, to) = BLOCKS[one.block];
+            .map(|((class, place), mut lessons)| {
+                lessons.sort_by_key(|one| (one.day, one.block));
+                let program = &campus.programs[class / 2];
+                let semester = semesters[class % 2];
+                let mut meetings = lessons.iter().map(|one| {
+                    let (from, to) = BLOCKS[one.block];
+                    json!({"day_of_week": one.day + 1, "starts_minute": from, "ends_minute": to})
+                });
+                let first = meetings.next().unwrap_or_default();
                 json!({
-                    "id": self.offering(period_id, program, semester, one.subject),
+                    "id": self.offering(period_id, program, semester, place),
                     "period_id": period_id,
-                    "course_id": self.course(program, semester, one.subject),
+                    "course_id": self.course(program, semester, place),
                     "class_code": "A",
-                    "lecturer_employee_id": staff.get(one.teacher).copied().flatten(),
-                    "room": format!("Ruang {}", 101 + one.class),
+                    "lecturer_employee_id": staff.get(lessons[0].teacher).copied().flatten(),
+                    "room": format!("Ruang {}", 101 + class),
                     "capacity": 30,
-                    "day_of_week": one.day + 1,
-                    "starts_minute": from,
-                    "ends_minute": to,
+                    "day_of_week": first["day_of_week"],
+                    "starts_minute": first["starts_minute"],
+                    "ends_minute": first["ends_minute"],
+                    "more_meetings": meetings.collect::<Vec<_>>(),
                 })
             })
             .collect();

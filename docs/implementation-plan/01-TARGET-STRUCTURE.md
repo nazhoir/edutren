@@ -37,7 +37,7 @@ edutren-platform/
 │   │   └── modules/mod-*/         38 crate modul (63 ModuleCode, 67 manifest termasuk 4 platform)
 │   ├── services/                  layanan perangkat: pos-hardware-bridge, cbt-lan-node,
 │   │                              neofeeder-bridge
-│   ├── migrations/                migrasi inti sqlx (191 berkas, terakhir 20261231000165_invoice_payment_by_transfer.sql)
+│   ├── migrations/                migrasi inti sqlx (192 berkas, terakhir 20261231000166_class_more_meetings.sql)
 │   └── tests/                     crate uji integrasi: authz/, tenant/ (butuh DB)
 ├── frontend/                      Bun workspace + Turborepo
 │   ├── apps/web/                  SvelteKit 5 (adapter-node)

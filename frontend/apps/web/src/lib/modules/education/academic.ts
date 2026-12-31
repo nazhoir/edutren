@@ -1157,6 +1157,7 @@ export const academic: ModuleUi = {
 				"starts_minute",
 				"ends_minute",
 				"room",
+				"more_meetings",
 				"capacity",
 			],
 			filters: ["period_id", "day_of_week", "lecturer_employee_id"],
@@ -1182,6 +1183,7 @@ export const academic: ModuleUi = {
 						"ends_minute",
 						"room",
 						"room_shared",
+						"more_meetings",
 						"schedule_label",
 					],
 				},
@@ -1196,6 +1198,11 @@ export const academic: ModuleUi = {
 				starts_minute: { kind: "time", label: "Jam mulai" },
 				ends_minute: { kind: "time", label: "Jam selesai" },
 				room: { label: "Ruang" },
+				more_meetings: {
+					kind: "meetings",
+					label: "Pertemuan lain dalam sepekan",
+					hint: "Untuk kelas yang bertemu lebih dari sekali sepekan. Bentroknya ikut diperiksa.",
+				},
 				room_shared: {
 					kind: "switch",
 					label: "Ruang dipakai bersama",

@@ -28,6 +28,7 @@ import {
 	GENERIC_WRITABLE_COLUMNS,
 } from "../capabilities";
 import { FIELD_GUIDES } from "./fieldGuides";
+import { filledMeetings, meetingsProblem } from "../../shared/core/meetings";
 import { cleanParts, fromPairs } from "./structured";
 
 /** Columns that are only meaningful for certain institution types. */
@@ -535,6 +536,7 @@ export function typedField(view: ViewConfig, column: ColumnDef): TypedField {
 			kind === "richtext" ||
 			kind === "parts" ||
 			kind === "pairs" ||
+			kind === "meetings" ||
 			kind === "answers" ||
 			kind === "choices" ||
 			kind === "weeks" ||
@@ -661,6 +663,7 @@ export function coerceValue(field: TypedField, raw: unknown): unknown {
 	// empty, not become the text "null" when sent back through PATCH.
 	if (field.kind === "parts") return cleanParts(raw);
 	if (field.kind === "pairs") return fromPairs(raw);
+	if (field.kind === "meetings") return filledMeetings(raw);
 	if (field.kind === "choices") return Array.isArray(raw) ? raw : [];
 	if (raw === "" || raw === undefined || raw === null) {
 		return field.kind === "grading_scale" ? {} : null;
@@ -784,6 +787,7 @@ export function valueProblem(field: TypedField, value: unknown): string | null {
 			return `${field.label} paling besar ${num(field.max)}.`;
 		return null;
 	}
+	if (field.kind === "meetings") return meetingsProblem(value);
 	if (typeof value !== "string") return null;
 	const text = value.trim();
 	if (field.pattern && !new RegExp(field.pattern).test(text))

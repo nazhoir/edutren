@@ -239,6 +239,33 @@ export const PORTAL_TABLES: Record<string, PortalTable> = {
 			"room",
 		],
 	},
+	[`${P}/higher_ed/schedule`]: {
+		table: "pt_class_offerings",
+		columns: [
+			"day_of_week",
+			"starts_minute",
+			"ends_minute",
+			name("course_name", "Mata kuliah"),
+			"class_code",
+			name("lecturer_name", "Dosen"),
+			"room",
+			"schedule_label",
+			name("period_name", "Semester"),
+		],
+	},
+	[`${P}/higher_ed/teaching-schedule`]: {
+		table: "pt_class_offerings",
+		columns: [
+			"day_of_week",
+			"starts_minute",
+			"ends_minute",
+			name("course_name", "Mata kuliah"),
+			"class_code",
+			"room",
+			"schedule_label",
+			name("period_name", "Semester"),
+		],
+	},
 	[`${P}/academic/report-cards`]: {
 		table: "rpt_cards",
 		columns: [name("period_name", "Semester"), "published_at", "status"],

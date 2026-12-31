@@ -1,10 +1,10 @@
 import { expect, test } from "bun:test";
+import { roomText } from "../../../../shared/core/meetings";
 import {
 	type ClassOption,
 	changeText,
 	creditsOf,
 	found,
-	roomText,
 	scheduleText,
 	whyNot,
 } from "./krsClasses";
@@ -18,9 +18,7 @@ const option = (id: string, extra: Partial<ClassOption> = {}): ClassOption => ({
 	credits: 3,
 	semester_no: 1,
 	lecturer_name: "Bu Sari",
-	day_of_week: null,
-	starts_minute: null,
-	ends_minute: null,
+	meetings: [],
 	schedule_label: null,
 	room: null,
 	capacity: 40,
@@ -52,7 +50,9 @@ test("kelas penuh dan batas SKS menahan pilihan baru, bukan yang sudah dipegang"
 });
 
 const at = (id: string, day: number, from: number, to: number) =>
-	option(id, { day_of_week: day, starts_minute: from, ends_minute: to });
+	option(id, {
+		meetings: [{ day_of_week: day, starts_minute: from, ends_minute: to }],
+	});
 
 test("kelas pada jam yang sama dan prasyarat yang belum lulus tidak bisa dipilih", () => {
 	const list = [
@@ -72,12 +72,41 @@ test("kelas pada jam yang sama dan prasyarat yang belum lulus tidak bisa dipilih
 	expect(whyNot(locked, [locked], new Set(["6"]), 24)).toBeNull();
 });
 
+test("pertemuan kedua ikut diperiksa bentroknya", () => {
+	const twice = option("1", {
+		meetings: [
+			{ day_of_week: 3, starts_minute: 480, ends_minute: 580 },
+			{ day_of_week: 5, starts_minute: 480, ends_minute: 580 },
+		],
+	});
+	const list = [twice, at("2", 5, 500, 520), at("3", 4, 500, 520)];
+	expect(whyNot(list[1], list, new Set(["1"]), 24)).toBe(
+		"Jamnya bentrok dengan Tafsir",
+	);
+	expect(whyNot(list[2], list, new Set(["1"]), 24)).toBeNull();
+});
+
 test("tulisan jadwal", () => {
 	expect(scheduleText(at("1", 7, 480, 580))).toBe("Minggu 08.00–09.40");
 	expect(scheduleText(option("1", { schedule_label: "Kuliah blok" }))).toBe(
 		"Kuliah blok",
 	);
-	expect(scheduleText(option("1"))).toBe("");
+	expect(scheduleText(option("1"))).toBe("Jadwal belum diisi");
+	const week = (rooms: [string, string]) =>
+		option("1", {
+			meetings: rooms.map((room, index) => ({
+				day_of_week: index + 1,
+				starts_minute: 480,
+				ends_minute: 580,
+				room,
+			})),
+		});
+	expect(scheduleText(week(["101", "101"]))).toBe(
+		"Senin 08.00–09.40 dan Selasa 08.00–09.40 · Ruang 101",
+	);
+	expect(scheduleText(week(["101", "Lab"]))).toBe(
+		"Senin 08.00–09.40, Ruang 101; Selasa 08.00–09.40, Lab",
+	);
 });
 
 test("ringkasan perubahan dan total SKS", () => {

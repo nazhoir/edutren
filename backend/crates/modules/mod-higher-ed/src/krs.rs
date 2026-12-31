@@ -24,8 +24,10 @@ use edutren_core::{
 use edutren_shared::{ApiResponse, AppError, KeysetQuery, PaginatedResponse};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use sqlx::{FromRow, PgConnection};
+use sqlx::{FromRow, PgConnection, types::Json as Stored};
 use uuid::Uuid;
+
+use crate::siakad::Meeting;
 
 /// Credits a student may take: all of them after a good semester, fewer otherwise.
 const FULL_LOAD: i64 = 24;
@@ -109,9 +111,8 @@ pub struct ClassOption {
     pub lecturer_employee_id: Option<Uuid>,
     #[sqlx(skip)]
     pub lecturer_name: Option<String>,
-    pub day_of_week: Option<i16>,
-    pub starts_minute: Option<i16>,
-    pub ends_minute: Option<i16>,
+    /// Every weekly meeting, each with its room.
+    pub meetings: Stored<Vec<Meeting>>,
     pub schedule_label: Option<String>,
     pub room: Option<String>,
     pub capacity: i32,
@@ -165,13 +166,9 @@ fn credits_of<'a>(classes: impl Iterator<Item = &'a ClassOption>) -> i64 {
 
 impl ClassOption {
     fn meets_with(&self, other: &Self) -> bool {
-        let (Some(from), Some(to)) = (self.starts_minute, self.ends_minute) else {
-            return false;
-        };
-        let (Some(other_from), Some(other_to)) = (other.starts_minute, other.ends_minute) else {
-            return false;
-        };
-        self.day_of_week == other.day_of_week && from < other_to && other_from < to
+        self.meetings
+            .iter()
+            .any(|one| other.meetings.iter().any(|two| one.clashes_with(two)))
     }
 
     fn title(&self) -> String {
@@ -539,9 +536,10 @@ async fn class_options(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     Ok(sqlx::query_as(
         "SELECT o.id, o.class_code, o.course_id, c.code AS course_code, c.name AS course_name,
-                c.credits, c.semester_no, o.lecturer_employee_id, o.day_of_week,
-                o.starts_minute, o.ends_minute, o.schedule_label, o.room,
-                o.capacity, mine.id IS NOT NULL AS chosen,
+                c.credits, c.semester_no, o.lecturer_employee_id,
+                (SELECT COALESCE(jsonb_agg(to_jsonb(m) ORDER BY m.meeting_no), '[]'::jsonb)
+                 FROM m_academic.pt_meetings(o.day_of_week, o.starts_minute, o.ends_minute, o.room, o.more_meetings) m) AS meetings,
+                o.schedule_label, o.room, o.capacity, mine.id IS NOT NULL AS chosen,
                 (SELECT COUNT(*) FROM m_academic.pt_krs_items i
                  WHERE i.scope_type = $1 AND i.scope_id = $2 AND i.offering_id = o.id AND i.status <> 'DROPPED') AS taken,
                 CASE WHEN p.id IS NOT NULL AND NOT EXISTS (
@@ -574,7 +572,7 @@ async fn class_options(
 }
 
 /// Names by id of a reference list, as this workspace sees them.
-async fn names(
+pub(crate) async fn names(
     conn: &mut PgConnection,
     auth: &AuthContext,
     list: &str,
@@ -920,9 +918,7 @@ mod tests {
             semester_no: None,
             lecturer_employee_id: None,
             lecturer_name: None,
-            day_of_week: None,
-            starts_minute: None,
-            ends_minute: None,
+            meetings: Stored(Vec::new()),
             schedule_label: None,
             room: None,
             capacity: 2,
@@ -956,20 +952,26 @@ mod tests {
 
     #[test]
     fn classes_at_the_same_hour_exclude_each_other() {
-        let at = |day, from, to| ClassOption {
-            day_of_week: Some(day),
-            starts_minute: Some(from),
-            ends_minute: Some(to),
+        let meeting = |(day_of_week, starts_minute, ends_minute)| Meeting {
+            day_of_week,
+            starts_minute,
+            ends_minute,
+            room: None,
+        };
+        let at = |meetings: &[(i16, i16, i16)]| ClassOption {
+            meetings: Stored(meetings.iter().copied().map(meeting).collect()),
             ..class(Uuid::now_v7(), 3, 0, false)
         };
-        let first = at(1, 480, 580);
-        assert!(first.meets_with(&at(1, 540, 600)));
+        let first = at(&[(1, 480, 580)]);
+        assert!(first.meets_with(&at(&[(1, 540, 600)])));
         // The next class may start when this one ends.
-        assert!(!first.meets_with(&at(1, 580, 680)));
-        assert!(!first.meets_with(&at(2, 480, 580)));
+        assert!(!first.meets_with(&at(&[(1, 580, 680)])));
+        assert!(!first.meets_with(&at(&[(2, 480, 580)])));
         assert!(!first.meets_with(&class(Uuid::now_v7(), 3, 0, false)));
-        let late = at(1, 500, 520);
-        assert!(check_choice(&[&first, &late], 24).is_err());
+        // Any meeting of the week counts, not only the first.
+        let twice = at(&[(3, 480, 580), (1, 500, 520)]);
+        assert!(first.meets_with(&twice) && twice.meets_with(&first));
+        assert!(check_choice(&[&first, &twice], 24).is_err());
     }
 
     #[test]

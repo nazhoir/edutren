@@ -295,7 +295,10 @@ _Tidak ada FK._
 | `ACADEMIC_SCHEDULE_PERIOD_MISMATCH` | FR-EDU-05 | Periode jadwal harus sama dengan periode rombel. | POST /academic/schedules |
 | `ACADEMIC_SPECIFIC_DATES_REQUIRED` | FR-EDU-05 | specific_dates wajib diisi jika schedule_mode adalah CUSTOM_DATES. | POST /academic/schedules |
 | `ACADEMIC_SUBJECT_INVALID` | FR-EDU-05 | Mapel wajib diisi, maksimal 80 karakter. | POST /academic/schedules |
+| `ACADEMIC_SUBSTITUTION_BUSY` | — | Guru pengganti sedang mengajar di {group} pada jam itu. | POST /academic/schedules/{id}/substitutions |
+| `ACADEMIC_SUBSTITUTION_DATE_INVALID` | — | Pelajaran ini tidak berlangsung pada tanggal itu. Pilih tanggal sesuai hari, pekan, dan semester jadwalnya. | POST /academic/schedules/{id}/substitutions |
 | `ACADEMIC_SUBSTITUTION_DUPLICATE` | FR-EDU-05 | Guru pengganti untuk tanggal tersebut sudah ditetapkan. | POST /academic/schedules/{id}/substitutions |
+| `ACADEMIC_SUBSTITUTION_SAME_TEACHER` | — | Guru pengganti harus berbeda dari guru pengampunya. | POST /academic/schedules/{id}/substitutions |
 | `ACADEMIC_TIME_INVALID` | FR-EDU-05 | {field} harus 0..1440 menit. | POST /academic/schedules |
 | `ACADEMIC_TIME_RANGE_INVALID` | FR-EDU-05 | ends_at harus setelah starts_at. | PATCH /academic/timetable/entries/{id}; POST /academic/schedules; POST /academic/timetable/entries |
 | `ACADEMIC_WEEKLY_HOURS_INVALID` | — | Jam per pekan harus 0 sampai {MAX_WEEKLY_HOURS}. | PUT /academic/timetable/groups/{id}/assignments |

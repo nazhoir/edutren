@@ -245,6 +245,12 @@ async fn create_template(
 ) -> Result<Json<ApiResponse<TemplateRow>>, AppError> {
     require_any_permission(&auth, &[Permission::LetterProcess, Permission::HrWrite])?;
     let category = crate::builders::validate_category(&req.category)?;
+    if req.name.trim().is_empty() || req.body.trim().is_empty() {
+        return Err(AppError::bad_request(
+            "LETTER_TEMPLATE_INCOMPLETE",
+            "Nama dan isi templat wajib diisi.",
+        ));
+    }
     let design_json = req.design_json.unwrap_or_else(|| serde_json::json!({}));
     let signers_json = req.signers_json.unwrap_or_else(|| serde_json::json!([]));
     let qr_config_json = req.qr_config_json.unwrap_or_else(|| serde_json::json!({}));
@@ -319,6 +325,21 @@ async fn create_template(
     .bind(req.header_text.as_deref())
     .bind(req.footer_text.as_deref())
     .fetch_one(&mut *tx)
+    .await?;
+    AuditRecorder::record(
+        &mut tx,
+        AuditEntry {
+            actor_user_id: Some(auth.user_id),
+            foundation_id: auth.foundation_id,
+            institution_id: auth.institution_id,
+            entity_table: "ltr_templates",
+            entity_id: id,
+            action: "LETTER_TEMPLATE_CREATED",
+            before_state: None,
+            after_state: Some(serde_json::json!({ "name": row.name, "category": row.category })),
+            ip_address: auth.client_ip.as_deref(),
+        },
+    )
     .await?;
     tx.commit().await?;
     Ok(Json(ApiResponse::new(row)))

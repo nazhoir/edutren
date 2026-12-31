@@ -23,6 +23,8 @@ use edutren_shared::{ApiResponse, AppError};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::schedule;
+
 use crate::krs::{
     self, CreateKrsRequest, Editor, KrsClasses, KrsClassesRequest, KrsRow, KrsStatusRequest,
 };
@@ -39,6 +41,8 @@ pub fn portal_router() -> Router<AppState> {
             get(list_own_krs_classes).put(set_own_krs_classes),
         )
         .route("/krs/{id}/status", post(set_own_krs_status))
+        .route("/schedule", get(schedule::own_lectures))
+        .route("/teaching-schedule", get(schedule::own_teaching))
 }
 
 /// A semester the student can still open a plan for.

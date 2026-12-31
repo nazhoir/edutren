@@ -5,6 +5,7 @@ use axum::{
     extract::{Path, Query, State},
 };
 use edutren_core::permissions::{Permission, require_permission, require_read_permission};
+use edutren_core::refs::ensure_reference;
 use edutren_core::{middleware::AuthContext, state::AppState};
 use edutren_shared::{ApiResponse, AppError, PaginatedResponse};
 use serde::Deserialize;
@@ -52,6 +53,14 @@ pub async fn check_in_visitor(
     )?;
     let purpose = common::required(&req.purpose, "PURPOSE_REQUIRED", "Keperluan wajib diisi.")?;
     let (scope_type, scope_id) = common::scope(&auth)?;
+    ensure_reference(
+        &state.pool,
+        "persons",
+        "host_person_id",
+        &auth,
+        req.host_person_id,
+    )
+    .await?;
     let host_name = match (req.host_person_id, common::optional(&req.host_name)) {
         (_, Some(name)) => Some(name.to_string()),
         (Some(person_id), None) => edutren_core::people::lookup(&state.pool, person_id)

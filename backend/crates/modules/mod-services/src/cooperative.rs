@@ -7,6 +7,7 @@ use axum::{
 };
 use chrono::NaiveDate;
 use edutren_core::permissions::{Permission, require_permission, require_read_permission};
+use edutren_core::refs::ensure_reference;
 use edutren_core::{middleware::AuthContext, state::AppState};
 use edutren_shared::{ApiResponse, AppError, PaginatedResponse};
 use serde::Deserialize;
@@ -38,7 +39,7 @@ const LOANS: Listing = Listing {
 #[derive(Debug, Deserialize)]
 pub struct MemberRequest {
     pub member_no: String,
-    pub full_name: String,
+    pub full_name: Option<String>,
     pub joined_on: NaiveDate,
     pub person_id: Option<Uuid>,
 }
@@ -86,14 +87,18 @@ pub async fn create_cooperative_member(
         "MEMBER_NO_REQUIRED",
         "Nomor anggota wajib diisi.",
     )?;
-    let name = common::required(
-        &req.full_name,
-        "MEMBER_NAME_REQUIRED",
-        "Nama anggota wajib diisi.",
-    )?;
     let (scope_type, scope_id) = common::scope(&auth)?;
     let id = Uuid::now_v7();
     let mut tx = common::tenant_tx(&state, &auth).await?;
+    ensure_reference(&mut *tx, "persons", "person_id", &auth, req.person_id).await?;
+    let name = common::person_name(
+        &mut tx,
+        &req.full_name,
+        req.person_id,
+        "MEMBER_NAME_REQUIRED",
+        "Nama anggota wajib diisi atau pilih dari data.",
+    )
+    .await?;
     let inserted = sqlx::query(
         r#"
         INSERT INTO m_cooperative.kop_members (id, scope_type, scope_id, person_id, member_no, full_name, joined_on)

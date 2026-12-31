@@ -551,12 +551,13 @@ Unik: `UNIQUE (session_id, student_id)`
 
 | Kode | Aturan | Pesan | Endpoint |
 |---|---|---|---|
+| `BATCH_FULL` | — | Batch ini hanya menerima {quota} peserta. | POST /courses/enrollments |
 | `COURSES_SESSION_NOT_FOUND` | — | Pertemuan tidak ditemukan pada ruang kerja ini. | GET /courses/sessions/{id}/attendance; POST /courses/sessions/{id}/attendance |
 | `COURSE_PROGRAM_HAS_BATCHES` | — | Program masih memiliki batch. Hapus atau pindahkan batch terlebih dahulu. | DELETE /courses/programs/{id} |
 | `COURSE_PROGRAM_NOT_FOUND` | — | Program tidak ditemukan pada ruang kerja ini. | DELETE /courses/programs/{id} |
 | `INVALID_DATE_RANGE` | — | Tanggal selesai harus setelah atau sama dengan tanggal mulai. | POST /courses/batches |
 | `INVALID_FEE` | — | Biaya program tidak boleh negatif. | POST /courses/programs |
-| `NOT_FOUND` | — | Unit kompetensi tidak ditemukan. | POST /courses/assessments |
+| `NOT_FOUND` | — | Batch kursus tidak ditemukan. | POST /courses/assessments; POST /courses/enrollments |
 
 ### A.8 Konfigurasi UI web generik
 

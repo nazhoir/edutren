@@ -356,7 +356,7 @@ pub async fn create_placement(
     .bind(scope_id)
     .fetch_optional(&mut *tx)
     .await?;
-    let Some((capacity, _gender)) = dorm else {
+    let Some((capacity, dorm_gender)) = dorm else {
         return Err(AppError::not_found(
             "BOARDING_DORM_NOT_FOUND",
             "Asrama tidak ditemukan pada ruang kerja ini.",
@@ -369,6 +369,19 @@ pub async fn create_placement(
         return Err(AppError::not_found(
             "BOARDING_STUDENT_NOT_FOUND",
             "Santri tidak ditemukan pada ruang kerja ini.",
+        ));
+    }
+    let gender =
+        edutren_core::people::student_gender(&mut *tx, scope_type, scope_id, req.student_id)
+            .await?;
+    if gender.is_some_and(|gender| (gender == "L") != (dorm_gender == "PUTRA")) {
+        return Err(AppError::conflict(
+            "BOARDING_DORM_GENDER",
+            Some("FR-EDU-13"),
+            format!(
+                "Asrama ini untuk {}. Pilih asrama yang sesuai dengan jenis kelamin santri.",
+                dorm_gender.to_lowercase()
+            ),
         ));
     }
     let occupied: i64 = sqlx::query_scalar(

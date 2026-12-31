@@ -6,6 +6,7 @@ use axum::{
     extract::{Path, Query, State},
 };
 use edutren_core::permissions::{Permission, require_permission, require_read_permission};
+use edutren_core::refs::ensure_reference;
 use edutren_core::{middleware::AuthContext, state::AppState};
 use edutren_shared::{ApiResponse, AppError, PaginatedResponse};
 use serde::Deserialize;
@@ -37,7 +38,7 @@ pub const CAREER_STATUSES: &[&str] = &[
 
 #[derive(Debug, Deserialize)]
 pub struct AlumniRequest {
-    pub full_name: String,
+    pub full_name: Option<String>,
     pub graduation_year: i32,
     pub person_id: Option<Uuid>,
     pub last_level: Option<String>,
@@ -75,11 +76,6 @@ pub async fn create_alumni(
     Json(req): Json<AlumniRequest>,
 ) -> Result<Json<ApiResponse<Value>>, AppError> {
     require_permission(&auth, Permission::AcademicWrite)?;
-    let full_name = common::required(
-        &req.full_name,
-        "ALUMNI_NAME_REQUIRED",
-        "Nama alumni wajib diisi.",
-    )?;
     if !(1900..=2200).contains(&req.graduation_year) {
         return Err(AppError::bad_request(
             "INVALID_GRADUATION_YEAR",
@@ -96,6 +92,15 @@ pub async fn create_alumni(
     let (scope_type, scope_id) = common::scope(&auth)?;
     let id = Uuid::now_v7();
     let mut tx = common::tenant_tx(&state, &auth).await?;
+    ensure_reference(&mut *tx, "persons", "person_id", &auth, req.person_id).await?;
+    let full_name = common::person_name(
+        &mut tx,
+        &req.full_name,
+        req.person_id,
+        "ALUMNI_NAME_REQUIRED",
+        "Nama alumni wajib diisi atau pilih dari data.",
+    )
+    .await?;
     sqlx::query(
         r#"
         INSERT INTO m_alumni.alm_alumni

@@ -4,6 +4,21 @@ import { EXTRA_COLUMN_LABELS, EXTRA_ENUM_LABELS_ID } from "./labels.extra";
 import type { Tone } from "./types";
 
 export const COLUMN_LABELS: Record<string, string> = {
+	access_role: "Khusus peran",
+	width_mm: "Lebar (mm)",
+	height_mm: "Tinggi (mm)",
+	is_default: "Templat utama",
+	is_favorite: "Favorit",
+	show_photo_on_verify: "Tampilkan foto saat kartu diperiksa",
+	consignor_id: "Penitip",
+	attachment: "Lampiran",
+	recipient_role: "Jabatan penerima",
+	recipient_address: "Alamat penerima",
+	header_text: "Teks atas",
+	footer_text: "Teks bawah",
+	letterhead_id: "Kop surat",
+	org_unit_path: "Unit Google",
+	person_kind: "Jenis orang",
 	id: "ID",
 	// 63 modules: new module columns.
 	allow_guardians: "Boleh dipakai wali",
@@ -546,6 +561,17 @@ export const COLUMN_LABELS: Record<string, string> = {
 };
 
 export const ENUM_LABELS: Record<string, string> = {
+	STAFF: "Pegawai",
+	CLAIMED: "Dihubungkan pemilik",
+	LINKED: "Dihubungkan admin",
+	CLAIM: "Hubungkan akun",
+	RESET: "Sandi baru",
+	ERROR: "Bermasalah",
+	PERMOHONAN: "Permohonan",
+	BERITA_ACARA: "Berita acara",
+	create: "Tambah",
+	edit: "Ubah",
+	delete: "Hapus",
 	// Employment status: known by their abbreviations.
 	GTY: "GTY",
 	PTY: "PTY",

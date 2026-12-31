@@ -75,7 +75,7 @@ export const transport: ModuleUi = {
 			form: [
 				{
 					title: "Penumpang",
-					fields: ["route_id", "passenger_name", "stop_name"],
+					fields: ["route_id", "person_id", "passenger_name", "stop_name"],
 				},
 			],
 		},

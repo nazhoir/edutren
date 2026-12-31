@@ -574,6 +574,7 @@ Unik: `UNIQUE (student_id, prayer_date, prayer)`
 | `BOARDING_CAPACITY_INVALID` | FR-EDU-13 | capacity harus 1-500. | POST /boarding/dormitories |
 | `BOARDING_DORM_DUPLICATE` | FR-EDU-13 | Nama asrama sudah ada pada ruang kerja ini. | POST /boarding/dormitories |
 | `BOARDING_DORM_FULL` | FR-EDU-13 | Kapasitas asrama sudah penuh. | POST /boarding/placements |
+| `BOARDING_DORM_GENDER` | FR-EDU-13 | Asrama ini untuk {}. Pilih asrama yang sesuai dengan jenis kelamin santri. | POST /boarding/placements |
 | `BOARDING_DORM_NOT_FOUND` | — | Asrama tidak ditemukan pada ruang kerja ini. | POST /boarding/placements |
 | `BOARDING_NAME_INVALID` | FR-EDU-13 | Nama asrama wajib diisi, maksimal 80 karakter. | POST /boarding/dormitories |
 | `BOARDING_PLACEMENT_NOT_ACTIVE` | FR-EDU-13 | Penempatan tidak ditemukan atau sudah berakhir. | POST /boarding/placements/{id}/checkout |

@@ -6,6 +6,7 @@ use axum::{
     extract::{Path, Query, State},
 };
 use edutren_core::permissions::{Permission, require_permission, require_read_permission};
+use edutren_core::refs::ensure_reference;
 use edutren_core::{middleware::AuthContext, registry::ScopeType, state::AppState};
 use edutren_shared::{ApiResponse, AppError, PaginatedResponse};
 use serde::Deserialize;
@@ -272,6 +273,14 @@ pub async fn create_shop_order(
     )?;
     let (scope_type, scope_id) = common::scope(&auth)?;
     let mut tx = common::tenant_tx(&state, &auth).await?;
+    ensure_reference(
+        &mut *tx,
+        "persons",
+        "buyer_person_id",
+        &auth,
+        req.buyer_person_id,
+    )
+    .await?;
     let row = place_order(
         &mut tx,
         scope_type,

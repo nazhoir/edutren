@@ -7,6 +7,7 @@ use chrono::{Datelike, NaiveDate};
 use edutren_core::permissions::{
     Permission, require_any_permission, require_permission, require_read_permission,
 };
+use edutren_core::refs::ensure_reference;
 use edutren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
 use edutren_shared::{ApiResponse, AppError, AuditEntry, AuditRecorder};
 use edutren_shared::{KeysetQuery, PaginatedResponse};
@@ -146,6 +147,14 @@ pub async fn create_balance(
     }
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let id = Uuid::now_v7();
+    ensure_reference(
+        &state.pool,
+        "employees",
+        "employee_id",
+        &auth,
+        Some(req.employee_id),
+    )
+    .await?;
     let result = sqlx::query(
         r#"
         INSERT INTO m_time_off.mod_time_off_balances

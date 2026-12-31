@@ -175,6 +175,8 @@ export interface FieldDef {
 	initial?: unknown;
 	/** Show (and send) this field only while another field holds one of these values. */
 	showWhen?: { field: string; in: string[] };
+	/** Suggest rows of `/refs/<list>` while typing; `store: "hint"` keeps the code of the row. */
+	suggest?: { list: string; store?: "label" | "hint" };
 	/** For `weeks`: the field that holds how many weeks can be picked. */
 	countField?: string;
 	/** For `parts`: the parts that can be filled in. */

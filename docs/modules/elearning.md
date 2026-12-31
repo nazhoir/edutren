@@ -207,9 +207,9 @@ Notifikasi (target): siswa — materi/tugas baru, tenggat; guru — pengumpulan 
 | GET | `/elearning/courses/{id}/quizzes` | `list_quizzes` | staff | AcademicRead | KeysetQuery | halaman `QuizRow` | — | — |
 | POST | `/elearning/courses/{id}/quizzes` | `create_quiz` | staff | AcademicWrite | CreateQuizRequest | `QuizRow` | gateway | — |
 | GET | `/elearning/submissions` | `list_submissions` | staff | TeachingRead | KeysetQuery | halaman `SubmissionRow` | — | — |
-| POST | `/elearning/submissions` | `submit_assignment` | staff | SelfService | SubmitRequest | `SubmissionRow` | gateway | — |
+| POST | `/elearning/submissions` | `submit_assignment` | staff | SelfService + TeachingWrite; identitas: require_self_student | SubmitRequest | `SubmissionRow` | gateway | — |
 | PATCH | `/elearning/submissions/{id}/grade` | `grade_submission` | staff | TeachingWrite | GradeSubmissionRequest | `SubmissionRow` | gateway | — |
-| POST | `/elearning/assignments/{id}/submit` | `submit_assignment` | staff | SelfService | SubmitRequest | `SubmissionRow` | gateway | — |
+| POST | `/elearning/assignments/{id}/submit` | `submit_assignment` | staff | SelfService + TeachingWrite; identitas: require_self_student | SubmitRequest | `SubmissionRow` | gateway | — |
 | GET | `/portal/elearning/courses` | `portal_courses` | portal | terautentikasi (tanpa izin khusus) | KeysetQuery | Response | — | — |
 
 ### A.3 DTO request
@@ -423,6 +423,7 @@ Unik: `UNIQUE (assignment_id, student_id)`
 
 | Kode | Aturan | Pesan | Endpoint |
 |---|---|---|---|
+| `INVALID_SCORE` | — | Nilai tugas ini harus 0 sampai {max_score}. | PATCH /elearning/submissions/{id}/grade |
 | `LMS_BODY_INVALID` | FR-EDU-07 | Isi pengumuman wajib diisi, maksimal 4000 karakter. | POST /elearning/courses/{id}/announcements |
 | `LMS_COURSE_DUPLICATE` | FR-EDU-07 | Course untuk rombel dan mapel itu sudah ada. | POST /elearning/courses |
 | `LMS_COURSE_NOT_FOUND` | — | Data tidak ditemukan pada ruang kerja ini. | POST /elearning/courses/{id}/announcements; POST /elearning/courses/{id}/assignments; POST /elearning/courses/{id}/enroll; POST /elearning/courses/{id}/lessons; POST /elearning/courses/{id}/quizzes |

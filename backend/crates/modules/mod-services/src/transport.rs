@@ -5,6 +5,7 @@ use axum::{
     extract::{Path, Query, State},
 };
 use edutren_core::permissions::{Permission, require_permission, require_read_permission};
+use edutren_core::refs::ensure_reference;
 use edutren_core::{middleware::AuthContext, state::AppState};
 use edutren_shared::{ApiResponse, AppError, PaginatedResponse};
 use serde::Deserialize;
@@ -58,7 +59,7 @@ pub struct RouteRequest {
 #[derive(Debug, Deserialize)]
 pub struct PassengerRequest {
     pub route_id: Uuid,
-    pub passenger_name: String,
+    pub passenger_name: Option<String>,
     pub person_id: Option<Uuid>,
     pub stop_name: Option<String>,
 }
@@ -184,13 +185,17 @@ pub async fn create_transport_passenger(
     Json(req): Json<PassengerRequest>,
 ) -> Result<Json<ApiResponse<Value>>, AppError> {
     require_permission(&auth, Permission::AssetManage)?;
-    let name = common::required(
-        &req.passenger_name,
-        "PASSENGER_NAME_REQUIRED",
-        "Nama penumpang wajib diisi.",
-    )?;
     let (scope_type, scope_id) = common::scope(&auth)?;
     let mut tx = common::tenant_tx(&state, &auth).await?;
+    ensure_reference(&mut *tx, "persons", "person_id", &auth, req.person_id).await?;
+    let name = common::person_name(
+        &mut tx,
+        &req.passenger_name,
+        req.person_id,
+        "PASSENGER_NAME_REQUIRED",
+        "Nama penumpang wajib diisi atau pilih dari data.",
+    )
+    .await?;
     // Lock the route first, then count in a separate statement: a request that waited for
     // the lock must see passengers committed by the request that held it.
     let capacity: Option<Option<i32>> = sqlx::query_scalar(

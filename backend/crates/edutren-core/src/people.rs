@@ -173,6 +173,28 @@ where
     .await?)
 }
 
+/// `L` or `P` of a student, when it is filled in.
+pub async fn student_gender<'e, E>(
+    executor: E,
+    scope_type: ScopeType,
+    scope_id: Uuid,
+    student_id: Uuid,
+) -> Result<Option<String>, AppError>
+where
+    E: PgExecutor<'e>,
+{
+    let gender: Option<Option<String>> = sqlx::query_scalar(
+        "SELECT gender::text FROM m_students.mod_students
+         WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+    )
+    .bind(student_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_optional(executor)
+    .await?;
+    Ok(gender.flatten())
+}
+
 /// `people.assert_role`: writes made on behalf of a person must check
 /// their active role in the same workspace.
 pub async fn assert_role<'e, E>(

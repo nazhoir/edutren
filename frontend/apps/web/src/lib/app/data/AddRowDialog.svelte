@@ -7,7 +7,13 @@ import { Button, confirmDialog, Dialog } from "../../shared/ui/index";
 import { httpApiAdapter, isPending } from "../adapter";
 import { approverRoles, pendingApprovalNotice } from "./approvalNotice";
 import type { AddForm } from "./childForm";
-import { initialValues, toPayload, visibleFields, withChange } from "./form";
+import {
+	formProblems,
+	initialValues,
+	toPayload,
+	visibleFields,
+	withChange,
+} from "./form";
 import TypedInput from "./TypedInput.svelte";
 
 const {
@@ -45,8 +51,6 @@ let failure = $state<string | null>(null);
 let saving = $state(false);
 
 const shown = $derived(visibleFields(form.fields, { ...values, ...fixed }));
-const blank = (value: unknown) =>
-	value === null || value === undefined || String(value).trim() === "";
 
 async function close() {
 	if (saving) return;
@@ -73,16 +77,9 @@ async function showFirstProblem() {
 async function save(event: SubmitEvent) {
 	event.preventDefault();
 	failure = null;
-	errors = Object.fromEntries(
-		shown
-			.filter(
-				(field) =>
-					field.required && !field.readonly && blank(values[field.name]),
-			)
-			.map((field) => [field.name, `${field.label} wajib diisi.`]),
-	);
+	errors = formProblems(shown, values, row);
 	if (Object.keys(errors).length > 0) {
-		failure = "Lengkapi isian yang ditandai.";
+		failure = "Perbaiki isian yang ditandai.";
 		void showFirstProblem();
 		return;
 	}

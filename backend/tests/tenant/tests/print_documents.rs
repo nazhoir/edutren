@@ -86,11 +86,22 @@ async fn student(pool: &PgPool, scope: Uuid, name: &str, nis: &str) -> (Uuid, Uu
     let student = Uuid::now_v7();
     let nik = format!("{:016}", person.as_u128() % 10_000_000_000_000_000);
     sqlx::query(
-        "INSERT INTO core_persons (id, nik, full_name, birth_date) VALUES ($1, $2, $3, '2012-01-01')",
+        "INSERT INTO core_institutions (id, governance_mode, category, code, name)
+         VALUES ($1, 'STANDALONE', 'FORMAL', $2, 'Sekolah Uji') ON CONFLICT (id) DO NOTHING",
+    )
+    .bind(scope)
+    .bind(format!("P{}", &scope.simple().to_string()[20..]))
+    .execute(pool)
+    .await
+    .expect("institution");
+    sqlx::query(
+        "INSERT INTO core_persons (id, nik, full_name, birth_date, owner_institution_id)
+         VALUES ($1, $2, $3, '2012-01-01', $4)",
     )
     .bind(person)
     .bind(&nik)
     .bind(name)
+    .bind(scope)
     .execute(pool)
     .await
     .expect("person");

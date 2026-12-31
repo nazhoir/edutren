@@ -7,6 +7,7 @@ use axum::{
 };
 use chrono::{Months, NaiveDate};
 use edutren_core::permissions::{Permission, require_permission, require_read_permission};
+use edutren_core::refs::ensure_reference;
 use edutren_core::{middleware::AuthContext, state::AppState};
 use edutren_shared::{ApiResponse, AppError, PaginatedResponse};
 use serde::Deserialize;
@@ -87,6 +88,14 @@ pub async fn create_installment_plan(
     let (scope_type, scope_id) = common::scope(&auth)?;
     let id = Uuid::now_v7();
     let mut tx = common::tenant_tx(&state, &auth).await?;
+    ensure_reference(
+        &mut *tx,
+        "persons",
+        "payer_person_id",
+        &auth,
+        req.payer_person_id,
+    )
+    .await?;
     sqlx::query(
         r#"
         INSERT INTO m_installments.ins_plans

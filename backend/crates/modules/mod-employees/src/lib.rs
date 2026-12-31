@@ -550,6 +550,9 @@ fn education_row_errors(education: &EducationInput) -> Vec<(&'static str, &'stat
     match education.year_out {
         None => errors.push(("year_out", "Tahun lulus wajib diisi.")),
         Some(year) if year <= 0 => errors.push(("year_out", "Tahun lulus harus lebih dari 0.")),
+        Some(year) if education.year_in.is_some_and(|start| year < start) => {
+            errors.push(("year_out", "Tahun lulus mendahului tahun masuk."))
+        }
         Some(_) => {}
     }
     let kind = education_level_kind(&education.level);

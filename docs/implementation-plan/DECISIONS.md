@@ -1159,6 +1159,11 @@ Prinsip pemilihan, berurutan:
 - **Isi**: basis data menautkan akun ke data orang dengan NIK yang sama di ruang kerja yang sama, saat akun atau datanya dibuat dan untuk data lama. Akun pendaftar tidak ditautkan karena NIK-nya belum diperiksa. Bila NIK berbeda, admin menautkannya di halaman pengguna; akun yang tertaut di lembaga lain tidak bisa diambil alih.
 - **Rujukan**: [1798675200](../tasks/1798675200_ALUR_PENILAIAN_SPMB_DAN_DOMPET.md).
 
+### K-111 — Rujukan dan pilihan yang saling terkait diperiksa di server
+- **Status**: BERLAKU (2026-12-31). Permintaan pemilik.
+- **Isi**: setiap id yang dikirim formulir harus menunjuk ke data ruang kerja sendiri (`refs::ensure_reference`), karena kunci asing mengabaikan RLS. Dua pilihan dalam satu data yang harus sejalan diperiksa dengan `refs::ensure_matches`; jalur `/rows` memakai daftar `AGREEMENTS` dan `SPANS` di `row_references.rs`. Di web, batas dan petunjuk isian ditulis sekali di `app/data/fieldGuides.ts` dan diperiksa sebelum dikirim.
+- **Rujukan**: [1798691187](../tasks/1798691187_ISIAN_JELAS_DAN_RELASI.md).
+
 ## Riwayat konsolidasi
 
 ### 2026-12-19 — F0.03

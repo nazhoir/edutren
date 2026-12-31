@@ -4,6 +4,7 @@
 import type {
 	ColumnDef,
 	ColumnKind,
+	FieldOverride,
 	FilePurpose,
 	InputKind,
 	PartDef,
@@ -17,6 +18,7 @@ import {
 	SECRET_COLUMNS,
 	SYSTEM_COLUMNS,
 } from "../../shared/core/index";
+import { num } from "../../shared/core/format";
 import type { RepeaterConfig, ViewConfig } from "../../modules/index";
 import {
 	BODY_FIELDS,
@@ -24,6 +26,7 @@ import {
 	GENERIC_STATUS_LOCKS,
 	GENERIC_WRITABLE_COLUMNS,
 } from "../capabilities";
+import { FIELD_GUIDES } from "./fieldGuides";
 import { cleanParts, fromPairs } from "./structured";
 
 /** Columns that are only meaningful for certain institution types. */
@@ -348,6 +351,7 @@ export interface TypedField {
 	rows?: number;
 	span: 1 | 2;
 	showWhen?: { field: string; in: string[] };
+	suggest?: FieldOverride["suggest"];
 	countField?: string;
 	parts?: PartDef[];
 	initial?: unknown;
@@ -469,8 +473,18 @@ function columnLength(column: ColumnDef): number | undefined {
 	return limit ? Number(limit) : undefined;
 }
 
+/** What the view says about a column, on top of the guide every screen shares. */
+export function overrideOf(
+	view: ViewConfig,
+	column: string,
+): FieldOverride | undefined {
+	const guide = FIELD_GUIDES[view.table]?.[column];
+	const own = view.fields?.[column];
+	return guide && own ? { ...guide, ...own } : (own ?? guide);
+}
+
 export function typedField(view: ViewConfig, column: ColumnDef): TypedField {
-	const override = view.fields?.[column.name] ?? {};
+	const override = overrideOf(view, column.name) ?? {};
 	const options = override.options ?? enumOptions(column);
 	const kind = override.kind ?? choiceKind(kindOf(column), options.length);
 	return {
@@ -492,7 +506,8 @@ export function typedField(view: ViewConfig, column: ColumnDef): TypedField {
 		placeholder: override.placeholder,
 		hint: override.hint,
 		min:
-			override.min ?? (kind === "money" || kind === "number" ? 0 : undefined),
+			override.min ??
+			(["money", "number", "decimal"].includes(kind) ? 0 : undefined),
 		max: override.max,
 		maxLength: override.maxLength ?? columnLength(column),
 		pattern: override.pattern,
@@ -501,6 +516,7 @@ export function typedField(view: ViewConfig, column: ColumnDef): TypedField {
 		purpose: override.purpose,
 		rows: override.rows,
 		showWhen: override.showWhen,
+		suggest: override.suggest,
 		countField: override.countField,
 		parts: override.parts,
 		initial: override.initial,
@@ -527,7 +543,7 @@ export function writableColumns(
 	category?: string | null,
 ): ColumnDef[] {
 	return columns.filter((column) => {
-		const override = view.fields?.[column.name];
+		const override = overrideOf(view, column.name);
 		if (override?.hidden === true) return false;
 		if (SYSTEM_COLUMNS.has(column.name)) return false;
 		if (!relevantColumn(column.name, category)) return false;
@@ -740,6 +756,84 @@ function computedDefault(kind: ColumnKind, expression: string): string | null {
 	return kind === "datetime"
 		? new Date(now - (now % 60_000)).toISOString()
 		: "";
+}
+
+const blank = (value: unknown) =>
+	value === null || value === undefined || String(value).trim() === "";
+
+/** Why a filled value cannot be saved: its format, or a number outside the limits. */
+export function valueProblem(field: TypedField, value: unknown): string | null {
+	if (field.readonly || blank(value)) return null;
+	if (["number", "decimal", "money"].includes(field.kind)) {
+		const number = Number(value);
+		if (!Number.isFinite(number)) return `${field.label} harus berupa angka.`;
+		if (field.kind === "number" && !Number.isInteger(number))
+			return `${field.label} harus bilangan bulat.`;
+		if (field.min !== undefined && number < field.min)
+			return `${field.label} paling kecil ${num(field.min)}.`;
+		if (field.max !== undefined && number > field.max)
+			return `${field.label} paling besar ${num(field.max)}.`;
+		return null;
+	}
+	if (typeof value !== "string") return null;
+	const text = value.trim();
+	if (field.pattern && !new RegExp(field.pattern).test(text))
+		return field.patternMessage ?? `Format ${field.label} tidak sesuai.`;
+	if (field.kind === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text))
+		return "Tulis alamat e-mail lengkap, misalnya nama@contoh.id.";
+	return null;
+}
+
+/**
+ * What stops the form from being saved, by field. A value that was already stored is left
+ * alone: older data must not block a change to something else.
+ */
+export function formProblems(
+	fields: TypedField[],
+	values: Record<string, unknown>,
+	stored?: Record<string, unknown> | null,
+): Record<string, string> {
+	const problems: Record<string, string> = {};
+	for (const field of fields) {
+		if (field.readonly) continue;
+		const value = values[field.name];
+		if (blank(value)) {
+			if (field.required) problems[field.name] = `${field.label} wajib diisi.`;
+			continue;
+		}
+		if (stored && stored[field.name] === value) continue;
+		const problem = valueProblem(field, value);
+		if (problem) problems[field.name] = problem;
+	}
+	for (const [start, end] of SPANS) {
+		const from = fields.find((field) => field.name === start);
+		const to = fields.find((field) => field.name === end);
+		if (!from || !to || problems[end]) continue;
+		if (stored?.[start] === values[start] && stored?.[end] === values[end])
+			continue;
+		if (endsBefore(values[start], values[end]))
+			problems[end] = `${to.label} mendahului ${from.label.toLowerCase()}.`;
+	}
+	return problems;
+}
+
+/** Fields that open and close a span; the same pairs the server keeps in order. */
+const SPANS = [
+	["starts_on", "ends_on"],
+	["starts_at", "ends_at"],
+	["start_date", "end_date"],
+	["opens_on", "closes_on"],
+	["check_in", "check_out"],
+	["year_in", "year_out"],
+	["ayah_from", "ayah_to"],
+	["starts_minute", "ends_minute"],
+] as const;
+
+function endsBefore(start: unknown, end: unknown): boolean {
+	if (blank(start) || blank(end)) return false;
+	const [from, to] = [Number(start), Number(end)];
+	if (Number.isFinite(from) && Number.isFinite(to)) return to < from;
+	return Date.parse(String(end)) < Date.parse(String(start));
 }
 
 /** Initial form values: the existing row, or `initial` from the configuration. */

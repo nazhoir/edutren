@@ -2,6 +2,7 @@
 // Typed input for real UI forms. Values passed on are already in API types
 // (money = cents, date = YYYY-MM-DD, datetime = ISO, relation = row id).
 
+import { onDestroy } from "svelte";
 import { dateId } from "../../shared/core/format";
 import { enumLabel } from "../../shared/core/index";
 import { controlClass } from "../../shared/ui/form/control";
@@ -103,6 +104,31 @@ function addDate() {
 const textValue = $derived(
 	value === null || value === undefined ? "" : String(value),
 );
+/** Rows of a reference list that match what is typed, offered under the input. */
+let found = $state<{ value: string; label: string }[]>([]);
+let waiting: ReturnType<typeof setTimeout> | undefined;
+let lookup = 0;
+function look(text: string) {
+	const source = field.suggest;
+	if (!source || field.readonly) return;
+	clearTimeout(waiting);
+	const turn = ++lookup;
+	waiting = setTimeout(async () => {
+		const query = new URLSearchParams({ q: text.trim(), limit: "20" });
+		const rows = await session.client
+			.api<{ label: string; hint: string | null }[]>(
+				`/api/v1/refs/${source.list}?${query}`,
+			)
+			// Only a help while typing: without it the field is still a plain text field.
+			.catch(() => []);
+		if (turn !== lookup) return;
+		found = rows.flatMap((row) => {
+			const value = source.store === "hint" ? row.hint : row.label;
+			return value ? [{ value, label: row.label }] : [];
+		});
+	}, 200);
+}
+onDestroy(() => clearTimeout(waiting));
 /** Suggestions show their label and store their code; anything else is kept as typed. */
 const suggested = $derived(
 	field.options.find((option) => option.value === textValue)?.label ??
@@ -450,11 +476,19 @@ const typedCode = (text: string) =>
 				inputmode={field.name === "nik" || field.name === "nisn" ? "numeric" : undefined}
 				aria-invalid={error ? "true" : undefined}
 				aria-describedby={describedBy}
-				list={field.options.length ? `${id}-list` : undefined}
-				oninput={(e) => onChange(typedCode((e.currentTarget as HTMLInputElement).value))}
+				list={field.options.length || field.suggest ? `${id}-list` : undefined}
+				onfocus={() => look(textValue)}
+				oninput={(e) => {
+					const text = (e.currentTarget as HTMLInputElement).value;
+					onChange(typedCode(text));
+					look(text);
+				}}
 			/>
-			{#if field.options.length}
-				<datalist id="{id}-list">{#each field.options as option (option.value)}<option value={option.label}></option>{/each}</datalist>
+			{#if field.options.length || field.suggest}
+				<datalist id="{id}-list">
+					{#each field.options as option (option.value)}<option value={option.label}></option>{/each}
+					{#each found as row, index (index)}<option value={row.value} label={row.label}></option>{/each}
+				</datalist>
 			{/if}
 		{/if}
 	{/if}

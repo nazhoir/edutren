@@ -6,6 +6,7 @@ use axum::{
 };
 use chrono::{DateTime, Utc};
 use edutren_core::permissions::{Permission, require_permission, require_read_permission};
+use edutren_core::refs::ensure_matches;
 use edutren_core::{middleware::AuthContext, state::AppState};
 use edutren_shared::http_helpers::{allowed, clean_text, in_scope, invalid};
 use edutren_shared::{ApiResponse, AppError};
@@ -1244,6 +1245,15 @@ pub async fn create_post(
             "Kategori tidak ditemukan pada ruang kerja ini.",
         ));
     }
+    ensure_matches(
+        &state.pool,
+        "m_blog.cms_blog_categories",
+        "category_id",
+        req.category_id,
+        "website_id",
+        Some(req.website_id),
+    )
+    .await?;
     let id = Uuid::now_v7();
     let inserted = sqlx::query(
         r#"

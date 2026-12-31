@@ -19,7 +19,7 @@ export const cooperative: ModuleUi = {
 			filters: ["status"],
 			...STORE,
 			form: [
-				{ title: "Anggota", fields: ["member_no", "full_name", "joined_on"] },
+				{ title: "Anggota", fields: ["member_no", "person_id", "full_name", "joined_on"] },
 			],
 			children: [
 				{

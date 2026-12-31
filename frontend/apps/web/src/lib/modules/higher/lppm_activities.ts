@@ -28,7 +28,6 @@ export const lppmActivities: ModuleUi = {
 				budget: {
 					kind: "decimal",
 					label: "Anggaran (Rp)",
-					hint: "Target: disimpan sebagai *_minor (gap G-01).",
 				},
 				contract_file_key: { kind: "file" },
 			},

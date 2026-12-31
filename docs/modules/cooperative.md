@@ -166,7 +166,7 @@ Anggota dirujuk lewat `core_persons`. Audit gateway mencatat setiap endpoint tul
 | Field | Tipe Rust | Wajib | Keterangan |
 |---|---|---|---|
 | `member_no` | `String` | ya | — |
-| `full_name` | `String` | ya | — |
+| `full_name` | `Option<String>` | tidak | — |
 | `joined_on` | `NaiveDate` | ya | — |
 | `person_id` | `Option<Uuid>` | tidak | — |
 

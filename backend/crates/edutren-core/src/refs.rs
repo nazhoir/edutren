@@ -224,6 +224,43 @@ where
     ))
 }
 
+/// Refuse two choices that contradict each other, such as an issue of another journal: the row
+/// `id` of `source` must have `expected` in `column`. An empty side passes.
+pub async fn ensure_matches<'e, E>(
+    executor: E,
+    source: &str,
+    field: &str,
+    id: Option<Uuid>,
+    column: &str,
+    expected: Option<Uuid>,
+) -> Result<(), AppError>
+where
+    E: PgExecutor<'e>,
+{
+    let (Some(id), Some(expected)) = (id, expected) else {
+        return Ok(());
+    };
+    let sql = format!("SELECT EXISTS (SELECT 1 FROM {source} WHERE id = $1 AND {column} <> $2)");
+    let differs: bool = sqlx::query_scalar(&sql)
+        .bind(id)
+        .bind(expected)
+        .fetch_one(executor)
+        .await?;
+    if !differs {
+        return Ok(());
+    }
+    Err(AppError::validation(
+        "REFERENCE_MISMATCH",
+        None,
+        "Dua pilihan pada isian ini tidak saling cocok.",
+        vec![FieldError {
+            field: field.to_string(),
+            issue: "Pilihan ini milik data lain. Pilih yang sesuai dengan isian lainnya."
+                .to_string(),
+        }],
+    ))
+}
+
 /// Labels of the given rows of a reference list, by id. Rows outside the workspace are left out.
 pub async fn labels<'e, E>(
     executor: E,

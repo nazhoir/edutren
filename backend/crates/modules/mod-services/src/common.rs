@@ -185,6 +185,26 @@ pub fn required<'a>(
     Ok(trimmed)
 }
 
+/// The name that was typed, or else the name of the person that was picked.
+pub async fn person_name(
+    tx: &mut Transaction<'_, Postgres>,
+    typed: &Option<String>,
+    person_id: Option<Uuid>,
+    code: &'static str,
+    message: &'static str,
+) -> Result<String, AppError> {
+    if let Some(name) = optional(typed) {
+        return Ok(name.to_string());
+    }
+    let person = match person_id {
+        Some(id) => edutren_core::people::lookup(&mut **tx, id).await?,
+        None => None,
+    };
+    person
+        .map(|person| person.full_name)
+        .ok_or_else(|| AppError::bad_request(code, message))
+}
+
 /// Optional text: trimmed, empty becomes `None`.
 pub fn optional(value: &Option<String>) -> Option<&str> {
     value

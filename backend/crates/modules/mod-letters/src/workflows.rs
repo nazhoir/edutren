@@ -6,6 +6,7 @@ use axum::{
     routing::{get, post},
 };
 use chrono::NaiveDate;
+use edutren_core::refs::ensure_reference;
 use edutren_core::{
     db::begin_tenant_tx,
     middleware::AuthContext,
@@ -255,6 +256,14 @@ async fn create_template(
     let id = Uuid::now_v7();
     let is_default = req.is_default.unwrap_or(false);
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    ensure_reference(
+        &mut *tx,
+        "m_letters.ltr_letterheads",
+        "letterhead_id",
+        &auth,
+        req.letterhead_id,
+    )
+    .await?;
     if is_default {
         sqlx::query(
             "UPDATE m_letters.ltr_templates SET is_default = FALSE
@@ -382,6 +391,15 @@ async fn create_request(
         auth.user_id
     };
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    ensure_reference(
+        &mut *tx,
+        "m_letters.ltr_templates",
+        "template_id",
+        &auth,
+        Some(req.template_id),
+    )
+    .await?;
+    ensure_reference(&mut *tx, "students", "student_id", &auth, req.student_id).await?;
     // Resolve requester_name from the single core_users table when omitted.
     let user_name: Option<String> = sqlx::query_scalar(
         "SELECT u.full_name

@@ -67,6 +67,28 @@ pub async fn schedule_in_scope(
     .await?)
 }
 
+/// Read port: the lesson hour belongs to the class.
+pub async fn schedule_of_group(
+    conn: &mut sqlx::PgConnection,
+    scope_type: &str,
+    scope_id: Uuid,
+    schedule_id: Uuid,
+    study_group_id: Uuid,
+) -> Result<bool, AppError> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (
+            SELECT 1 FROM m_academic.edu_schedules
+            WHERE id = $1 AND study_group_id = $2 AND scope_type = $3 AND scope_id = $4
+        )",
+    )
+    .bind(schedule_id)
+    .bind(study_group_id)
+    .bind(scope_type)
+    .bind(scope_id)
+    .fetch_one(&mut *conn)
+    .await?)
+}
+
 /// Read port: the student is a class member (RLS filters the workspace).
 pub async fn is_group_member(
     conn: &mut sqlx::PgConnection,

@@ -31,7 +31,7 @@ export const installments: ModuleUi = {
 					title: "Rencana cicilan",
 					description:
 						"Total dibagi rata per bulan; sisa pembagian masuk ke angsuran terakhir.",
-					fields: ["title", "total_minor", "installment_count", "first_due_on"],
+					fields: ["title", "payer_person_id", "total_minor", "installment_count", "first_due_on"],
 				},
 			],
 			children: [

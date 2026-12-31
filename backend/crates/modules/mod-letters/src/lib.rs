@@ -632,6 +632,14 @@ pub async fn update_letter(
     };
 
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    edutren_core::refs::ensure_reference(
+        &mut *tx,
+        "m_letters.ltr_letterheads",
+        "letterhead_id",
+        &auth,
+        letterhead_id,
+    )
+    .await?;
     sqlx::query(
         r#"
         UPDATE m_letters.mod_letters

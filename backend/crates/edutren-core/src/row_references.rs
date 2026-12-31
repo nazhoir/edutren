@@ -8,7 +8,7 @@ use serde_json::{Map, Value};
 use sqlx::{FromRow, PgConnection};
 use uuid::Uuid;
 
-use crate::{generic_crud::parent_of, registry::ScopeType};
+use crate::{generic_crud::parent_of, refs::ensure_matches, registry::ScopeType};
 
 /// Columns that name another record without a foreign key: (column ending, schema, table).
 const UNCONSTRAINED: &[(&str, &str, &str)] = &[
@@ -20,6 +20,72 @@ const UNCONSTRAINED: &[(&str, &str, &str)] = &[
     ("study_program_id", "m_academic", "pt_study_programs"),
     ("wallet_id", "m_wallet", "mod_wallets"),
     ("user_id", "public", "core_users"),
+];
+
+/// Choices of one row that must agree: the row `column` points at in `source` carries the same
+/// `shared` id as the row itself.
+const AGREEMENTS: &[(&str, &str, &str, &str)] = &[
+    // (table, column, source, shared)
+    (
+        "bk_sessions",
+        "case_id",
+        "m_counseling.bk_cases",
+        "student_id",
+    ),
+    (
+        "cms_blog_posts",
+        "category_id",
+        "m_blog.cms_blog_categories",
+        "website_id",
+    ),
+    (
+        "cur_teaching_modules",
+        "schedule_id",
+        "m_academic.edu_schedules",
+        "study_group_id",
+    ),
+    (
+        "hr_employment_status_history",
+        "sk_id",
+        "m_employees.hr_sk_documents",
+        "employee_id",
+    ),
+    (
+        "hr_position_assignments",
+        "sk_id",
+        "m_employees.hr_sk_documents",
+        "employee_id",
+    ),
+    (
+        "hr_sk_documents",
+        "supersedes_id",
+        "m_employees.hr_sk_documents",
+        "employee_id",
+    ),
+    (
+        "jrn_submissions",
+        "issue_id",
+        "m_journal.jrn_issues",
+        "journal_id",
+    ),
+    (
+        "pt_grades",
+        "krs_item_id",
+        "m_academic.pt_krs_items",
+        "student_id",
+    ),
+    (
+        "rpt_report_periods",
+        "study_group_id",
+        "m_academic.edu_study_groups",
+        "period_id",
+    ),
+    (
+        "trn_boardings",
+        "passenger_id",
+        "m_transport.trn_passengers",
+        "route_id",
+    ),
 ];
 
 #[derive(Debug, Clone, FromRow)]
@@ -116,6 +182,65 @@ async fn targets(
     Ok(found)
 }
 
+/// Columns that open and close a span, on every table that has both.
+const SPANS: &[(&str, &str)] = &[
+    ("starts_on", "ends_on"),
+    ("starts_at", "ends_at"),
+    ("start_date", "end_date"),
+    ("opens_on", "closes_on"),
+    ("check_in", "check_out"),
+    ("year_in", "year_out"),
+];
+
+/// Is `end` before `start`? Values that cannot be compared are left to the column itself.
+fn ends_before(start: &Value, end: &Value) -> bool {
+    if let (Some(start), Some(end)) = (start.as_f64(), end.as_f64()) {
+        return end < start;
+    }
+    let (Some(start), Some(end)) = (start.as_str(), end.as_str()) else {
+        return false;
+    };
+    let moment = |text: &str| chrono::DateTime::parse_from_rfc3339(text.trim()).ok();
+    let day = |text: &str| text.trim().parse::<chrono::NaiveDate>().ok();
+    match (moment(start), moment(end), day(start), day(end)) {
+        (Some(start), Some(end), ..) => end < start,
+        (_, _, Some(start), Some(end)) => end < start,
+        _ => false,
+    }
+}
+
+/// Refuse a changed span that ends before it starts.
+fn ensure_order(
+    values: &Map<String, Value>,
+    before: Option<&Value>,
+    changed: &[String],
+) -> Result<(), AppError> {
+    for (start, end) in SPANS {
+        if !changed.iter().any(|name| name == start || name == end) {
+            continue;
+        }
+        let of = |column: &str| {
+            values
+                .get(column)
+                .or_else(|| before.and_then(|row| row.get(column)))
+        };
+        if let (Some(from), Some(to)) = (of(start), of(end))
+            && ends_before(from, to)
+        {
+            return Err(AppError::validation(
+                "ENDS_BEFORE_START",
+                None,
+                "Waktu selesai mendahului waktu mulai.",
+                vec![FieldError {
+                    field: (*end).to_string(),
+                    issue: "Isi waktu yang sama dengan atau setelah waktu mulai.".to_string(),
+                }],
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// Refuse a changed reference to a row this workspace cannot see. References the row already
 /// had are left alone, so old rows stay editable.
 pub(crate) async fn ensure_visible(
@@ -135,6 +260,7 @@ pub(crate) async fn ensure_visible(
     if changed.is_empty() {
         return Ok(());
     }
+    ensure_order(values, before, &changed)?;
     let foundation_id = match writer.scope_type {
         ScopeType::Foundation => Some(writer.scope_id),
         ScopeType::Institution => writer.foundation_id,
@@ -185,5 +311,58 @@ pub(crate) async fn ensure_visible(
             ));
         }
     }
+    ensure_agreement(conn, qualified, values, before, &changed).await
+}
+
+/// Refuse a changed choice that contradicts another choice of the same row.
+async fn ensure_agreement(
+    conn: &mut PgConnection,
+    qualified: &str,
+    values: &Map<String, Value>,
+    before: Option<&Value>,
+    changed: &[String],
+) -> Result<(), AppError> {
+    let table = qualified.rsplit('.').next().unwrap_or(qualified);
+    let id_of = |column: &str| {
+        let value = match values.get(column) {
+            Some(value) => Some(value),
+            None => before.and_then(|row| row.get(column)),
+        };
+        value
+            .and_then(Value::as_str)
+            .and_then(|text| Uuid::parse_str(text.trim()).ok())
+    };
+    for (_, column, source, shared) in AGREEMENTS.iter().filter(|(name, ..)| *name == table) {
+        if changed.iter().any(|name| name == column || name == shared) {
+            ensure_matches(
+                &mut *conn,
+                source,
+                column,
+                id_of(column),
+                shared,
+                id_of(shared),
+            )
+            .await?;
+        }
+    }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ends_before;
+    use serde_json::json;
+
+    #[test]
+    fn spans_are_compared_as_dates_moments_and_numbers() {
+        assert!(ends_before(&json!("2026-07-10"), &json!("2026-07-09")));
+        assert!(!ends_before(&json!("2026-07-10"), &json!("2026-07-10")));
+        assert!(ends_before(&json!(2020), &json!(2019)));
+        // 08.00 WIB is 01.00 UTC, so the texts sort the other way round.
+        assert!(!ends_before(
+            &json!("2026-07-10T08:00:00+07:00"),
+            &json!("2026-07-10T02:00:00Z")
+        ));
+        assert!(!ends_before(&json!("2026-07-10"), &json!(null)));
+    }
 }

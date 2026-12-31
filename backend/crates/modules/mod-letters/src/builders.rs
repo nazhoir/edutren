@@ -7,6 +7,7 @@ use axum::{
     routing::{get, patch, post},
 };
 use base64::Engine;
+use edutren_core::refs::ensure_reference;
 use edutren_core::{
     db::begin_tenant_tx,
     middleware::AuthContext,
@@ -633,6 +634,22 @@ async fn create_signer_profile(
     let id = Uuid::now_v7();
     let is_default = req.is_default.unwrap_or(false);
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    ensure_reference(
+        &mut *tx,
+        "m_letters.ltr_assets",
+        "signature_asset_id",
+        &auth,
+        req.signature_asset_id,
+    )
+    .await?;
+    ensure_reference(
+        &mut *tx,
+        "m_letters.ltr_assets",
+        "stamp_asset_id",
+        &auth,
+        req.stamp_asset_id,
+    )
+    .await?;
     if is_default {
         sqlx::query(
             "UPDATE m_letters.ltr_signer_profiles SET is_default = FALSE
@@ -721,6 +738,22 @@ async fn update_signer_profile(
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    ensure_reference(
+        &mut *tx,
+        "m_letters.ltr_assets",
+        "signature_asset_id",
+        &auth,
+        req.signature_asset_id,
+    )
+    .await?;
+    ensure_reference(
+        &mut *tx,
+        "m_letters.ltr_assets",
+        "stamp_asset_id",
+        &auth,
+        req.stamp_asset_id,
+    )
+    .await?;
     if req.is_default == Some(true) {
         sqlx::query(
             "UPDATE m_letters.ltr_signer_profiles SET is_default = FALSE
@@ -1084,6 +1117,14 @@ async fn update_template(
     };
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    ensure_reference(
+        &mut *tx,
+        "m_letters.ltr_letterheads",
+        "letterhead_id",
+        &auth,
+        req.letterhead_id,
+    )
+    .await?;
     if req.is_default == Some(true) {
         sqlx::query(
             "UPDATE m_letters.ltr_templates SET is_default = FALSE

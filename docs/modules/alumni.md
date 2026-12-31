@@ -157,7 +157,7 @@ Siswa dirujuk lewat `person_id` (`core_persons`). Audit gateway mencatat setiap 
 
 | Field | Tipe Rust | Wajib | Keterangan |
 |---|---|---|---|
-| `full_name` | `String` | ya | — |
+| `full_name` | `Option<String>` | tidak | — |
 | `graduation_year` | `i32` | ya | — |
 | `person_id` | `Option<Uuid>` | tidak | — |
 | `last_level` | `Option<String>` | tidak | — |

@@ -135,6 +135,14 @@ async fn create_course(
         req.prerequisite_course_id,
     )
     .await?;
+    ensure_reference(
+        &mut *tx,
+        "study-programs",
+        "study_program_id",
+        &auth,
+        req.study_program_id,
+    )
+    .await?;
     let row = sqlx::query_as::<_, CourseRow>(
         "INSERT INTO m_academic.pt_courses (id, scope_type, scope_id, study_program_id, code, name, credits, semester_no, prerequisite_course_id, is_active)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
@@ -196,6 +204,15 @@ async fn create_offering(
         "lecturer_employee_id",
         &auth,
         req.lecturer_employee_id,
+    )
+    .await?;
+    ensure_reference(&mut *tx, "periods", "period_id", &auth, Some(req.period_id)).await?;
+    ensure_reference(
+        &mut *tx,
+        "m_academic.pt_courses",
+        "course_id",
+        &auth,
+        Some(req.course_id),
     )
     .await?;
     let row = sqlx::query_as::<_, OfferingRow>(

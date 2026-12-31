@@ -10,7 +10,7 @@ use chrono::{DateTime, NaiveDate, Utc};
 use edutren_core::permissions::{
     Permission, require_any_permission, require_permission, role_grants,
 };
-use edutren_core::refs::ensure_reference;
+use edutren_core::refs::{ensure_matches, ensure_reference};
 use edutren_core::{
     db::begin_tenant_tx, middleware::AuthContext, registry::ScopeType, state::AppState,
 };
@@ -294,6 +294,15 @@ pub async fn create_session(
         "case_id",
         &auth,
         req.case_id,
+    )
+    .await?;
+    ensure_matches(
+        &state.pool,
+        "m_counseling.bk_cases",
+        "case_id",
+        req.case_id,
+        "student_id",
+        Some(req.student_id),
     )
     .await?;
     sqlx::query(
@@ -912,6 +921,16 @@ pub async fn create_case(
             Some("BR-BK-01"),
             "Hanya koordinator BK yang dapat menunjuk konselor lain.",
         ));
+    }
+    if counselor != auth.user_id {
+        ensure_reference(
+            &state.pool,
+            "users",
+            "counselor_user_id",
+            &auth,
+            Some(counselor),
+        )
+        .await?;
     }
     let id = Uuid::now_v7();
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;

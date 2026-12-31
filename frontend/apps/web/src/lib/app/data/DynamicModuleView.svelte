@@ -63,6 +63,7 @@ import {
 	acceptedFields,
 	canFill,
 	formSections,
+	formProblems,
 	initialValues,
 	listColumns,
 	liveColumns,
@@ -70,6 +71,7 @@ import {
 	type TypedField,
 	toPayload,
 	typedField,
+	valueProblem,
 	visibleFields,
 	withChange,
 } from "./form";
@@ -599,6 +601,8 @@ let actionFailed = $state<string | null>(null);
 let formError = $state<string | null>(null);
 let formValues = $state<Record<string, unknown>>({});
 let fieldErrors = $state<Record<string, string>>({});
+/** What the record held when its form was opened. */
+let storedValues: Record<string, unknown> = {};
 /** Child array rows per payload key (e.g. `educations`). */
 let repeaterRows = $state<Record<string, Record<string, unknown>[]>>({});
 /** Optional inline disposition attached when creating an incoming letter. */
@@ -899,6 +903,7 @@ async function openEdit(row: Row) {
 	editingId = String(row.id ?? "");
 	editingStatus = source[statusColumn];
 	formValues = initialValues(sections, source);
+	storedValues = { ...formValues };
 	unread = new Set(
 		allFields.flatMap(({ name }) => (name in source ? [] : [name])),
 	);
@@ -1031,7 +1036,12 @@ async function handleSubmit(event: SubmitEvent) {
 						if (field.required && (value === null || value === "")) {
 							repeaterErrors[`${repeater.field}[${index}].${field.name}`] =
 								`${field.label} wajib diisi.`;
+							continue;
 						}
+						const problem = valueProblem(field, value);
+						if (problem)
+							repeaterErrors[`${repeater.field}[${index}].${field.name}`] =
+								problem;
 					}
 					return parsed;
 				});
@@ -1043,23 +1053,17 @@ async function handleSubmit(event: SubmitEvent) {
 			void showFirstProblem();
 			return;
 		}
-		const missing: Record<string, string> = {};
-		for (const field of visibleFields(
-			plainSections.flatMap((section) => section.fields),
+		const missing = formProblems(
+			visibleFields(
+				plainSections.flatMap((section) => section.fields),
+				formValues,
+			).filter((field) => !unread.has(field.name)),
 			formValues,
-		)) {
-			const value = formValues[field.name];
-			if (
-				field.required &&
-				!field.readonly &&
-				!unread.has(field.name) &&
-				blank(value)
-			)
-				missing[field.name] = `${field.label} wajib diisi.`;
-		}
+			editingId ? storedValues : null,
+		);
 		if (Object.keys(missing).length > 0) {
 			fieldErrors = missing;
-			formError = "Lengkapi isian yang ditandai.";
+			formError = "Perbaiki isian yang ditandai.";
 			void showFirstProblem();
 			return;
 		}

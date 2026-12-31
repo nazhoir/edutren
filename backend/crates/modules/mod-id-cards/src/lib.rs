@@ -5,6 +5,7 @@ use axum::{
 };
 use base64::Engine;
 use edutren_core::permissions::{Permission, require_permission, require_read_permission};
+use edutren_core::refs::ensure_reference;
 use edutren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
 use edutren_shared::{
     ApiResponse, AppError, AuditEntry, AuditRecorder, DocumentPdfQrEngine, validate_image_bytes,
@@ -1579,6 +1580,14 @@ async fn bulk_issue(
     };
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    ensure_reference(
+        &mut *tx,
+        "m_id_cards.mod_id_card_templates",
+        "template_id",
+        &auth,
+        req.template_id,
+    )
+    .await?;
     let candidates = edutren_core::people::list_card_candidates(
         &mut *tx,
         scope_type,
@@ -1788,6 +1797,15 @@ pub async fn issue(
     let public_token = generate_public_token();
     let qr_payload = format!("POSTCARD:{uid}:{qr_token}");
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    ensure_reference(
+        &mut *tx,
+        "m_id_cards.mod_id_card_templates",
+        "template_id",
+        &auth,
+        req.template_id,
+    )
+    .await?;
+    ensure_reference(&mut *tx, "persons", "person_id", &auth, Some(req.person_id)).await?;
     // BR-CARD-01: reprinting revokes the QR token and card UID of the previous version.
     sqlx::query(
         "UPDATE m_id_cards.mod_id_cards SET status = 'REVOKED' WHERE scope_id = $1 AND person_id = $2 AND status = 'ACTIVE'",

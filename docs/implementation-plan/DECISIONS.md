@@ -1184,6 +1184,16 @@ Prinsip pemilihan, berurutan:
   5. Mata kuliah yang lulus sebelum memakai Edutren, pindahan, atau RPL dicatat dengan nilai A sampai D. Catatan itu memenuhi prasyarat dan masuk IPK serta total SKS, tidak masuk IPS.
 - **Rujukan**: [1798697100](../tasks/1798697100_DOSEN_PA_JADWAL_BENTROK_DAN_PRASYARAT.md).
 
+### K-114 — Data contoh per jenis lembaga dan foto profil
+- **Status**: BERLAKU (2026-12-31). Permintaan pemilik.
+- **Isi**:
+  1. "Isi data contoh" mengikuti jenis lembaga: jenjang, kelas, mata pelajaran, program studi, asrama, atau program kursus, lengkap dengan orang tua, jadwal, presensi, nilai, dan tagihan. Semua orang dan nomor karangan; hanya nama buku dan pengarangnya yang nyata.
+  2. Data contoh boleh dijalankan ulang dan tidak mengubah data yang sudah ada. Bagian yang berbenturan dengan data pengguna dilewati seluruhnya dan disebut di layar. Tagihan contoh hanya untuk siswa contoh.
+  3. Foto profil diganti di avatar orangnya. Setiap orang boleh mengganti fotonya sendiri; foto orang lain hanya oleh pemegang izin `MANAGE`, `HR_WRITE`, atau `ACADEMIC_WRITE` untuk orang yang tercatat di ruang kerja itu.
+  4. Foto disimpan sebagai berkas privat per ruang kerja dan dibuka lewat tautan paling lama 10 menit. Foto yang ditolak pemeriksa tidak ditampilkan.
+  5. Foto atau dokumen identitas yang diganti, dihapus, atau milik orang yang datanya dianonimkan ikut dihapus berkasnya.
+- **Rujukan**: [1798716000](../tasks/1798716000_DATA_CONTOH_DAN_FOTO_PROFIL.md).
+
 ## Riwayat konsolidasi
 
 ### 2026-12-19 — F0.03

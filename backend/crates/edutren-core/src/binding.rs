@@ -16,7 +16,7 @@ pub fn same_person(actor: Option<Uuid>, target: Option<Uuid>) -> bool {
 }
 
 impl AuthContext {
-    async fn linked_person(&self, pool: &PgPool) -> Result<Option<Uuid>, AppError> {
+    pub(crate) async fn linked_person(&self, pool: &PgPool) -> Result<Option<Uuid>, AppError> {
         Ok(
             sqlx::query_scalar("SELECT person_id FROM core_users WHERE id = $1")
                 .bind(self.user_id)

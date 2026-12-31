@@ -186,6 +186,13 @@ export interface DevSeedSummary {
 	employees: number;
 	students: number;
 	academic_periods: number;
+	guardians: number;
+	classes: number;
+	lessons: number;
+	invoices: number;
+	other_records: number;
+	/** Parts left out because the workspace already has its own data there. */
+	skipped: string[];
 }
 
 export interface WorkspaceOptions {

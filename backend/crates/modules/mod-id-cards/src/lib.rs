@@ -244,16 +244,7 @@ fn card_verify_url(token: &str) -> String {
 }
 
 fn resolve_photo_url(state: &AppState, actor_id: Uuid, file_key: Option<&str>) -> Option<String> {
-    let key = file_key?.trim();
-    if key.starts_with("data:image/") {
-        return Some(key.to_string());
-    }
-    let file_id = edutren_core::files::parse_file_ref(key)?;
-    let exp = (chrono::Utc::now() + chrono::Duration::seconds(edutren_core::files::LINK_TTL_SECS))
-        .timestamp();
-    let tok =
-        edutren_core::files::sign_link(&state.config.jwt_access_secret, file_id, actor_id, exp);
-    Some(format!("/api/v1/files/download/{tok}"))
+    edutren_core::photos::photo_url(state, actor_id, file_key?)
 }
 
 /// A card side is a JSON object `{ background?, elements: [...] }` written by the web

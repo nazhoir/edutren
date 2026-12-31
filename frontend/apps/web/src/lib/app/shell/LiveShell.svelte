@@ -13,7 +13,8 @@ import { goto } from "$app/navigation";
 import { page } from "$app/state";
 import type { NavLink, NavSection } from "../../shared/core/errors";
 import { roleByCode } from "../../shared/core/index";
-import { Avatar, Icon } from "../../shared/ui/index";
+import { Icon } from "../../shared/ui/index";
+import OwnAvatar from "../people/OwnAvatar.svelte";
 import LicenseNotices from "./LicenseNotices.svelte";
 import LiveCommandPalette from "./LiveCommandPalette.svelte";
 import { buildLiveNav, flattenLiveSearchLinks } from "./liveNav";
@@ -306,7 +307,7 @@ $effect(() => {
 		<div class="flex h-16 shrink-0 items-center border-t border-slate-200 px-3">
 			<div class="flex w-full min-w-0 items-center justify-between gap-1">
 				<a href={profileHref} class="flex min-w-0 flex-1 items-center gap-2.5 rounded-md p-1.5 hover:bg-slate-100">
-					<Avatar name={userName} size="sm" />
+					<OwnAvatar name={userName} />
 					<span class="min-w-0">
 						<span class="block truncate text-sm font-medium text-slate-900">{userName}</span>
 						<span class="block truncate text-xs text-slate-500">{roleLabel}</span>
@@ -404,7 +405,7 @@ $effect(() => {
 				{/if}
 			</a>
 			<a href={profileHref} class="flex items-center gap-2 rounded-md p-1 hover:bg-slate-100">
-				<span aria-hidden="true"><Avatar name={userName} size="sm" /></span>
+				<span aria-hidden="true"><OwnAvatar name={userName} /></span>
 				<span class="sr-only">Profil {userName}</span>
 			</a>
 		</header>

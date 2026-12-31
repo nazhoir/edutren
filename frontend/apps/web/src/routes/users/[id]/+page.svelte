@@ -19,6 +19,7 @@ import PersonDocumentsCard from "../../../lib/app/settings/PersonDocumentsCard.s
 import { maskNik } from "../../../lib/shared/core/format";
 import { roleByCode } from "../../../lib/shared/core/permissions";
 import { moduleByCode } from "../../../lib/modules/registry";
+import ProfilePhoto from "../../../lib/app/people/ProfilePhoto.svelte";
 import Avatar from "../../../lib/shared/ui/Avatar.svelte";
 import Banner from "../../../lib/shared/ui/Banner.svelte";
 import Button from "../../../lib/shared/ui/Button.svelte";
@@ -36,7 +37,6 @@ let roles = $state<RoleSpec[]>([]);
 let personId = $state<string | null>(null);
 let birthPlace = $state<string | null>(null);
 let birthDate = $state<string | null>(null);
-let photoUrl = $state<string | null>(null);
 let loading = $state(true);
 let error = $state<string | null>(null);
 let notice = $state<string | null>(null);
@@ -309,17 +309,15 @@ onMount(() => {
 {:else}
 	<div class="grid gap-4 lg:grid-cols-3">
 		<section class="rounded-lg border border-slate-200 bg-white p-4">
-			<div class="flex items-center gap-3">
-				{#if photoUrl}
-					<img src={photoUrl} alt={user.full_name} width="48" height="48" class="size-12 rounded-full border border-slate-200 object-cover" />
-				{:else}
-					<Avatar name={user.full_name} size="lg" />
-				{/if}
-				<div class="min-w-0">
-					<p class="truncate font-semibold text-slate-900">{user.full_name}</p>
-					<p class="truncate text-xs text-slate-500">{user.email ?? "-"}</p>
-					<div class="mt-1"><StatusBadge value={user.is_active ? "ACTIVE" : "INVITED"} /></div>
-				</div>
+			{#if personId}
+				<ProfilePhoto {personId} name={user.full_name} editable />
+			{:else}
+				<Avatar name={user.full_name} size="xl" />
+			{/if}
+			<div class="mt-3 min-w-0">
+				<p class="truncate font-semibold text-slate-900">{user.full_name}</p>
+				<p class="truncate text-xs text-slate-500">{user.email ?? "-"}</p>
+				<div class="mt-1"><StatusBadge value={user.is_active ? "ACTIVE" : "INVITED"} /></div>
 			</div>
 
 			<dl class="mt-4 space-y-1.5 text-sm">
@@ -451,7 +449,7 @@ onMount(() => {
 
 	{#if personId}
 		<div class="mt-4">
-			<PersonDocumentsCard {personId} canVerify={true} onPhotoChange={(url) => (photoUrl = url)} />
+			<PersonDocumentsCard {personId} canVerify={true} />
 		</div>
 	{/if}
 

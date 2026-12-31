@@ -35,6 +35,7 @@ import {
 } from "../adapter";
 import { approverRoles, pendingApprovalNotice } from "./approvalNotice";
 import { routeAllows } from "../capabilities";
+import ProfilePhoto from "../people/ProfilePhoto.svelte";
 import AddRowDialog from "./AddRowDialog.svelte";
 import { childForm, childView } from "./childForm";
 import { detailPanel } from "../customScreens";
@@ -57,6 +58,17 @@ interface Props {
 }
 
 const { code, viewKey, id, portal = false, home = "/" }: Props = $props();
+
+/** Records of a person, shown with a profile photo. */
+const PHOTO_TABLES = new Set(["mod_students", "mod_employees"]);
+/** Same roles as `PUT /persons/{id}/photo`. */
+const mayChangePhoto = $derived(
+	!portal &&
+		(session.isSuperadmin ||
+			["MANAGE", "HR_WRITE", "ACADEMIC_WRITE"].some((one) =>
+				session.permissions.includes(one),
+			)),
+);
 
 type HistoryEntry = {
 	id: string;
@@ -538,6 +550,11 @@ $effect(() => {
 
 		{#if activeTab === ""}
 			<section class="rounded-xl border border-slate-200 bg-white p-5">
+				{#if PHOTO_TABLES.has(view.table) && typeof record.person_id === "string"}
+					<div class="mb-5">
+						<ProfilePhoto personId={record.person_id} name={String(record.full_name ?? "")} editable={mayChangePhoto} />
+					</div>
+				{/if}
 				<dl class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
 					{#each visibleFields(fields, record).filter(({ name }) => name in record && name !== panelField(view.detailPanel)) as field (field.name)}
 						<div class="text-sm">

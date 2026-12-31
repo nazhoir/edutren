@@ -13,6 +13,7 @@ import MyExams from "../../modules/web/exams/MyExams.svelte";
 import GoogleAccountsCard from "../../modules/services/google-workspace/GoogleAccountsCard.svelte";
 import LiveNotifications from "../shell/LiveNotifications.svelte";
 import ModuleGate from "../shell/ModuleGate.svelte";
+import OwnPhoto from "../people/OwnPhoto.svelte";
 import PortalList from "./PortalList.svelte";
 import {
 	canonicalPortalPath,
@@ -80,6 +81,7 @@ const roleLabel = $derived(
 			<h1 class="mt-0.5 text-2xl font-bold text-slate-900">{userName}</h1>
 			<p class="mt-1 text-sm text-slate-600">Akun yang sedang aktif pada ruang kerja ini.</p>
 		</header>
+		<section class="rounded-xl border border-slate-200 bg-white p-5" aria-label="Foto profil"><OwnPhoto /></section>
 		<dl class="grid gap-3 rounded-xl border border-slate-200 bg-white p-5 text-sm sm:grid-cols-2">
 			<div>
 				<dt class="text-slate-500">Peran</dt>

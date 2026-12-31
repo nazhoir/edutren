@@ -443,7 +443,7 @@ pub async fn student_photo(
     let file_key: String = sqlx::query_scalar(
         "SELECT d.file_key FROM m_students.mod_students s
          JOIN core_person_documents d
-           ON d.person_id = s.person_id AND d.kind = 'PHOTO'
+           ON d.person_id = s.person_id AND d.kind = 'PHOTO' AND d.status <> 'REJECTED'
           AND d.scope_type = 'INSTITUTION' AND d.scope_id = s.scope_id
          WHERE s.id = $1 AND s.scope_type = 'INSTITUTION' AND s.scope_id = $2
          ORDER BY d.updated_at DESC LIMIT 1",

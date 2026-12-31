@@ -10,7 +10,7 @@ import { session } from "#lib";
 import OneTimeLink from "../../lib/app/data/OneTimeLink.svelte";
 import { maskNik } from "../../lib/shared/core/format";
 import { roleByCode } from "../../lib/shared/core/permissions";
-import Avatar from "../../lib/shared/ui/Avatar.svelte";
+import PersonAvatar from "../../lib/app/people/PersonAvatar.svelte";
 import Banner from "../../lib/shared/ui/Banner.svelte";
 import Button from "../../lib/shared/ui/Button.svelte";
 import Dialog from "../../lib/shared/ui/Dialog.svelte";
@@ -317,7 +317,7 @@ async function handleResend(person: PersonRow) {
 	<ul class="divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white">
 		{#each filteredPeople.slice(0, shown) as person (person.user_id)}
 			<li class="flex flex-wrap items-center gap-3 px-3 py-3 sm:px-4">
-				<Avatar name={person.full_name} size="sm" />
+				<PersonAvatar name={person.full_name} personId={person.person_id} size="sm" />
 				<a href="/users/{person.user_id}" class="min-w-0 flex-1 basis-[calc(100%-3.5rem)] sm:basis-0">
 					<span class="block truncate text-sm font-medium text-slate-900 hover:text-teal-800">
 						{person.full_name}

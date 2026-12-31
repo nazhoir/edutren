@@ -599,6 +599,7 @@ where
             FROM core_person_documents d
             WHERE d.scope_type = $1 AND d.scope_id = $2
               AND d.person_id = c.person_id AND d.kind = 'PHOTO'
+              AND d.status <> 'REJECTED'
             ORDER BY d.updated_at DESC LIMIT 1
         ) pd ON TRUE
         WHERE ($4::text IS NULL OR LOWER(COALESCE(c.unit, '')) LIKE $4)
@@ -660,6 +661,7 @@ where
             SELECT d.file_key FROM core_person_documents d
             WHERE d.scope_type = $1 AND d.scope_id = $2
               AND d.person_id = p.person_id AND d.kind = 'PHOTO'
+              AND d.status <> 'REJECTED'
             ORDER BY d.updated_at DESC LIMIT 1
         ) pd ON TRUE
         "#,

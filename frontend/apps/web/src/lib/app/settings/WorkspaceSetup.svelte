@@ -37,6 +37,7 @@ import {
 	visibleIdentifiers,
 } from "./institutionIdentity";
 import SetupSteps from "./SetupSteps.svelte";
+import { sampleDataNotice } from "./sampleData";
 import { licenseErrorText, licenseTokenProblem } from "./setup";
 
 let { variant }: { variant: "wizard" | "profile" } = $props();
@@ -280,7 +281,7 @@ async function fetchFromLicense() {
 			useDummyData = false;
 		}
 		inspectNotice = licenseIsDev
-			? `Data "${entity.name}" berhasil diambil dari layanan lisensi Edutren (mode pengembangan). Pilih di bawah apakah ingin mengisi data dummy contoh.`
+			? `Data "${entity.name}" berhasil diambil dari layanan lisensi Edutren (mode pengembangan). Pilih di bawah apakah ingin mengisi data contoh.`
 			: `Data "${entity.name}" berhasil diambil otomatis dari layanan lisensi Edutren.`;
 	} catch (err) {
 		licenseIsDev = false;
@@ -413,12 +414,12 @@ async function handleSeedDummy() {
 	try {
 		const summary = await session.client.seedDummyData();
 		await session.hydrate();
-		notice = `Data dummy diterapkan: ${summary.modules_enabled} modul aktif, ${summary.number_formats} format penomoran, ${summary.persons} profil, ${summary.employees} pegawai, ${summary.students} peserta didik, ${summary.academic_periods} periode akademik.`;
+		notice = sampleDataNotice(summary);
 	} catch (err) {
 		errorMessage =
 			err instanceof EdutrenApiError
 				? licenseErrorText(err.body.code, err.message)
-				: "Gagal mengisi data dummy.";
+				: "Gagal mengisi data contoh.";
 	} finally {
 		seedingDummy = false;
 	}
@@ -661,8 +662,8 @@ async function handleSubmit(event: SubmitEvent) {
 						class="mt-0.5 size-4 accent-teal-700"
 					/>
 					<span>
-						<span class="block font-medium text-slate-900">Gunakan data dummy contoh</span>
-						<span class="block text-xs text-slate-600">Aktifkan modul awal, format penomoran, profil contoh, pegawai, dan peserta didik.</span>
+						<span class="block font-medium text-slate-900">Gunakan data contoh</span>
+						<span class="block text-xs text-slate-600">Puluhan peserta didik, orang tua, dan pegawai, lengkap dengan kelas, jadwal, presensi, nilai, dan tagihan sesuai jenis lembaga.</span>
 					</span>
 				</label>
 				<label class="flex cursor-pointer items-start gap-2.5 rounded-md border p-2.5 {!useDummyData ? 'border-teal-700 bg-white' : 'border-slate-200 bg-white/80'}">
@@ -675,7 +676,7 @@ async function handleSubmit(event: SubmitEvent) {
 					/>
 					<span>
 						<span class="block font-medium text-slate-900">Mulai kosong</span>
-						<span class="block text-xs text-slate-600">Buat ruang kerja bersih tanpa data contoh. Data dummy dapat diisi nanti dari halaman ini.</span>
+						<span class="block text-xs text-slate-600">Buat ruang kerja bersih tanpa data contoh. Data contoh dapat diisi nanti dari halaman ini.</span>
 					</span>
 				</label>
 			</div>
@@ -834,7 +835,7 @@ async function handleSubmit(event: SubmitEvent) {
 			<Banner tone="warning" title="Lisensi mode pengembangan aktif">
 				<div class="flex flex-wrap items-center justify-between gap-3">
 					<p class="text-xs text-amber-900">
-						Anda dapat mengisi ruang kerja ini dengan data dummy contoh (modul awal, format penomoran, profil, pegawai, peserta didik, dan periode akademik). Aman dijalankan ulang tanpa duplikasi.
+						Isi ruang kerja ini dengan data contoh sesuai jenis lembaganya: orang, kelas atau program studi, jadwal, presensi, nilai, tagihan, dan kegiatan. Semua nama dan nomor karangan. Aman dijalankan ulang: yang sudah ada tidak digandakan atau diubah.
 					</p>
 					<Button
 						size="sm"
@@ -843,7 +844,7 @@ async function handleSubmit(event: SubmitEvent) {
 						loading={seedingDummy}
 						onclick={() => void handleSeedDummy()}
 					>
-						Isi data dummy contoh
+						Isi data contoh
 					</Button>
 				</div>
 			</Banner>

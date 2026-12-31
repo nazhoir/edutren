@@ -548,6 +548,88 @@ pub async fn store_private(
     Ok(saved)
 }
 
+/// Remove the file of a photo or identity document that no document refers to any more: its row,
+/// then its content. The caller has already checked permission. A missing file is fine.
+pub(crate) async fn remove_private(
+    state: &AppState,
+    auth: &AuthContext,
+    id: Uuid,
+) -> Result<(), AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let removed: Option<(String, String, Option<String>)> = sqlx::query_as(
+        "DELETE FROM core_private_files f
+          WHERE id = $1 AND scope_type = $2 AND scope_id = $3 AND purpose = 'PERSON_DOCUMENT'
+            AND NOT EXISTS (SELECT 1 FROM core_person_documents d
+                             WHERE d.scope_type = f.scope_type AND d.scope_id = f.scope_id
+                               AND d.file_key = 'file:' || f.id::text)
+         RETURNING storage_key, storage_backend, external_key",
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some((storage_key, backend, external_key)) = removed else {
+        return Ok(());
+    };
+    AuditRecorder::record(
+        &mut tx,
+        AuditEntry {
+            actor_user_id: Some(auth.user_id),
+            foundation_id: auth.foundation_id,
+            institution_id: auth.institution_id,
+            entity_table: "core_private_files",
+            entity_id: id,
+            action: "PRIVATE_FILE_REMOVED",
+            before_state: None,
+            after_state: None,
+            ip_address: auth.client_ip.as_deref(),
+        },
+    )
+    .await?;
+    tx.commit().await?;
+    discard_content(
+        state,
+        id,
+        &storage_key,
+        &backend,
+        external_key.as_deref(),
+        (scope_type.as_str(), scope_id),
+    )
+    .await;
+    Ok(())
+}
+
+/// Delete the stored content of a file whose row is gone.
+pub(crate) async fn discard_content(
+    state: &AppState,
+    id: Uuid,
+    storage_key: &str,
+    backend: &str,
+    external_key: Option<&str>,
+    (scope_type, scope_id): (&str, Uuid),
+) {
+    let gone = if backend == "local" {
+        tokio::fs::remove_file(storage_path(state, storage_key))
+            .await
+            .map_err(|error| error.to_string())
+    } else {
+        crate::storage_bridge::delete_object(
+            state,
+            backend,
+            external_key.unwrap_or_default(),
+            Some(scope_type),
+            Some(scope_id),
+        )
+        .await
+        .map_err(|error| error.to_string())
+    };
+    if let Err(error) = gone {
+        tracing::warn!(%error, file_id = %id, "content of a removed private file is still stored");
+    }
+}
+
 async fn issue_link(
     State(state): State<AppState>,
     auth: AuthContext,

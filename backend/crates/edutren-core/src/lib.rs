@@ -45,6 +45,7 @@ pub mod oversight;
 pub mod partner_api;
 pub mod people;
 pub mod permissions;
+pub mod photos;
 pub mod portal_self;
 pub mod ports;
 pub mod print_profile;

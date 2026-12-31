@@ -1,4 +1,5 @@
 //! ACT-07: personal files per person (Photo, KTP, KK, birth certificate, diploma).
+//! Profile photos also have their own routes in `photos.rs`.
 
 use axum::{
     Json, Router,
@@ -6,7 +7,7 @@ use axum::{
     routing::{delete, get, patch},
 };
 use chrono::{DateTime, Utc};
-use edutren_shared::{ApiResponse, AppError};
+use edutren_shared::{ApiResponse, AppError, AuditEntry, AuditRecorder};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::Row;
@@ -63,6 +64,72 @@ pub fn router() -> Router<AppState> {
             patch(verify_document),
         )
         .route("/{person_id}/documents/{doc_id}", delete(delete_document))
+}
+
+/// The person is on record in this workspace, or has an account in it.
+pub(crate) async fn ensure_known_person(
+    state: &AppState,
+    auth: &AuthContext,
+    person_id: Uuid,
+) -> Result<(), AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    // Asks the roles, not `core_persons`: row security hides a person whose record another
+    // institution created, although they also study or work here.
+    let known: bool = sqlx::query_scalar(
+        "SELECT NOT EXISTS (SELECT 1 FROM core_persons
+                             WHERE id = $1 AND deleted_at IS NOT NULL)
+            AND (EXISTS (SELECT 1 FROM core_person_roles
+                          WHERE person_id = $1 AND scope_type = $2 AND scope_id = $3)
+              OR EXISTS (SELECT 1 FROM core_guardianships g
+                         JOIN core_person_roles r ON r.person_id = g.student_person_id
+                         WHERE g.guardian_person_id = $1 AND r.role = 'STUDENT'
+                           AND r.scope_type = $2 AND r.scope_id = $3)
+              OR EXISTS (SELECT 1 FROM core_users u
+                         JOIN core_context_memberships m ON m.user_id = u.id AND m.is_active
+                         WHERE u.person_id = $1
+                           AND $3 = CASE $2 WHEN 'INSTITUTION' THEN m.institution_id
+                                            ELSE m.foundation_id END))",
+    )
+    .bind(person_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_one(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    if known {
+        Ok(())
+    } else {
+        Err(AppError::not_found(
+            "PERSON_NOT_FOUND",
+            "Orang ini tidak tercatat di ruang kerja aktif.",
+        ))
+    }
+}
+
+async fn record_audit(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    auth: &AuthContext,
+    id: Uuid,
+    action: &str,
+    detail: Value,
+) -> Result<(), AppError> {
+    AuditRecorder::record(
+        tx,
+        AuditEntry {
+            actor_user_id: Some(auth.user_id),
+            foundation_id: auth.foundation_id,
+            institution_id: auth.institution_id,
+            entity_table: "core_person_documents",
+            entity_id: id,
+            action,
+            before_state: None,
+            after_state: Some(detail),
+            ip_address: auth.client_ip.as_deref(),
+        },
+    )
+    .await?;
+    Ok(())
 }
 
 async fn list_documents(
@@ -148,6 +215,7 @@ async fn upsert_document(
         ));
     }
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    ensure_known_person(&state, &auth, person_id).await?;
     let id = Uuid::now_v7();
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     // F1.06: identity documents (KTP, KK, birth certificate, diploma) must be stored as private
@@ -180,11 +248,22 @@ async fn upsert_document(
         }
         None => {}
     }
+    let before: Option<String> = sqlx::query_scalar(
+        "SELECT file_key FROM core_person_documents
+         WHERE scope_type = $1 AND scope_id = $2 AND person_id = $3 AND kind = $4
+         FOR UPDATE",
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(person_id)
+    .bind(&kind)
+    .fetch_optional(&mut *tx)
+    .await?;
     let r = sqlx::query(
         "INSERT INTO core_person_documents
             (id, scope_type, scope_id, person_id, kind, file_key, file_name, mime_type, size_bytes, status)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'PENDING')
-         ON CONFLICT (person_id, kind) DO UPDATE SET
+         ON CONFLICT (scope_type, scope_id, person_id, kind) DO UPDATE SET
             file_key = EXCLUDED.file_key,
             file_name = EXCLUDED.file_name,
             mime_type = EXCLUDED.mime_type,
@@ -208,7 +287,18 @@ async fn upsert_document(
     .bind(req.size_bytes)
     .fetch_one(&mut *tx)
     .await?;
+    record_audit(
+        &mut tx,
+        &auth,
+        r.get("id"),
+        "PERSON_DOCUMENT_SAVED",
+        serde_json::json!({ "person_id": person_id, "kind": kind }),
+    )
+    .await?;
     tx.commit().await?;
+    if let Some(old) = before.as_deref().and_then(crate::files::parse_file_ref) {
+        crate::files::remove_private(&state, &auth, old).await?;
+    }
 
     Ok(Json(ApiResponse::new(PersonDocumentDto {
         id: r.get("id"),
@@ -263,6 +353,14 @@ async fn verify_document(
     .fetch_optional(&mut *tx)
     .await?
     .ok_or_else(|| AppError::not_found("NOT_FOUND", "Berkas pribadi tidak ditemukan."))?;
+    record_audit(
+        &mut tx,
+        &auth,
+        doc_id,
+        "PERSON_DOCUMENT_REVIEWED",
+        serde_json::json!({ "person_id": person_id, "status": status }),
+    )
+    .await?;
     tx.commit().await?;
 
     Ok(Json(ApiResponse::new(PersonDocumentDto {
@@ -296,16 +394,34 @@ async fn delete_document(
     )?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
-    sqlx::query(
+    let removed: Option<String> = sqlx::query_scalar(
         "DELETE FROM core_person_documents
-         WHERE id = $1 AND person_id = $2 AND scope_type = $3 AND scope_id = $4",
+         WHERE id = $1 AND person_id = $2 AND scope_type = $3 AND scope_id = $4
+         RETURNING file_key",
     )
     .bind(doc_id)
     .bind(person_id)
     .bind(scope_type.as_str())
     .bind(scope_id)
-    .execute(&mut *tx)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(file_key) = removed else {
+        return Err(AppError::not_found(
+            "NOT_FOUND",
+            "Berkas pribadi tidak ditemukan.",
+        ));
+    };
+    record_audit(
+        &mut tx,
+        &auth,
+        doc_id,
+        "PERSON_DOCUMENT_REMOVED",
+        serde_json::json!({ "person_id": person_id }),
+    )
     .await?;
     tx.commit().await?;
+    if let Some(old) = crate::files::parse_file_ref(&file_key) {
+        crate::files::remove_private(&state, &auth, old).await?;
+    }
     Ok(Json(ApiResponse::new(serde_json::json!({ "ok": true }))))
 }

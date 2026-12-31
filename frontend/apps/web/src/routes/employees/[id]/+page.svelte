@@ -7,6 +7,7 @@
 import { onMount } from "svelte";
 import { session } from "#lib";
 import { page } from "$app/state";
+import ProfilePhoto from "../../../lib/app/people/ProfilePhoto.svelte";
 import FunctionalRoleSelect from "../../../lib/app/data/FunctionalRoleSelect.svelte";
 import EducationPanel from "../../../lib/modules/hr/panels/EducationPanel.svelte";
 import {
@@ -35,6 +36,7 @@ import {
 
 type Employee = {
 	id: string;
+	person_id: string | null;
 	scope_type: string;
 	scope_id: string;
 	nik: string;
@@ -951,6 +953,11 @@ const issuedAssignments = $derived(
 				Pegawai ini dikelola lembaganya. Yayasan hanya dapat melihat datanya.
 			</Banner>
 		</div>
+	{/if}
+	{#if employee.person_id}
+		<section class="mb-5 rounded-xl border border-slate-200 bg-white p-4" aria-label="Foto profil">
+			<ProfilePhoto personId={employee.person_id} name={employee.full_name} editable={canWrite} />
+		</section>
 	{/if}
 	<section class="mb-5 grid grid-cols-2 gap-3 rounded-xl border border-slate-200 bg-white p-4 lg:grid-cols-4">
 		<div>

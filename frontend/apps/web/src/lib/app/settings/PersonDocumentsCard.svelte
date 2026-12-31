@@ -1,9 +1,11 @@
 <script lang="ts">
-// Personal Files card per person (NIK): Photo, KTP, Family Card, Birth Certificate, Diploma.
-// Connected directly to `/api/v1/persons/{personId}/documents`.
+// Personal files card per person (NIK): KTP, Family Card, Birth Certificate, Diploma.
+// The profile photo is changed at the
+// avatar (`people/ProfilePhoto.svelte`); here it is only reviewed.
 import { onMount } from "svelte";
 import { session } from "#lib";
 import { dateId } from "../../shared/core/format";
+import { photoOf, reloadPhoto } from "../people/photos.svelte";
 import { Banner, Button, Dialog, Icon, StatusBadge } from "../../shared/ui/index";
 
 export interface PersonDocumentDto {
@@ -24,17 +26,16 @@ export interface PersonDocumentDto {
 interface Props {
 	personId: string;
 	canVerify?: boolean;
-	onPhotoChange?: (dataUrl: string | null) => void;
 }
 
-const { personId, canVerify = false, onPhotoChange }: Props = $props();
+const { personId, canVerify = false }: Props = $props();
 
 const SLOTS: { kind: string; label: string; hint: string; accept: string }[] = [
 	{
 		kind: "PHOTO",
-		label: "Foto pengguna",
-		hint: "JPG/PNG maks. 1 MB · menjadi foto profil",
-		accept: "image/*",
+		label: "Foto profil",
+		hint: "",
+		accept: "",
 	},
 	{
 		kind: "KTP",
@@ -62,6 +63,7 @@ const SLOTS: { kind: string; label: string; hint: string; accept: string }[] = [
 	},
 ];
 
+const photo = $derived(photoOf(personId));
 let docs = $state<PersonDocumentDto[]>([]);
 let loading = $state(true);
 let busyKind = $state<string | null>(null);
@@ -70,6 +72,11 @@ let notice = $state<string | null>(null);
 let previewDoc = $state<PersonDocumentDto | null>(null);
 let rejectDoc = $state<PersonDocumentDto | null>(null);
 let rejectNote = $state("");
+
+/** The photo is only listed once there is one to review. */
+const slots = $derived(
+	SLOTS.filter((slot) => slot.kind !== "PHOTO" || docs.some((doc) => doc.kind === "PHOTO")),
+);
 
 function docOf(kind: string): PersonDocumentDto | undefined {
 	const found = docs.find((d) => d.kind === kind);
@@ -88,10 +95,6 @@ async function load() {
 	error = null;
 	try {
 		docs = await session.client.personDocuments(personId);
-		const photo = docs.find((d) => d.kind === "PHOTO");
-		onPhotoChange?.(
-			photo?.file_key.startsWith("data:image/") ? photo.file_key : null,
-		);
 	} catch (e) {
 		error = e instanceof Error ? e.message : "Gagal memuat berkas pribadi.";
 	} finally {
@@ -124,9 +127,8 @@ async function handleFileSelect(kind: string, event: Event) {
 	const file = input.files?.[0];
 	input.value = "";
 	if (!file) return;
-	const maxBytes = kind === "PHOTO" ? 1_000_000 : 1_500_000;
-	if (file.size > maxBytes) {
-		error = kind === "PHOTO" ? "Ukuran foto melebihi batas 1 MB." : "Ukuran berkas melebihi batas 1,5 MB.";
+	if (file.size > 1_500_000) {
+		error = "Ukuran berkas melebihi batas 1,5 MB.";
 		return;
 	}
 	busyKind = kind;
@@ -135,21 +137,16 @@ async function handleFileSelect(kind: string, event: Event) {
 	try {
 		const dataUrl = await readDataUrl(file);
 		const mimeType = file.type || "application/octet-stream";
-		// F1.06: identity documents are stored as private files; only profile
-		// photos are still stored as data URLs.
-		let fileKey = dataUrl;
-		if (kind !== "PHOTO") {
-			const stored = await session.client.uploadPrivateFile({
-				purpose: "PERSON_DOCUMENT",
-				file_name: file.name,
-				mime_type: mimeType,
-				content_base64: dataUrl,
-			});
-			fileKey = `file:${stored.id}`;
-		}
+		// F1.06: identity documents are stored as private files.
+		const stored = await session.client.uploadPrivateFile({
+			purpose: "PERSON_DOCUMENT",
+			file_name: file.name,
+			mime_type: mimeType,
+			content_base64: dataUrl,
+		});
 		await session.client.uploadPersonDocument(personId, {
 			kind,
-			file_key: fileKey,
+			file_key: `file:${stored.id}`,
 			file_name: file.name,
 			mime_type: mimeType,
 			size_bytes: file.size,
@@ -176,6 +173,7 @@ async function verify(
 			status,
 			note: note?.trim() || null,
 		});
+		if (doc.kind === "PHOTO") reloadPhoto(personId);
 		notice = status === "VERIFIED" ? "Berkas diverifikasi." : "Berkas ditolak.";
 		rejectDoc = null;
 		rejectNote = "";
@@ -193,6 +191,7 @@ async function remove(doc: PersonDocumentDto) {
 	notice = null;
 	try {
 		await session.client.deletePersonDocument(personId, doc.id);
+		if (doc.kind === "PHOTO") reloadPhoto(personId);
 		notice = "Berkas dihapus.";
 		await load();
 	} catch (e) {
@@ -202,7 +201,9 @@ async function remove(doc: PersonDocumentDto) {
 	}
 }
 
+// Also when the photo was changed at the avatar of the same page.
 $effect(() => {
+	void photo;
 	if (personId) void load();
 });
 </script>
@@ -214,7 +215,7 @@ $effect(() => {
 			<p class="text-xs text-slate-500">Satu berkas per jenis untuk satu orang di seluruh lembaga.</p>
 		</div>
 		<span class="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">
-			{docs.length} / {SLOTS.length} terunggah
+			{docs.length} / {slots.length} terunggah
 		</span>
 	</div>
 
@@ -229,13 +230,13 @@ $effect(() => {
 		<p class="mt-4 text-sm text-slate-500">Memuat berkas pribadi…</p>
 	{:else}
 		<ul class="mt-3 divide-y divide-slate-100">
-			{#each SLOTS as slot (slot.kind)}
+			{#each slots as slot (slot.kind)}
 				{@const doc = docOf(slot.kind)}
 				{@const inputId = `doc-upload-${personId}-${slot.kind}`}
 				<li class="flex flex-wrap items-center justify-between gap-3 py-3">
 					<div class="flex min-w-0 items-center gap-3">
-						{#if slot.kind === "PHOTO" && doc?.file_key.startsWith("data:image/")}
-							<img src={doc.file_key} alt="Foto pengguna" width="40" height="40" class="size-10 rounded-full border border-slate-200 object-cover" />
+						{#if slot.kind === "PHOTO" && photo}
+							<img src={photo} alt="Foto profil" width="40" height="40" class="size-10 rounded-full border border-slate-200 object-cover" />
 						{:else}
 							<span class="grid size-10 shrink-0 place-items-center rounded-lg {doc ? 'bg-teal-50 text-teal-800' : 'bg-slate-100 text-slate-500'}">
 								<Icon name={slot.kind === "PHOTO" ? "camera" : "file-text"} size={18} />
@@ -271,14 +272,16 @@ $effect(() => {
 							{/if}
 							<Button size="sm" variant="ghost" icon="trash" label="Hapus {slot.label}" loading={busyKind === slot.kind} onclick={() => void remove(doc)} />
 						{/if}
-						<input id={inputId} type="file" accept={slot.accept} class="sr-only" onchange={(e) => void handleFileSelect(slot.kind, e)} />
-						<label
-							for={inputId}
-							class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 text-xs font-medium text-slate-800 hover:bg-slate-50"
-						>
-							<Icon name="upload" size={14} />
-							{busyKind === slot.kind ? "Mengunggah…" : doc ? "Ganti" : "Unggah"}
-						</label>
+						{#if slot.kind !== "PHOTO"}
+							<input id={inputId} type="file" accept={slot.accept} class="sr-only" onchange={(e) => void handleFileSelect(slot.kind, e)} />
+							<label
+								for={inputId}
+								class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 text-xs font-medium text-slate-800 hover:bg-slate-50"
+							>
+								<Icon name="upload" size={14} />
+								{busyKind === slot.kind ? "Mengunggah…" : doc ? "Ganti" : "Unggah"}
+							</label>
+						{/if}
 					</div>
 				</li>
 			{/each}
@@ -288,7 +291,9 @@ $effect(() => {
 
 <Dialog open={!!previewDoc} title={previewDoc?.file_name ?? "Pratinjau berkas"} onClose={() => (previewDoc = null)}>
 	{#if previewDoc}
-		{#if previewDoc.file_key.startsWith("data:image/")}
+		{#if previewDoc.kind === "PHOTO" && photo}
+			<img src={photo} alt="Foto profil" width="480" height="480" class="mx-auto max-h-96 rounded-lg border border-slate-200 object-contain" />
+		{:else if previewDoc.file_key.startsWith("data:image/")}
 			<img src={previewDoc.file_key} alt={previewDoc.file_name} width="480" height="360" class="mx-auto max-h-96 rounded-lg border border-slate-200 object-contain" />
 		{:else}
 			<div class="rounded-lg bg-slate-50 p-4 text-sm text-slate-700">

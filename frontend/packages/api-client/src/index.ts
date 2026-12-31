@@ -595,6 +595,31 @@ export class EdutrenClient {
 		);
 	}
 
+	/** Profile photos by person id; people without one are left out. */
+	personPhotos(personIds: string[]) {
+		return this.request<Record<string, string>>(
+			`/persons/photos?ids=${personIds.map(encodeURIComponent).join(",")}`,
+		);
+	}
+
+	/** Your own photo, or that of someone you manage. */
+	savePersonPhoto(
+		personId: string,
+		payload: { mime_type: string; content_base64: string },
+	) {
+		return this.request<{ person_id: string; url: string }>(
+			`/persons/${encodeURIComponent(personId)}/photo`,
+			{ method: "PUT", body: JSON.stringify(payload) },
+		);
+	}
+
+	removePersonPhoto(personId: string) {
+		return this.request<{ removed: boolean }>(
+			`/persons/${encodeURIComponent(personId)}/photo`,
+			{ method: "DELETE" },
+		);
+	}
+
 	uploadPersonDocument(
 		personId: string,
 		payload: {

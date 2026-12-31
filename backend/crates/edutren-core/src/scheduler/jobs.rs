@@ -366,7 +366,8 @@ impl RetentionReport {
 ///   login counts older than 30 days are deleted.
 /// - Deleted personal data (`deleted_at`) older than
 ///   `deleted_person_retention_days` is anonymized: identity and contact are cleared,
-///   the row stays so history references (grades, transactions) are not broken.
+///   the row stays so history references (grades, transactions) are not broken. Their photos
+///   and identity documents are deleted.
 pub async fn data_retention(
     state: &AppState,
     now: DateTime<Utc>,
@@ -435,7 +436,40 @@ pub async fn data_retention(
     .execute(&mut *tx)
     .await?
     .rows_affected();
+    // Their photos and identity documents go too, content included.
+    let files: Vec<(
+        uuid::Uuid,
+        String,
+        String,
+        Option<String>,
+        String,
+        uuid::Uuid,
+    )> = sqlx::query_as(
+        "WITH gone AS (
+             DELETE FROM core_person_documents d USING core_persons p
+              WHERE p.id = d.person_id AND p.deleted_at IS NOT NULL AND p.full_name = $1
+             RETURNING d.file_key, d.scope_type, d.scope_id)
+         DELETE FROM core_private_files f USING gone
+          WHERE gone.file_key = 'file:' || f.id::text
+            AND f.scope_type = gone.scope_type AND f.scope_id = gone.scope_id
+         RETURNING f.id, f.storage_key, f.storage_backend, f.external_key,
+                   f.scope_type::text, f.scope_id",
+    )
+    .bind(ANONYMIZED_NAME)
+    .fetch_all(&mut *tx)
+    .await?;
     tx.commit().await?;
+    for (id, storage_key, backend, external_key, scope_type, scope_id) in &files {
+        crate::files::discard_content(
+            state,
+            *id,
+            storage_key,
+            backend,
+            external_key.as_deref(),
+            (scope_type, *scope_id),
+        )
+        .await;
+    }
     Ok(RetentionReport {
         audit_logs,
         refresh_tokens,

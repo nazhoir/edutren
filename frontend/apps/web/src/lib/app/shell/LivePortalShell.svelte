@@ -8,7 +8,8 @@ import ThemeToggle from "../../shared/ui/ThemeToggle.svelte";
 
 import type { Snippet } from "svelte";
 import { page } from "$app/state";
-import { Avatar, Icon } from "../../shared/ui/index";
+import { Icon } from "../../shared/ui/index";
+import OwnAvatar from "../people/OwnAvatar.svelte";
 
 interface Item {
 	label: string;
@@ -65,7 +66,7 @@ $effect(() => {
 			<div class="min-w-0 flex-1">{#if topExtra}{@render topExtra()}{/if}</div>
 			<ThemeToggle />
 			<a href={notificationsHref} class="relative grid size-10 place-items-center rounded-md hover:bg-slate-100" aria-label="Notifikasi{notificationCount ? ` (${notificationCount} baru)` : ''}"><Icon name="bell" />{#if notificationCount}<span class="absolute top-1.5 right-1.5 grid min-w-4 place-items-center rounded-full bg-rose-600 px-1 text-[10px] font-semibold text-white">{notificationCount}</span>{/if}</a>
-			<a href={profileHref} class="flex items-center gap-2 rounded-md p-1 hover:bg-slate-100" aria-label="Profil {user.name}"><Avatar name={user.name} size="sm" /><span class="hidden text-left lg:block"><span class="block text-sm font-medium">{user.name}</span><span class="block text-xs text-slate-500">{user.sub}</span></span></a>
+			<a href={profileHref} class="flex items-center gap-2 rounded-md p-1 hover:bg-slate-100" aria-label="Profil {user.name}"><OwnAvatar name={user.name} /><span class="hidden text-left lg:block"><span class="block text-sm font-medium">{user.name}</span><span class="block text-xs text-slate-500">{user.sub}</span></span></a>
 		</div>
 		<nav class="mx-auto hidden max-w-6xl gap-1 overflow-x-auto px-4 pb-2 sm:px-6 md:flex lg:flex-wrap" aria-label="Navigasi {areaLabel}">
 			{#each [...primary, ...more] as item (item.href)}

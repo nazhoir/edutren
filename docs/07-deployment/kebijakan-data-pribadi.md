@@ -65,8 +65,10 @@ Aturan bersama (`edutren-shared/src/pii.rs`):
   (`FILE_LINK_EXPIRED`, `FILE_LINK_INVALID`). Respons unduhan memakai `Cache-Control: no-store` dan
   `Content-Disposition: attachment`.
 - Unggahan (`PRIVATE_FILE_UPLOADED`) dan setiap penerbitan tautan (`PRIVATE_FILE_LINK_ISSUED`) tercatat di audit.
-- Dokumen identitas orang (`/persons/{id}/documents`) wajib merujuk berkas privat (`file:<uuid>`). Hanya foto profil
-  yang boleh disimpan sebagai data URL.
+- Dokumen identitas orang (`/persons/{id}/documents`) wajib merujuk berkas privat (`file:<uuid>`). Foto profil
+  (`PUT`/`DELETE /persons/{id}/photo`) juga berkas privat; data URL lama tetap ditampilkan sampai fotonya diganti.
+  Setiap ruang kerja menyimpan salinannya sendiri, dan foto atau dokumen yang diganti atau dihapus ikut hilang dari
+  penyimpanan.
 - Kolom kunci berkas modul (`receipt_key` klaim pengeluaran, `diploma_key`/`sd_diploma_key` pelamar) divalidasi
   `files::ensure_private_ref`: rujukan `file:<uuid>` wajib milik ruang kerja dan tujuan yang sama, isi mentah `data:`
   ditolak. Kunci teks lama (nomor/nama nota) masih diterima karena tidak memuat isi berkas.
@@ -86,7 +88,7 @@ setiap hari pukul 02.30:
 | Data | Aturan | Bawaan |
 |---|---|---|
 | Log audit | dihapus setelah `audit_retention_days` (365–3650 hari) | 1825 hari (5 tahun) |
-| Data orang yang dihapus (`core_persons.deleted_at`) | dianonimkan setelah `deleted_person_retention_days` (7–3650 hari): NIK diganti penanda acak, nama `(data dihapus)`, kontak/alamat/orang tua/foto dikosongkan, tanggal lahir `1900-01-01`. Baris tetap ada agar riwayat nilai dan transaksi tidak rusak | 30 hari |
+| Data orang yang dihapus (`core_persons.deleted_at`) | dianonimkan setelah `deleted_person_retention_days` (7–3650 hari): NIK diganti penanda acak, nama `(data dihapus)`, kontak/alamat/orang tua/foto dikosongkan, tanggal lahir `1900-01-01`, foto profil dan dokumen identitasnya dihapus beserta berkasnya. Baris tetap ada agar riwayat nilai dan transaksi tidak rusak | 30 hari |
 | Refresh token kedaluwarsa/dicabut, token aktivasi terpakai/kedaluwarsa, hitungan gagal login | dihapus setelah 30 hari | tetap |
 
 Log audit tetap append-only (NFR-INT-04): trigger menolak `UPDATE` dan `DELETE`, kecuali `DELETE` oleh job retensi

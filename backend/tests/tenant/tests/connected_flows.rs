@@ -630,36 +630,258 @@ async fn a_phone_that_changes_hands_only_gets_the_new_owners_messages() {
     assert!(world.one(&owner).await.is_none());
 }
 
+async fn seed(
+    world: &World,
+    kind: edutren_core::registry::ScopeType,
+    id: Uuid,
+    category: Option<&str>,
+) -> edutren_core::dev_seed::DevSeedSummary {
+    edutren_core::dev_seed::seed_workspace(&world.state, kind, id, category, world.users[0])
+        .await
+        .unwrap_or_else(|error| panic!("{category:?}: {error}"))
+}
+
+/// Rows of a workspace that contradict each other, as `count:what` lines.
+async fn contradictions(world: &World, id: Uuid) -> String {
+    world
+        .one(&format!(
+            r#"SELECT string_agg(n || ':' || what, ', ') FROM (
+                SELECT 'wali kelas ganda jam' AS what, count(*) AS n
+                FROM m_academic.edu_schedules a JOIN m_academic.edu_schedules b
+                  ON a.id < b.id AND a.scope_id = b.scope_id AND a.day_of_week = b.day_of_week
+                 AND (a.employee_id = b.employee_id OR a.study_group_id = b.study_group_id)
+                 AND a.starts_minute < b.ends_minute AND b.starts_minute < a.ends_minute
+                WHERE a.scope_id = '{id}'
+                UNION ALL
+                SELECT 'kelas kuliah bentrok', count(*)
+                FROM m_academic.pt_class_offerings a JOIN m_academic.pt_class_offerings b
+                  ON a.id < b.id AND a.scope_id = b.scope_id AND a.period_id = b.period_id AND a.day_of_week = b.day_of_week
+                 AND (a.lecturer_employee_id = b.lecturer_employee_id OR a.room = b.room)
+                 AND a.starts_minute < b.ends_minute AND b.starts_minute < a.ends_minute
+                WHERE a.scope_id = '{id}'
+                UNION ALL
+                SELECT 'siswa tanpa kelas atau prodi', count(*) FROM m_students.mod_students
+                WHERE scope_id = '{id}' AND study_group_id IS NULL AND study_program_id IS NULL
+                UNION ALL
+                SELECT 'siswa tanpa NIS', count(*) FROM m_students.mod_students
+                WHERE scope_id = '{id}' AND nis IS NULL
+                UNION ALL
+                SELECT 'siswa tanpa wali utama', count(*) FROM m_students.mod_students s
+                WHERE s.scope_id = '{id}' AND NOT EXISTS (
+                    SELECT 1 FROM core_guardianships g
+                    WHERE g.student_person_id = s.person_id AND g.is_primary)
+                UNION ALL
+                SELECT 'bayar tidak cocok', count(*) FROM m_invoicing.mod_invoices i
+                WHERE i.scope_id = '{id}' AND i.paid_minor <> COALESCE((
+                    SELECT sum(p.amount_minor) FROM m_invoicing.mod_invoice_payments p
+                    WHERE p.invoice_id = i.id), 0)
+                UNION ALL
+                SELECT 'saldo tidak cocok', count(*) FROM m_wallet.mod_wallets w
+                WHERE w.scope_id IN (SELECT '{id}' UNION SELECT foundation_id FROM core_institutions
+                                     WHERE id = '{id}')
+                  AND (w.balance_minor < 0 OR w.balance_minor <> (
+                    SELECT sum(CASE t.tx_type WHEN 'TOPUP' THEN t.amount_minor
+                                              ELSE -t.amount_minor END)
+                    FROM m_wallet.mod_wallet_transactions t WHERE t.wallet_id = w.id))
+                UNION ALL
+                SELECT 'dompet di luar Yayasannya', count(*) FROM m_wallet.mod_wallets w
+                JOIN core_institutions i ON i.id = w.scope_id
+                WHERE i.id = '{id}' AND i.foundation_id IS NOT NULL
+                UNION ALL
+                SELECT 'asrama salah gender', count(*)
+                FROM m_boarding.edu_dorm_placements p
+                JOIN m_boarding.edu_dormitories d ON d.id = p.dormitory_id
+                JOIN m_students.mod_students s ON s.id = p.student_id
+                WHERE p.scope_id = '{id}'
+                  AND (d.gender = 'PUTRA') <> (s.gender = 'L')
+                UNION ALL
+                SELECT 'pinjaman tidak cocok', count(*) FROM m_library.lib_book_copies c
+                WHERE c.scope_id = '{id}' AND (c.status = 'LOANED') <> EXISTS (
+                    SELECT 1 FROM m_library.lib_circulations l
+                    WHERE l.copy_id = c.id AND l.returned_on IS NULL)
+            ) checks WHERE n > 0"#
+        ))
+        .await
+        .unwrap_or_default()
+}
+
 #[tokio::test]
 async fn sample_data_fits_every_kind_of_institution() {
     let Some(world) = World::new().await else {
         return;
     };
-    for category in ["FORMAL", "PESANTREN", "DINIYAH", "NON_FORMAL", "HIGHER_ED"] {
+    let institution = edutren_core::registry::ScopeType::Institution;
+    // Category, kind, classes, and a table that this kind of institution must have rows in.
+    let kinds = [
+        ("FORMAL", "PAUD", 5, "m_attendance.mod_attendance"),
+        ("FORMAL", "TK", 4, "m_academic.edu_calendar_events"),
+        ("FORMAL", "SD", 6, "m_academic.grd_scores"),
+        (
+            "FORMAL",
+            "MI",
+            6,
+            "m_student_affairs.saf_extracurricular_members",
+        ),
+        ("FORMAL", "SMP", 6, "m_counseling.bk_cases"),
+        ("FORMAL", "MTS", 6, "m_discipline.saf_discipline_points"),
+        ("FORMAL", "SMA", 6, "m_library.lib_circulations"),
+        ("FORMAL", "MA", 6, "m_students.ppdb_applications"),
+        ("FORMAL", "SMK", 6, "m_academic.edu_specializations"),
+        (
+            "PESANTREN",
+            "PONDOK_SALAF",
+            6,
+            "m_boarding.edu_tahfidz_logs",
+        ),
+        ("PESANTREN", "PONDOK_MODERN", 6, "m_wallet.mod_wallets"),
+        ("PESANTREN", "DINIYAH", 6, "m_academic.grd_components"),
+        ("NON_FORMAL", "LKP_KURSUS", 3, "m_courses.crs_certificates"),
+        ("NON_FORMAL", "PKBM", 3, "m_courses.crs_assessments"),
+        (
+            "NON_FORMAL",
+            "BIMBEL",
+            3,
+            "m_courses.crs_session_attendance",
+        ),
+        ("HIGHER_ED", "UNIVERSITAS", 0, "m_academic.pt_grades"),
+        ("HIGHER_ED", "POLITEKNIK", 0, "m_academic.pt_krs_items"),
+        ("HIGHER_ED", "AKADEMI", 0, "m_academic.pt_student_semesters"),
+        ("HIGHER_ED", "MAHAD_ALY", 0, "m_academic.pt_class_offerings"),
+    ];
+    for (category, sub_type, classes, table) in kinds {
         let id = Uuid::now_v7();
         world
             .run(&format!(
-                "INSERT INTO core_institutions (id, governance_mode, category, code, name)
-                 VALUES ('{id}', 'STANDALONE', '{category}', 'D{}', 'Demo {category}')",
+                "INSERT INTO core_institutions (id, governance_mode, category, sub_type, code, name)
+                 VALUES ('{id}', 'STANDALONE', '{category}', '{sub_type}', 'D{}', 'Demo {sub_type}')",
                 &id.simple().to_string()[20..]
             ))
             .await;
-        let summary = edutren_core::dev_seed::seed_workspace(
-            &world.state,
-            edutren_core::registry::ScopeType::Institution,
-            id,
-            Some(category),
-            world.users[0],
-        )
-        .await
-        .unwrap_or_else(|error| panic!("{category}: {error}"));
-        assert!(summary.modules_enabled >= 5, "{category}: {summary:?}");
-        assert_eq!(summary.students, 3, "{category}");
-        let bills = world
+        let first = seed(&world, institution, id, Some(category)).await;
+        assert_eq!(first.skipped, Vec::<&str>::new(), "{sub_type}: {first:?}");
+        assert_eq!(first.students, 36, "{sub_type}: {first:?}");
+        assert_eq!(first.classes, classes, "{sub_type}: {first:?}");
+        assert!(first.employees >= 8, "{sub_type}: {first:?}");
+        assert!(
+            first.guardians >= 60 && first.invoices >= 72,
+            "{sub_type}: {first:?}"
+        );
+        let rows = world
             .one(&format!(
-                "SELECT count(*)::text FROM m_invoicing.mod_invoices WHERE scope_id = '{id}'"
+                "SELECT count(*)::text FROM {table} WHERE scope_id = '{id}'"
             ))
             .await;
-        assert_eq!(bills.as_deref(), Some("3"), "{category}");
+        assert_ne!(rows.as_deref(), Some("0"), "{sub_type}: {table}");
+        assert_eq!(contradictions(&world, id).await, "", "{sub_type}");
+
+        // A second run finds everything in place.
+        let again = seed(&world, institution, id, Some(category)).await;
+        let expected = edutren_core::dev_seed::DevSeedSummary {
+            modules_enabled: first.modules_enabled,
+            ..Default::default()
+        };
+        assert_eq!(again, expected, "{sub_type}");
+    }
+}
+
+/// The start and end of a semester, holidays, and the even semester each make other rows.
+#[tokio::test]
+async fn sample_data_can_be_made_on_any_day_of_the_year() {
+    let Some(world) = World::new().await else {
+        return;
+    };
+    for day in [
+        "2026-07-01",
+        "2026-08-17",
+        "2027-01-02",
+        "2027-02-28",
+        "2027-06-29",
+    ] {
+        for (category, sub_type) in [
+            ("FORMAL", "SD"),
+            ("PESANTREN", "PONDOK_SALAF"),
+            ("NON_FORMAL", "LKP_KURSUS"),
+            ("HIGHER_ED", "UNIVERSITAS"),
+        ] {
+            let id = Uuid::now_v7();
+            world
+                .run(&format!(
+                    "INSERT INTO core_institutions
+                         (id, governance_mode, category, sub_type, code, name)
+                     VALUES ('{id}', 'STANDALONE', '{category}', '{sub_type}', 'D{}', 'Demo')",
+                    &id.simple().to_string()[20..]
+                ))
+                .await;
+            let summary = edutren_core::dev_seed::seed_workspace_on(
+                &world.state,
+                edutren_core::registry::ScopeType::Institution,
+                id,
+                Some(category),
+                world.users[0],
+                day.parse().unwrap(),
+            )
+            .await
+            .unwrap_or_else(|error| panic!("{day} {sub_type}: {error}"));
+            assert_eq!(
+                summary.skipped,
+                Vec::<&str>::new(),
+                "{day} {sub_type}: {summary:?}"
+            );
+            assert_eq!(summary.students, 36, "{day} {sub_type}");
+            assert_eq!(contradictions(&world, id).await, "", "{day} {sub_type}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn sample_institutions_of_a_foundation_share_its_school_year() {
+    use edutren_core::registry::ScopeType;
+    let Some(world) = World::new().await else {
+        return;
+    };
+    let foundation = Uuid::now_v7();
+    let code = &foundation.simple().to_string()[20..];
+    world
+        .run(&format!(
+            "INSERT INTO core_foundations (id, code, name)
+             VALUES ('{foundation}', 'Y{code}', 'Yayasan Demo')"
+        ))
+        .await;
+    let summary = seed(&world, ScopeType::Foundation, foundation, None).await;
+    assert_eq!(summary.skipped, Vec::<&str>::new());
+    assert_eq!(
+        (summary.employees, summary.academic_periods),
+        (8, 1),
+        "{summary:?}"
+    );
+    for (category, sub_type) in [
+        ("FORMAL", "SMP"),
+        ("PESANTREN", "PONDOK_SALAF"),
+        ("HIGHER_ED", "UNIVERSITAS"),
+    ] {
+        let id = Uuid::now_v7();
+        world
+            .run(&format!(
+                "INSERT INTO core_institutions
+                     (id, foundation_id, governance_mode, category, sub_type, code, name)
+                 VALUES ('{id}', '{foundation}', 'MANAGED', '{category}', '{sub_type}', 'D{}',
+                         'Demo {sub_type}')",
+                &id.simple().to_string()[20..]
+            ))
+            .await;
+        let summary = seed(&world, ScopeType::Institution, id, Some(category)).await;
+        assert_eq!(
+            summary.skipped,
+            Vec::<&str>::new(),
+            "{sub_type}: {summary:?}"
+        );
+        assert_eq!(summary.students, 36, "{sub_type}: {summary:?}");
+        assert_eq!(contradictions(&world, id).await, "", "{sub_type}");
+        let own_years = world
+            .one(&format!(
+                "SELECT count(*)::text FROM m_academic.edu_academic_years WHERE scope_id = '{id}'"
+            ))
+            .await;
+        assert_eq!(own_years.as_deref(), Some("0"), "{sub_type}");
     }
 }

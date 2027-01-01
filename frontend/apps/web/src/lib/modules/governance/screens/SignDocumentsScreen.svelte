@@ -26,10 +26,11 @@ import {
 	Icon,
 	PageHeader,
 	StatusBadge,
+	stackTable,
 } from "../../../shared/ui/index";
 import SignVerificationPanel from "../panels/SignVerificationPanel.svelte";
 
-const { code = "sign" }: { code?: string; viewKey?: string; portal?: boolean } = $props();
+const { code = "sign" }: { code?: string; viewKey?: string } = $props();
 
 interface RefUser {
 	id: string;
@@ -872,7 +873,7 @@ function signerBlocksSummary(doc: SignDocRow): string {
 		</EmptyState>
 	{:else}
 		<div class="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-xs">
-			<table class="min-w-full divide-y divide-slate-200 text-sm">
+			<table {@attach stackTable} class="min-w-full divide-y divide-slate-200 text-sm">
 				<thead class="bg-slate-50 text-left text-xs font-semibold tracking-wide text-slate-600 uppercase">
 					<tr>
 						<th class="px-4 py-3">Judul</th>

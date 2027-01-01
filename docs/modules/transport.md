@@ -189,7 +189,7 @@ Notifikasi (target): wali diberi tahu saat anak naik/turun. Audit gateway mencat
 | Field | Tipe Rust | Wajib | Keterangan |
 |---|---|---|---|
 | `route_id` | `Uuid` | ya | — |
-| `passenger_name` | `String` | ya | — |
+| `passenger_name` | `Option<String>` | tidak | — |
 | `person_id` | `Option<Uuid>` | tidak | — |
 | `stop_name` | `Option<String>` | tidak | — |
 

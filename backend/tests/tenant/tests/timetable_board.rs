@@ -985,6 +985,63 @@ async fn teachers_only_read_the_timetable() {
 }
 
 #[tokio::test]
+async fn a_substitute_only_takes_a_lesson_that_is_held_and_an_hour_that_is_free() {
+    let Some(w) = world().await else { return };
+    let hours = w.hours(420, 40).await;
+    w.ok("PUT", "/hours", hours).await;
+    w.teach(
+        w.class_a,
+        json!([{"subject_id": w.math, "employee_id": w.budi, "weekly_hours": 1}]),
+    )
+    .await;
+    w.teach(
+        w.class_b,
+        json!([{"subject_id": w.art, "employee_id": w.siti, "weekly_hours": 2}]),
+    )
+    .await;
+    let math = w.assignment(w.class_a, w.math).await;
+    let art = w.assignment(w.class_b, w.art).await;
+    let lesson = w.place(&math, 1, 420).await;
+    let busy = w.place(&art, 1, 420).await;
+    let path = format!(
+        "/../schedules/{}/substitutions",
+        lesson["id"].as_str().unwrap()
+    );
+    let on = |teacher: Uuid, date: &str| json!({"substitute_employee_id": teacher, "substitute_date": date});
+    // Tuesday, and a Monday outside the semester.
+    for date in ["2098-07-08", "2099-01-05"] {
+        w.refused(
+            "POST",
+            &path,
+            on(w.siti, date),
+            "ACADEMIC_SUBSTITUTION_DATE_INVALID",
+        )
+        .await;
+    }
+    w.refused(
+        "POST",
+        &path,
+        on(w.budi, "2098-07-07"),
+        "ACADEMIC_SUBSTITUTION_SAME_TEACHER",
+    )
+    .await;
+    w.refused(
+        "POST",
+        &path,
+        on(w.siti, "2098-07-07"),
+        "ACADEMIC_SUBSTITUTION_BUSY",
+    )
+    .await;
+    w.ok(
+        "DELETE",
+        &format!("/entries/{}", busy["id"].as_str().unwrap()),
+        Value::Null,
+    )
+    .await;
+    w.ok("POST", &path, on(w.siti, "2098-07-07")).await;
+}
+
+#[tokio::test]
 async fn a_class_is_divided_over_its_teachers_at_once() {
     let Some(w) = world().await else { return };
     let hours = w.hours(420, 40).await;

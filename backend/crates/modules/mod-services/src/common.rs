@@ -185,6 +185,26 @@ pub fn required<'a>(
     Ok(trimmed)
 }
 
+/// The name that was typed, or else the name of the person that was picked.
+pub async fn person_name(
+    tx: &mut Transaction<'_, Postgres>,
+    typed: &Option<String>,
+    person_id: Option<Uuid>,
+    code: &'static str,
+    message: &'static str,
+) -> Result<String, AppError> {
+    if let Some(name) = optional(typed) {
+        return Ok(name.to_string());
+    }
+    let person = match person_id {
+        Some(id) => edutren_core::people::lookup(&mut **tx, id).await?,
+        None => None,
+    };
+    person
+        .map(|person| person.full_name)
+        .ok_or_else(|| AppError::bad_request(code, message))
+}
+
 /// Optional text: trimmed, empty becomes `None`.
 pub fn optional(value: &Option<String>) -> Option<&str> {
     value
@@ -201,12 +221,12 @@ pub fn positive_amount(amount: i64, code: &'static str) -> Result<i64, AppError>
     Ok(amount)
 }
 
-/// Split a total into `count` installments; the remainder goes to the last installment.
+/// Split a total into `count` installments of whole rupiah; the remainder goes to the last one.
 pub fn split_amount(total: i64, count: i64) -> Vec<i64> {
     if count <= 0 {
         return Vec::new();
     }
-    let base = total / count;
+    let base = total / count / 100 * 100;
     let mut parts = vec![base; count as usize];
     if let Some(last) = parts.last_mut() {
         *last += total - base * count;
@@ -220,7 +240,7 @@ mod tests {
 
     #[test]
     fn split_keeps_the_total() {
-        assert_eq!(split_amount(1_000_000, 3), vec![333_333, 333_333, 333_334]);
+        assert_eq!(split_amount(1_000_000, 3), vec![333_300, 333_300, 333_400]);
         assert_eq!(split_amount(900, 3).iter().sum::<i64>(), 900);
         assert!(split_amount(100, 0).is_empty());
     }

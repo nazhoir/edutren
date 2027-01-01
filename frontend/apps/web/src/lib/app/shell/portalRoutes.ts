@@ -4,18 +4,36 @@
 import { STAFF_HOME, STAFF_PAGES } from "./routes";
 
 export type PortalTarget =
-	| { kind: "module"; code: string; view: string }
+	| {
+			kind: "module";
+			code: string;
+			view: string;
+			/** Fixed query of the list, e.g. only the caller's own rows. */
+			query?: Record<string, string>;
+	  }
 	| { kind: "portal"; endpoint: string; title: string; description?: string }
+	/** The student's own study plans. */
+	| { kind: "study-plan" }
 	/** The student's exams, and the exam that is being taken. */
 	| { kind: "exams" }
 	| { kind: "exam-room"; session: string }
+	/** One online class with its lessons, tasks, and quizzes. */
+	| { kind: "classroom"; course: string }
+	/** The shop where a guardian orders for their child. */
+	| { kind: "shop" }
 	| { kind: "notifications" }
+	| { kind: "announcements" }
 	| { kind: "profile" };
 
-const module = (code: string, view: string): PortalTarget => ({
+const module = (
+	code: string,
+	view: string,
+	query?: Record<string, string>,
+): PortalTarget => ({
 	kind: "module",
 	code,
 	view,
+	...(query && { query }),
 });
 
 /** Own/children's data: `/api/v1/portal/*` endpoints read the identity from the token. */
@@ -80,23 +98,35 @@ export const PORTAL_ROUTES: Record<string, PortalTarget> = {
 	// --- teaching room
 	...staffRoutes("/teacher"),
 	"/teacher/notifications": { kind: "notifications" },
+	"/teacher/announcements": { kind: "announcements" },
 	"/teacher/profile": { kind: "profile" },
-	"/teacher/schedule": module("academic", "jadwal"),
-	"/teacher/grades": module("academic", "nilai"),
+	"/teacher/schedule": module("academic", "jadwal-pekanan"),
+	"/teacher/lecture-schedule": portal(
+		"/api/v1/portal/higher_ed/teaching-schedule",
+		"Jadwal kuliah",
+		"Kelas yang Anda ajar pada semester berjalan dan berikutnya.",
+	),
+	"/teacher/grades": module("academic", "penilaian"),
 	"/teacher/classes": module("academic", "rombel"),
 	"/teacher/attendance": module("attendance", "catatan"),
 	"/teacher/kitab": module("academic", "kitab"),
 	"/teacher/halaqah": module("boarding", "halaqah"),
 	"/teacher/lms": module("elearning", "kelas"),
 	"/teacher/exams": module("cbt", "ujian"),
-	"/teacher/advising": module("academic", "krs"),
+	"/teacher/advising": module("academic", "krs", { mine: "true" }),
+	"/teacher/lectures": module("academic", "kelas-kuliah"),
+	"/teacher/course-grades": module("academic", "nilai-mk"),
 	"/teacher/lesson-plans": module("teaching_modules", "modul"),
 	"/teacher/report-cards": module("academic", "rapor"),
-	"/teacher/promotions": module("academic", "proses-kenaikan"),
+	"/teacher/promotions": module("academic", "kenaikan"),
+	"/teacher/course-sessions": module("courses", "sesi"),
+	"/teacher/cohorts": module("courses", "angkatan"),
+	"/teacher/competency": module("courses", "penilaian"),
 	"/teacher/student-affairs": module("discipline", "poin"),
 
 	// --- portal peserta didik
 	"/student/notifications": { kind: "notifications" },
+	"/student/announcements": { kind: "announcements" },
 	"/student/profile": { kind: "profile" },
 	"/student/memorization": portal(
 		"/api/v1/portal/boarding/tahfidz",
@@ -134,6 +164,11 @@ export const PORTAL_ROUTES: Record<string, PortalTarget> = {
 		"Jadwal saya",
 		"Jadwal pelajaran rombel Anda.",
 	),
+	"/student/lecture-schedule": portal(
+		"/api/v1/portal/higher_ed/schedule",
+		"Jadwal kuliah",
+		"Kelas dari KRS Anda yang sudah disetujui dosen PA.",
+	),
 	"/student/dormitory": portal(
 		"/api/v1/portal/boarding/placements",
 		"Asrama saya",
@@ -164,11 +199,7 @@ export const PORTAL_ROUTES: Record<string, PortalTarget> = {
 		"Kartu saya",
 		"Kartu identitas siswa beserta masa berlakunya.",
 	),
-	"/student/study-plan": portal(
-		"/api/v1/portal/academic/krs",
-		"KRS saya",
-		"Kartu rencana studi per semester.",
-	),
+	"/student/study-plan": { kind: "study-plan" },
 	"/student/classes": portal(
 		"/api/v1/portal/elearning/courses",
 		"Kelas e-learning",
@@ -263,7 +294,13 @@ export const PORTAL_ROUTES: Record<string, PortalTarget> = {
 		"Ajuan surat",
 		"Permintaan surat untuk anak Anda dan statusnya.",
 	),
-	"/guardian/announcements": { kind: "notifications" },
+	"/guardian/classes": portal(
+		"/api/v1/portal/elearning/courses",
+		"Kelas daring anak",
+		"Materi, tugas, dan kuis di kelas daring anak Anda.",
+	),
+	"/guardian/shop": { kind: "shop" },
+	"/guardian/announcements": { kind: "announcements" },
 	"/guardian/counseling": portal(
 		"/api/v1/portal/counseling/requests",
 		"Konseling anak",
@@ -323,12 +360,15 @@ export function canonicalPortalPath(path: string): string | null {
 }
 
 const EXAM_ROOM = /^\/student\/exams\/([0-9a-f-]{36})$/;
+const CLASSROOM = /^\/(?:student|guardian)\/classes\/([0-9a-f-]{36})$/;
 
 /** The target for a portal path, or `null` when the page has no counterpart yet. */
 export function portalTarget(path: string): PortalTarget | null {
 	const normalized = path.replace(/\/+$/, "") || "/";
 	const session = EXAM_ROOM.exec(normalized)?.[1];
 	if (session) return { kind: "exam-room", session };
+	const course = CLASSROOM.exec(normalized)?.[1];
+	if (course) return { kind: "classroom", course };
 	return (
 		PORTAL_ROUTES[normalized] ??
 		PORTAL_ROUTES[canonicalPortalPath(normalized) ?? ""] ??
@@ -345,8 +385,14 @@ export function requiredModule(target: PortalTarget | null): string | null {
 	if (!target) return null;
 	if (target.kind === "module") return target.code;
 	if (target.kind === "exams" || target.kind === "exam-room") return "cbt";
-	if (target.kind === "portal")
-		return /^\/api\/v1\/portal\/([a-z_]+)/.exec(target.endpoint)?.[1] ?? null;
+	if (target.kind === "classroom") return "elearning";
+	if (target.kind === "shop") return "parent_shop";
+	if (target.kind === "study-plan") return "academic";
+	if (target.kind === "portal") {
+		const code = /^\/api\/v1\/portal\/([a-z_]+)/.exec(target.endpoint)?.[1];
+		// The campus routes belong to the academic module.
+		return code === "higher_ed" ? "academic" : (code ?? null);
+	}
 	return null;
 }
 

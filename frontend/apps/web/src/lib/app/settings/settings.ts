@@ -15,8 +15,8 @@ export const SETTING_SPECS = [
 		kind: "INTEGER",
 		min: 5,
 		max: 480,
-		reader: "settings::session_timeout_minutes",
-		hint: "Nilai 5–480 menit. Ini batas yang diinginkan ruang kerja, bukan pengganti masa berlaku token akses.",
+		reader: "settings::idle_limit_minutes",
+		hint: "Nilai 5–480 menit. Pengguna keluar sendiri bila tidak ada kegiatan selama itu. Kosongkan agar sesi mengikuti masa berlaku biasa.",
 	},
 	{
 		key: "maintenance_banner",

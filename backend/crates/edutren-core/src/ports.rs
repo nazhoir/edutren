@@ -13,7 +13,7 @@ use std::pin::Pin;
 use std::sync::{Arc, OnceLock};
 
 use edutren_shared::AppError;
-use sqlx::{PgPool, Postgres, Transaction};
+use sqlx::{PgConnection, PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
 /// Async port result; `Send` so it can be used in Axum handlers.
@@ -43,6 +43,49 @@ pub trait WalletLedgerPort: Send + Sync {
         reference: &'a str,
         actor: Uuid,
     ) -> PortFuture<'a, ()>;
+
+    /// The wallet a pupil can pay a bill from, with what it holds and what the payer has to show.
+    fn bill_wallet<'a>(
+        &'a self,
+        state: &'a crate::state::AppState,
+        auth: &'a crate::middleware::AuthContext,
+        person_id: Uuid,
+    ) -> PortFuture<'a, Option<BillWallet>>;
+
+    /// Takes a bill payment out of the wallet inside the caller's transaction, on the strength of
+    /// `consent`.
+    #[allow(clippy::too_many_arguments)]
+    fn debit_for_bill<'a, 'b: 'a>(
+        &'a self,
+        tx: &'a mut Transaction<'b, Postgres>,
+        state: &'a crate::state::AppState,
+        auth: &'a crate::middleware::AuthContext,
+        wallet_id: Uuid,
+        invoice_id: Uuid,
+        amount_minor: i64,
+        consent: BillConsent<'a>,
+    ) -> PortFuture<'a, ()>;
+}
+
+/// Who agreed to a bill being paid from the wallet.
+#[derive(Debug, Clone, Copy)]
+pub enum BillConsent<'a> {
+    /// At the counter: the owner with their PIN; without one, the guardian's mandate has to cover
+    /// the amount.
+    PinOrMandate(Option<&'a str>),
+    /// A guardian of the owner, from their own account. The caller checked the guardianship.
+    Guardian,
+}
+
+/// What the cashier has to know before a bill is paid from a wallet.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct BillWallet {
+    pub wallet_id: Uuid,
+    pub balance_minor: i64,
+    pub status: String,
+    pub has_pin: bool,
+    /// What the guardian's mandate still allows this month; empty without an active mandate.
+    pub mandate_left_minor: Option<i64>,
 }
 
 static WALLET_LEDGER: OnceLock<Arc<dyn WalletLedgerPort>> = OnceLock::new();
@@ -67,6 +110,7 @@ pub fn wallet_ledger() -> Result<&'static Arc<dyn WalletLedgerPort>, AppError> {
 pub trait ApprovalPort: Send + Sync {
     /// Creates an approval request inside the active workspace using the module's
     /// default approval category (or explicit `category_code`).
+    #[allow(clippy::too_many_arguments)]
     fn create_request<'a>(
         &'a self,
         state: &'a crate::state::AppState,
@@ -75,7 +119,28 @@ pub trait ApprovalPort: Send + Sync {
         entity_id: Uuid,
         stage: &'a str,
         category_code: Option<&'a str>,
+        title: &'a str,
     ) -> PortFuture<'a, Uuid>;
+
+    /// Records a decision on a request with the rules of the approval inbox (whose turn it is,
+    /// nobody decides their own request). Returns the resulting request status.
+    fn decide<'a>(
+        &'a self,
+        state: &'a crate::state::AppState,
+        auth: &'a crate::middleware::AuthContext,
+        request_id: Uuid,
+        decision: &'a str,
+        note: Option<&'a str>,
+    ) -> PortFuture<'a, String>;
+
+    /// Closes a request whose record was taken back; a request already decided is left alone.
+    fn withdraw<'a>(
+        &'a self,
+        state: &'a crate::state::AppState,
+        auth: &'a crate::middleware::AuthContext,
+        request_id: Uuid,
+        reason: &'a str,
+    ) -> PortFuture<'a, ()>;
 }
 
 static APPROVAL_PORT: OnceLock<Arc<dyn ApprovalPort>> = OnceLock::new();
@@ -123,4 +188,69 @@ pub fn register_signed_document_port(port: Arc<dyn SignedDocumentPort>) {
 /// Gets the registered owner, if linked into this process.
 pub fn signed_document_port() -> Option<&'static Arc<dyn SignedDocumentPort>> {
     SIGNED_DOCUMENT_PORT.get()
+}
+
+/// What is still open on a bill, and who it is for. Nothing is open on a voided or credited bill.
+#[derive(Debug, Clone, Copy)]
+pub struct OpenBill {
+    pub open_minor: i64,
+    pub person_id: Option<Uuid>,
+}
+
+/// One payment towards a bill. `key` makes a repeated request count once.
+#[derive(Debug, Clone, Copy)]
+pub struct BillPayment<'a> {
+    pub channel: &'a str,
+    pub amount_minor: i64,
+    pub reference: Option<&'a str>,
+    pub key: &'a str,
+}
+
+/// Lets a module that arranges how a bill is paid (`mod-services` instalment plans) work with the
+/// owner of bills (`mod-invoicing`).
+pub trait BillPort: Send + Sync {
+    /// The bill in workspace `(scope_type, scope_id)`, locked until the transaction ends; `None`
+    /// when it is not there.
+    fn open_bill<'a>(
+        &'a self,
+        conn: &'a mut PgConnection,
+        scope_type: &'a str,
+        scope_id: Uuid,
+        invoice_id: Uuid,
+    ) -> PortFuture<'a, Option<OpenBill>>;
+
+    /// Whether a payment with this key is already on the bill.
+    fn has_payment<'a>(
+        &'a self,
+        conn: &'a mut PgConnection,
+        invoice_id: Uuid,
+        key: &'a str,
+    ) -> PortFuture<'a, bool>;
+
+    /// Records a payment with its receipt, journal, and audit in the caller's transaction.
+    fn pay_bill<'a, 'b: 'a>(
+        &'a self,
+        tx: &'a mut Transaction<'b, Postgres>,
+        auth: &'a crate::middleware::AuthContext,
+        invoice_id: Uuid,
+        payment: BillPayment<'a>,
+    ) -> PortFuture<'a, ()>;
+}
+
+static BILL_PORT: OnceLock<Arc<dyn BillPort>> = OnceLock::new();
+
+/// Registers the owner of bills.
+pub fn register_bill_port(port: Arc<dyn BillPort>) {
+    let _ = BILL_PORT.set(port);
+}
+
+/// Gets the registered owner; an internal error when nobody registered, so no plan is written
+/// for a bill nobody checked.
+pub fn bill_port() -> Result<&'static Arc<dyn BillPort>, AppError> {
+    BILL_PORT.get().ok_or_else(|| {
+        AppError::Internal(
+            "port tagihan belum didaftarkan; panggil mod_invoicing::register_ports() saat startup."
+                .into(),
+        )
+    })
 }

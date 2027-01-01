@@ -5,7 +5,8 @@ use axum::{
     extract::{Path, Query, State},
     routing::{get, post},
 };
-use chrono::NaiveDate;
+use chrono::{Datelike, NaiveDate};
+use edutren_core::refs::ensure_reference;
 use edutren_core::{
     db::begin_tenant_tx,
     middleware::AuthContext,
@@ -13,10 +14,11 @@ use edutren_core::{
     permissions::{Permission, auth_grants, require_any_permission},
     state::AppState,
 };
+use edutren_shared::numbering::ROMAN;
 use edutren_shared::{ApiResponse, AppError, AuditEntry, AuditRecorder};
 use edutren_shared::{KeysetQuery, PaginatedResponse};
 use serde::{Deserialize, Serialize};
-use sqlx::FromRow;
+use sqlx::{FromRow, PgConnection};
 use uuid::Uuid;
 
 #[derive(Debug, Serialize, FromRow)]
@@ -244,6 +246,12 @@ async fn create_template(
 ) -> Result<Json<ApiResponse<TemplateRow>>, AppError> {
     require_any_permission(&auth, &[Permission::LetterProcess, Permission::HrWrite])?;
     let category = crate::builders::validate_category(&req.category)?;
+    if req.name.trim().is_empty() || req.body.trim().is_empty() {
+        return Err(AppError::bad_request(
+            "LETTER_TEMPLATE_INCOMPLETE",
+            "Nama dan isi templat wajib diisi.",
+        ));
+    }
     let design_json = req.design_json.unwrap_or_else(|| serde_json::json!({}));
     let signers_json = req.signers_json.unwrap_or_else(|| serde_json::json!([]));
     let qr_config_json = req.qr_config_json.unwrap_or_else(|| serde_json::json!({}));
@@ -255,6 +263,14 @@ async fn create_template(
     let id = Uuid::now_v7();
     let is_default = req.is_default.unwrap_or(false);
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    ensure_reference(
+        &mut *tx,
+        "m_letters.ltr_letterheads",
+        "letterhead_id",
+        &auth,
+        req.letterhead_id,
+    )
+    .await?;
     if is_default {
         sqlx::query(
             "UPDATE m_letters.ltr_templates SET is_default = FALSE
@@ -310,6 +326,21 @@ async fn create_template(
     .bind(req.header_text.as_deref())
     .bind(req.footer_text.as_deref())
     .fetch_one(&mut *tx)
+    .await?;
+    AuditRecorder::record(
+        &mut tx,
+        AuditEntry {
+            actor_user_id: Some(auth.user_id),
+            foundation_id: auth.foundation_id,
+            institution_id: auth.institution_id,
+            entity_table: "ltr_templates",
+            entity_id: id,
+            action: "LETTER_TEMPLATE_CREATED",
+            before_state: None,
+            after_state: Some(serde_json::json!({ "name": row.name, "category": row.category })),
+            ip_address: auth.client_ip.as_deref(),
+        },
+    )
     .await?;
     tx.commit().await?;
     Ok(Json(ApiResponse::new(row)))
@@ -382,6 +413,15 @@ async fn create_request(
         auth.user_id
     };
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    ensure_reference(
+        &mut *tx,
+        "m_letters.ltr_templates",
+        "template_id",
+        &auth,
+        Some(req.template_id),
+    )
+    .await?;
+    ensure_reference(&mut *tx, "students", "student_id", &auth, req.student_id).await?;
     // Resolve requester_name from the single core_users table when omitted.
     let user_name: Option<String> = sqlx::query_scalar(
         "SELECT u.full_name
@@ -485,6 +525,34 @@ fn normalize_instruction(raw: &str) -> Result<String, AppError> {
     Ok(val)
 }
 
+/// The next place in the agenda of incoming letters: `012/SM/XII/2026`, counted per year.
+async fn next_agenda_number(
+    conn: &mut PgConnection,
+    scope_type: &str,
+    scope_id: Uuid,
+    received_on: NaiveDate,
+) -> Result<String, AppError> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(format!("agenda:{scope_id}"))
+        .execute(&mut *conn)
+        .await?;
+    let last: i64 = sqlx::query_scalar(
+        "SELECT COALESCE(MAX(substring(agenda_number FROM $1)::bigint), 0)
+         FROM m_letters.ltr_incoming WHERE scope_type = $2 AND scope_id = $3",
+    )
+    .bind(format!("^([0-9]{{1,9}})/SM/[IVX]+/{}$", received_on.year()))
+    .bind(scope_type)
+    .bind(scope_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    Ok(format!(
+        "{:03}/SM/{}/{}",
+        last + 1,
+        ROMAN[received_on.month0() as usize],
+        received_on.year()
+    ))
+}
+
 async fn create_incoming(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -513,6 +581,12 @@ async fn create_incoming(
         "NEW"
     };
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let agenda_number = match req.agenda_number.as_deref().map(str::trim) {
+        None | Some("") => {
+            next_agenda_number(&mut tx, scope_type.as_str(), scope_id, req.received_on).await?
+        }
+        Some(typed) => typed.to_string(),
+    };
     let row = sqlx::query_as::<_, IncomingRow>(
         "INSERT INTO m_letters.ltr_incoming
             (id, scope_type, scope_id, agenda_number, received_on, letter_number,
@@ -524,12 +598,7 @@ async fn create_incoming(
     .bind(id)
     .bind(scope_type.as_str())
     .bind(scope_id)
-    .bind(
-        req.agenda_number
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty()),
-    )
+    .bind(agenda_number)
     .bind(req.received_on)
     .bind(req.letter_number.trim())
     .bind(req.letter_date)

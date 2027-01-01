@@ -20,11 +20,11 @@
 
 ## 2. Tujuan dan Ruang Lingkup
 
-**Tujuan.** Mendaftarkan anjungan layar mandiri untuk cek saldo, jadwal, dan presensi kegiatan.
+**Tujuan.** Layar mandiri di lobi: tempel kartu untuk melihat saldo dan jadwal serta mencatat kehadiran.
 
 **Termasuk.** Perangkat, kode pasang, status, sinyal hidup perangkat.
 
-**Tidak termasuk.** Isi layar anjungan (memakai modul lain).
+**Tidak termasuk.** Pembayaran dari anjungan.
 
 ## 3. Fitur
 
@@ -33,7 +33,7 @@
 | F-01 | Perangkat | Nama, lokasi, kode pasang. | Ada |
 | F-02 | Ganti kode | Kode pasang lama tidak berlaku. | Ada |
 | F-03 | Sinyal hidup | Waktu terakhir perangkat terlihat. | Ada |
-| F-04 | Aplikasi anjungan | Layar untuk santri/wali. | Belum |
+| F-04 | Layar anjungan | `/kiosk`: dihubungkan dengan kode perangkat, lalu menerima tempelan kartu atau pindaian QR. Hanya menampilkan yang dicentang pada perangkat. | Ada |
 
 ## 4. Entitas dan Relasi
 
@@ -54,7 +54,6 @@
 | FM-01 create_kiosk_device | `POST /kiosk/devices` | `name` (wajib), `location`, `features` | `INVALID_FEATURE`, `ROW_NOT_FOUND` | Ada (API) |
 | FM-02 set_kiosk_device_status | `POST /kiosk/devices/{id}/status` | `status` (wajib) | `INVALID_STATUS`, `ROW_NOT_FOUND` | Ada (API) |
 | FM-03 rotate_kiosk_code | `POST /kiosk/devices/{id}/code` | — | `DEVICE_NOT_FOUND`, `ROW_NOT_FOUND` | Ada (API) |
-| FM-04 kiosk_heartbeat | `POST /kiosk/devices/{id}/heartbeat` | — | `DEVICE_NOT_FOUND`, `ROW_NOT_FOUND` | Ada (API) |
 
 ## 7. Tombol dan Aksi
 
@@ -64,7 +63,6 @@
 | A-02 | create kiosk device | `Manage` | `POST /kiosk/devices` | Ada (API) |
 | A-03 | set kiosk device status | `Manage` | `POST /kiosk/devices/{id}/status` | Ada (API) |
 | A-04 | rotate kiosk code | `Manage` | `POST /kiosk/devices/{id}/code` | Ada (API) |
-| A-05 | kiosk heartbeat | `Manage` | `POST /kiosk/devices/{id}/heartbeat` | Ada (API) |
 
 ## 8. Operasi Massal
 
@@ -98,7 +96,7 @@ Kode pasang dibuat ulang lewat aksi ganti kode. Audit gateway mencatat setiap en
 
 | ID | Gap | Dampak | Prioritas |
 |---|---|---|---|
-| G-01 | Aplikasi anjungan belum ada. | Perangkat belum bisa dipakai siswa. | P2 |
+| G-01 | Anjungan butuh internet. | Tidak bisa dipakai saat jaringan putus. | P3 |
 
 ## Lampiran A — Kondisi Kode (otomatis)
 
@@ -121,7 +119,7 @@ Kode pasang dibuat ulang lewat aksi ganti kode. Audit gateway mencatat setiap en
 | Peran terkait | — |
 | UI web generik `/modules/kiosk` | ya |
 | Halaman/layar lain yang memanggil API | — |
-| Jumlah endpoint / tabel | 5 / 1 |
+| Jumlah endpoint / tabel | 4 / 1 |
 
 ### A.2 Endpoint
 
@@ -131,7 +129,6 @@ Kode pasang dibuat ulang lewat aksi ganti kode. Audit gateway mencatat setiap en
 | POST | `/kiosk/devices` | `create_kiosk_device` | staff | Manage | DeviceRequest | `Value` | gateway | — |
 | POST | `/kiosk/devices/{id}/status` | `set_kiosk_device_status` | staff | Manage | StatusRequest | `Value` | gateway | — |
 | POST | `/kiosk/devices/{id}/code` | `rotate_kiosk_code` | staff | Manage | path:Uuid | `Value` | gateway | — |
-| POST | `/kiosk/devices/{id}/heartbeat` | `kiosk_heartbeat` | staff | Manage | path:Uuid | `Value` | gateway | — |
 
 ### A.3 DTO request
 
@@ -191,10 +188,10 @@ _Tidak ada FK._
 
 | Kode | Aturan | Pesan | Endpoint |
 |---|---|---|---|
-| `DEVICE_NOT_FOUND` | — | Perangkat tidak ditemukan. | POST /kiosk/devices/{id}/code; POST /kiosk/devices/{id}/heartbeat |
+| `DEVICE_NOT_FOUND` | — | Perangkat tidak ditemukan. | POST /kiosk/devices/{id}/code |
 | `INVALID_FEATURE` | — | Fitur anjungan tidak dikenal. | POST /kiosk/devices |
 | `INVALID_STATUS` | — | Status tidak dikenal. Pilihan: {}. | POST /kiosk/devices/{id}/status |
-| `ROW_NOT_FOUND` | — | Data tidak ditemukan. | POST /kiosk/devices; POST /kiosk/devices/{id}/code; POST /kiosk/devices/{id}/heartbeat; POST /kiosk/devices/{id}/status |
+| `ROW_NOT_FOUND` | — | Data tidak ditemukan. | POST /kiosk/devices; POST /kiosk/devices/{id}/code; POST /kiosk/devices/{id}/status |
 
 ### A.8 Konfigurasi UI web generik
 

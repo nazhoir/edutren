@@ -1,3 +1,4 @@
+pub mod scan;
 use axum::{
     Json, Router,
     extract::{Path, Query, State},
@@ -5,6 +6,7 @@ use axum::{
 };
 use base64::Engine;
 use edutren_core::permissions::{Permission, require_permission, require_read_permission};
+use edutren_core::refs::ensure_reference;
 use edutren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
 use edutren_shared::{
     ApiResponse, AppError, AuditEntry, AuditRecorder, DocumentPdfQrEngine, validate_image_bytes,
@@ -243,16 +245,7 @@ fn card_verify_url(token: &str) -> String {
 }
 
 fn resolve_photo_url(state: &AppState, actor_id: Uuid, file_key: Option<&str>) -> Option<String> {
-    let key = file_key?.trim();
-    if key.starts_with("data:image/") {
-        return Some(key.to_string());
-    }
-    let file_id = edutren_core::files::parse_file_ref(key)?;
-    let exp = (chrono::Utc::now() + chrono::Duration::seconds(edutren_core::files::LINK_TTL_SECS))
-        .timestamp();
-    let tok =
-        edutren_core::files::sign_link(&state.config.jwt_access_secret, file_id, actor_id, exp);
-    Some(format!("/api/v1/files/download/{tok}"))
+    edutren_core::photos::photo_url(state, actor_id, file_key?)
 }
 
 /// A card side is a JSON object `{ background?, elements: [...] }` written by the web
@@ -331,7 +324,6 @@ pub fn router() -> Router<AppState> {
         .route("/bulk-issue", post(bulk_issue))
         .route("/import-uids", post(import_uids))
         .route("/expire-overdue", post(expire_overdue))
-        .route("/sheet-pdf", post(sheet_pdf))
         .route("/candidates", get(list_candidates))
         .route("/assets", get(list_assets).post(upload_asset))
         .route("/assets/{id}", get(get_asset).delete(delete_asset))
@@ -366,29 +358,6 @@ pub struct ImportUidItem {
     /// Student NIS/NISN or employee NIP/member_number.
     pub number: String,
     pub card_uid: String,
-}
-
-#[derive(Debug, Deserialize)]
-pub struct SheetPdfRequest {
-    pub card_ids: Vec<Uuid>,
-    #[serde(default)]
-    pub sheet_width_mm: Option<f64>,
-    #[serde(default)]
-    pub sheet_height_mm: Option<f64>,
-    #[serde(default)]
-    pub margin_mm: Option<f64>,
-    #[serde(default)]
-    pub card_width_mm: Option<f64>,
-    #[serde(default)]
-    pub card_height_mm: Option<f64>,
-    #[serde(default)]
-    pub gap_mm: Option<f64>,
-    #[serde(default)]
-    pub cut_marks: Option<bool>,
-    #[serde(default)]
-    pub include_back: Option<bool>,
-    #[serde(default)]
-    pub accent_hex: Option<String>,
 }
 
 /// Serves a card holder's photo only when the unguessable `public_token` is valid
@@ -486,7 +455,7 @@ pub async fn public_verify_card_photo(
 }
 
 /// Bulk maps RFID `card_uid` values onto active ID cards matched by NIS/NISN/NIP/member_number.
-async fn import_uids(
+pub async fn import_uids(
     State(state): State<AppState>,
     auth: AuthContext,
     Json(req): Json<ImportUidsRequest>,
@@ -529,6 +498,8 @@ async fn import_uids(
             errors.push(serde_json::json!({ "number": num, "reason": "Anggota tidak ditemukan" }));
             continue;
         };
+        // A number that is already taken must not undo the rows before it.
+        let mut row_tx = sqlx::Acquire::begin(&mut *tx).await?;
         let res = sqlx::query(
             "UPDATE m_id_cards.mod_id_cards SET card_uid = $1
              WHERE scope_type = $2 AND scope_id = $3 AND person_id = $4 AND status = 'ACTIVE'",
@@ -537,8 +508,13 @@ async fn import_uids(
         .bind(scope_type.as_str())
         .bind(scope_id)
         .bind(person_id)
-        .execute(&mut *tx)
+        .execute(&mut *row_tx)
         .await;
+        if res.is_ok() {
+            row_tx.commit().await?;
+        } else {
+            row_tx.rollback().await?;
+        }
         match res {
             Ok(done) if done.rows_affected() > 0 => updated += 1,
             Ok(_) => {
@@ -618,113 +594,6 @@ async fn expire_overdue(
     Ok(Json(ApiResponse::new(
         serde_json::json!({ "expired": affected }),
     )))
-}
-
-/// Generates a server-side multi-card PDF sheet with vector QR, Code 128B barcode,
-/// crop marks, and optional mirrored back pages.
-async fn sheet_pdf(
-    State(state): State<AppState>,
-    auth: AuthContext,
-    Json(req): Json<SheetPdfRequest>,
-) -> Result<axum::response::Response, AppError> {
-    require_permission(&auth, Permission::HrRead)?;
-    if req.card_ids.is_empty() || req.card_ids.len() > MAX_PRINT_CARDS {
-        return Err(AppError::bad_request(
-            "CARD_IDS_INVALID",
-            format!("Pilih 1 sampai {MAX_PRINT_CARDS} kartu untuk dicetak."),
-        ));
-    }
-    let (scope_type, scope_id) = auth.active_module_scope()?;
-    let cards = sqlx::query_as::<_, PrintCardRow>(
-        "SELECT id, person_id, template_id, holder_name, card_uid, qr_payload, public_token,
-                card_version, valid_until, status
-         FROM m_id_cards.mod_id_cards
-         WHERE scope_type = $1 AND scope_id = $2 AND id = ANY($3)
-         ORDER BY holder_name, id",
-    )
-    .bind(scope_type.as_str())
-    .bind(scope_id)
-    .bind(&req.card_ids)
-    .fetch_all(&state.pool)
-    .await?;
-    if cards.is_empty() {
-        return Err(AppError::not_found(
-            "CARD_NOT_FOUND",
-            "Tidak ada kartu yang ditemukan pada ruang kerja ini.",
-        ));
-    }
-    let persons: Vec<Uuid> = cards.iter().map(|c| c.person_id).collect();
-    let labels: std::collections::HashMap<Uuid, edutren_core::people::CardHolderLabel> =
-        edutren_core::people::card_holder_labels(&state.pool, scope_type, scope_id, &persons)
-            .await?
-            .into_iter()
-            .map(|l| (l.person_id, l))
-            .collect();
-    let institution_name: String = match scope_type {
-        edutren_core::registry::ScopeType::Foundation => {
-            sqlx::query_scalar("SELECT name FROM core_foundations WHERE id = $1")
-                .bind(scope_id)
-                .fetch_optional(&state.pool)
-                .await?
-                .unwrap_or_else(|| "Edutren".to_string())
-        }
-        edutren_core::registry::ScopeType::Institution => {
-            sqlx::query_scalar("SELECT name FROM core_institutions WHERE id = $1")
-                .bind(scope_id)
-                .fetch_optional(&state.pool)
-                .await?
-                .unwrap_or_else(|| "Edutren".to_string())
-        }
-    };
-    let sheet_cards = cards
-        .into_iter()
-        .map(|c| {
-            let lbl = labels.get(&c.person_id);
-            let role_label = match lbl.map(|l| l.role.as_str()) {
-                Some("STUDENT") => "Siswa",
-                Some("EMPLOYEE") => "Pegawai",
-                _ => "Anggota",
-            }
-            .to_string();
-            let verify_url = c
-                .public_token
-                .as_deref()
-                .map(card_verify_url)
-                .unwrap_or_else(|| c.qr_payload.clone());
-            edutren_shared::CardSheetCard {
-                holder_name: c.holder_name,
-                role_label,
-                number: lbl.and_then(|l| l.number.clone()),
-                unit: lbl.and_then(|l| l.unit.clone()),
-                valid_until: c.valid_until.map(|d| d.format("%d-%m-%Y").to_string()),
-                card_uid: c.card_uid,
-                verify_url,
-            }
-        })
-        .collect();
-    let spec = edutren_shared::CardSheetPdfSpec {
-        sheet_width_mm: req.sheet_width_mm.unwrap_or(210.0),
-        sheet_height_mm: req.sheet_height_mm.unwrap_or(297.0),
-        margin_mm: req.margin_mm.unwrap_or(10.0),
-        card_width_mm: req.card_width_mm.unwrap_or(85.6),
-        card_height_mm: req.card_height_mm.unwrap_or(54.0),
-        gap_mm: req.gap_mm.unwrap_or(4.0),
-        cut_marks: req.cut_marks.unwrap_or(true),
-        include_back: req.include_back.unwrap_or(true),
-        institution_name,
-        accent_hex: req.accent_hex.unwrap_or_else(|| "#0B6B4E".to_string()),
-        cards: sheet_cards,
-    };
-    let bytes = edutren_shared::build_card_sheet_pdf(&spec)?;
-    Ok(axum::response::Response::builder()
-        .status(axum::http::StatusCode::OK)
-        .header(axum::http::header::CONTENT_TYPE, "application/pdf")
-        .header(
-            axum::http::header::CONTENT_DISPOSITION,
-            "attachment; filename=\"lembar-kartu-id.pdf\"",
-        )
-        .body(axum::body::Body::from(bytes))
-        .expect("PDF response valid"))
 }
 
 #[derive(Debug, FromRow)]
@@ -833,7 +702,7 @@ pub async fn public_verify_card(
     };
     tx.commit().await?;
 
-    let today = chrono::Utc::now().date_naive();
+    let today = edutren_core::input::today();
     let effective_status = if card.status != "ACTIVE" {
         card.status.clone()
     } else if card.valid_until.is_some_and(|d| d < today) {
@@ -915,21 +784,42 @@ pub async fn portal_cards(
     })))
 }
 
+#[derive(Debug, Default, Deserialize)]
+pub struct CardListQuery {
+    pub cursor: Option<Uuid>,
+    pub limit: Option<i64>,
+    /// Part of the holder's name or the card UID.
+    pub q: Option<String>,
+    pub status: Option<String>,
+}
+
 pub async fn list(
     State(state): State<AppState>,
     auth: AuthContext,
-    Query(page): Query<KeysetQuery>,
+    Query(query): Query<CardListQuery>,
 ) -> Result<Json<PaginatedResponse<CardRow>>, AppError> {
     require_read_permission(&auth, &[Permission::HrRead])?;
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let page = KeysetQuery {
+        cursor: query.cursor,
+        limit: query.limit,
+    };
     let limit = page.clamped_limit();
+    let text = |value: Option<String>| {
+        value
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty())
+    };
     let rows = sqlx::query_as::<_, CardRow>(
         r#"
         SELECT id, holder_name, card_uid, qr_payload, qr_token, public_token, card_version,
                valid_until, status, issued_at, template_id
         FROM m_id_cards.mod_id_cards WHERE scope_type = $1 AND scope_id = $2
         AND ($3::uuid IS NULL OR (issued_at, id) < (SELECT issued_at, id FROM m_id_cards.mod_id_cards WHERE id = $3))
+        AND ($5::text IS NULL OR strpos(lower(holder_name), lower($5)) > 0
+             OR strpos(lower(COALESCE(card_uid, '')), lower($5)) > 0)
+        AND ($6::text IS NULL OR status = upper($6))
         ORDER BY issued_at DESC, id DESC LIMIT $4
         "#,
     )
@@ -937,6 +827,8 @@ pub async fn list(
     .bind(scope_id)
     .bind(page.cursor)
     .bind(limit + 1)
+    .bind(text(query.q))
+    .bind(text(query.status))
     .fetch_all(&state.pool)
     .await?;
     Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
@@ -1203,7 +1095,7 @@ pub async fn update_template(
     Ok(Json(ApiResponse::new(row)))
 }
 
-async fn delete_template(
+pub async fn delete_template(
     State(state): State<AppState>,
     auth: AuthContext,
     Path(id): Path<Uuid>,
@@ -1218,7 +1110,16 @@ async fn delete_template(
     .bind(scope_type.as_str())
     .bind(scope_id)
     .execute(&mut *tx)
-    .await?;
+    .await
+    .map_err(|e| match &e {
+        // Cards keep the design they were issued with, also when they are printed again.
+        sqlx::Error::Database(db) if db.code().as_deref() == Some("23503") => AppError::conflict(
+            "TEMPLATE_IN_USE",
+            None,
+            "Desain ini dipakai kartu yang sudah terbit, jadi tidak bisa dihapus.",
+        ),
+        _ => e.into(),
+    })?;
     if res.rows_affected() == 0 {
         return Err(AppError::not_found(
             "TEMPLATE_NOT_FOUND",
@@ -1528,6 +1429,7 @@ async fn list_candidates(
             unit: q.unit.as_deref(),
             query: q.q.as_deref(),
             include_inactive: q.include_inactive.unwrap_or(false),
+            person_ids: None,
             limit: q.limit.unwrap_or(200),
         },
     )
@@ -1552,7 +1454,7 @@ async fn list_candidates(
     Ok(Json(ApiResponse::new(items)))
 }
 
-async fn bulk_issue(
+pub async fn bulk_issue(
     State(state): State<AppState>,
     auth: AuthContext,
     Json(req): Json<BulkIssueRequest>,
@@ -1564,27 +1466,24 @@ async fn bulk_issue(
             format!("Pilih 1 sampai {MAX_PRINT_CARDS} anggota untuk penerbitan massal."),
         ));
     }
-    let valid_until = match req
-        .valid_until
-        .as_deref()
-        .map(str::trim)
-        .filter(|v| !v.is_empty())
-    {
-        Some(value) => Some(
-            chrono::NaiveDate::parse_from_str(value, "%Y-%m-%d").map_err(|_| {
-                AppError::bad_request("INVALID_VALID_UNTIL", "valid_until harus YYYY-MM-DD.")
-            })?,
-        ),
-        None => None,
-    };
+    let valid_until = parse_valid_until(req.valid_until.as_deref())?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    ensure_reference(
+        &mut *tx,
+        "m_id_cards.mod_id_card_templates",
+        "template_id",
+        &auth,
+        req.template_id,
+    )
+    .await?;
     let candidates = edutren_core::people::list_card_candidates(
         &mut *tx,
         scope_type,
         scope_id,
         edutren_core::people::CardCandidateFilter {
             include_inactive: true,
+            person_ids: Some(&req.person_ids),
             limit: 500,
             ..Default::default()
         },
@@ -1602,7 +1501,10 @@ async fn bulk_issue(
             continue;
         }
         let Some(holder_name) = by_person.get(&person_id) else {
-            continue;
+            return Err(AppError::bad_request(
+                "CARD_HOLDER_NOT_FOUND",
+                "Ada anggota terpilih yang tidak terdaftar di ruang kerja ini. Muat ulang daftar anggota.",
+            ));
         };
         sqlx::query(
             "UPDATE m_id_cards.mod_id_cards SET status = 'REVOKED'
@@ -1752,6 +1654,27 @@ pub async fn print_data(
     Ok(Json(ApiResponse::new(rows)))
 }
 
+/// The last day a new card is valid; empty means no limit. A day that has passed would
+/// issue a card that is expired from the start.
+fn parse_valid_until(value: Option<&str>) -> Result<Option<chrono::NaiveDate>, AppError> {
+    let Some(value) = value.map(str::trim).filter(|v| !v.is_empty()) else {
+        return Ok(None);
+    };
+    let date = chrono::NaiveDate::parse_from_str(value, "%Y-%m-%d").map_err(|_| {
+        AppError::bad_request(
+            "INVALID_VALID_UNTIL",
+            "Tanggal masa berlaku kartu tidak dikenali.",
+        )
+    })?;
+    if date < edutren_core::scheduler::jobs::local_date(chrono::Utc::now()) {
+        return Err(AppError::bad_request(
+            "INVALID_VALID_UNTIL",
+            "Masa berlaku kartu tidak boleh sebelum hari ini.",
+        ));
+    }
+    Ok(Some(date))
+}
+
 pub async fn issue(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -1765,19 +1688,7 @@ pub async fn issue(
         ));
     }
     let (scope_type, scope_id) = auth.active_module_scope()?;
-    let valid_until = match req
-        .valid_until
-        .as_deref()
-        .map(str::trim)
-        .filter(|v| !v.is_empty())
-    {
-        Some(value) => Some(
-            chrono::NaiveDate::parse_from_str(value, "%Y-%m-%d").map_err(|_| {
-                AppError::bad_request("INVALID_VALID_UNTIL", "valid_until harus YYYY-MM-DD.")
-            })?,
-        ),
-        None => None,
-    };
+    let valid_until = parse_valid_until(req.valid_until.as_deref())?;
     let uid = req
         .card_uid
         .map(|value| value.trim().to_ascii_uppercase())
@@ -1788,6 +1699,15 @@ pub async fn issue(
     let public_token = generate_public_token();
     let qr_payload = format!("POSTCARD:{uid}:{qr_token}");
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    ensure_reference(
+        &mut *tx,
+        "m_id_cards.mod_id_card_templates",
+        "template_id",
+        &auth,
+        req.template_id,
+    )
+    .await?;
+    ensure_reference(&mut *tx, "persons", "person_id", &auth, Some(req.person_id)).await?;
     // BR-CARD-01: reprinting revokes the QR token and card UID of the previous version.
     sqlx::query(
         "UPDATE m_id_cards.mod_id_cards SET status = 'REVOKED' WHERE scope_id = $1 AND person_id = $2 AND status = 'ACTIVE'",

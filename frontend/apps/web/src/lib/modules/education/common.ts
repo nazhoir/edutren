@@ -68,7 +68,6 @@ export const ACADEMIC_INSTITUTION_VIEWS = new Set([
 	"templat-rapor",
 	"dispensasi",
 	"kenaikan",
-	"proses-kenaikan",
 	"keputusan-kenaikan",
 	"kitab",
 	"progres-kitab",

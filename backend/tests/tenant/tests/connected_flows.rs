@@ -44,6 +44,7 @@ impl World {
         };
         let pool = create_pg_pool(&url, 5).await.expect("koneksi database uji");
         common::migrate(&url).await;
+        mod_invoicing::register_ports();
         let mut config = AppConfig::from_env().expect("konfigurasi uji");
         config.module_identity_public_key = None;
         config.revalidate_sessions = false;
@@ -55,6 +56,8 @@ impl World {
             .nest("/approvals", mod_approvals::router())
             .nest("/expenses", mod_expenses::router())
             .nest("/open_api", mod_services::open_api_router())
+            .nest("/installments", mod_services::installments_router())
+            .nest("/invoicing", mod_invoicing::router())
             .nest("/public", mod_students::public_router())
             .layer(from_fn_with_state(state.clone(), tenant_scope))
             .with_state(state.clone());
@@ -462,6 +465,237 @@ async fn approvals_say_what_is_asked_only_to_who_may_know() {
 }
 
 #[tokio::test]
+async fn approvals_and_plans_point_at_records_of_the_workspace() {
+    let (Some(world), Some(other)) = (World::new().await, World::new().await) else {
+        return;
+    };
+    let ask = |module: &str, id: Uuid| json!({ "module_code": module, "entity_id": id, "stage": "REVIEW" });
+    let claim = Uuid::now_v7();
+    world
+        .run(&format!(
+            "INSERT INTO m_expenses.mod_expense_claims
+                 (id, scope_type, scope_id, employee_id, amount_minor, receipt_key)
+             VALUES ('{claim}', 'INSTITUTION', '{}', '{}', 5000000, 'NOTA-2')",
+            world.school, world.employee
+        ))
+        .await;
+    let (_, unknown) = world
+        .as_user(1, "POST", "/approvals", ask("expenses", Uuid::now_v7()))
+        .await;
+    assert_eq!(code(&unknown), "REFERENCE_NOT_FOUND", "{unknown}");
+    let (_, foreign) = other
+        .as_user(1, "POST", "/approvals", ask("expenses", claim))
+        .await;
+    assert_eq!(code(&foreign), "REFERENCE_NOT_FOUND", "{foreign}");
+    let (_, unsupported) = world
+        .as_user(1, "POST", "/approvals", ask("library", claim))
+        .await;
+    assert_eq!(code(&unsupported), "APPROVAL_NOT_SUPPORTED");
+    let (status, body) = world
+        .as_user(1, "POST", "/approvals", ask("expenses", claim))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (_, twice) = world
+        .as_user(1, "POST", "/approvals", ask("expenses", claim))
+        .await;
+    assert_eq!(code(&twice), "APPROVAL_ALREADY_PENDING", "{twice}");
+
+    // An instalment plan names a bill of the same workspace and stays within what is still open.
+    let (student, invoice) = (Uuid::now_v7(), Uuid::now_v7());
+    world
+        .run(&format!(
+            "INSERT INTO m_students.mod_students
+                 (id, scope_type, scope_id, nik, full_name, birth_date)
+             VALUES ('{student}', 'INSTITUTION', '{}', '{}', 'Siswa Cicil', '2011-01-01')",
+            world.school,
+            digits(16)
+        ))
+        .await;
+    world
+        .run(&format!(
+            "INSERT INTO m_invoicing.mod_invoices
+                 (id, scope_type, scope_id, invoice_number, student_id, person_id,
+                  total_minor, paid_minor)
+             SELECT '{invoice}', 'INSTITUTION', '{}', 'C-1', id, person_id, 100000, 40000
+             FROM m_students.mod_students WHERE id = '{student}'",
+            world.school
+        ))
+        .await;
+    let plan = |total: i64| {
+        json!({ "title": "Cicil SPP", "total_minor": total, "installment_count": 3,
+                "first_due_on": "2027-01-10", "invoice_ref": invoice })
+    };
+    let (_, foreign) = other
+        .as_user(0, "POST", "/installments", plan(60_000))
+        .await;
+    assert_eq!(code(&foreign), "INVOICE_NOT_FOUND", "{foreign}");
+    let (_, above) = world
+        .as_user(0, "POST", "/installments", plan(60_001))
+        .await;
+    assert_eq!(code(&above), "PLAN_ABOVE_INVOICE", "{above}");
+    let (status, made) = world
+        .as_user(0, "POST", "/installments", plan(60_000))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{made}");
+    let payer = world
+        .one(&format!(
+            "SELECT person_id::text FROM m_students.mod_students WHERE id = '{student}'"
+        ))
+        .await;
+    assert!(payer.is_some());
+    assert_eq!(made["data"]["payer_person_id"].as_str(), payer.as_deref());
+    let (_, second) = world.as_user(0, "POST", "/installments", plan(3_000)).await;
+    assert_eq!(code(&second), "PLAN_EXISTS", "{second}");
+}
+
+/// What a plan says is still due always matches its bill, whichever of the two is paid.
+#[tokio::test]
+async fn an_instalment_plan_and_its_bill_stay_in_step() {
+    let Some(world) = World::new().await else {
+        return;
+    };
+    let (student, invoice) = (Uuid::now_v7(), Uuid::now_v7());
+    world
+        .run(&format!(
+            "INSERT INTO m_students.mod_students
+                 (id, scope_type, scope_id, nik, full_name, birth_date)
+             VALUES ('{student}', 'INSTITUTION', '{}', '{}', 'Siswa Angsur', '2011-01-01')",
+            world.school,
+            digits(16)
+        ))
+        .await;
+    world
+        .run(&format!(
+            "INSERT INTO m_invoicing.mod_invoices
+                 (id, scope_type, scope_id, invoice_number, student_id, person_id, total_minor)
+             SELECT '{invoice}', 'INSTITUTION', '{}', 'C-2', id, person_id, 90000
+             FROM m_students.mod_students WHERE id = '{student}'",
+            world.school
+        ))
+        .await;
+    let (status, made) = world
+        .as_user(
+            0,
+            "POST",
+            "/installments",
+            json!({ "title": "Cicil", "total_minor": 90_000, "installment_count": 3,
+                    "first_due_on": "2027-01-10", "invoice_ref": invoice }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{made}");
+    let plan = made["data"]["id"].as_str().unwrap().to_string();
+    let state = async || {
+        world
+            .one(&format!(
+                "SELECT p.status || ' ' || string_agg(s.paid_minor::text, ',' ORDER BY s.seq)
+                        || ' ' || i.status || ' ' || i.paid_minor
+                 FROM m_installments.ins_plans p
+                 JOIN m_installments.ins_schedules s ON s.plan_id = p.id
+                 JOIN m_invoicing.mod_invoices i ON i.id = p.invoice_ref
+                 WHERE p.id = '{plan}' GROUP BY p.status, i.status, i.paid_minor"
+            ))
+            .await
+            .unwrap()
+    };
+    let schedule = |seq: i32| {
+        format!(
+            "SELECT id::text FROM m_installments.ins_schedules WHERE plan_id = '{plan}' AND seq = {seq}"
+        )
+    };
+    let second = world.one(&schedule(2)).await.unwrap();
+    let pay = format!("/installments/schedules/{second}/pay");
+    let (_, wallet) = world
+        .as_user(
+            0,
+            "POST",
+            &pay,
+            json!({ "amount_minor": 1_000, "channel": "WALLET" }),
+        )
+        .await;
+    assert_eq!(code(&wallet), "INVALID_CHANNEL", "{wallet}");
+    // The chosen instalment is paid, not the first one, and the bill gets a numbered receipt.
+    let (status, body) = world
+        .as_user(
+            0,
+            "POST",
+            &pay,
+            json!({ "amount_minor": 30_000, "channel": "TRANSFER", "reference": "TRX-9" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(state().await, "ACTIVE 0,30000,0 PARTIAL 30000");
+    let receipt = world
+        .one(&format!(
+            "SELECT channel || ' ' || reference || ' ' || (receipt_number IS NOT NULL)::text
+             FROM m_invoicing.mod_invoice_payments WHERE invoice_id = '{invoice}'"
+        ))
+        .await;
+    assert_eq!(receipt.as_deref(), Some("TRANSFER TRX-9 true"));
+
+    // Paid at the counter: the earliest open instalments are settled.
+    let counter = format!("/invoicing/{invoice}/pay");
+    let (status, body) = world
+        .as_user(
+            0,
+            "POST",
+            &counter,
+            json!({ "channel": "CASH", "amount_minor": 40_000 }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(state().await, "ACTIVE 30000,30000,10000 PARTIAL 70000");
+    let (_, above) = world
+        .as_user(
+            0,
+            "POST",
+            &counter,
+            json!({ "channel": "CASH", "amount_minor": 20_000 }),
+        )
+        .await;
+    assert!(above["error"].is_null(), "{above}");
+    assert_eq!(state().await, "COMPLETED 30000,30000,30000 PAID 90000");
+
+    // Money given back opens the last instalments again, and the nightly check keeps it so.
+    world
+        .run(&format!(
+            "INSERT INTO m_invoicing.mod_invoice_adjustments
+                 (id, invoice_id, kind, amount_minor, reason, requested_by_user_id, status)
+             VALUES ('{}', '{invoice}', 'CREDIT_NOTE', 35000, 'Uji', '{}', 'APPLIED')",
+            Uuid::now_v7(),
+            world.users[0]
+        ))
+        .await;
+    world
+        .run(&format!(
+            "UPDATE m_invoicing.mod_invoices SET paid_minor = 55000, status = 'PARTIAL'
+             WHERE id = '{invoice}'"
+        ))
+        .await;
+    assert_eq!(state().await, "ACTIVE 30000,25000,0 PARTIAL 55000");
+    edutren_core::scheduler::jobs::invoicing_reconcile(&world.state, chrono::Utc::now())
+        .await
+        .unwrap();
+    assert_eq!(state().await, "ACTIVE 30000,25000,0 PARTIAL 55000");
+
+    // A cancelled bill ends its plan, and the plan cannot run again.
+    world
+        .run(&format!(
+            "UPDATE m_invoicing.mod_invoices SET status = 'VOID' WHERE id = '{invoice}'"
+        ))
+        .await;
+    assert_eq!(state().await, "CANCELLED 30000,25000,0 VOID 55000");
+    let (_, again) = world
+        .as_user(
+            0,
+            "POST",
+            &format!("/installments/{plan}/status"),
+            json!({ "status": "ACTIVE" }),
+        )
+        .await;
+    assert_eq!(code(&again), "INVOICE_NOT_PAYABLE", "{again}");
+}
+
+#[tokio::test]
 async fn a_renewed_session_stays_in_its_workspace() {
     let Some(world) = World::new().await else {
         return;
@@ -630,36 +864,260 @@ async fn a_phone_that_changes_hands_only_gets_the_new_owners_messages() {
     assert!(world.one(&owner).await.is_none());
 }
 
+async fn seed(
+    world: &World,
+    kind: edutren_core::registry::ScopeType,
+    id: Uuid,
+    category: Option<&str>,
+) -> edutren_core::dev_seed::DevSeedSummary {
+    edutren_core::dev_seed::seed_workspace(&world.state, kind, id, category, world.users[0])
+        .await
+        .unwrap_or_else(|error| panic!("{category:?}: {error}"))
+}
+
+/// Rows of a workspace that contradict each other, as `count:what` lines.
+async fn contradictions(world: &World, id: Uuid) -> String {
+    world
+        .one(&format!(
+            r#"SELECT string_agg(n || ':' || what, ', ') FROM (
+                SELECT 'wali kelas ganda jam' AS what, count(*) AS n
+                FROM m_academic.edu_schedules a JOIN m_academic.edu_schedules b
+                  ON a.id < b.id AND a.scope_id = b.scope_id AND a.day_of_week = b.day_of_week
+                 AND (a.employee_id = b.employee_id OR a.study_group_id = b.study_group_id)
+                 AND a.starts_minute < b.ends_minute AND b.starts_minute < a.ends_minute
+                WHERE a.scope_id = '{id}'
+                UNION ALL
+                SELECT 'kelas kuliah bentrok', count(*)
+                FROM m_academic.pt_class_offerings a JOIN m_academic.pt_class_offerings b
+                  ON a.id < b.id AND a.scope_id = b.scope_id AND a.period_id = b.period_id
+                 AND (a.lecturer_employee_id = b.lecturer_employee_id OR a.room = b.room)
+                JOIN LATERAL m_academic.pt_meetings(a.day_of_week, a.starts_minute, a.ends_minute, a.room, a.more_meetings) x ON TRUE
+                JOIN LATERAL m_academic.pt_meetings(b.day_of_week, b.starts_minute, b.ends_minute, b.room, b.more_meetings) y ON x.day_of_week = y.day_of_week
+                 AND x.starts_minute < y.ends_minute AND y.starts_minute < x.ends_minute
+                WHERE a.scope_id = '{id}'
+                UNION ALL
+                SELECT 'siswa tanpa kelas atau prodi', count(*) FROM m_students.mod_students
+                WHERE scope_id = '{id}' AND study_group_id IS NULL AND study_program_id IS NULL
+                UNION ALL
+                SELECT 'siswa tanpa NIS', count(*) FROM m_students.mod_students
+                WHERE scope_id = '{id}' AND nis IS NULL
+                UNION ALL
+                SELECT 'siswa tanpa wali utama', count(*) FROM m_students.mod_students s
+                WHERE s.scope_id = '{id}' AND NOT EXISTS (
+                    SELECT 1 FROM core_guardianships g
+                    WHERE g.student_person_id = s.person_id AND g.is_primary)
+                UNION ALL
+                SELECT 'bayar tidak cocok', count(*) FROM m_invoicing.mod_invoices i
+                WHERE i.scope_id = '{id}' AND i.paid_minor <> COALESCE((
+                    SELECT sum(p.amount_minor) FROM m_invoicing.mod_invoice_payments p
+                    WHERE p.invoice_id = i.id), 0)
+                UNION ALL
+                SELECT 'saldo tidak cocok', count(*) FROM m_wallet.mod_wallets w
+                WHERE w.scope_id IN (SELECT '{id}' UNION SELECT foundation_id FROM core_institutions
+                                     WHERE id = '{id}')
+                  AND (w.balance_minor < 0 OR w.balance_minor <> (
+                    SELECT sum(CASE t.tx_type WHEN 'TOPUP' THEN t.amount_minor
+                                              ELSE -t.amount_minor END)
+                    FROM m_wallet.mod_wallet_transactions t WHERE t.wallet_id = w.id))
+                UNION ALL
+                SELECT 'dompet di luar Yayasannya', count(*) FROM m_wallet.mod_wallets w
+                JOIN core_institutions i ON i.id = w.scope_id
+                WHERE i.id = '{id}' AND i.foundation_id IS NOT NULL
+                UNION ALL
+                SELECT 'asrama salah gender', count(*)
+                FROM m_boarding.edu_dorm_placements p
+                JOIN m_boarding.edu_dormitories d ON d.id = p.dormitory_id
+                JOIN m_students.mod_students s ON s.id = p.student_id
+                WHERE p.scope_id = '{id}'
+                  AND (d.gender = 'PUTRA') <> (s.gender = 'L')
+                UNION ALL
+                SELECT 'pinjaman tidak cocok', count(*) FROM m_library.lib_book_copies c
+                WHERE c.scope_id = '{id}' AND (c.status = 'LOANED') <> EXISTS (
+                    SELECT 1 FROM m_library.lib_circulations l
+                    WHERE l.copy_id = c.id AND l.returned_on IS NULL)
+            ) checks WHERE n > 0"#
+        ))
+        .await
+        .unwrap_or_default()
+}
+
 #[tokio::test]
 async fn sample_data_fits_every_kind_of_institution() {
     let Some(world) = World::new().await else {
         return;
     };
-    for category in ["FORMAL", "PESANTREN", "DINIYAH", "NON_FORMAL", "HIGHER_ED"] {
+    let institution = edutren_core::registry::ScopeType::Institution;
+    // Category, kind, classes, and a table that this kind of institution must have rows in.
+    let kinds = [
+        ("FORMAL", "PAUD", 5, "m_attendance.mod_attendance"),
+        ("FORMAL", "TK", 4, "m_academic.edu_calendar_events"),
+        ("FORMAL", "SD", 6, "m_academic.grd_scores"),
+        (
+            "FORMAL",
+            "MI",
+            6,
+            "m_student_affairs.saf_extracurricular_members",
+        ),
+        ("FORMAL", "SMP", 6, "m_counseling.bk_cases"),
+        ("FORMAL", "MTS", 6, "m_discipline.saf_discipline_points"),
+        ("FORMAL", "SMA", 6, "m_library.lib_circulations"),
+        ("FORMAL", "MA", 6, "m_students.ppdb_applications"),
+        ("FORMAL", "SMK", 6, "m_academic.edu_specializations"),
+        (
+            "PESANTREN",
+            "PONDOK_SALAF",
+            6,
+            "m_boarding.edu_tahfidz_logs",
+        ),
+        ("PESANTREN", "PONDOK_MODERN", 6, "m_wallet.mod_wallets"),
+        ("PESANTREN", "DINIYAH", 6, "m_academic.grd_components"),
+        ("NON_FORMAL", "LKP_KURSUS", 3, "m_courses.crs_certificates"),
+        ("NON_FORMAL", "PKBM", 3, "m_courses.crs_assessments"),
+        (
+            "NON_FORMAL",
+            "BIMBEL",
+            3,
+            "m_courses.crs_session_attendance",
+        ),
+        ("HIGHER_ED", "UNIVERSITAS", 0, "m_academic.pt_grades"),
+        ("HIGHER_ED", "POLITEKNIK", 0, "m_academic.pt_krs_items"),
+        ("HIGHER_ED", "AKADEMI", 0, "m_academic.pt_student_semesters"),
+        ("HIGHER_ED", "MAHAD_ALY", 0, "m_academic.pt_class_offerings"),
+    ];
+    for (category, sub_type, classes, table) in kinds {
         let id = Uuid::now_v7();
         world
             .run(&format!(
-                "INSERT INTO core_institutions (id, governance_mode, category, code, name)
-                 VALUES ('{id}', 'STANDALONE', '{category}', 'D{}', 'Demo {category}')",
+                "INSERT INTO core_institutions (id, governance_mode, category, sub_type, code, name)
+                 VALUES ('{id}', 'STANDALONE', '{category}', '{sub_type}', 'D{}', 'Demo {sub_type}')",
                 &id.simple().to_string()[20..]
             ))
             .await;
-        let summary = edutren_core::dev_seed::seed_workspace(
-            &world.state,
-            edutren_core::registry::ScopeType::Institution,
-            id,
-            Some(category),
-            world.users[0],
-        )
-        .await
-        .unwrap_or_else(|error| panic!("{category}: {error}"));
-        assert!(summary.modules_enabled >= 5, "{category}: {summary:?}");
-        assert_eq!(summary.students, 3, "{category}");
-        let bills = world
+        let first = seed(&world, institution, id, Some(category)).await;
+        assert_eq!(first.skipped, Vec::<&str>::new(), "{sub_type}: {first:?}");
+        assert_eq!(first.students, 36, "{sub_type}: {first:?}");
+        assert_eq!(first.classes, classes, "{sub_type}: {first:?}");
+        assert!(first.employees >= 8, "{sub_type}: {first:?}");
+        assert!(
+            first.guardians >= 60 && first.invoices >= 72,
+            "{sub_type}: {first:?}"
+        );
+        let rows = world
             .one(&format!(
-                "SELECT count(*)::text FROM m_invoicing.mod_invoices WHERE scope_id = '{id}'"
+                "SELECT count(*)::text FROM {table} WHERE scope_id = '{id}'"
             ))
             .await;
-        assert_eq!(bills.as_deref(), Some("3"), "{category}");
+        assert_ne!(rows.as_deref(), Some("0"), "{sub_type}: {table}");
+        assert_eq!(contradictions(&world, id).await, "", "{sub_type}");
+
+        // A second run finds everything in place.
+        let again = seed(&world, institution, id, Some(category)).await;
+        let expected = edutren_core::dev_seed::DevSeedSummary {
+            modules_enabled: first.modules_enabled,
+            ..Default::default()
+        };
+        assert_eq!(again, expected, "{sub_type}");
+    }
+}
+
+/// The start and end of a semester, holidays, and the even semester each make other rows.
+#[tokio::test]
+async fn sample_data_can_be_made_on_any_day_of_the_year() {
+    let Some(world) = World::new().await else {
+        return;
+    };
+    for day in [
+        "2026-07-01",
+        "2026-08-17",
+        "2027-01-02",
+        "2027-02-28",
+        "2027-06-29",
+    ] {
+        for (category, sub_type) in [
+            ("FORMAL", "SD"),
+            ("PESANTREN", "PONDOK_SALAF"),
+            ("NON_FORMAL", "LKP_KURSUS"),
+            ("HIGHER_ED", "UNIVERSITAS"),
+        ] {
+            let id = Uuid::now_v7();
+            world
+                .run(&format!(
+                    "INSERT INTO core_institutions
+                         (id, governance_mode, category, sub_type, code, name)
+                     VALUES ('{id}', 'STANDALONE', '{category}', '{sub_type}', 'D{}', 'Demo')",
+                    &id.simple().to_string()[20..]
+                ))
+                .await;
+            let summary = edutren_core::dev_seed::seed_workspace_on(
+                &world.state,
+                edutren_core::registry::ScopeType::Institution,
+                id,
+                Some(category),
+                world.users[0],
+                day.parse().unwrap(),
+            )
+            .await
+            .unwrap_or_else(|error| panic!("{day} {sub_type}: {error}"));
+            assert_eq!(
+                summary.skipped,
+                Vec::<&str>::new(),
+                "{day} {sub_type}: {summary:?}"
+            );
+            assert_eq!(summary.students, 36, "{day} {sub_type}");
+            assert_eq!(contradictions(&world, id).await, "", "{day} {sub_type}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn sample_institutions_of_a_foundation_share_its_school_year() {
+    use edutren_core::registry::ScopeType;
+    let Some(world) = World::new().await else {
+        return;
+    };
+    let foundation = Uuid::now_v7();
+    let code = &foundation.simple().to_string()[20..];
+    world
+        .run(&format!(
+            "INSERT INTO core_foundations (id, code, name)
+             VALUES ('{foundation}', 'Y{code}', 'Yayasan Demo')"
+        ))
+        .await;
+    let summary = seed(&world, ScopeType::Foundation, foundation, None).await;
+    assert_eq!(summary.skipped, Vec::<&str>::new());
+    assert_eq!(
+        (summary.employees, summary.academic_periods),
+        (8, 1),
+        "{summary:?}"
+    );
+    for (category, sub_type) in [
+        ("FORMAL", "SMP"),
+        ("PESANTREN", "PONDOK_SALAF"),
+        ("HIGHER_ED", "UNIVERSITAS"),
+    ] {
+        let id = Uuid::now_v7();
+        world
+            .run(&format!(
+                "INSERT INTO core_institutions
+                     (id, foundation_id, governance_mode, category, sub_type, code, name)
+                 VALUES ('{id}', '{foundation}', 'MANAGED', '{category}', '{sub_type}', 'D{}',
+                         'Demo {sub_type}')",
+                &id.simple().to_string()[20..]
+            ))
+            .await;
+        let summary = seed(&world, ScopeType::Institution, id, Some(category)).await;
+        assert_eq!(
+            summary.skipped,
+            Vec::<&str>::new(),
+            "{sub_type}: {summary:?}"
+        );
+        assert_eq!(summary.students, 36, "{sub_type}: {summary:?}");
+        assert_eq!(contradictions(&world, id).await, "", "{sub_type}");
+        let own_years = world
+            .one(&format!(
+                "SELECT count(*)::text FROM m_academic.edu_academic_years WHERE scope_id = '{id}'"
+            ))
+            .await;
+        assert_eq!(own_years.as_deref(), Some("0"), "{sub_type}");
     }
 }

@@ -67,6 +67,28 @@ pub async fn schedule_in_scope(
     .await?)
 }
 
+/// Read port: the lesson hour belongs to the class.
+pub async fn schedule_of_group(
+    conn: &mut sqlx::PgConnection,
+    scope_type: &str,
+    scope_id: Uuid,
+    schedule_id: Uuid,
+    study_group_id: Uuid,
+) -> Result<bool, AppError> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (
+            SELECT 1 FROM m_academic.edu_schedules
+            WHERE id = $1 AND study_group_id = $2 AND scope_type = $3 AND scope_id = $4
+        )",
+    )
+    .bind(schedule_id)
+    .bind(study_group_id)
+    .bind(scope_type)
+    .bind(scope_id)
+    .fetch_one(&mut *conn)
+    .await?)
+}
+
 /// Read port: the student is a class member (RLS filters the workspace).
 pub async fn is_group_member(
     conn: &mut sqlx::PgConnection,
@@ -127,6 +149,18 @@ pub async fn teaching_hours_for_period(
             ON sub.schedule_id = s.id AND sub.substitute_date = g.day::date
         WHERE s.employee_id = $3
           AND sub.id IS NULL
+          -- The timetable of a semester holds within that semester only.
+          AND g.day::date BETWEEN p.starts_on AND p.ends_on
+          AND NOT EXISTS (
+                SELECT 1 FROM m_academic.edu_calendar_events e
+                WHERE e.kind = 'LIBUR' AND NOT e.is_effective_day
+                  AND e.audience IN ('SEMUA', 'GURU')
+                  AND g.day::date BETWEEN e.starts_on AND e.ends_on
+                  AND ((e.scope_type = $1 AND e.scope_id = $2)
+                       OR (e.scope_type = 'FOUNDATION' AND e.scope_id = (
+                            SELECT i.foundation_id FROM core_institutions i
+                            WHERE $1 = 'INSTITUTION' AND i.id = $2)))
+              )
           AND edu_schedule_matches_date(
                 g.day::date, s.day_of_week, s.schedule_mode, s.cycle_length,
                 s.active_weeks, s.cycle_anchor_date, s.specific_dates, p.starts_on
@@ -160,4 +194,61 @@ pub async fn teaching_hours_for_period(
         teaching_hours,
         substitute_hours,
     })
+}
+
+/// Read port: every student in a class (RLS filters the workspace).
+pub async fn group_student_ids(
+    conn: &mut sqlx::PgConnection,
+    group_id: Uuid,
+) -> Result<Vec<Uuid>, AppError> {
+    Ok(sqlx::query_scalar(
+        "SELECT student_id FROM m_academic.edu_study_group_memberships WHERE study_group_id = $1",
+    )
+    .bind(group_id)
+    .fetch_all(&mut *conn)
+    .await?)
+}
+
+/// One lesson of a day, for screens outside this module.
+#[derive(Debug, Serialize, sqlx::FromRow)]
+pub struct LessonOfDay {
+    pub subject: String,
+    pub starts_minute: i16,
+    pub ends_minute: i16,
+    pub room: Option<String>,
+}
+
+/// Read port: the lessons of a student's classes, or of a teacher, on one day. Empty on a holiday.
+pub async fn lessons_of_day(
+    conn: &mut sqlx::PgConnection,
+    institution_id: Uuid,
+    group_ids: &[Uuid],
+    employee_id: Option<Uuid>,
+    date: NaiveDate,
+) -> Result<Vec<LessonOfDay>, AppError> {
+    Ok(sqlx::query_as(
+        "SELECT sc.subject, sc.starts_minute, sc.ends_minute, sc.room
+         FROM m_academic.edu_schedules sc
+         JOIN m_academic.edu_academic_periods p ON p.id = sc.period_id
+         WHERE sc.scope_type = 'INSTITUTION' AND sc.scope_id = $1
+           AND (sc.study_group_id = ANY($2) OR sc.employee_id = $3)
+           AND $4 BETWEEN p.starts_on AND p.ends_on
+           AND NOT EXISTS (
+                SELECT 1 FROM m_academic.edu_calendar_events e
+                WHERE e.kind = 'LIBUR' AND NOT e.is_effective_day
+                  AND e.audience IN ('SEMUA', CASE WHEN $3::uuid IS NULL THEN 'SISWA' ELSE 'GURU' END)
+                  AND $4 BETWEEN e.starts_on AND e.ends_on
+                  AND (e.scope_id = $1 OR (e.scope_type = 'FOUNDATION' AND e.scope_id = (
+                       SELECT i.foundation_id FROM core_institutions i WHERE i.id = $1))))
+           AND edu_schedule_matches_date($4, sc.day_of_week, sc.schedule_mode, sc.cycle_length,
+                                         sc.active_weeks, sc.cycle_anchor_date,
+                                         sc.specific_dates, p.starts_on)
+         ORDER BY sc.starts_minute, sc.id",
+    )
+    .bind(institution_id)
+    .bind(group_ids)
+    .bind(employee_id)
+    .bind(date)
+    .fetch_all(conn)
+    .await?)
 }

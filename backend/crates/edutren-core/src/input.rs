@@ -1,5 +1,5 @@
 //! Checks of the plain values a client sends, with the reason shown at the field.
-use chrono::{Duration, NaiveDate, Utc};
+use chrono::{DateTime, Duration, NaiveDate, Utc};
 use edutren_shared::{AppError, FieldError};
 
 /// A refused value: the same sentence is the message and the note under the field.
@@ -42,7 +42,12 @@ pub fn one_of(
 
 /// Today in western Indonesia, for a date the client leaves out.
 pub fn today() -> NaiveDate {
-    (Utc::now() + Duration::hours(7)).date_naive()
+    day_of(Utc::now())
+}
+
+/// The day in western Indonesia on which something happened.
+pub fn day_of(at: DateTime<Utc>) -> NaiveDate {
+    (at + Duration::hours(7)).date_naive()
 }
 
 /// Refuse a date that no Indonesian time zone has reached yet.

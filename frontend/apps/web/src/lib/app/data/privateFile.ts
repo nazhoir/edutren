@@ -19,7 +19,7 @@ export function mimeOf(file: { name: string; type: string }): string {
 	return TYPE_BY_EXTENSION[extension] ?? file.type;
 }
 
-function readDataUrl(file: File): Promise<string> {
+export function readDataUrl(file: File): Promise<string> {
 	return new Promise((resolve, reject) => {
 		const reader = new FileReader();
 		reader.onload = () => resolve(String(reader.result ?? ""));

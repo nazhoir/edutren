@@ -1,5 +1,6 @@
 mod class_members;
 mod group_roster;
+mod promotions;
 pub mod report_extras;
 pub mod report_publish;
 pub mod setup;
@@ -54,6 +55,7 @@ pub use teaching_assignments::*;
 pub fn router() -> Router<AppState> {
     Router::new()
         .merge(setup::router())
+        .merge(promotions::router())
         .merge(report_extras::router())
         .merge(report_publish::router())
         .merge(subject_catalog::router())

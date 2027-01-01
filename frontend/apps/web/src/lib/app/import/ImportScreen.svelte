@@ -15,6 +15,7 @@ import {
 	EmptyState,
 	PageHeader,
 	Progress,
+	stackTable,
 } from "../../shared/ui/index";
 import { liveViewLabel } from "../shell/liveNav";
 import { invalidateRelationLabels } from "../data/relationLabels.svelte";
@@ -366,7 +367,7 @@ function previewText(row: ImportRow, index: number): string {
 					</div>
 					<!-- svelte-ignore a11y_no_noninteractive_tabindex (keyboard users scroll this box) -->
 					<div class="mt-3 max-h-96 overflow-auto rounded-md border border-slate-200" role="region" aria-label="Daftar masalah" tabindex="0">
-						<table class="min-w-full text-left text-sm">
+						<table {@attach stackTable} class="min-w-full text-left text-sm">
 							<thead class="sticky top-0 bg-slate-50 text-slate-700">
 								<tr><th scope="col" class="px-3 py-2">Baris</th><th scope="col" class="px-3 py-2">Kolom</th><th scope="col" class="px-3 py-2">Masalah</th></tr>
 							</thead>

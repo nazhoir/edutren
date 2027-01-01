@@ -100,6 +100,20 @@ const total = $derived(cart.reduce((sum, l) => sum + l.product.price_minor * l.q
 const change = $derived(method === "CASH" ? changeFor(total, received) : null);
 const cashShort = $derived(cart.length > 0 && change !== null && change < 0);
 
+/** What the picked wallet still needs for this cart. */
+const walletShort = $derived(
+	method === "WALLET_CARD" && wallet ? Math.max(0, total - wallet.balance_minor) : 0,
+);
+const blocked = $derived(
+	cashShort
+		? "Uang yang diterima masih kurang"
+		: method === "WALLET_CARD" && wallet && wallet.status !== "ACTIVE"
+			? "Dompet ini sedang dibekukan"
+			: walletShort > 0
+				? "Saldo dompet kurang"
+				: null,
+);
+
 const outletName = $derived(
 	outlets.find((outlet) => outlet.id === shift?.outlet_id)?.name ?? "outlet",
 );
@@ -240,6 +254,8 @@ async function checkout() {
 			error = e instanceof Error ? e.message : "Gagal mencari dompet.";
 			return;
 		}
+		// Shows the balance of a card that was only scanned.
+		wallet = paying;
 		if (!paying) {
 			error = "Pilih dompet atau tempelkan kartu yang terdaftar sebelum memproses pembayaran.";
 			return;
@@ -248,6 +264,10 @@ async function checkout() {
 	const finalCardUid = paying ? cardUid.trim() || paying.card_uid?.trim() || "" : "";
 	if (paying && !finalCardUid) {
 		error = "Dompet yang dipilih belum memiliki kartu non-tunai. Isi nomor kartunya dulu.";
+		return;
+	}
+	if (blocked) {
+		error = `${blocked}.`;
 		return;
 	}
 	busy = true;
@@ -463,6 +483,12 @@ onMount(() => void load());
 								cardUid = wallet?.card_uid ?? "";
 							}}
 						/>
+						{#if wallet}
+							<p class="mt-2 flex items-baseline justify-between gap-2 text-sm {walletShort > 0 ? 'font-medium text-rose-700' : 'text-slate-700'}" aria-live="polite">
+								<span>Saldo dompet{#if walletShort > 0}, kurang {rupiah(walletShort)}{/if}</span>
+								<strong class="tabular-nums">{rupiah(wallet.balance_minor)}</strong>
+							</p>
+						{/if}
 					</div>
 					<label class="block text-xs">
 						<span class="mb-1 block font-medium text-slate-700">Nomor kartu</span>
@@ -474,6 +500,10 @@ onMount(() => void load());
 								// Another card belongs to another wallet.
 								if (cardUid.trim() !== (wallet?.card_uid ?? "")) wallet = null;
 							}}
+							onchange={() =>
+								void findWallet()
+									.then((found) => (wallet = found))
+									.catch(() => {})}
 						/>
 					</label>
 					<label class="block text-xs">
@@ -481,7 +511,7 @@ onMount(() => void load());
 						<input class={controlMonoClass} type="password" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="Isi bila kartu memakai PIN" bind:value={pin} />
 					</label>
 				{/if}
-				<Button variant="primary" full loading={busy} disabled={cart.length === 0} reason={cashShort ? "Uang yang diterima masih kurang" : null} onclick={() => void checkout()}>
+				<Button variant="primary" full loading={busy} reason={cart.length === 0 ? "Pilih barangnya dulu" : blocked} onclick={() => void checkout()}>
 					Proses pembayaran
 				</Button>
 			</div>

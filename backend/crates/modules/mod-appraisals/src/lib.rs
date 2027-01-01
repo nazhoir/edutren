@@ -1,6 +1,10 @@
 use axum::{Json, Router, extract::State, routing::get};
 use edutren_core::permissions::{Permission, require_permission, require_read_permission};
-use edutren_core::{middleware::AuthContext, refs::ensure_reference, state::AppState};
+use edutren_core::{
+    middleware::AuthContext,
+    refs::{ensure_in_use, ensure_reference},
+    state::AppState,
+};
 use edutren_shared::{ApiResponse, AppError, KeysetQuery, PaginatedResponse};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
@@ -198,9 +202,19 @@ pub async fn create_appraisal(
         req.cycle_id,
     )
     .await?;
+    ensure_in_use(
+        &state.pool,
+        "m_appraisals.mod_appraisal_cycles",
+        "cycle_id",
+        req.cycle_id,
+        &["CLOSED"],
+        "Siklus penilaian ini sudah ditutup. Buka lagi siklusnya atau pilih siklus lain.",
+    )
+    .await?;
     let cycle: Option<Uuid> = sqlx::query_scalar(
         "SELECT id FROM m_appraisals.mod_appraisal_cycles
          WHERE scope_type = $1 AND scope_id = $2 AND ($3::uuid IS NULL OR id = $3)
+           AND status = 'OPEN'
          ORDER BY id DESC LIMIT 1",
     )
     .bind(scope_type.as_str())
@@ -209,7 +223,10 @@ pub async fn create_appraisal(
     .fetch_optional(&state.pool)
     .await?;
     let cycle_id = cycle.ok_or_else(|| {
-        AppError::not_found("CYCLE_NOT_FOUND", "Buat siklus penilaian terlebih dahulu.")
+        AppError::not_found(
+            "CYCLE_NOT_FOUND",
+            "Belum ada siklus penilaian yang terbuka. Buat atau buka siklusnya dulu.",
+        )
     })?;
     if !edutren_core::people::employee_in_scope(&state.pool, scope_type, scope_id, req.employee_id)
         .await?

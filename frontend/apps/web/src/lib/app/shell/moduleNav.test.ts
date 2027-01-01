@@ -4,6 +4,7 @@ import { describe, expect, test } from "bun:test";
 import { ROLES, roleByCode } from "../../shared/core/permissions";
 import { MODULES } from "../../modules/index";
 import { managersOnly } from "../adapter";
+import { readsRows } from "../data/writeAccess";
 import {
 	buildGuardianPortalNav,
 	buildLiveNav,
@@ -22,6 +23,7 @@ import {
 	portalTarget,
 	requiredModule,
 } from "./portalRoutes";
+import { buildTeachingNav, teachingScreen } from "./teachingRoom";
 import { formatCell } from "../data/serverModuleFormat";
 import { viewHref } from "../viewSlugs";
 
@@ -37,7 +39,7 @@ describe("modul wajib layar portal", () => {
 		const known = new Set(MODULES.map((m) => m.code));
 		for (const [path, target] of Object.entries(PORTAL_ROUTES)) {
 			const needed = requiredModule(target);
-			if (target.kind === "notifications" || target.kind === "profile") {
+			if (["notifications", "announcements", "profile"].includes(target.kind)) {
 				expect(needed).toBeNull();
 				continue;
 			}
@@ -88,6 +90,7 @@ describe("menu portal disaring modul aktif", () => {
 		const student = buildStudentPortalNav("FORMAL", []);
 		expect([...student.primary, ...student.more].map((i) => i.href)).toEqual([
 			"/student",
+			"/student/announcements",
 		]);
 		const guardian = buildGuardianPortalNav("FORMAL", []);
 		// Announcements = notifications, always available.
@@ -96,7 +99,11 @@ describe("menu portal disaring modul aktif", () => {
 			"/guardian/announcements",
 		]);
 		const teacher = buildTeacherNav("FORMAL", 0, []);
-		expect(allHrefs(teacher)).toEqual(["/teacher", "/teacher/notifications"]);
+		expect(allHrefs(teacher)).toEqual([
+			"/teacher",
+			"/teacher/notifications",
+			"/teacher/announcements",
+		]);
 	});
 
 	test("modul aktif memunculkan menunya dan bilah utama diisi ulang", () => {
@@ -112,7 +119,7 @@ describe("menu portal disaring modul aktif", () => {
 		expect(hrefs).not.toContain("/student/wallet");
 		expect(hrefs).not.toContain("/student/counseling");
 		// The bottom bar stays full (max 5) from the available "lainnya" items.
-		expect(student.primary.length).toBe(4);
+		expect(student.primary.length).toBe(5);
 		expect(student.more.length).toBe(0);
 	});
 
@@ -578,7 +585,7 @@ describe("menu per peran (K-81)", () => {
 		const managerOnly = MODULES.flatMap((m) =>
 			m.views
 				.filter((v) => !v.custom && managersOnly(v.table, v.module))
-				.map((v) => viewHref(m.code, v.key)),
+				.map((v) => ({ table: v.table, href: viewHref(m.code, v.key) })),
 		);
 		expect(managerOnly.length).toBeGreaterThan(0);
 		for (const { code, grants } of ROLES.filter(
@@ -588,7 +595,9 @@ describe("menu per peran (K-81)", () => {
 				buildLiveNav({ ...navFor(code), permissions: grants }),
 			);
 			expect(
-				managerOnly.filter((href) => hrefs.includes(href)),
+				managerOnly
+					.filter(({ table, href }) => hrefs.includes(href) && !readsRows(grants, table))
+					.map(({ href }) => href),
 				code,
 			).toEqual([]);
 		}
@@ -689,5 +698,56 @@ describe("label navigasi tunggal (K-53 P2-3)", () => {
 			(v) => !v.hidden && v.table === "rpt_report_periods",
 		);
 		expect(visible).toEqual([]);
+	});
+});
+
+describe("ruang pengajar", () => {
+	const input = (category = "FORMAL") => ({
+		roleCode: "TEACHER",
+		isSuperadmin: false,
+		institutionCategory: category,
+		scopeType: "INSTITUTION",
+		enabledModules: MODULES.map((m) => m.code),
+		permissions: roleByCode("TEACHER").grants,
+	});
+
+	test("menu mengajar membuka layar yang bisa diisi", () => {
+		for (const category of [
+			"FORMAL",
+			"PESANTREN",
+			"DINIYAH",
+			"NON_FORMAL",
+			"HIGHER_ED",
+		]) {
+			const pages = buildTeacherNav(category).flatMap((s) => s.links);
+			for (const { href, label } of pages) {
+				const target = portalTarget(href);
+				const screen = teachingScreen(href, input(category));
+				if (target?.kind === "module")
+					expect(screen, `${category} ${label}`).toStartWith("/modules/");
+				else expect(screen).toBe(href);
+			}
+		}
+	});
+
+	test("layar mengikuti modul yang aktif", () => {
+		expect(teachingScreen("/teacher/schedule", input())).toBe(
+			"/modules/timetable/weekly-schedules",
+		);
+		const without = {
+			...input(),
+			enabledModules: ["academic"],
+		};
+		expect(teachingScreen("/teacher/lms", without)).toBeNull();
+		expect(allHrefs(buildTeachingNav(without))).not.toContain(
+			"/modules/elearning/classes",
+		);
+	});
+
+	test("semua layar modul lain tetap terjangkau", () => {
+		const hrefs = allHrefs(buildTeachingNav(input()));
+		expect(hrefs).toContain("/modules/academic/learning-objectives");
+		expect(hrefs).toContain("/modules/question_bank/question-banks");
+		expect(hrefs).not.toContain("/teacher/grades");
 	});
 });

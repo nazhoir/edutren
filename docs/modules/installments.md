@@ -16,7 +16,7 @@
 | Skema data | `m_installments` |
 | Menu | Plugin › Keuangan › Cicilan & Tunggakan |
 | Prasyarat | `invoicing` |
-| Status implementasi | Backend dan UI web generik tersedia. |
+| Status implementasi | Backend dan UI web generik tersedia; rencana untuk sebuah tagihan dibuat dari halaman tagihannya. |
 
 ## 2. Tujuan dan Ruang Lingkup
 
@@ -31,8 +31,9 @@
 | ID | Fitur | Ketentuan | Status |
 |---|---|---|---|
 | F-01 | Rencana cicilan | Total, jumlah angsuran 1–60, jatuh tempo pertama. | Ada |
-| F-02 | Jadwal angsuran | Dibuat otomatis per bulan; sisa pembagian masuk angsuran terakhir. | Ada |
+| F-02 | Jadwal angsuran | Dibuat otomatis per bulan; setiap angsuran rupiah bulat, sisa pembagian masuk angsuran terakhir. | Ada |
 | F-03 | Bayar angsuran | Tidak boleh melebihi sisa; rencana selesai otomatis. | Ada |
+| F-05 | Terhubung ke tagihan | Membayar angsuran mencatat pembayaran tagihannya (kuitansi dan jurnal); membayar tagihan melunasi angsuran paling awal. | Ada |
 | F-04 | Tunggakan | Angsuran lewat jatuh tempo yang belum lunas. | Ada |
 
 ## 4. Entitas dan Relasi
@@ -55,9 +56,9 @@ Relasi: `ins_plans.payer_person_id` → `core_persons`; `ins_schedules.plan_id` 
 
 | Form | Endpoint | Field | Galat | Status |
 |---|---|---|---|---|
-| FM-01 create_installment_plan | `POST /installments` | `title` (wajib), `total_minor` (wajib), `installment_count` (wajib), `first_due_on` (wajib), `invoice_ref`, `payer_person_id` | `INVALID_INSTALLMENT_COUNT`, `INVALID_AMOUNT`, `ROW_NOT_FOUND` | Ada (API) |
-| FM-02 set_installment_plan_status | `POST /installments/{id}/status` | `status` (wajib) | `INVALID_STATUS`, `ROW_NOT_FOUND` | Ada (API) |
-| FM-03 pay_installment | `POST /installments/schedules/{id}/pay` | `amount_minor` (wajib) | `SCHEDULE_NOT_FOUND`, `PLAN_NOT_ACTIVE`, `ROW_NOT_FOUND` | Ada (API) |
+| FM-01 create_installment_plan | `POST /installments` | `title` (wajib), `total_minor` (wajib), `installment_count` (wajib), `first_due_on` (wajib), `invoice_ref` (tagihan di ruang kerja ini; total paling banyak sisa tagihannya), `payer_person_id` (kosong = orang yang ditagih) | `INVALID_INSTALLMENT_COUNT`, `INVALID_AMOUNT`, `INVOICE_NOT_FOUND`, `INVOICE_NOT_PAYABLE`, `PLAN_EXISTS`, `PLAN_ABOVE_INVOICE`, `REFERENCE_NOT_FOUND` | Ada |
+| FM-02 set_installment_plan_status | `POST /installments/{id}/status` | `status` (wajib) | `INVALID_STATUS`, `ROW_NOT_FOUND`; saat diaktifkan lagi juga galat tagihan di FM-01 | Ada (API) |
+| FM-03 pay_installment | `POST /installments/schedules/{id}/pay` | `amount_minor` (wajib), `channel` (`CASH`, `TRANSFER`, `VA`, `QRIS`; kosong = tunai), `reference` | `INVALID_CHANNEL`, `OVERPAYMENT`, `SCHEDULE_NOT_FOUND`, `PLAN_NOT_ACTIVE`, `ROW_NOT_FOUND` | Ada |
 
 ## 7. Tombol dan Aksi
 
@@ -83,7 +84,7 @@ Belum ada operasi massal yang direncanakan.
 
 ## 10. Alur Status
 
-Rencana: ACTIVE → COMPLETED (otomatis saat lunas) atau CANCELLED.
+Rencana: ACTIVE → COMPLETED (otomatis saat lunas) atau CANCELLED (juga otomatis saat tagihannya dibatalkan atau dikoreksi penuh). COMPLETED kembali ACTIVE bila uang tagihannya dikembalikan.
 
 ## 11. Aturan Bisnis dan Validasi
 
@@ -92,6 +93,8 @@ Rencana: ACTIVE → COMPLETED (otomatis saat lunas) atau CANCELLED.
 | R-01 | Jumlah angsuran 1–60. | `INVALID_INSTALLMENT_COUNT` | Ada |
 | R-02 | Pembayaran tidak melebihi sisa angsuran. | `OVERPAYMENT` | Ada |
 | R-03 | Rencana nonaktif tidak bisa dibayar. | `PLAN_NOT_ACTIVE` | Ada |
+| R-04 | Satu tagihan hanya punya satu rencana aktif, dan totalnya paling banyak sisa tagihan. | `PLAN_EXISTS`, `PLAN_ABOVE_INVOICE` | Ada |
+| R-05 | Jadwal tidak pernah meminta lebih dari sisa tagihannya. | trigger `trg_ins_follow_bill` | Ada |
 
 ## 12. Hak Akses
 
@@ -99,13 +102,13 @@ Izin yang dipakai: `FinanceRead`, `FinanceWrite`. Semua data dibatasi cakupan le
 
 ## 13. Integrasi, Audit, dan Notifikasi
 
-Tagihan dirujuk lewat `invoice_ref` tanpa FK lintas modul. Audit gateway mencatat setiap endpoint tulis.
+Tagihan dirujuk lewat `invoice_ref` tanpa FK lintas modul. Modul ini membaca dan membayar tagihan lewat `BillPort` (`edutren-core/src/ports.rs`); perubahan pada tagihan diteruskan ke jadwal oleh trigger `m_installments.ins_follow_bill`. Audit gateway mencatat setiap endpoint tulis.
 
 ## 14. Gap dan Prioritas
 
 | ID | Gap | Dampak | Prioritas |
 |---|---|---|---|
-| G-01 | Pembayaran angsuran belum menulis ke tagihan induk. | Status tagihan perlu disamakan manual. | P1 |
+| — | Tidak ada gap terbuka. | — | — |
 
 ## Lampiran A — Kondisi Kode (otomatis)
 
@@ -175,6 +178,8 @@ Tagihan dirujuk lewat `invoice_ref` tanpa FK lintas modul. Audit gateway mencata
 | Field | Tipe Rust | Wajib | Keterangan |
 |---|---|---|---|
 | `amount_minor` | `i64` | ya | — |
+| `channel` | `Option<String>` | tidak | How it was paid; cash when left out. |
+| `reference` | `Option<String>` | tidak | — |
 
 ### A.4 DTO response
 
@@ -214,6 +219,8 @@ _Tidak ada DTO response terstruktur._
 | `paid_at` | `TIMESTAMPTZ` | tidak | — | — | — |
 | `created_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
 | `updated_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
+| `channel` | `VARCHAR(20)` | tidak | — | — | — |
+| `reference` | `VARCHAR(120)` | tidak | — | — | — |
 
 Unik: `UNIQUE (plan_id, seq)`
 
@@ -229,8 +236,13 @@ Unik: `UNIQUE (plan_id, seq)`
 | Kode | Aturan | Pesan | Endpoint |
 |---|---|---|---|
 | `INVALID_AMOUNT` | — | Total terlalu kecil untuk dibagi ke semua angsuran. | POST /installments |
+| `INVALID_CHANNEL` | — | Kanal harus CASH, TRANSFER, VA, atau QRIS. Untuk membayar dari dompet, buka tagihannya. | POST /installments/schedules/{id}/pay |
 | `INVALID_INSTALLMENT_COUNT` | — | Jumlah angsuran harus 1 sampai 60. | POST /installments |
 | `INVALID_STATUS` | — | Status tidak dikenal. Pilihan: {}. | POST /installments/{id}/status |
+| `INVOICE_NOT_FOUND` | — | Tagihan ini tidak ditemukan. | POST /installments; POST /installments/{id}/status |
+| `INVOICE_NOT_PAYABLE` | — | Tagihan ini sudah lunas atau dibatalkan, jadi tidak bisa dicicil. | POST /installments; POST /installments/{id}/status |
+| `PLAN_ABOVE_INVOICE` | — | Sisa tagihan hanya {}. | POST /installments; POST /installments/{id}/status |
+| `PLAN_EXISTS` | — | Tagihan ini sudah dicicil lewat rencana \ | POST /installments; POST /installments/{id}/status |
 | `PLAN_NOT_ACTIVE` | — | Rencana cicilan ini tidak aktif. | POST /installments/schedules/{id}/pay |
 | `ROW_NOT_FOUND` | — | Data tidak ditemukan. | POST /installments; POST /installments/schedules/{id}/pay; POST /installments/{id}/status |
 | `SCHEDULE_NOT_FOUND` | — | Angsuran tidak ditemukan. | POST /installments/schedules/{id}/pay |

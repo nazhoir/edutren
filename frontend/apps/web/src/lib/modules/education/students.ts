@@ -10,7 +10,7 @@ const GUARDIAN_FIELDS: Record<string, FieldOverride> = {
 		label: "NIK",
 		pattern: "^\\d{16}$",
 		patternMessage: "NIK harus 16 digit angka.",
-		hint: "16 digit sesuai KTP.",
+		hint: "16 angka sesuai KTP. Tanggal lahir dan jenis kelamin terisi sendiri dari nomor ini.",
 	},
 	birth_date: { label: "Tanggal lahir" },
 	// A father is a man and a mother is a woman, so the server fills those in.
@@ -112,7 +112,7 @@ export const students: ModuleUi = {
 				nik: {
 					pattern: "^\\d{16}$",
 					patternMessage: "NIK harus 16 digit angka.",
-					hint: "16 digit sesuai KK.",
+					hint: "16 angka sesuai KK. Tanggal lahir dan jenis kelamin terisi sendiri dari nomor ini.",
 				},
 				nisn: { pattern: "^\\d{10}$", patternMessage: "NISN 10 digit." },
 				gender: { kind: "radio", required: true, options: GENDER },
@@ -129,7 +129,6 @@ export const students: ModuleUi = {
 				},
 			},
 			...ACADEMIC,
-			archivable: true,
 			deleteBlocked: () =>
 				"Peserta didik tidak dihapus; ubah status menjadi mutasi/keluar/lulus.",
 			sensitive: "NIK dimasker untuk peran tanpa izin lihat penuh.",
@@ -195,6 +194,17 @@ export const students: ModuleUi = {
 			createLabel: "Tambah orang tua/wali",
 		},
 		{
+			key: "dosen-pa",
+			table: "mod_students",
+			label: "Dosen PA",
+			singular: "Dosen PA",
+			icon: "users",
+			units: ["HIGHER_ED"],
+			scopes: ["INSTITUTION"],
+			custom: "students/advisors",
+			...ACADEMIC,
+		},
+		{
 			key: "pindah-lembaga",
 			table: "stu_transfers",
 			label: "Pindah lembaga & mutasi",
@@ -207,7 +217,7 @@ export const students: ModuleUi = {
 		{
 			key: "mutasi",
 			table: "stu_transfers",
-			label: "Daftar mutasi",
+			label: "Riwayat mutasi",
 			singular: "Mutasi",
 			icon: "list",
 			group: "Mutasi",

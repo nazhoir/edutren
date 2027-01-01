@@ -9,6 +9,7 @@ import {
 } from "../../shared/core/format";
 import type { Row } from "../../shared/core/index";
 import { DAY_NAMES } from "../../shared/core/labels";
+import { asMeetings, meetingText } from "../../shared/core/meetings";
 import { refIn, type TypedField } from "./form";
 import { relationLabel, relationPending } from "./relationLabels.svelte";
 import { objectText } from "./structured";
@@ -43,6 +44,8 @@ export function cellText(
 		/^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2})?/.test(value)
 	)
 		return autoDateId(value);
+	if (field?.kind === "meetings")
+		return asMeetings(value).map(meetingText).join("; ") || "–";
 	if (typeof value === "object") return objectText(value, field?.parts);
 	return String(value);
 }

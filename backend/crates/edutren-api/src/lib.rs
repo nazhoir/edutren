@@ -49,6 +49,8 @@ impl Modify for BearerSecurityAddon {
         auth::setup,
         auth::activate,
         auth::change_password,
+        auth::impersonate::start,
+        auth::impersonate::stop,
         auth::password_reset::forgot_password,
         auth::password_reset::check_reset_token,
         auth::password_reset::reset_password,
@@ -70,6 +72,9 @@ impl Modify for BearerSecurityAddon {
         org::list_foundation_institutions,
         org::lookup_nik,
         org::own_person,
+        photos::put_photo,
+        photos::delete_photo,
+        photos::list_photos,
         apps::list_apps,
         apps::list_module_ui,
         apps::install_app,
@@ -160,7 +165,7 @@ pub fn api_v1_router() -> Router<AppState> {
         )
         .nest("/approval-policies", rbac::approval_policies_router())
         .nest("/number-formats", numbering::router())
-        .nest("/persons", documents::router())
+        .nest("/persons", documents::router().merge(photos::router()))
         .nest("/files", files::router())
         .nest("/backups", backups::router())
         .nest("/dev-seed", dev_seed::router())

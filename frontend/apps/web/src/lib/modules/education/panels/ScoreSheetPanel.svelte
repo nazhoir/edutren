@@ -58,7 +58,7 @@ async function load(assessment: Row) {
 		}>(
 			own
 				? `/api/v1/academic/teaching-assignments/${own.id}/roster`
-				: `/api/v1/academic/study-groups/${assessment.study_group_id}/members`,
+				: `/api/v1/academic/study-groups/${assessment.study_group_id}/roster`,
 		);
 		if (turn !== seq) return;
 		const given = new Map(

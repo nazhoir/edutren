@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use crate::AppError;
 
-const ROMAN: [&str; 12] = [
+pub const ROMAN: [&str; 12] = [
     "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII",
 ];
 
@@ -142,7 +142,7 @@ pub fn render_pattern(
             institution_code: None,
             unit_code: None,
         },
-        Utc::now(),
+        indonesian_now(),
     )
 }
 
@@ -155,6 +155,7 @@ pub fn default_pattern(subject: &str) -> &'static str {
         "POS_CONSIGNMENT_PAYOUT" => "BT/{TAHUN}/{BULAN}/{SEQ:5}",
         "INVOICE" => "INV/{TAHUN}/{BULAN}/{SEQ:5}",
         "RECEIPT" => "KW/{TAHUN}/{BULAN}/{SEQ:5}",
+        "CERTIFICATE" => "SERT/{TAHUN}/{BULAN}/{SEQ:5}",
         "LETTER" => "SURAT/{TAHUN}/{BULAN}/{SEQ:5}",
         _ => "{SEQ:5}",
     }
@@ -167,6 +168,45 @@ pub fn default_reset(subject: &str) -> &'static str {
         "STUDENT" | "EMPLOYEE" => "NEVER",
         _ => "MONTHLY",
     }
+}
+
+/// Where the short codes of one list live, e.g. `AST-0007` in `m_assets.mod_assets.asset_code`.
+pub struct CodeList {
+    pub table: &'static str,
+    pub column: &'static str,
+    /// Letters before the dash.
+    pub prefix: &'static str,
+    pub digits: usize,
+}
+
+/// The code after the highest one of this workspace, for a record saved without one. Codes typed
+/// by hand in another form are left out of the count; two saves at once wait for each other.
+pub async fn next_code(
+    conn: &mut PgConnection,
+    list: &CodeList,
+    scope_type: &str,
+    scope_id: Uuid,
+) -> Result<String, AppError> {
+    let CodeList {
+        table,
+        column,
+        prefix,
+        digits,
+    } = list;
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(format!("code:{table}:{scope_id}"))
+        .execute(&mut *conn)
+        .await?;
+    let last: i64 = sqlx::query_scalar(&format!(
+        "SELECT COALESCE(MAX(substring({column} FROM $1)::bigint), 0)
+         FROM {table} WHERE scope_type = $2 AND scope_id = $3"
+    ))
+    .bind(format!("^{prefix}-([0-9]{{1,9}})$"))
+    .bind(scope_type)
+    .bind(scope_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    Ok(format!("{prefix}-{:0digits$}", last + 1))
 }
 
 /// Format that applies to `(subject, kind)` in one transaction: the kind-specific
@@ -221,7 +261,7 @@ pub async fn next_number_with_kind(
 ) -> Result<String, AppError> {
     let kind = normalize_kind(kind);
     let kind = kind.as_deref();
-    let now = Utc::now();
+    let now = indonesian_now();
     let (pattern, reset_period, padding) =
         resolve_format_tx(&mut *conn, scope_id, foundation_id, subject, kind).await?;
     let bucket = period_key(&reset_period, now);
@@ -257,7 +297,7 @@ pub async fn next_number(
     subject: &str,
     ctx: &PatternContext<'_>,
 ) -> Result<String, AppError> {
-    let now = Utc::now();
+    let now = indonesian_now();
     let mut ids = vec![scope_id];
     if let Some(foundation) = foundation_id
         && foundation != scope_id
@@ -391,6 +431,12 @@ pub fn subject_for_key(sequence_key: &str) -> &'static str {
     }
 }
 
+/// The clock whose year and month go into a number. A letter written at 02.00 on 1 January belongs
+/// to the new year, though it is still December in UTC.
+pub fn indonesian_now() -> DateTime<Utc> {
+    Utc::now() + chrono::Duration::hours(7)
+}
+
 /// Period key for resetting the sequence (`NEVER` → one bucket, `YEARLY`, `MONTHLY`).
 pub fn period_key(reset_period: &str, now: DateTime<Utc>) -> String {
     match reset_period {
@@ -417,7 +463,7 @@ impl SequenceNumberEngine {
         prefix: &str,
     ) -> Result<String, AppError> {
         let subject = subject_for_key(sequence_key);
-        let now = Utc::now();
+        let now = indonesian_now();
         let configured: Option<(String, String, i16)> = sqlx::query_as(
             "SELECT pattern, reset_period, padding FROM core_number_formats
              WHERE subject = $1 AND scope_id = $2

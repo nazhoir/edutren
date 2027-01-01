@@ -251,6 +251,11 @@ pub struct AuditFilter {
 pub struct AuditRow {
     pub id: Uuid,
     pub actor_user_id: Option<Uuid>,
+    /// Names, also of those who no longer work here and of portal accounts.
+    pub actor_name: Option<String>,
+    /// The administrator who did it from the actor's account.
+    pub impersonator_user_id: Option<Uuid>,
+    pub impersonator_name: Option<String>,
     pub entity_table: String,
     pub entity_id: Uuid,
     pub action: String,
@@ -282,15 +287,18 @@ pub async fn list_audit_logs(
     let limit = filter.limit.unwrap_or(50).clamp(1, 200);
     let rows = sqlx::query_as::<_, AuditRow>(
         r#"
-        SELECT id, actor_user_id, entity_table, entity_id, action,
-               before_state, after_state, ip_address, created_at
+        SELECT id, actor_user_id, impersonator_user_id, entity_table, entity_id, action,
+               before_state, after_state, ip_address, created_at,
+               (SELECT u.full_name FROM core_users u WHERE u.id = actor_user_id) AS actor_name,
+               (SELECT u.full_name FROM core_users u WHERE u.id = impersonator_user_id)
+                   AS impersonator_name
         FROM core_audit_logs
         WHERE ($1::uuid IS NULL OR institution_id = $1)
           AND ($2::uuid IS NULL OR foundation_id = $2 OR institution_id IN (
                 SELECT id FROM core_institutions WHERE foundation_id = $2))
           AND ($3::text IS NULL OR entity_table = $3)
           AND ($4::uuid IS NULL OR entity_id = $4)
-          AND ($5::uuid IS NULL OR actor_user_id = $5)
+          AND ($5::uuid IS NULL OR actor_user_id = $5 OR impersonator_user_id = $5)
           AND ($6::text IS NULL OR action = $6)
           AND ($7::timestamptz IS NULL OR created_at >= $7)
           AND ($8::timestamptz IS NULL OR created_at < $8)

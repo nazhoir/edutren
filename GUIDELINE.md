@@ -44,7 +44,7 @@ backend/                         Cargo workspace (edition 2024, resolver 2)
                                  mod-qa/mod-integrations: 3; mod-higher-ed memiliki manifest thesis)
   services/                      3 layanan perangkat: pos-hardware-bridge (berjalan), cbt-lan-node,
                                  neofeeder-bridge (kerangka)
-  migrations/                    187 file SQL bernomor (terakhir: 20261230000161_foundation_wallets.sql)
+  migrations/                    192 file SQL bernomor (terakhir: 20261231000166_class_more_meetings.sql)
 frontend/                        Bun workspace + Turborepo
   apps/web/                      SvelteKit 5 (adapter-node)
   packages/{api-client,schemas,i18n-terms,ui,config}
@@ -102,7 +102,7 @@ Setiap endpoint tulis mencatat `AuditRecorder::record` di transaksi yang sama (p
 
 ## 6. Database & Migrasi
 
-1. Migrasi = file SQL di `backend/migrations/` dengan pola `YYYYMMDDNNNNNN_nama_singkat.sql`. Nomor tidak dipakai ulang. Migrasi baru memakai nomor berikutnya setelah berkas terakhir di folder itu (per 2026-12-30 terakhir `20261230000161_foundation_wallets.sql`). Migrasi milik modul yang dipasang sebagai paket berada di `<EDUTREN_MODULES_DIR>/migrations/<modul>/` (K-32).
+1. Migrasi = file SQL di `backend/migrations/` dengan pola `YYYYMMDDNNNNNN_nama_singkat.sql`. Nomor tidak dipakai ulang. Migrasi baru memakai nomor berikutnya setelah berkas terakhir di folder itu (per 2026-12-31 terakhir `20261231000166_class_more_meetings.sql`). Migrasi milik modul yang dipasang sebagai paket berada di `<EDUTREN_MODULES_DIR>/migrations/<modul>/` (K-32).
 2. **Migrasi yang sudah ada tidak pernah diedit.** Perubahan = migrasi baru (expand → migrate → contract).
 3. Non-destruktif: jangan menghapus kolom/data tanpa tugas terpisah dan persetujuan.
 4. Migrasi berjalan otomatis saat start (`sqlx::migrate!`). Hanya migrasi: `APP_MODE=migrate cargo run --quiet --bin edutren-server` (host dev: `infra/dev/rust.sh env APP_MODE=migrate cargo run --quiet --bin edutren-server`).

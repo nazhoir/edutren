@@ -3,7 +3,7 @@
   "info": {
     "title": "SPMI & Akreditasi API",
     "version": "0.1.0",
-    "description": "Audit Mutu Internal (PPEPP) & Auto-Populasi LKPS BAN-PT/LAM"
+    "description": "Audit Mutu Internal (PPEPP) & data LKPS untuk BAN-PT/LAM"
   },
   "servers": [
     {
@@ -22,7 +22,7 @@
   "tags": [
     {
       "name": "quality_assurance",
-      "description": "Audit Mutu Internal (PPEPP) & Auto-Populasi LKPS BAN-PT/LAM"
+      "description": "Audit Mutu Internal (PPEPP) & data LKPS untuk BAN-PT/LAM"
     }
   ],
   "paths": {

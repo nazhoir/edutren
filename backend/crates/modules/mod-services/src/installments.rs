@@ -4,11 +4,16 @@
 use axum::{
     Json,
     extract::{Path, Query, State},
+    http::HeaderMap,
 };
 use chrono::{Months, NaiveDate};
+use edutren_core::input::optional_text;
 use edutren_core::permissions::{Permission, require_permission, require_read_permission};
+use edutren_core::ports::{BillPayment, bill_port};
+use edutren_core::refs::ensure_reference;
+use edutren_core::registry::ScopeType;
 use edutren_core::{middleware::AuthContext, state::AppState};
-use edutren_shared::{ApiResponse, AppError, PaginatedResponse};
+use edutren_shared::{ApiResponse, AppError, PaginatedResponse, money::rupiah};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sqlx::Row;
@@ -42,7 +47,12 @@ pub struct PlanRequest {
 #[derive(Debug, Deserialize)]
 pub struct PayRequest {
     pub amount_minor: i64,
+    /// How it was paid; cash when left out.
+    pub channel: Option<String>,
+    pub reference: Option<String>,
 }
+
+const CHANNELS: [&str; 4] = ["CASH", "TRANSFER", "VA", "QRIS"];
 
 /// Due date of installment number `index` (0 = first), once a month.
 pub fn due_date(first: NaiveDate, index: u32) -> NaiveDate {
@@ -78,7 +88,7 @@ pub async fn create_installment_plan(
             "Jumlah angsuran harus 1 sampai 60.",
         ));
     }
-    if total < i64::from(req.installment_count) {
+    if total < i64::from(req.installment_count) * 100 {
         return Err(AppError::bad_request(
             "INVALID_AMOUNT",
             "Total terlalu kecil untuk dibagi ke semua angsuran.",
@@ -87,6 +97,21 @@ pub async fn create_installment_plan(
     let (scope_type, scope_id) = common::scope(&auth)?;
     let id = Uuid::now_v7();
     let mut tx = common::tenant_tx(&state, &auth).await?;
+    ensure_reference(
+        &mut *tx,
+        "persons",
+        "payer_person_id",
+        &auth,
+        req.payer_person_id,
+    )
+    .await?;
+    let payer = match req.invoice_ref {
+        Some(invoice) => {
+            let billed = invoice_payer(&mut tx, scope_type, scope_id, invoice, total).await?;
+            req.payer_person_id.or(billed)
+        }
+        None => req.payer_person_id,
+    };
     sqlx::query(
         r#"
         INSERT INTO m_installments.ins_plans
@@ -99,7 +124,7 @@ pub async fn create_installment_plan(
     .bind(scope_type.as_str())
     .bind(scope_id)
     .bind(req.invoice_ref)
-    .bind(req.payer_person_id)
+    .bind(payer)
     .bind(title)
     .bind(total)
     .bind(req.installment_count)
@@ -130,6 +155,55 @@ pub async fn create_installment_plan(
     Ok(Json(ApiResponse::new(row)))
 }
 
+/// Checks the bill a plan is for: it is of this workspace, has no other running plan, and the plan
+/// does not ask more than what is still open. The bill stays locked, so two plans or a payment
+/// cannot slip in between. Returns the person billed.
+async fn invoice_payer(
+    conn: &mut sqlx::PgConnection,
+    scope_type: ScopeType,
+    scope_id: Uuid,
+    invoice: Uuid,
+    total: i64,
+) -> Result<Option<Uuid>, AppError> {
+    let bill = bill_port()?
+        .open_bill(conn, scope_type.as_str(), scope_id, invoice)
+        .await?
+        .ok_or_else(|| {
+            AppError::bad_request("INVOICE_NOT_FOUND", "Tagihan ini tidak ditemukan.")
+        })?;
+    if bill.open_minor <= 0 {
+        return Err(AppError::conflict(
+            "INVOICE_NOT_PAYABLE",
+            None,
+            "Tagihan ini sudah lunas atau dibatalkan, jadi tidak bisa dicicil.",
+        ));
+    }
+    let running: Option<String> = sqlx::query_scalar(
+        "SELECT title FROM m_installments.ins_plans
+         WHERE invoice_ref = $1 AND scope_type = $2 AND scope_id = $3 AND status = 'ACTIVE'
+         LIMIT 1",
+    )
+    .bind(invoice)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_optional(conn)
+    .await?;
+    if let Some(title) = running {
+        return Err(AppError::conflict(
+            "PLAN_EXISTS",
+            None,
+            format!("Tagihan ini sudah dicicil lewat rencana \"{title}\"."),
+        ));
+    }
+    if total > bill.open_minor {
+        return Err(AppError::bad_request(
+            "PLAN_ABOVE_INVOICE",
+            format!("Sisa tagihan hanya {}.", rupiah(bill.open_minor)),
+        ));
+    }
+    Ok(bill.person_id)
+}
+
 pub async fn set_installment_plan_status(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -139,6 +213,9 @@ pub async fn set_installment_plan_status(
     require_permission(&auth, Permission::FinanceWrite)?;
     let (scope_type, scope_id) = common::scope(&auth)?;
     let mut tx = common::tenant_tx(&state, &auth).await?;
+    if req.status.trim() == "ACTIVE" {
+        ensure_can_resume(&mut tx, scope_type, scope_id, id).await?;
+    }
     let row = common::set_status(
         &mut tx,
         PLANS.table,
@@ -153,6 +230,32 @@ pub async fn set_installment_plan_status(
     Ok(Json(ApiResponse::new(row)))
 }
 
+/// A cancelled plan of a bill can only run again when the bill still leaves room for it.
+async fn ensure_can_resume(
+    conn: &mut sqlx::PgConnection,
+    scope_type: ScopeType,
+    scope_id: Uuid,
+    plan: Uuid,
+) -> Result<(), AppError> {
+    let stopped: Option<(Uuid, i64)> = sqlx::query_as(
+        "SELECT p.invoice_ref,
+                (SELECT COALESCE(SUM(s.amount_minor - s.paid_minor), 0)::BIGINT
+                 FROM m_installments.ins_schedules s WHERE s.plan_id = p.id)
+         FROM m_installments.ins_plans p
+         WHERE p.id = $1 AND p.scope_type = $2 AND p.scope_id = $3
+           AND p.status = 'CANCELLED' AND p.invoice_ref IS NOT NULL",
+    )
+    .bind(plan)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if let Some((invoice, left)) = stopped {
+        invoice_payer(conn, scope_type, scope_id, invoice, left).await?;
+    }
+    Ok(())
+}
+
 pub async fn list_installment_schedules(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -163,17 +266,61 @@ pub async fn list_installment_schedules(
 }
 
 /// Record the payment of one installment. Overpayment is rejected; the plan finishes when
-/// all its installments are paid.
+/// all its installments are paid. An installment of a bill is a payment of that bill, with its
+/// receipt and journal.
 pub async fn pay_installment(
     State(state): State<AppState>,
     auth: AuthContext,
     Path(id): Path<Uuid>,
+    headers: HeaderMap,
     Json(req): Json<PayRequest>,
 ) -> Result<Json<ApiResponse<Value>>, AppError> {
     require_permission(&auth, Permission::FinanceWrite)?;
     let amount = common::positive_amount(req.amount_minor, "INVALID_AMOUNT")?;
+    let channel = req
+        .channel
+        .as_deref()
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+        .unwrap_or("CASH")
+        .to_uppercase();
+    if !CHANNELS.contains(&channel.as_str()) {
+        return Err(AppError::bad_request(
+            "INVALID_CHANNEL",
+            "Kanal harus CASH, TRANSFER, VA, atau QRIS. Untuk membayar dari dompet, buka tagihannya.",
+        ));
+    }
+    let reference = optional_text(req.reference.as_deref(), "reference", 120)?;
+    let key = headers
+        .get("idempotency-key")
+        .and_then(|value| value.to_str().ok())
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map_or_else(|| Uuid::now_v7().to_string(), str::to_string);
     let (scope_type, scope_id) = common::scope(&auth)?;
     let mut tx = common::tenant_tx(&state, &auth).await?;
+    // The bill is locked before its plan, in the same order as a payment of the bill itself.
+    let invoice: Option<Uuid> = sqlx::query_scalar::<_, Option<Uuid>>(
+        "SELECT p.invoice_ref FROM m_installments.ins_schedules s
+         JOIN m_installments.ins_plans p ON p.id = s.plan_id
+         WHERE s.id = $1 AND s.scope_type = $2 AND s.scope_id = $3",
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_optional(&mut *tx)
+    .await?
+    .flatten();
+    if let Some(invoice) = invoice {
+        let bills = bill_port()?;
+        bills
+            .open_bill(&mut tx, scope_type.as_str(), scope_id, invoice)
+            .await?;
+        if bills.has_payment(&mut tx, invoice, &key).await? {
+            let schedule = common::one(&mut tx, SCHEDULES.table, id, scope_type, scope_id).await?;
+            return Ok(Json(ApiResponse::new(schedule)));
+        }
+    }
     let row = sqlx::query(
         r#"
         SELECT s.plan_id, s.amount_minor, s.paid_minor, p.status
@@ -203,9 +350,10 @@ pub async fn pay_installment(
         ));
     }
     if paid + amount > due {
+        let left = rupiah(due - paid);
         return Err(AppError::bad_request(
             "OVERPAYMENT",
-            format!("Sisa angsuran hanya {}.", due - paid),
+            format!("Sisa angsuran hanya {left}."),
         ));
     }
     sqlx::query(
@@ -213,7 +361,7 @@ pub async fn pay_installment(
         UPDATE m_installments.ins_schedules
         SET paid_minor = paid_minor + $1,
             paid_at = CASE WHEN paid_minor + $1 >= amount_minor THEN NOW() ELSE paid_at END,
-            updated_at = NOW()
+            channel = $5, reference = $6, updated_at = NOW()
         WHERE id = $2 AND scope_type = $3 AND scope_id = $4
         "#,
     )
@@ -221,6 +369,8 @@ pub async fn pay_installment(
     .bind(id)
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(&channel)
+    .bind(&reference)
     .execute(&mut *tx)
     .await?;
     sqlx::query(
@@ -238,6 +388,22 @@ pub async fn pay_installment(
     .bind(scope_id)
     .execute(&mut *tx)
     .await?;
+    // After the schedule: the bill then sees this installment paid and settles no other one.
+    if let Some(invoice) = invoice {
+        bill_port()?
+            .pay_bill(
+                &mut tx,
+                &auth,
+                invoice,
+                BillPayment {
+                    channel: &channel,
+                    amount_minor: amount,
+                    reference: reference.as_deref(),
+                    key: &key,
+                },
+            )
+            .await?;
+    }
     let schedule = common::one(&mut tx, SCHEDULES.table, id, scope_type, scope_id).await?;
     tx.commit().await?;
     Ok(Json(ApiResponse::new(schedule)))

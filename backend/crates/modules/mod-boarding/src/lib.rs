@@ -7,13 +7,14 @@ use axum::{
     routing::{get, post},
 };
 use chrono::{DateTime, NaiveDate, Utc};
+use edutren_core::notifications::GuardianNotice;
 use edutren_core::permissions::{Permission, require_permission, require_read_permission};
-use edutren_core::refs::ensure_reference;
+use edutren_core::refs::{ensure_in_use, ensure_reference};
 use edutren_core::{
     db::begin_tenant_tx, middleware::AuthContext, registry::ScopeType, state::AppState,
 };
 use edutren_shared::http_helpers::{allowed, clean_text, invalid, parse_date};
-use edutren_shared::{ApiResponse, AppError};
+use edutren_shared::{ApiResponse, AppError, AuditEntry, AuditRecorder};
 use edutren_shared::{KeysetQuery, PaginatedResponse};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -356,7 +357,7 @@ pub async fn create_placement(
     .bind(scope_id)
     .fetch_optional(&mut *tx)
     .await?;
-    let Some((capacity, _gender)) = dorm else {
+    let Some((capacity, dorm_gender)) = dorm else {
         return Err(AppError::not_found(
             "BOARDING_DORM_NOT_FOUND",
             "Asrama tidak ditemukan pada ruang kerja ini.",
@@ -369,6 +370,19 @@ pub async fn create_placement(
         return Err(AppError::not_found(
             "BOARDING_STUDENT_NOT_FOUND",
             "Santri tidak ditemukan pada ruang kerja ini.",
+        ));
+    }
+    let gender =
+        edutren_core::people::student_gender(&mut *tx, scope_type, scope_id, req.student_id)
+            .await?;
+    if gender.is_some_and(|gender| (gender == "L") != (dorm_gender == "PUTRA")) {
+        return Err(AppError::conflict(
+            "BOARDING_DORM_GENDER",
+            Some("FR-EDU-13"),
+            format!(
+                "Asrama ini untuk {}. Pilih asrama yang sesuai dengan jenis kelamin santri.",
+                dorm_gender.to_lowercase()
+            ),
         ));
     }
     let occupied: i64 = sqlx::query_scalar(
@@ -623,7 +637,7 @@ pub async fn create_tahfidz(
         .filter(|s| !s.is_empty())
     {
         Some(value) => parse_date(value, "recorded_on", "BOARDING_DATE_INVALID", None)?,
-        None => Utc::now().date_naive(),
+        None => edutren_core::input::today(),
     };
     let (scope_type, scope_id) = auth.active_module_scope()?;
     require_student(&state, req.student_id, scope_type, scope_id).await?;
@@ -634,6 +648,15 @@ pub async fn create_tahfidz(
         "halaqah_id",
         &auth,
         req.halaqah_id,
+    )
+    .await?;
+    ensure_in_use(
+        &state.pool,
+        "m_boarding.pst_halaqahs",
+        "halaqah_id",
+        req.halaqah_id,
+        &["INACTIVE"],
+        "Halaqah ini nonaktif. Pilih halaqah lain.",
     )
     .await?;
     sqlx::query(
@@ -807,7 +830,23 @@ pub async fn set_permit_status(
         "Nilai tidak dikenal.",
     )?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
-    let updated = sqlx::query(
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let before: Option<String> = sqlx::query_scalar(
+        "SELECT status FROM m_boarding.edu_leave_permits
+         WHERE id = $1 AND scope_type = $2 AND scope_id = $3 FOR UPDATE",
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let before = before.ok_or_else(|| {
+        AppError::not_found(
+            "BOARDING_PERMIT_NOT_FOUND",
+            "Izin tidak ditemukan pada ruang kerja ini.",
+        )
+    })?;
+    sqlx::query(
         "UPDATE m_boarding.edu_leave_permits SET status = $1
          WHERE id = $2 AND scope_type = $3 AND scope_id = $4",
     )
@@ -815,14 +854,8 @@ pub async fn set_permit_status(
     .bind(id)
     .bind(scope_type.as_str())
     .bind(scope_id)
-    .execute(&state.pool)
+    .execute(&mut *tx)
     .await?;
-    if updated.rows_affected() == 0 {
-        return Err(AppError::not_found(
-            "BOARDING_PERMIT_NOT_FOUND",
-            "Izin tidak ditemukan pada ruang kerja ini.",
-        ));
-    }
     let sql = format!(
         "SELECT {PERMIT_COLUMNS} FROM m_boarding.edu_leave_permits WHERE id = $1 AND scope_type = $2 AND scope_id = $3"
     );
@@ -830,9 +863,54 @@ pub async fn set_permit_status(
         .bind(id)
         .bind(scope_type.as_str())
         .bind(scope_id)
-        .fetch_one(&state.pool)
+        .fetch_one(&mut *tx)
         .await?;
+    let told = match status {
+        "APPROVED" => Some("disetujui"),
+        "REJECTED" => Some("ditolak"),
+        "RETURNED" => Some("selesai, sudah kembali"),
+        _ => None,
+    };
+    if let Some(told) = told.filter(|_| before != status) {
+        GuardianNotice::new(
+            &auth,
+            row.student_id,
+            "boarding.permit.decided",
+            "/guardian/leave-permits",
+            format!("boarding-permit:{id}:{status}"),
+            [
+                ("status", told.to_string()),
+                ("purpose", row.purpose.clone()),
+                ("from", local_day(row.starts_at)),
+                ("until", local_day(row.ends_at)),
+            ],
+        )
+        .enqueue(&mut tx)
+        .await?;
+    }
+    AuditRecorder::record(
+        &mut tx,
+        AuditEntry {
+            actor_user_id: Some(auth.user_id),
+            foundation_id: auth.foundation_id,
+            institution_id: auth.institution_id,
+            entity_table: "edu_leave_permits",
+            entity_id: id,
+            action: "PERMIT_STATUS",
+            before_state: Some(serde_json::json!({ "status": before })),
+            after_state: Some(serde_json::json!({ "status": status })),
+            ip_address: auth.client_ip.as_deref(),
+        },
+    )
+    .await?;
+    tx.commit().await?;
     Ok(Json(ApiResponse::new(row)))
+}
+
+fn local_day(at: DateTime<Utc>) -> String {
+    (at + chrono::Duration::hours(7))
+        .format("%d-%m-%Y")
+        .to_string()
 }
 
 #[derive(Debug, Deserialize)]
@@ -906,6 +984,7 @@ pub async fn create_health(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     require_student(&state, req.student_id, scope_type, scope_id).await?;
     let id = Uuid::now_v7();
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     sqlx::query(
         r#"
         INSERT INTO m_boarding.edu_health_visits
@@ -926,7 +1005,7 @@ pub async fn create_health(
     )
     .bind(req.referred)
     .bind(visited_at)
-    .execute(&state.pool)
+    .execute(&mut *tx)
     .await?;
     let row = sqlx::query_as::<_, HealthRow>(
         r#"
@@ -937,8 +1016,48 @@ pub async fn create_health(
     .bind(id)
     .bind(scope_type.as_str())
     .bind(scope_id)
-    .fetch_one(&state.pool)
+    .fetch_one(&mut *tx)
     .await?;
+    // Health details stay with the officer: emails and lock screens are read by others too.
+    GuardianNotice::new(
+        &auth,
+        row.student_id,
+        "boarding.health.visited",
+        "/guardian/notifications",
+        format!("health-visit:{}", row.id),
+        [
+            ("date", local_day(row.visited_at)),
+            (
+                "outcome",
+                if row.referred {
+                    "Dirujuk ke fasilitas kesehatan."
+                } else {
+                    "Sudah ditangani petugas."
+                }
+                .to_string(),
+            ),
+        ],
+    )
+    .enqueue(&mut tx)
+    .await?;
+    AuditRecorder::record(
+        &mut tx,
+        AuditEntry {
+            actor_user_id: Some(auth.user_id),
+            foundation_id: auth.foundation_id,
+            institution_id: auth.institution_id,
+            entity_table: "edu_health_visits",
+            entity_id: row.id,
+            action: "HEALTH_VISIT_RECORDED",
+            before_state: None,
+            after_state: Some(
+                serde_json::json!({ "student_id": row.student_id, "referred": row.referred }),
+            ),
+            ip_address: auth.client_ip.as_deref(),
+        },
+    )
+    .await?;
+    tx.commit().await?;
     Ok(Json(ApiResponse::new(row)))
 }
 

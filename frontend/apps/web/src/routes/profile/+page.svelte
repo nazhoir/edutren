@@ -6,11 +6,11 @@ import { goto } from "$app/navigation";
 import ChangePasswordCard from "../../lib/app/settings/ChangePasswordCard.svelte";
 import GoogleAccountsCard from "../../lib/modules/services/google-workspace/GoogleAccountsCard.svelte";
 import { gotoLogin } from "../../lib/app/shell/navigation";
+import OwnPhoto from "../../lib/app/people/OwnPhoto.svelte";
 import PersonDocumentsCard from "../../lib/app/settings/PersonDocumentsCard.svelte";
 import { scopeLabel } from "../../lib/app/shell/terms";
 import { maskNik } from "../../lib/shared/core/format";
 import { roleByCode } from "../../lib/shared/core/permissions";
-import Avatar from "../../lib/shared/ui/Avatar.svelte";
 import Banner from "../../lib/shared/ui/Banner.svelte";
 import Button from "../../lib/shared/ui/Button.svelte";
 import { controlClass } from "../../lib/shared/ui/form/control";
@@ -18,7 +18,6 @@ import PageHeader from "../../lib/shared/ui/PageHeader.svelte";
 
 let nik = $state<string | null>(null);
 let personId = $state<string | null>(null);
-let photoUrl = $state<string | null>(null);
 let phone = $state("");
 let contactSaved = $state(false);
 
@@ -65,19 +64,13 @@ async function handleLogout() {
 
 <div class="grid gap-4 lg:grid-cols-3">
 	<section class="rounded-lg border border-slate-200 bg-white p-4">
-		<div class="flex items-center gap-3">
-			{#if photoUrl}
-				<img src={photoUrl} alt={session.userName ?? "Profil"} width="48" height="48" class="size-12 rounded-full border border-slate-200 object-cover" />
-			{:else}
-				<Avatar name={session.userName ?? "Pengguna"} size="lg" />
+		<OwnPhoto />
+		<div class="mt-3 min-w-0">
+			<p class="truncate font-semibold text-slate-900">{session.userName ?? "Pengguna"}</p>
+			<p class="truncate text-xs text-slate-500">{role.label}</p>
+			{#if session.userEmail}
+				<p class="truncate text-xs text-slate-500">{session.userEmail}</p>
 			{/if}
-			<div class="min-w-0">
-				<p class="truncate font-semibold text-slate-900">{session.userName ?? "Pengguna"}</p>
-				<p class="truncate text-xs text-slate-500">{role.label}</p>
-				{#if session.userEmail}
-					<p class="truncate text-xs text-slate-500">{session.userEmail}</p>
-				{/if}
-			</div>
 		</div>
 
 		<h2 class="mt-4 text-sm font-semibold text-slate-900">Data identitas &amp; penugasan</h2>
@@ -112,13 +105,19 @@ async function handleLogout() {
 			Perubahan nomor HP dikelola oleh admin ruang kerja agar data kontak tetap sinkron lintas modul.
 		</p>
 
+		{#if session.impersonation}
+			<p class="mt-6 border-t border-slate-100 pt-4 text-sm text-slate-600">
+				Kata sandi dan perangkat hanya bisa diatur pemilik akun.
+			</p>
+		{:else}
 		<div class="mt-6 border-t border-slate-100 pt-4"><ChangePasswordCard /></div>
 
-		<h2 class="mt-6 text-sm font-semibold text-slate-900">Sesi perangkat</h2>
-		<p class="mt-1 text-sm text-slate-600">Token sesi disimpan aman pada cookie HttpOnly.</p>
+		<h2 class="mt-6 text-sm font-semibold text-slate-900">Perangkat ini</h2>
+		<p class="mt-1 text-sm text-slate-600">Keluar bila perangkat ini dipakai bersama orang lain.</p>
 		<div class="mt-3 flex flex-wrap gap-2">
 			<Button variant="danger" icon="logout" onclick={handleLogout}>Keluar dari perangkat ini</Button>
 		</div>
+		{/if}
 	</section>
 
 	<section class="rounded-lg border border-slate-200 bg-white p-4">
@@ -149,6 +148,6 @@ async function handleLogout() {
 
 {#if personId && mayReadFiles}
 	<div class="mt-4">
-		<PersonDocumentsCard {personId} canVerify={session.isSuperadmin || roleCode.includes("ADMIN")} onPhotoChange={(url) => (photoUrl = url)} />
+		<PersonDocumentsCard {personId} canVerify={session.isSuperadmin || roleCode.includes("ADMIN")} />
 	</div>
 {/if}

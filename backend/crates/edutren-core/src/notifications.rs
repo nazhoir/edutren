@@ -80,11 +80,15 @@ async fn list_notifications(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let rows = sqlx::query(
-        "SELECT id, audience, role_code, kind, title, body, link, read_at, created_at
-         FROM core_notifications
-         WHERE scope_type = $1 AND scope_id = $2
-           AND (user_id = $3 OR (user_id IS NULL AND (role_code IS NULL OR role_code = $4)))
-         ORDER BY created_at DESC
+        "SELECT n.id, n.audience, n.role_code, n.kind, n.title, n.body, n.link,
+                CASE WHEN n.user_id IS NULL THEN r.read_at ELSE n.read_at END AS read_at,
+                n.created_at
+         FROM core_notifications n
+         LEFT JOIN core_notification_reads r ON r.notification_id = n.id AND r.user_id = $3
+         WHERE n.scope_type = $1 AND n.scope_id = $2
+           AND (n.user_id = $3
+                OR (n.user_id IS NULL AND (n.role_code IS NULL OR n.role_code = $4)))
+         ORDER BY n.created_at DESC
          LIMIT 50",
     )
     .bind(scope_type.as_str())
@@ -112,23 +116,55 @@ async fn list_notifications(
     Ok(Json(ApiResponse::new(items)))
 }
 
+/// Marks what this account can see as read: its own notices, and for a notice shared by everyone
+/// with the role only this account's copy, so it stays new for the others.
+async fn read_visible(
+    state: &AppState,
+    auth: &AuthContext,
+    only: Option<Uuid>,
+) -> Result<(), AppError> {
+    // An administrator looking around must not make the owner miss a message.
+    if crate::impersonation::current().is_some() {
+        return Ok(());
+    }
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    sqlx::query(
+        "UPDATE core_notifications SET read_at = NOW()
+         WHERE scope_type = $1 AND scope_id = $2 AND user_id = $3
+           AND ($4::uuid IS NULL OR id = $4) AND read_at IS NULL",
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(auth.user_id)
+    .bind(only)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "INSERT INTO core_notification_reads (notification_id, user_id)
+         SELECT id, $3 FROM core_notifications
+         WHERE scope_type = $1 AND scope_id = $2 AND user_id IS NULL
+           AND (role_code IS NULL OR role_code = $5)
+           AND ($4::uuid IS NULL OR id = $4)
+         ON CONFLICT DO NOTHING",
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(auth.user_id)
+    .bind(only)
+    .bind(auth.role_code.as_deref())
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
 async fn mark_read(
     State(state): State<AppState>,
     auth: AuthContext,
     Path(id): Path<Uuid>,
 ) -> Result<Json<ApiResponse<Value>>, AppError> {
-    let (scope_type, scope_id) = auth.active_module_scope()?;
-    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
-    sqlx::query(
-        "UPDATE core_notifications SET read_at = NOW()
-         WHERE id = $1 AND scope_type = $2 AND scope_id = $3 AND read_at IS NULL",
-    )
-    .bind(id)
-    .bind(scope_type.as_str())
-    .bind(scope_id)
-    .execute(&mut *tx)
-    .await?;
-    tx.commit().await?;
+    read_visible(&state, &auth, Some(id)).await?;
     Ok(Json(ApiResponse::new(serde_json::json!({ "ok": true }))))
 }
 
@@ -136,56 +172,61 @@ async fn mark_all_read(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Value>>, AppError> {
-    let (scope_type, scope_id) = auth.active_module_scope()?;
-    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
-    sqlx::query(
-        "UPDATE core_notifications SET read_at = NOW()
-         WHERE scope_type = $1 AND scope_id = $2
-           AND (user_id = $3 OR (user_id IS NULL AND (role_code IS NULL OR role_code = $4)))
-           AND read_at IS NULL",
-    )
-    .bind(scope_type.as_str())
-    .bind(scope_id)
-    .bind(auth.user_id)
-    .bind(auth.role_code.as_deref())
-    .execute(&mut *tx)
-    .await?;
-    tx.commit().await?;
+    read_visible(&state, &auth, None).await?;
     Ok(Json(ApiResponse::new(serde_json::json!({ "ok": true }))))
 }
 
+/// Who an announcement is for, by role.
+fn audience_of(role: &str) -> &'static str {
+    match role.trim().to_ascii_uppercase().as_str() {
+        "STUDENT" => "SISWA",
+        "GUARDIAN" => "WALI",
+        // Applicants are not part of the school yet: only what is meant for everyone.
+        "PPDB_APPLICANT" => "SEMUA",
+        _ => "GURU",
+    }
+}
+
+const ANNOUNCEMENT_COLUMNS: &str = "id, title, body, audience, pinned, published_at, created_at";
+
+fn announcement(r: &sqlx::postgres::PgRow) -> AnnouncementDto {
+    AnnouncementDto {
+        id: r.get("id"),
+        title: r.get("title"),
+        body: r.get("body"),
+        audience: r.get("audience"),
+        pinned: r.get("pinned"),
+        published_at: r.get("published_at"),
+        created_at: r.get("created_at"),
+    }
+}
+
+/// Whoever publishes sees every announcement; the others see what is meant for them.
 async fn list_announcements(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<AnnouncementDto>>>, AppError> {
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let audience = (!crate::permissions::auth_grants(&auth, Permission::ContentPublish))
+        .then(|| audience_of(auth.role_code.as_deref().unwrap_or_default()));
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
-    let rows = sqlx::query(
-        "SELECT id, title, body, audience, pinned, published_at, created_at
+    let rows = sqlx::query(&format!(
+        "SELECT {ANNOUNCEMENT_COLUMNS}
          FROM core_announcements
          WHERE scope_type = $1 AND scope_id = $2
+           AND ($3::text IS NULL OR audience IN ('SEMUA', $3))
          ORDER BY pinned DESC, COALESCE(published_at, created_at) DESC
          LIMIT 50",
-    )
+    ))
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(audience)
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;
-
-    let items = rows
-        .into_iter()
-        .map(|r| AnnouncementDto {
-            id: r.get("id"),
-            title: r.get("title"),
-            body: r.get("body"),
-            audience: r.get("audience"),
-            pinned: r.get("pinned"),
-            published_at: r.get("published_at"),
-            created_at: r.get("created_at"),
-        })
-        .collect();
-    Ok(Json(ApiResponse::new(items)))
+    Ok(Json(ApiResponse::new(
+        rows.iter().map(announcement).collect(),
+    )))
 }
 
 async fn create_announcement(
@@ -195,39 +236,109 @@ async fn create_announcement(
 ) -> Result<Json<ApiResponse<AnnouncementDto>>, AppError> {
     require_permission(&auth, Permission::ContentPublish)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let title = crate::input::required_text(&req.title, "title", 200)?;
+    let body = crate::input::required_text(&req.body, "body", 5000)?;
+    let audience = crate::input::one_of(
+        req.audience.as_deref().unwrap_or("SEMUA"),
+        "audience",
+        &["SEMUA", "GURU", "SISWA", "WALI"],
+    )?;
     let id = Uuid::now_v7();
-    let audience = req
-        .audience
-        .unwrap_or_else(|| "SEMUA".into())
-        .to_ascii_uppercase();
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
-    let r = sqlx::query(
+    let row = sqlx::query(&format!(
         "INSERT INTO core_announcements
             (id, scope_type, scope_id, title, body, audience, pinned, published_at, created_by)
          VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), $8)
-         RETURNING id, title, body, audience, pinned, published_at, created_at",
-    )
+         RETURNING {ANNOUNCEMENT_COLUMNS}",
+    ))
     .bind(id)
     .bind(scope_type.as_str())
     .bind(scope_id)
-    .bind(req.title.trim())
-    .bind(req.body.trim())
-    .bind(&audience)
+    .bind(&title)
+    .bind(&body)
+    .bind(audience)
     .bind(req.pinned.unwrap_or(false))
     .bind(auth.user_id)
     .fetch_one(&mut *tx)
     .await?;
+    announce(
+        &state, &mut tx, scope_type, scope_id, id, &title, &body, audience,
+    )
+    .await?;
+    AuditRecorder::record(
+        &mut tx,
+        AuditEntry {
+            actor_user_id: Some(auth.user_id),
+            foundation_id: auth.foundation_id,
+            institution_id: auth.institution_id,
+            entity_table: "core_announcements",
+            entity_id: id,
+            action: "ANNOUNCEMENT_PUBLISHED",
+            before_state: None,
+            after_state: Some(serde_json::json!({ "title": title, "audience": audience })),
+            ip_address: auth.client_ip.as_deref(),
+        },
+    )
+    .await?;
     tx.commit().await?;
+    Ok(Json(ApiResponse::new(announcement(&row))))
+}
 
-    Ok(Json(ApiResponse::new(AnnouncementDto {
-        id: r.get("id"),
-        title: r.get("title"),
-        body: r.get("body"),
-        audience: r.get("audience"),
-        pinned: r.get("pinned"),
-        published_at: r.get("published_at"),
-        created_at: r.get("created_at"),
-    })))
+/// One notice per role that is in the audience and has members here.
+#[allow(clippy::too_many_arguments)]
+async fn announce(
+    state: &AppState,
+    conn: &mut PgConnection,
+    scope_type: ScopeType,
+    scope_id: Uuid,
+    id: Uuid,
+    title: &str,
+    body: &str,
+    audience: &str,
+) -> Result<(), AppError> {
+    let roles: Vec<String> = sqlx::query_scalar(
+        "SELECT DISTINCT role_code FROM core_context_memberships
+         WHERE is_active AND COALESCE(institution_id, foundation_id) = $1 ORDER BY role_code",
+    )
+    .bind(scope_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    let preview: String = body.chars().take(280).collect();
+    for role in roles {
+        let meant_for = audience_of(&role);
+        if audience != "SEMUA" && audience != meant_for {
+            continue;
+        }
+        let (reader, link) = match (role.to_ascii_uppercase().as_str(), meant_for) {
+            (_, "SISWA") => ("siswa", "/student/announcements"),
+            (_, "WALI") => ("wali", "/guardian/announcements"),
+            ("PPDB_APPLICANT", _) => continue,
+            ("TEACHER", _) => ("guru", "/teacher/announcements"),
+            _ => ("admin", "/announcements"),
+        };
+        let vars = serde_json::Map::from_iter([
+            ("title".to_string(), Value::from(title)),
+            ("body".to_string(), Value::from(preview.as_str())),
+        ]);
+        publish(
+            state,
+            &mut *conn,
+            NotifyEvent {
+                scope_type,
+                scope_id,
+                user_id: None,
+                role_code: Some(&role),
+                audience: reader,
+                kind: "INFO",
+                event_code: "announcement.published",
+                link: Some(link),
+                dedupe_key: Some(&format!("announcement:{id}:{role}")),
+                vars,
+            },
+        )
+        .await?;
+    }
+    Ok(())
 }
 
 async fn delete_announcement(
@@ -238,13 +349,43 @@ async fn delete_announcement(
     require_permission(&auth, Permission::ContentPublish)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
-    sqlx::query(
-        "DELETE FROM core_announcements WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+    let title: Option<String> = sqlx::query_scalar(
+        "DELETE FROM core_announcements WHERE id = $1 AND scope_type = $2 AND scope_id = $3
+         RETURNING title",
     )
     .bind(id)
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let title = title.ok_or_else(|| {
+        AppError::not_found("ANNOUNCEMENT_NOT_FOUND", "Pengumuman tidak ditemukan.")
+    })?;
+    // A withdrawn announcement leaves the notification lists too.
+    sqlx::query(
+        "DELETE FROM core_notifications
+         WHERE scope_type = $1 AND scope_id = $2 AND event_code = 'announcement.published'
+           AND dedupe_key LIKE $3",
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(format!("announcement:{id}:%"))
     .execute(&mut *tx)
+    .await?;
+    AuditRecorder::record(
+        &mut tx,
+        AuditEntry {
+            actor_user_id: Some(auth.user_id),
+            foundation_id: auth.foundation_id,
+            institution_id: auth.institution_id,
+            entity_table: "core_announcements",
+            entity_id: id,
+            action: "ANNOUNCEMENT_REMOVED",
+            before_state: Some(serde_json::json!({ "title": title })),
+            after_state: None,
+            ip_address: auth.client_ip.as_deref(),
+        },
+    )
     .await?;
     tx.commit().await?;
     Ok(Json(ApiResponse::new(serde_json::json!({ "ok": true }))))
@@ -259,7 +400,7 @@ pub async fn digest_enabled(state: &AppState, scope_type: &str, scope_id: Uuid) 
 // Layanan notifikasi (kanal, preferensi, template, token push).
 // ---------------------------------------------------------------------------
 
-/// Delivery channel. `IN_APP` is always available; `EMAIL`/`PUSH` only when
+/// Delivery channel. `IN_APP` always shows and cannot be turned off; `EMAIL`/`PUSH` only when
 /// the recipient has an address/token and their preference is on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Channel {
@@ -311,6 +452,7 @@ pub fn stage_label(stage: &str) -> String {
         "LEAVE" => "cuti".to_string(),
         "INVOICE_ADJUSTMENT" | "ADJUSTMENT" => "penyesuaian tagihan".to_string(),
         "POS_VOID" | "VOID" => "pembatalan penjualan".to_string(),
+        "LETTER_APPROVAL" => "surat resmi".to_string(),
         "CREATE" => "penambahan data".to_string(),
         "EDIT" => "perubahan data".to_string(),
         "DELETE" => "penghapusan data".to_string(),
@@ -335,6 +477,7 @@ pub fn module_label(module: &str) -> &'static str {
         "website" => "Situs",
         "blog" => "Blog",
         "boarding" => "Asrama",
+        "letters" => "Surat",
         _ => "modul terkait",
     }
 }
@@ -381,16 +524,18 @@ async fn enabled_channels(
     Ok([Channel::InApp, Channel::Email, Channel::Push]
         .into_iter()
         .filter(|channel| {
-            rows.iter()
-                .find(|(code, _)| code == channel.as_str())
-                .is_none_or(|(_, enabled)| *enabled)
+            *channel == Channel::InApp
+                || rows
+                    .iter()
+                    .find(|(code, _)| code == channel.as_str())
+                    .is_none_or(|(_, enabled)| *enabled)
         })
         .collect())
 }
 
 /// Publishes a notification: one in-app row (with `dedupe_key`), then an outbox
 /// queue entry for email/push so delivery failures are retried by the worker.
-/// `Ok(None)` means a duplicate (dedupe) or all channels are turned off.
+/// `Ok(None)` means a duplicate (dedupe).
 pub async fn publish(
     state: &AppState,
     conn: &mut PgConnection,
@@ -414,10 +559,13 @@ pub async fn publish(
     let title = render_template(&title_template, &event.vars);
     let body = render_template(&body_template, &event.vars);
 
-    let channels = enabled_channels(&mut *conn, event.user_id, event.scope_id).await?;
-    if channels.is_empty() {
-        return Ok(None);
-    }
+    // Security messages reach the account whatever it chose for the others.
+    let security = event.event_code.starts_with("security.");
+    let channels = if security {
+        vec![Channel::InApp, Channel::Email, Channel::Push]
+    } else {
+        enabled_channels(&mut *conn, event.user_id, event.scope_id).await?
+    };
 
     let id = Uuid::now_v7();
     let inserted = sqlx::query(
@@ -448,13 +596,18 @@ pub async fn publish(
 
     if let Some(user_id) = event.user_id {
         // `notification_digest` (K-51): when the daily digest is on for the workspace,
-        // event notifications stay in-app but email is held (sent in the digest).
-        let digest = if channels.contains(&Channel::Email) {
+        // event notifications stay in-app but email is held for `send_digests`.
+        let digest = if channels.contains(&Channel::Email) && !security {
             digest_enabled(state, event.scope_type.as_str(), event.scope_id).await
         } else {
             false
         };
-        if channels.contains(&Channel::Email) && !digest {
+        if digest {
+            sqlx::query("UPDATE core_notifications SET email_held = TRUE WHERE id = $1")
+                .bind(id)
+                .execute(&mut *conn)
+                .await?;
+        } else if channels.contains(&Channel::Email) {
             let email: Option<Option<String>> =
                 sqlx::query_scalar("SELECT email FROM core_users WHERE id = $1")
                     .bind(user_id)
@@ -491,6 +644,146 @@ pub async fn publish(
     Ok(Some(id))
 }
 
+/// Tells the owner of an account about something that touches its safety: in the app, on the
+/// phone and by email, whatever they turned off. Without a workspace only the email is left.
+pub async fn security_notice(
+    state: &AppState,
+    user_id: Uuid,
+    scope: Option<(ScopeType, Uuid)>,
+    event_code: &str,
+    vars: serde_json::Map<String, Value>,
+) -> Result<(), AppError> {
+    let context = crate::tenant::TenantContext {
+        bypass: true,
+        ..Default::default()
+    };
+    crate::tenant::scope(context, async {
+        let mut tx = crate::db::begin_system_tx(&state.pool).await?;
+        if let Some((scope_type, scope_id)) = scope {
+            publish(
+                state,
+                &mut tx,
+                NotifyEvent {
+                    scope_type,
+                    scope_id,
+                    user_id: Some(user_id),
+                    role_code: None,
+                    audience: "admin",
+                    kind: "WARNING",
+                    event_code,
+                    link: Some("/profile"),
+                    dedupe_key: None,
+                    vars,
+                },
+            )
+            .await?;
+        } else {
+            let template: Option<(String, String)> = sqlx::query_as(
+                "SELECT title_template, body_template FROM core_notification_templates
+                 WHERE code = $1",
+            )
+            .bind(event_code)
+            .fetch_optional(&mut *tx)
+            .await?;
+            let email: Option<Option<String>> =
+                sqlx::query_scalar("SELECT email::text FROM core_users WHERE id = $1")
+                    .bind(user_id)
+                    .fetch_optional(&mut *tx)
+                    .await?;
+            if let (Some((title, body)), Some(to)) = (template, email.flatten()) {
+                enqueue_channel(
+                    &mut tx,
+                    Uuid::now_v7(),
+                    Channel::Email,
+                    &to,
+                    &render_template(&title, &vars),
+                    &render_template(&body, &vars),
+                    Some("/profile"),
+                    event_code,
+                )
+                .await?;
+            }
+        }
+        tx.commit().await?;
+        Ok(())
+    })
+    .await
+}
+
+#[derive(sqlx::FromRow)]
+struct HeldNotice {
+    scope_id: Uuid,
+    user_id: Uuid,
+    title: String,
+    body: Option<String>,
+    email: Option<String>,
+    place: String,
+}
+
+/// One email per person and workspace with the notices whose email was held back during the day
+/// (`notification_digest`). What they already read in the app is left out.
+pub async fn send_digests(state: &AppState) -> Result<usize, AppError> {
+    let context = crate::tenant::TenantContext {
+        bypass: true,
+        ..Default::default()
+    };
+    crate::tenant::scope(context, async {
+        let mut tx = crate::db::begin_system_tx(&state.pool).await?;
+        // scope-lint: allow — a system job over every workspace.
+        let held: Vec<HeldNotice> = sqlx::query_as(
+            "WITH taken AS (
+                    UPDATE core_notifications SET email_held = FALSE
+                    WHERE email_held
+                    RETURNING scope_id, user_id, title, body, read_at, created_at
+                 )
+                 SELECT t.scope_id, t.user_id, t.title, t.body, u.email::text AS email,
+                        COALESCE(i.name, f.name, 'Edutren') AS place
+                 FROM taken t
+                 JOIN core_users u ON u.id = t.user_id AND u.is_active
+                 LEFT JOIN core_institutions i ON i.id = t.scope_id
+                 LEFT JOIN core_foundations f ON f.id = t.scope_id
+                 WHERE t.read_at IS NULL
+                 ORDER BY t.scope_id, t.user_id, t.created_at",
+        )
+        .fetch_all(&mut *tx)
+        .await?;
+        let mut sent = 0;
+        for group in held.chunk_by(|a, b| (a.scope_id, a.user_id) == (b.scope_id, b.user_id)) {
+            let Some(to) = group[0].email.as_deref().filter(|to| !to.trim().is_empty()) else {
+                continue;
+            };
+            let mut body = String::from("Pemberitahuan yang belum Anda baca hari ini:\n");
+            for notice in group {
+                body.push_str("\n- ");
+                body.push_str(&notice.title);
+                if let Some(text) = notice.body.as_deref().filter(|text| !text.is_empty()) {
+                    body.push_str("\n  ");
+                    body.push_str(text);
+                }
+            }
+            enqueue_channel(
+                &mut tx,
+                Uuid::now_v7(),
+                Channel::Email,
+                to,
+                &format!(
+                    "Ringkasan harian {}: {} pemberitahuan",
+                    group[0].place,
+                    group.len()
+                ),
+                &body,
+                Some("/notifications"),
+                "notification.digest",
+            )
+            .await?;
+            sent += 1;
+        }
+        tx.commit().await?;
+        Ok(sent)
+    })
+    .await
+}
+
 /// Outbox target of [`GuardianNotice`].
 pub const GUARDIAN_NOTICE_TARGET: &str = "guardian_notices";
 
@@ -512,6 +805,29 @@ pub struct GuardianNotice {
 }
 
 impl GuardianNotice {
+    /// A notice from the workspace of the token.
+    pub fn new(
+        auth: &AuthContext,
+        student_id: Uuid,
+        event_code: &str,
+        link: &str,
+        dedupe_key: String,
+        vars: impl IntoIterator<Item = (&'static str, String)>,
+    ) -> Self {
+        Self {
+            foundation_id: auth.foundation_id,
+            institution_id: auth.institution_id,
+            student_id,
+            event_code: event_code.to_string(),
+            link: link.to_string(),
+            dedupe_key,
+            vars: vars
+                .into_iter()
+                .map(|(name, value)| (name.to_string(), Value::String(value)))
+                .collect(),
+        }
+    }
+
     /// Queue it in the transaction that writes what the message is about.
     pub async fn enqueue(&self, conn: &mut PgConnection) -> Result<(), AppError> {
         let payload = serde_json::to_value(self)
@@ -701,7 +1017,7 @@ async fn list_preferences(
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;
-    let items = [Channel::InApp, Channel::Email, Channel::Push]
+    let items = [Channel::Email, Channel::Push]
         .into_iter()
         .map(|channel| PreferenceDto {
             channel: channel.as_str().to_string(),
@@ -720,10 +1036,10 @@ async fn put_preference(
     Json(req): Json<UpdatePreferenceRequest>,
 ) -> Result<Json<ApiResponse<PreferenceDto>>, AppError> {
     require_permission(&auth, Permission::SelfService)?;
-    let Some(channel) = Channel::parse(&req.channel) else {
+    let Some(channel @ (Channel::Email | Channel::Push)) = Channel::parse(&req.channel) else {
         return Err(AppError::bad_request(
             "NOTIFICATION_CHANNEL_INVALID",
-            "Kanal notifikasi harus IN_APP, EMAIL, atau PUSH.",
+            "Yang dapat diatur hanya EMAIL dan PUSH; notifikasi di aplikasi selalu tampil.",
         ));
     };
     let (scope_type, scope_id) = auth.active_module_scope()?;

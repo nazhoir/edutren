@@ -562,6 +562,36 @@
         ]
       }
     },
+    "/api/v1/wallet/{id}/status": {
+      "post": {
+        "operationId": "post_wallet_set_status",
+        "summary": "set status",
+        "tags": [
+          "wallet"
+        ],
+        "x-edutren-module": "wallet",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "wallet.role_access",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/wallet/{id}/topup": {
       "post": {
         "operationId": "post_wallet_topup",

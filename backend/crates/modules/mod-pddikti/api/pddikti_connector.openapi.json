@@ -3,7 +3,7 @@
   "info": {
     "title": "Konektor Neo Feeder API",
     "version": "0.1.0",
-    "description": "Sinkronisasi API dua arah Neo Feeder PDDIKTI & EMIS Pendis + Excel"
+    "description": "Kirim data ke Neo Feeder PDDIKTI & EMIS Pendis, periksa sebelum kirim, dan impor CSV"
   },
   "servers": [
     {
@@ -22,7 +22,7 @@
   "tags": [
     {
       "name": "pddikti_connector",
-      "description": "Sinkronisasi API dua arah Neo Feeder PDDIKTI & EMIS Pendis + Excel"
+      "description": "Kirim data ke Neo Feeder PDDIKTI & EMIS Pendis, periksa sebelum kirim, dan impor CSV"
     }
   ],
   "paths": {

@@ -136,7 +136,7 @@ Notifikasi (target): wali diberi tahu saat izin disetujui; WhatsApp lewat modul 
 |---|---|---|---|---|---|---|---|---|
 | GET | `/boarding/leave-permits` | `list_permits` | staff | AcademicRead | KeysetQuery | halaman `PermitRow` | — | — |
 | POST | `/boarding/leave-permits` | `create_permit` | staff | AcademicWrite | CreatePermitRequest | `PermitRow` | gateway | — |
-| POST | `/boarding/leave-permits/{id}/status` | `set_permit_status` | staff | AcademicWrite | PermitStatusRequest | `PermitRow` | gateway | — |
+| POST | `/boarding/leave-permits/{id}/status` | `set_permit_status` | staff | AcademicWrite | PermitStatusRequest | `PermitRow` | domain + gateway | — |
 | GET | `/boarding/visits` | `list_visits` | staff | AcademicRead | KeysetQuery | halaman `VisitRow` | — | — |
 | POST | `/boarding/visits` | `create_visit` | staff | AcademicWrite | CreateVisitRequest | `VisitRow` | gateway | — |
 | GET | `/portal/boarding/leave-permits` | `portal_permits` | portal | terautentikasi (tanpa izin khusus) | KeysetQuery | halaman `Value` | — | — |

@@ -5,7 +5,7 @@ use axum::{
 };
 use chrono::{DateTime, NaiveDate, Utc};
 use edutren_core::permissions::{Permission, require_permission, require_read_permission};
-use edutren_core::{middleware::AuthContext, state::AppState};
+use edutren_core::{middleware::AuthContext, refs::ensure_in_use, state::AppState};
 use edutren_shared::http_helpers::{clean_text, in_scope, invalid, parse_date};
 use edutren_shared::{ApiResponse, AppError};
 use edutren_shared::{KeysetQuery, PaginatedResponse};
@@ -435,6 +435,15 @@ pub async fn create_journal(
             "Penempatan PKL tidak ditemukan pada ruang kerja ini.",
         ));
     }
+    ensure_in_use(
+        &state.pool,
+        "m_industry.ind_pkl_placements",
+        "placement_id",
+        Some(placement_id),
+        &["COMPLETED"],
+        "PKL ini sudah selesai, jadi jurnalnya tidak bisa ditambah lagi.",
+    )
+    .await?;
     let id = Uuid::now_v7();
     let inserted = sqlx::query(
         r#"

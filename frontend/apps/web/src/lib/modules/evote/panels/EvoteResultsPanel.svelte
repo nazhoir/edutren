@@ -5,7 +5,7 @@ import type { Row } from "../../../shared/core/index";
 import { Banner, Button } from "../../../shared/ui/index";
 
 interface ResultRow {
-	candidate_ref: string;
+	name: string;
 	votes: number;
 }
 
@@ -18,7 +18,7 @@ let error = $state<string | null>(null);
 let loadSeq = 0;
 
 const countOf = (r: ResultRow) => Number(r.votes ?? 0);
-const labelOf = (r: ResultRow) => String(r.candidate_ref || "Kandidat");
+const labelOf = (r: ResultRow) => r.name;
 const totalVotes = $derived(results.reduce((s, r) => s + countOf(r), 0));
 
 const sealed = $derived(row.status !== "CLOSED" && row.status !== "PUBLISHED");
@@ -54,7 +54,7 @@ $effect(() => {
 	<div class="flex flex-wrap items-center justify-between gap-2">
 		<div>
 			<h2 class="text-base font-semibold text-slate-900">Hasil pemilihan</h2>
-			<p class="text-xs text-slate-600">{sealed ? "Suara baru dihitung setelah pemilihan ditutup." : "Suara sah per kandidat."}</p>
+			<p class="text-xs text-slate-600">{sealed ? "Suara baru dihitung setelah pemilihan ditutup." : "Suara sah per calon."}</p>
 		</div>
 		<div class="flex items-center gap-2">
 			{#if !sealed}<Button size="sm" variant="secondary" icon="refresh" onclick={() => void load()}>Muat ulang</Button>{/if}
@@ -66,7 +66,7 @@ $effect(() => {
 		<Banner tone="info">{error}</Banner>
 	{:else if loading}
 		<p class="text-xs text-slate-500">Memuat hasil…</p>
-	{:else if results.length === 0}
+	{:else if totalVotes === 0}
 		<p class="text-xs text-slate-500">Belum ada suara yang tercatat.</p>
 	{:else}
 		<ul class="space-y-2">

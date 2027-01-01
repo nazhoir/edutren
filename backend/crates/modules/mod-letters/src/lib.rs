@@ -4,6 +4,7 @@ mod ports;
 pub mod requests;
 pub mod workflows;
 
+pub use export::apply_approval_decision;
 pub use ports::register_ports;
 
 use axum::{
@@ -85,8 +86,11 @@ pub struct UpdateRequest {
     pub classification_code: Option<String>,
     #[serde(default)]
     pub letter_date: Option<NaiveDate>,
-    #[serde(default)]
-    pub letterhead_id: Option<Uuid>,
+    #[serde(
+        default,
+        deserialize_with = "edutren_shared::http_helpers::some_or_null"
+    )]
+    pub letterhead_id: Option<Option<Uuid>>,
     #[serde(default)]
     pub design_json: Option<Value>,
     #[serde(default)]
@@ -620,7 +624,7 @@ pub async fn update_letter(
         None => current.footer_text,
     };
     let letter_date = req.letter_date.or(current.letter_date);
-    let letterhead_id = req.letterhead_id.or(current.letterhead_id);
+    let letterhead_id = req.letterhead_id.unwrap_or(current.letterhead_id);
     let design_json = req.design_json.unwrap_or(current.design_json);
     let signers_json = req.signers_json.unwrap_or(current.signers_json);
     let qr_config_json = req.qr_config_json.unwrap_or(current.qr_config_json);
@@ -632,6 +636,14 @@ pub async fn update_letter(
     };
 
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    edutren_core::refs::ensure_reference(
+        &mut *tx,
+        "m_letters.ltr_letterheads",
+        "letterhead_id",
+        &auth,
+        letterhead_id,
+    )
+    .await?;
     sqlx::query(
         r#"
         UPDATE m_letters.mod_letters
@@ -893,6 +905,15 @@ pub async fn request_signing(
             .collect(),
     )
     .await?;
+
+    // The officials decide by signing, so a request still waiting in the inbox has no use.
+    if letter.status == "PENDING"
+        && let Some(port) = edutren_core::ports::approval_port()
+        && let Some(request) = export::open_request(&state, &auth, id).await?
+    {
+        port.withdraw(&state, &auth, request, "Diajukan untuk ditandatangani.")
+            .await?;
+    }
 
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     sqlx::query(

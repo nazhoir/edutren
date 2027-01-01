@@ -7,6 +7,7 @@ use axum::{
     routing::{get, post},
 };
 use edutren_core::permissions::{Permission, require_read_permission};
+use edutren_core::refs::ensure_reference;
 use edutren_core::{
     db::begin_tenant_tx,
     files,
@@ -960,6 +961,14 @@ pub async fn add_signer(
     }
     let signer_id = Uuid::now_v7();
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    ensure_reference(
+        &mut *tx,
+        "users",
+        "signer_user_id",
+        &auth,
+        req.signer_user_id,
+    )
+    .await?;
     let row = sqlx::query_as::<_, SignerRow>(
         "INSERT INTO m_sign.mod_sign_signers
             (id, scope_type, scope_id, document_id, signer_user_id, signer_name, signer_role, step_order)

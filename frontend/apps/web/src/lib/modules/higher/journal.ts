@@ -7,7 +7,7 @@ export const journal: ModuleUi = {
 	label: "Publikasi Ilmiah",
 	icon: "book",
 	description:
-		"Jurnal kampus gaya OJS: terbitan, naskah, telaah double-blind, keputusan editor, dan publikasi.",
+		"Jurnal kampus gaya OJS: terbitan, naskah, penilaian tanpa nama, keputusan editor, dan publikasi.",
 	units: ["HIGHER_ED"],
 	views: [
 		{
@@ -23,7 +23,7 @@ export const journal: ModuleUi = {
 		{
 			key: "naskah",
 			table: "jrn_submissions",
-			label: "Naskah",
+			label: "Daftar naskah",
 			singular: "Naskah",
 			icon: "file-text",
 			columns: ["title", "author_name", "journal_id", "submitted_at", "status"],

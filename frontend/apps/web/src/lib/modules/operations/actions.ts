@@ -7,6 +7,7 @@ import {
 	PURCHASE_PAYMENT,
 	PURCHASE_STATUS,
 	reason,
+	statusFieldOf,
 	today,
 } from "../../app/actionFields";
 import type { RowAction } from "../../app/actions";
@@ -98,6 +99,7 @@ export const OPERATIONS_ACTIONS: Record<string, RowAction[]> = {
 			key: "loans",
 			label: "Catat peminjaman",
 			statusAction: false,
+			from: ["IN_USE"],
 			tone: "neutral",
 			statusColumn: "status",
 			fields: [
@@ -121,6 +123,7 @@ export const OPERATIONS_ACTIONS: Record<string, RowAction[]> = {
 			key: "tickets",
 			label: "Buat tiket kerusakan",
 			statusAction: false,
+			from: ["IN_USE", "DAMAGED"],
 			tone: "neutral",
 			statusColumn: "status",
 			fields: [
@@ -130,6 +133,39 @@ export const OPERATIONS_ACTIONS: Record<string, RowAction[]> = {
 					kind: "textarea",
 					required: true,
 					placeholder: "Jelaskan kondisi atau lokasi kerusakan aset...",
+				},
+			],
+		},
+		{
+			table: "mod_assets",
+			key: "dispose",
+			label: "Hapuskan aset",
+			statusAction: true,
+			tone: "danger",
+			from: ["IN_USE", "DAMAGED"],
+			statusColumn: "status",
+			confirm:
+				"Aset yang dihapuskan tidak disusutkan lagi dan tidak bisa dipinjam. Langkah ini tidak bisa dibatalkan.",
+			successMessage: "Aset dihapuskan.",
+			fields: [reason()],
+		},
+	],
+	mod_asset_tickets: [
+		{
+			table: "mod_asset_tickets",
+			key: "status",
+			label: "Ubah status tiket",
+			statusAction: true,
+			tone: "primary",
+			from: ["OPEN", "IN_PROGRESS"],
+			statusColumn: "status",
+			request: { method: "post", path: "/api/v1/assets/tickets/{id}/status" },
+			fields: [
+				{
+					...statusFieldOf("status", "Status baru", ["IN_PROGRESS", "CLOSED"]),
+					hint: "Bila semua tiketnya selesai, aset kembali berstatus dipakai.",
+					allowed: (row) =>
+						row.status === "OPEN" ? ["IN_PROGRESS", "CLOSED"] : ["CLOSED"],
 				},
 			],
 		},

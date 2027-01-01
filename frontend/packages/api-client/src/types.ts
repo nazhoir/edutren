@@ -52,6 +52,16 @@ export interface MeResponse {
 	permissions?: string[];
 	/** Per-screen feature access overrides (`module/table`) for the active role. */
 	feature_grants?: FeatureGrant[];
+	/** Minutes without activity after which the workspace signs out; empty = never. */
+	idle_limit_minutes?: number | null;
+	/** Set while an administrator works in this account. */
+	impersonation?: Impersonation | null;
+}
+
+export interface Impersonation {
+	admin_name: string;
+	reason: string;
+	expires_at: string;
 }
 
 export interface FeatureGrant {
@@ -186,6 +196,13 @@ export interface DevSeedSummary {
 	employees: number;
 	students: number;
 	academic_periods: number;
+	guardians: number;
+	classes: number;
+	lessons: number;
+	invoices: number;
+	other_records: number;
+	/** Parts left out because the workspace already has its own data there. */
+	skipped: string[];
 }
 
 export interface WorkspaceOptions {
@@ -640,7 +657,9 @@ export interface AnnouncementDto {
 	title: string;
 	body: string;
 	audience: string;
+	pinned: boolean;
 	published_at: string | null;
+	created_at: string;
 }
 
 export interface ReportPeriodDto {

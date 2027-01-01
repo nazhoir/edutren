@@ -94,6 +94,26 @@ impl CreateRequest {
                 "Jadwal tidak ditemukan pada ruang kerja ini.",
             ));
         }
+        if let Some(schedule_id) = self.schedule_id
+            && !mod_academic::schedule_of_group(
+                tx,
+                scope_type,
+                scope_id,
+                schedule_id,
+                self.study_group_id,
+            )
+            .await?
+        {
+            return Err(AppError::validation(
+                "REFERENCE_MISMATCH",
+                Some("FR-EDU-07"),
+                "Jadwal yang dipilih milik kelas lain.",
+                vec![edutren_shared::FieldError {
+                    field: "schedule_id".to_string(),
+                    issue: "Pilih jadwal kelas yang sama.".to_string(),
+                }],
+            ));
+        }
         Ok(ValidModule {
             study_group_id: self.study_group_id,
             schedule_id: self.schedule_id,

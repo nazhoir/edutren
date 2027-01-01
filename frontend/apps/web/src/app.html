@@ -17,6 +17,18 @@
         var t = c ? c[1] : localStorage.getItem("edutren-theme");
         if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
       } catch (e) {}
+      // A form sent before the page has started up would only reload it and lose what was typed.
+      // It waits here, and the root layout sends it once the page is ready.
+      addEventListener(
+        "submit",
+        function (e) {
+          if (window.edutrenReady || e.target.hasAttribute("method")) return;
+          e.preventDefault();
+          e.stopPropagation();
+          window.edutrenEarlyForm = e.target;
+        },
+        true,
+      );
     </script>
     %sveltekit.head%
   </head>

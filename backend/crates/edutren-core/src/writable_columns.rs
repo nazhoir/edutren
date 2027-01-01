@@ -230,6 +230,7 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
             "entity_id",
             "entity_table",
             "foundation_id",
+            "impersonator_user_id",
             "institution_id",
             "ip_address",
         ],
@@ -315,6 +316,17 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
             "response_body",
             "response_status",
             "user_id",
+        ],
+    ),
+    (
+        "core_impersonations",
+        &[
+            "admin_user_id",
+            "ends",
+            "membership_id",
+            "or",
+            "reason",
+            "target_user_id",
         ],
     ),
     (
@@ -481,6 +493,7 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
         "core_notification_preferences",
         &["channel", "enabled", "user_id"],
     ),
+    ("core_notification_reads", &["notification_id", "user_id"]),
     (
         "core_notification_templates",
         &["body_template", "code", "title_template"],
@@ -491,6 +504,7 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
             "audience",
             "body",
             "dedupe_key",
+            "email_held",
             "event_code",
             "kind",
             "link",
@@ -705,6 +719,7 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
         "core_tenant_archives",
         &["checksum", "content", "format", "module_code", "rows_total"],
     ),
+    ("core_user_devices", &["label", "user_id"]),
     ("core_user_mfa", &["user_id"]),
     (
         "core_users",
@@ -881,19 +896,7 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
     ),
     (
         "edu_promotion_items",
-        &[
-            "attendance_pct",
-            "batch_id",
-            "below_kktp_count",
-            "certificate_number",
-            "decision",
-            "from_group_id",
-            "person_id",
-            "reason",
-            "recommendation",
-            "student_id",
-            "to_group_name",
-        ],
+        &["certificate_number", "decision", "reason", "to_group_name"],
     ),
     (
         "edu_rooms",
@@ -1266,7 +1269,10 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
             "title",
         ],
     ),
-    ("ins_schedules", &["due_on", "plan_id", "seq"]),
+    (
+        "ins_schedules",
+        &["channel", "due_on", "plan_id", "reference", "seq"],
+    ),
     (
         "jrn_issues",
         &["journal_id", "number", "published_on", "volume", "year"],
@@ -1375,7 +1381,16 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
     ),
     (
         "lms_quizzes",
-        &["course_id", "kktp", "question_count", "quiz_type", "title"],
+        &[
+            "bank_id",
+            "cbt_session_id",
+            "course_id",
+            "duration_minutes",
+            "kktp",
+            "question_count",
+            "quiz_type",
+            "title",
+        ],
     ),
     (
         "lms_submissions",
@@ -2220,11 +2235,16 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
             "capacity",
             "class_code",
             "course_id",
+            "day_of_week",
+            "ends_minute",
             "lecturer_employee_id",
+            "more_meetings",
             "period_id",
             "person_id",
             "room",
+            "room_shared",
             "schedule_label",
+            "starts_minute",
         ],
     ),
     ("pt_concentrations", &["name", "study_program_id"]),
@@ -2269,10 +2289,24 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
         "pt_krs_entries",
         &["period_id", "semester", "student_id", "study_program_id"],
     ),
-    ("pt_krs_items", &["offering_id", "person_id", "student_id"]),
+    (
+        "pt_krs_items",
+        &["krs_id", "offering_id", "person_id", "student_id"],
+    ),
     (
         "pt_mbkm_rpl_conversions",
         &["activity", "evidence_key", "sks", "student_id"],
+    ),
+    (
+        "pt_prior_courses",
+        &[
+            "course_id",
+            "grade_point",
+            "letter_grade",
+            "note",
+            "origin",
+            "student_id",
+        ],
     ),
     (
         "pt_student_semesters",
@@ -2447,6 +2481,10 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
         ],
     ),
     ("saf_evote_ballots", &["candidate_ref", "election_id"]),
+    (
+        "saf_evote_candidates",
+        &["description", "election_id", "name", "position"],
+    ),
     ("saf_evote_elections", &["title"]),
     (
         "saf_evote_voter_roll",
@@ -2483,6 +2521,7 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
             "buyer_person_id",
             "note",
             "order_no",
+            "payment_method",
             "recipient_name",
         ],
     ),

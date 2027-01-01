@@ -2,8 +2,9 @@
 // Typed input for real UI forms. Values passed on are already in API types
 // (money = cents, date = YYYY-MM-DD, datetime = ISO, relation = row id).
 
-import { dateId } from "../../shared/core/format";
-import { enumLabel } from "../../shared/core/index";
+import { onDestroy, untrack } from "svelte";
+import { dateId, rupiah } from "../../shared/core/format";
+import { enumLabel, type MoneyLimit } from "../../shared/core/index";
 import { controlClass } from "../../shared/ui/form/control";
 import FileInput from "../../shared/ui/form/FileInput.svelte";
 import MoneyInput from "../../shared/ui/form/MoneyInput.svelte";
@@ -13,6 +14,8 @@ import { session } from "#lib";
 import EntityPicker from "./EntityPicker.svelte";
 import { refIn, type TypedField } from "./form";
 import GradingScaleEditor from "../../modules/education/GradingScaleEditor.svelte";
+import { overLimit } from "./moneyLimit";
+import MeetingsInput from "./MeetingsInput.svelte";
 import PairsInput from "./PairsInput.svelte";
 import PartsInput from "./PartsInput.svelte";
 import { uploadFile } from "./privateFile";
@@ -22,7 +25,10 @@ interface Props {
 	field: TypedField;
 	value: unknown;
 	error?: string;
-	onChange: (value: unknown) => void;
+	/** `auto`: filled in by the form itself, not by the user. */
+	onChange: (value: unknown, auto?: boolean) => void;
+	/** The record is being made, so an obvious choice may be filled in. */
+	isNew?: boolean;
 	idPrefix?: string;
 	/** All form values, for fields whose choices depend on another field. */
 	values?: Record<string, unknown>;
@@ -33,15 +39,37 @@ const {
 	value,
 	error,
 	onChange,
+	isNew = false,
 	idPrefix = "f",
 	values = {},
 }: Props = $props();
 
 const id = $derived(`${idPrefix}-${field.name}`);
 const hintId = $derived(`${id}-hint`);
+const limitId = $derived(`${id}-limit`);
+/** What the amount is compared with; read again when a field that decides it changes. */
+let limit = $state<MoneyLimit | null>(null);
+let limitTurn = 0;
+const limitKey = $derived(
+	field.limit
+		? JSON.stringify(field.limit.by.map((name) => values[name] ?? null))
+		: null,
+);
+$effect(() => {
+	void limitKey;
+	const turn = ++limitTurn;
+	untrack(async () => {
+		// Without it the amount is still an amount; the server checks it.
+		const found = await Promise.resolve(field.limit?.read(values)).catch(
+			() => null,
+		);
+		if (turn === limitTurn) limit = found ?? null;
+	});
+});
+const tooMuch = $derived(error ? null : overLimit(value, limit));
 const errId = $derived(`${id}-err`);
 const describedBy = $derived(
-	[field.hint ? hintId : null, error ? errId : null]
+	[field.hint ? hintId : null, error ? errId : null, limit ? limitId : null]
 		.filter(Boolean)
 		.join(" ") || undefined,
 );
@@ -103,6 +131,31 @@ function addDate() {
 const textValue = $derived(
 	value === null || value === undefined ? "" : String(value),
 );
+/** Rows of a reference list that match what is typed, offered under the input. */
+let found = $state<{ value: string; label: string }[]>([]);
+let waiting: ReturnType<typeof setTimeout> | undefined;
+let lookup = 0;
+function look(text: string) {
+	const source = field.suggest;
+	if (!source || field.readonly) return;
+	clearTimeout(waiting);
+	const turn = ++lookup;
+	waiting = setTimeout(async () => {
+		const query = new URLSearchParams({ q: text.trim(), limit: "20" });
+		const rows = await session.client
+			.api<{ label: string; hint: string | null }[]>(
+				`/api/v1/refs/${source.list}?${query}`,
+			)
+			// Only a help while typing: without it the field is still a plain text field.
+			.catch(() => []);
+		if (turn !== lookup) return;
+		found = rows.flatMap((row) => {
+			const value = source.store === "hint" ? row.hint : row.label;
+			return value ? [{ value, label: row.label }] : [];
+		});
+	}, 200);
+}
+onDestroy(() => clearTimeout(waiting));
 /** Suggestions show their label and store their code; anything else is kept as typed. */
 const suggested = $derived(
 	field.options.find((option) => option.value === textValue)?.label ??
@@ -214,13 +267,15 @@ const typedCode = (text: string) =>
 		</fieldset>
 	{:else if field.kind === "answers"}
 		<QuestionAnswers {id} {value} type={String(values.question_type ?? "")} {describedBy} {onChange} />
-	{:else if field.kind === "parts" || field.kind === "pairs"}
+	{:else if field.kind === "parts" || field.kind === "pairs" || field.kind === "meetings"}
 		<fieldset aria-describedby={describedBy} class="rounded-md border border-slate-200 p-3 sm:p-4">
 			<legend class="px-1 text-sm font-semibold text-slate-900">
 				{field.label}{#if field.required}<span class="text-rose-600">&nbsp;*</span>{/if}
 			</legend>
 			{#if field.kind === "parts"}
 				<PartsInput {id} {value} parts={field.parts ?? []} readonly={field.readonly} {onChange} />
+			{:else if field.kind === "meetings"}
+				<MeetingsInput {id} {value} readonly={field.readonly} {onChange} />
 			{:else}
 				<PairsInput {id} {value} readonly={field.readonly} {onChange} />
 			{/if}
@@ -271,7 +326,7 @@ const typedCode = (text: string) =>
 				{value}
 				onChange={(v) => onChange(v)}
 				disabled={field.readonly}
-				invalid={Boolean(error)}
+				invalid={Boolean(error ?? tooMuch)}
 				{describedBy}
 				placeholder={field.placeholder}
 			/>
@@ -292,7 +347,8 @@ const typedCode = (text: string) =>
 				emptyText={field.emptyText}
 				exclude={field.notOwn ? session.activeContext?.institution_id : null}
 				{value}
-				onChange={(v) => onChange(v)}
+				onChange={(v, auto) => onChange(v, auto)}
+				autoPick={isNew && field.required && !field.readonly}
 				disabled={field.readonly || !ref}
 				invalid={Boolean(error)}
 				{describedBy}
@@ -450,15 +506,28 @@ const typedCode = (text: string) =>
 				inputmode={field.name === "nik" || field.name === "nisn" ? "numeric" : undefined}
 				aria-invalid={error ? "true" : undefined}
 				aria-describedby={describedBy}
-				list={field.options.length ? `${id}-list` : undefined}
-				oninput={(e) => onChange(typedCode((e.currentTarget as HTMLInputElement).value))}
+				list={field.options.length || field.suggest ? `${id}-list` : undefined}
+				onfocus={() => look(textValue)}
+				oninput={(e) => {
+					const text = (e.currentTarget as HTMLInputElement).value;
+					onChange(typedCode(text));
+					look(text);
+				}}
 			/>
-			{#if field.options.length}
-				<datalist id="{id}-list">{#each field.options as option (option.value)}<option value={option.label}></option>{/each}</datalist>
+			{#if field.options.length || field.suggest}
+				<datalist id="{id}-list">
+					{#each field.options as option (option.value)}<option value={option.label}></option>{/each}
+					{#each found as row, index (index)}<option value={row.value} label={row.label}></option>{/each}
+				</datalist>
 			{/if}
 		{/if}
 	{/if}
 
+	{#if limit}
+		<p id={limitId} class="mt-1 text-xs {tooMuch ? 'font-medium text-rose-700' : 'text-slate-600'}" aria-live="polite">
+			{tooMuch ?? `${limit.label} ${rupiah(limit.minor)}`}
+		</p>
+	{/if}
 	{#if field.hint}<p id={hintId} class="mt-1 text-xs text-slate-500">{field.hint}</p>{/if}
 	{#if error}
 		<p id={errId} class="mt-1 flex items-center gap-1 text-xs font-medium text-rose-700" role="alert">

@@ -734,7 +734,7 @@ export const academic: ModuleUi = {
 		{
 			key: "nilai",
 			table: "grd_scores",
-			label: "Nilai",
+			label: "Daftar nilai",
 			singular: "Nilai",
 			icon: "hash",
 			group: "Penilaian",
@@ -821,7 +821,8 @@ export const academic: ModuleUi = {
 				path: "/academic/cocurricular/classes",
 				note: "Kokurikuler diisi koordinator rombel. Admin menunjuk koordinatornya lewat tombol Ubah di menu Rombel; akunnya harus tertaut ke data pegawai.",
 			},
-			emptyHint: "Capaian muncul di sini setelah koordinator rombel mengisinya.",
+			emptyHint:
+				"Capaian muncul di sini setelah koordinator rombel mengisinya.",
 			description:
 				"Capaian projek siswa per dimensi, diisi koordinator kokurikuler tiap rombel. Hasilnya ikut tercetak di rapor.",
 			fields: {
@@ -893,6 +894,8 @@ export const academic: ModuleUi = {
 			],
 			filters: ["status", "period_id", "template_id"],
 			...ACADEMIC,
+			// The sheet below the details shows what it holds.
+			fields: { payload: { hidden: true } },
 			detailPanel: "academic/report-card",
 			children: [
 				{
@@ -940,17 +943,6 @@ export const academic: ModuleUi = {
 			icon: "trophy",
 			group: "Rapor & kenaikan",
 			units: [...SCHOOLS],
-			custom: "academic/promotion",
-			...ACADEMIC,
-		},
-		{
-			key: "proses-kenaikan",
-			table: "edu_promotion_batches",
-			label: "Riwayat proses kenaikan",
-			singular: "Proses kenaikan",
-			icon: "history",
-			group: "Rapor & kenaikan",
-			units: [...SCHOOLS],
 			columns: [
 				"name",
 				"kind",
@@ -959,6 +951,7 @@ export const academic: ModuleUi = {
 				"minutes_number",
 				"status",
 			],
+			search: ["name"],
 			filters: ["kind", "status"],
 			...ACADEMIC,
 			children: [
@@ -966,13 +959,21 @@ export const academic: ModuleUi = {
 					table: "edu_promotion_items",
 					fk: "batch_id",
 					label: "Peserta didik",
+					singular: "Keputusan",
 					columns: [
 						"student_id",
+						"from_group_id",
 						"average_score",
 						"attendance_pct",
 						"recommendation",
 						"decision",
+						"to_group_name",
 					],
+					edit: true,
+					locked: (batch) =>
+						batch.status === "APPLIED"
+							? "Hasilnya sudah diterapkan ke data siswa, jadi keputusannya terkunci."
+							: null,
 				},
 			],
 			editBlocked: (r) =>
@@ -1152,12 +1153,41 @@ export const academic: ModuleUi = {
 				"course_id",
 				"class_code",
 				"lecturer_employee_id",
-				"schedule_label",
+				"day_of_week",
+				"starts_minute",
+				"ends_minute",
 				"room",
+				"more_meetings",
 				"capacity",
 			],
-			filters: ["period_id", "lecturer_employee_id"],
+			filters: ["period_id", "day_of_week", "lecturer_employee_id"],
 			...ACADEMIC,
+			form: [
+				{
+					title: "Kelas",
+					fields: [
+						"period_id",
+						"course_id",
+						"class_code",
+						"capacity",
+						"lecturer_employee_id",
+					],
+				},
+				{
+					title: "Jadwal dan ruang",
+					description:
+						"Dosen, ruang, dan mahasiswa yang sudah punya kelas pada jam yang sama akan ditolak.",
+					fields: [
+						"day_of_week",
+						"starts_minute",
+						"ends_minute",
+						"room",
+						"room_shared",
+						"more_meetings",
+						"schedule_label",
+					],
+				},
+			],
 			fields: {
 				lecturer_employee_id: {
 					kind: "person",
@@ -1165,8 +1195,23 @@ export const academic: ModuleUi = {
 					label: "Dosen pengampu",
 				},
 				day_of_week: { kind: "select", options: DAYS, label: "Hari" },
-				starts_minute: { kind: "time", label: "Mulai" },
-				ends_minute: { kind: "time", label: "Selesai" },
+				starts_minute: { kind: "time", label: "Jam mulai" },
+				ends_minute: { kind: "time", label: "Jam selesai" },
+				room: { label: "Ruang" },
+				more_meetings: {
+					kind: "meetings",
+					label: "Pertemuan lain dalam sepekan",
+					hint: "Untuk kelas yang bertemu lebih dari sekali sepekan. Bentroknya ikut diperiksa.",
+				},
+				room_shared: {
+					kind: "switch",
+					label: "Ruang dipakai bersama",
+					hint: "Nyalakan bila beberapa kelas memang memakai ruang itu bersamaan.",
+				},
+				schedule_label: {
+					label: "Catatan jadwal",
+					hint: "Untuk hal yang tidak masuk hari dan jam, misalnya kuliah blok. Catatan tidak ikut diperiksa bentroknya.",
+				},
 			},
 			children: [
 				{
@@ -1188,22 +1233,36 @@ export const academic: ModuleUi = {
 			columns: [
 				"student_id",
 				"study_program_id",
+				"period_id",
 				"semester",
 				"total_sks",
 				"status",
 			],
-			filters: ["status", "study_program_id", "semester"],
+			filters: ["status", "period_id", "study_program_id", "semester"],
 			...ACADEMIC,
 			fields: {
-				student_id: { kind: "person", ref: "mod_students" },
-				total_sks: {
-					max: 24,
-					hint: "Maksimal 24 SKS (IPS ≥ 3,00); 21 SKS bila IPS < 3,00.",
+				student_id: {
+					kind: "person",
+					ref: "mod_students",
+					label: "Mahasiswa",
 				},
+				// Counted from the classes.
+				total_sks: { hidden: true },
 			},
+			description:
+				"Buat KRS mahasiswa, tekan Pilih kelas, lalu ajukan. Hanya dosen PA mahasiswa atau ketua program studinya yang menyetujui.",
 			editBlocked: (r) =>
-				r.status === "APPROVED" ? "KRS yang disetujui PA terkunci." : null,
-			children: [],
+				["DRAFT", "REJECTED"].includes(String(r.status ?? "DRAFT"))
+					? null
+					: "KRS yang sudah diajukan terkunci. Kembalikan ke draf lewat Ubah status KRS.",
+			children: [
+				{
+					table: "pt_krs_items",
+					fk: "krs_id",
+					label: "Kelas yang diambil",
+					columns: ["offering_id", "status"],
+				},
+			],
 		},
 		{
 			key: "krs-item",
@@ -1231,11 +1290,66 @@ export const academic: ModuleUi = {
 			],
 			filters: ["status", "course_id"],
 			...TEACHING,
-			fields: { student_id: { kind: "person", ref: "mod_students" } },
+			description:
+				"Nilai diisi dosen pengampu lewat Isi nilai di Kelas kuliah, untuk mahasiswa yang KRS-nya disetujui.",
+			fields: {
+				student_id: {
+					kind: "person",
+					ref: "mod_students",
+					label: "Mahasiswa",
+				},
+			},
 			editBlocked: (r) =>
 				r.status === "FINAL"
-					? "Nilai final; perubahan melalui aksi Revisi nilai dengan alasan."
+					? "Nilai sudah final. Ubah lewat Revisi nilai dengan alasan."
 					: null,
+		},
+		{
+			key: "mk-lulus",
+			table: "pt_prior_courses",
+			label: "Mata kuliah yang sudah lulus",
+			singular: "Mata kuliah lulus",
+			icon: "award",
+			group: "Perguruan tinggi",
+			units: [...PT],
+			columns: ["student_id", "course_id", "letter_grade", "origin", "note"],
+			filters: ["student_id", "course_id", "origin"],
+			...ACADEMIC,
+			description:
+				"Catat mata kuliah yang lulus sebelum memakai Edutren, pindahan dari kampus lain, atau hasil RPL. Prasyaratnya terpenuhi dan nilainya masuk IPK.",
+			fields: {
+				student_id: {
+					kind: "person",
+					ref: "mod_students",
+					label: "Mahasiswa",
+				},
+				course_id: { label: "Mata kuliah" },
+				letter_grade: {
+					kind: "select",
+					label: "Nilai",
+					required: true,
+					options: ["A", "B", "C", "D"].map((value) => ({
+						value,
+						label: value,
+					})),
+				},
+				// Follows the letter.
+				grade_point: { hidden: true },
+				origin: {
+					kind: "select",
+					label: "Asal nilai",
+					options: [
+						{ value: "EARLIER", label: "Semester sebelum memakai Edutren" },
+						{ value: "TRANSFER", label: "Pindahan dari kampus lain" },
+						{ value: "RPL", label: "Rekognisi pembelajaran lampau (RPL)" },
+					],
+				},
+				note: {
+					label: "Catatan",
+					placeholder: "misalnya: Transkrip nomor 12/2025",
+				},
+			},
+			createLabel: "Catat mata kuliah lulus",
 		},
 		{
 			key: "khs",

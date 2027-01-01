@@ -1,9 +1,9 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Modul Ajar & AI API",
+    "title": "Modul Ajar API",
     "version": "0.1.0",
-    "description": "Perangkat ajar lengkap 1-klik (CP/ATP/RPP/LKPD) + AI Generator ke LMS"
+    "description": "Perangkat ajar lengkap (tujuan, kegiatan, asesmen, media), persetujuan, dan terbit ke LMS"
   },
   "servers": [
     {
@@ -22,7 +22,7 @@
   "tags": [
     {
       "name": "teaching_modules",
-      "description": "Perangkat ajar lengkap 1-klik (CP/ATP/RPP/LKPD) + AI Generator ke LMS"
+      "description": "Perangkat ajar lengkap (tujuan, kegiatan, asesmen, media), persetujuan, dan terbit ke LMS"
     }
   ],
   "paths": {

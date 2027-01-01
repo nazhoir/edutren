@@ -6,6 +6,7 @@ license.workspace = true
 
 [dependencies]
 mod-academic = { path = "../mod-academic" }
+mod-cbt = { path = "../mod-cbt" }
 axum.workspace = true
 chrono.workspace = true
 edutren-core.workspace = true

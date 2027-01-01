@@ -263,8 +263,16 @@ export const IMPORT_SPECS: Record<string, ImportSpec> = {
 		notes: ["Prasyarat mata kuliah dilengkapi setelah impor."],
 	},
 	pt_class_offerings: {
-		omit: ["lecturer_employee_id", "schedule_label"],
-		notes: ["Dosen pengampu dan jadwal kelas dilengkapi setelah impor."],
+		omit: ["schedule_label"],
+		notes: [
+			"Hari, jam mulai, dan jam selesai diisi bersamaan. Baris yang jadwalnya bentrok ditolak.",
+			"Untuk kelas yang bertemu lebih dari sekali sepekan, tambahkan pertemuan lainnya lewat Edit setelah impor.",
+		],
+	},
+	pt_prior_courses: {
+		notes: [
+			"Siapkan data mahasiswa dan mata kuliah lebih dulu. Satu baris untuk satu mata kuliah yang sudah lulus.",
+		],
 	},
 
 	// Boarding & student affairs

@@ -1,6 +1,11 @@
 // Higher Education SIAKAD mode (FR-EDU-01 PT): faculties/study programs/specializations, KRS,
 // BAP, MBKM/RPL conversion, final projects, yudisium, and KKN.
+pub mod krs;
+pub mod marks;
+mod own_krs;
+pub mod prior;
 pub mod records;
+mod schedule;
 pub mod siakad;
 
 use axum::{
@@ -9,7 +14,9 @@ use axum::{
     routing::{get, post},
 };
 use chrono::{DateTime, NaiveDate, Utc};
-use edutren_core::permissions::{Permission, require_permission, require_read_permission};
+use edutren_core::permissions::{
+    Permission, require_academic_office, require_permission, require_read_permission,
+};
 use edutren_core::refs::ensure_reference;
 use edutren_core::{middleware::AuthContext, state::AppState};
 use edutren_shared::http_helpers::{allowed, clean_text, in_scope, invalid, parse_date};
@@ -107,20 +114,25 @@ where
     .await?)
 }
 
+/// Portal routes: a student works on their own study plan.
+pub fn portal_router() -> Router<AppState> {
+    Router::new().merge(own_krs::portal_router())
+}
+
 pub fn router() -> Router<AppState> {
     Router::new()
+        .merge(krs::router())
+        .merge(marks::router())
+        .merge(prior::router())
         .merge(siakad::router())
         .merge(records::router())
         .route("/faculties", get(list_faculties).post(create_faculty))
         .route("/student-semesters", get(list_student_semesters))
-        .route("/grades", get(list_grades))
         .route("/study-programs", get(list_programs).post(create_program))
         .route(
             "/concentrations",
             get(list_concentrations).post(create_concentration),
         )
-        .route("/krs", get(list_krs).post(create_krs))
-        .route("/krs/{id}/status", post(set_krs_status))
         .route("/bap", get(list_bap).post(create_bap))
         .route("/mbkm", get(list_mbkm).post(create_mbkm))
         .route("/mbkm/{id}/status", post(set_mbkm_status))
@@ -337,6 +349,8 @@ pub async fn create_program(
     Json(req): Json<CreateProgramRequest>,
 ) -> Result<Json<ApiResponse<ProgramRow>>, AppError> {
     require_permission(&auth, Permission::AcademicWrite)?;
+    // The head of a program decides on study plans, so lecturers do not appoint themselves.
+    require_academic_office(&auth)?;
     let name = clean_text(&req.name, 160).ok_or_else(|| {
         invalid(
             "name",
@@ -539,30 +553,6 @@ pub async fn create_concentration(
     Ok(Json(ApiResponse::new(row)))
 }
 
-#[derive(Debug, Deserialize)]
-pub struct CreateKrsRequest {
-    pub student_id: Uuid,
-    pub study_program_id: Uuid,
-    pub period_id: Uuid,
-    pub semester: i16,
-    pub total_sks: i16,
-}
-
-#[derive(Debug, Serialize, FromRow)]
-pub struct KrsRow {
-    pub id: Uuid,
-    pub student_id: Uuid,
-    pub study_program_id: Uuid,
-    pub period_id: Uuid,
-    pub semester: i16,
-    pub total_sks: i16,
-    pub status: String,
-    pub created_at: DateTime<Utc>,
-}
-
-const KRS_COLUMNS: &str =
-    "id, student_id, study_program_id, period_id, semester, total_sks, status, created_at";
-
 #[derive(Debug, Serialize, FromRow)]
 pub struct StudentSemesterRow {
     pub id: Uuid,
@@ -607,224 +597,9 @@ pub async fn list_student_semesters(
     })))
 }
 
-#[derive(Debug, Serialize, FromRow)]
-pub struct GradeRow {
-    pub id: Uuid,
-    pub krs_item_id: Uuid,
-    pub student_id: Uuid,
-    pub course_id: Uuid,
-    pub numeric_score: Option<f64>,
-    pub letter_grade: Option<String>,
-    pub grade_point: Option<f64>,
-    pub status: String,
-    pub created_at: DateTime<Utc>,
-}
-
-/// Course grades in the active workspace.
-pub async fn list_grades(
-    State(state): State<AppState>,
-    auth: AuthContext,
-    Query(page): Query<KeysetQuery>,
-) -> Result<Json<PaginatedResponse<GradeRow>>, AppError> {
-    require_permission(&auth, Permission::TeachingRead)?;
-    let (scope_type, scope_id) = auth.active_module_scope()?;
-    let limit = page.clamped_limit();
-    let rows = sqlx::query_as::<_, GradeRow>(
-        r#"
-        SELECT id, krs_item_id, student_id, course_id, numeric_score::float8 AS numeric_score,
-               letter_grade, grade_point::float8 AS grade_point, status, created_at
-        FROM m_academic.pt_grades
-        WHERE scope_type = $1 AND scope_id = $2
-        AND ($3::uuid IS NULL OR (created_at, id) < (SELECT created_at, id FROM m_academic.pt_grades WHERE id = $3))
-        ORDER BY created_at DESC, id DESC LIMIT $4
-        "#,
-    )
-    .bind(scope_type.as_str())
-    .bind(scope_id)
-    .bind(page.cursor)
-    .bind(limit + 1)
-    .fetch_all(&state.pool)
-    .await?;
-    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
-        row.id
-    })))
-}
-
-#[derive(Debug, Deserialize)]
-pub struct KrsQuery {
-    pub student_id: Option<Uuid>,
-    pub period_id: Option<Uuid>,
-}
-
-pub async fn list_krs(
-    State(state): State<AppState>,
-    auth: AuthContext,
-    Query(query): Query<KrsQuery>,
-    Query(page): Query<KeysetQuery>,
-) -> Result<Json<PaginatedResponse<KrsRow>>, AppError> {
-    require_read_permission(&auth, &[Permission::AcademicRead])?;
-
-    let (scope_type, scope_id) = auth.active_module_scope()?;
-    let limit = page.clamped_limit();
-    let sql = format!(
-        "SELECT {KRS_COLUMNS} FROM m_academic.pt_krs_entries
-         WHERE scope_type = $1 AND scope_id = $2
-           AND ($3::uuid IS NULL OR student_id = $3)
-           AND ($4::uuid IS NULL OR period_id = $4)
-         AND ($5::uuid IS NULL OR (created_at, id) < (SELECT created_at, id FROM m_academic.pt_krs_entries WHERE id = $5))
-        ORDER BY created_at DESC, id DESC LIMIT $6"
-    );
-    let rows = sqlx::query_as::<_, KrsRow>(&sql)
-        .bind(scope_type.as_str())
-        .bind(scope_id)
-        .bind(query.student_id)
-        .bind(query.period_id)
-        .bind(page.cursor)
-        .bind(limit + 1)
-        .fetch_all(&state.pool)
-        .await?;
-    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
-        row.id
-    })))
-}
-
-pub async fn create_krs(
-    State(state): State<AppState>,
-    auth: AuthContext,
-    Json(req): Json<CreateKrsRequest>,
-) -> Result<Json<ApiResponse<KrsRow>>, AppError> {
-    require_permission(&auth, Permission::AcademicWrite)?;
-    if !(1..=14).contains(&req.semester) || !(1..=30).contains(&req.total_sks) {
-        return Err(invalid(
-            "semester",
-            "PT_KRS_INVALID",
-            Some("FR-EDU-01"),
-            "Semester 1-14 dan total SKS 1-30.",
-            "krs",
-        ));
-    }
-    let (scope_type, scope_id) = auth.active_module_scope()?;
-    require(
-        &state,
-        "m_students.mod_students",
-        req.student_id,
-        scope_type.as_str(),
-        scope_id,
-        "PT_STUDENT_NOT_FOUND",
-        "Mahasiswa tidak ditemukan pada ruang kerja ini.",
-    )
-    .await?;
-    require(
-        &state,
-        "m_academic.pt_study_programs",
-        req.study_program_id,
-        scope_type.as_str(),
-        scope_id,
-        "PT_PROGRAM_NOT_FOUND",
-        "Prodi tidak ditemukan pada ruang kerja ini.",
-    )
-    .await?;
-    // The semester may be the foundation's, shared by its institutions (K-61).
-    if !edutren_core::refs::reference_in_scope(
-        &state.pool,
-        "periods",
-        scope_type,
-        scope_id,
-        auth.foundation_id,
-        req.period_id,
-    )
-    .await?
-    {
-        return Err(AppError::not_found(
-            "PT_PERIOD_NOT_FOUND",
-            "Periode akademik tidak ditemukan pada ruang kerja ini.",
-        ));
-    }
-    let id = Uuid::now_v7();
-    let inserted = sqlx::query(
-        r#"
-        INSERT INTO m_academic.pt_krs_entries
-            (id, scope_type, scope_id, student_id, study_program_id, period_id, semester, total_sks)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-        ON CONFLICT (student_id, period_id) DO NOTHING
-        "#,
-    )
-    .bind(id)
-    .bind(scope_type.as_str())
-    .bind(scope_id)
-    .bind(req.student_id)
-    .bind(req.study_program_id)
-    .bind(req.period_id)
-    .bind(req.semester)
-    .bind(req.total_sks)
-    .execute(&state.pool)
-    .await?;
-    if inserted.rows_affected() == 0 {
-        return Err(AppError::conflict(
-            "PT_KRS_DUPLICATE",
-            Some("FR-EDU-01"),
-            "KRS mahasiswa untuk periode itu sudah ada.",
-        ));
-    }
-    let sql = format!(
-        "SELECT {KRS_COLUMNS} FROM m_academic.pt_krs_entries WHERE id = $1 AND scope_type = $2 AND scope_id = $3"
-    );
-    let row = sqlx::query_as::<_, KrsRow>(&sql)
-        .bind(id)
-        .bind(scope_type.as_str())
-        .bind(scope_id)
-        .fetch_one(&state.pool)
-        .await?;
-    Ok(Json(ApiResponse::new(row)))
-}
-
 #[derive(Debug, Deserialize)]
 pub struct StatusRequest {
     pub status: String,
-}
-
-pub async fn set_krs_status(
-    State(state): State<AppState>,
-    auth: AuthContext,
-    Path(id): Path<Uuid>,
-    Json(req): Json<StatusRequest>,
-) -> Result<Json<ApiResponse<KrsRow>>, AppError> {
-    require_permission(&auth, Permission::AcademicWrite)?;
-    let status = allowed(
-        &req.status,
-        &["DRAFT", "SUBMITTED", "APPROVED", "REJECTED"],
-        "status",
-        "PT_VALUE_INVALID",
-        None,
-        "Nilai tidak dikenal.",
-    )?;
-    let (scope_type, scope_id) = auth.active_module_scope()?;
-    let updated = sqlx::query(
-        "UPDATE m_academic.pt_krs_entries SET status = $1
-         WHERE id = $2 AND scope_type = $3 AND scope_id = $4",
-    )
-    .bind(status)
-    .bind(id)
-    .bind(scope_type.as_str())
-    .bind(scope_id)
-    .execute(&state.pool)
-    .await?;
-    if updated.rows_affected() == 0 {
-        return Err(AppError::not_found(
-            "PT_KRS_NOT_FOUND",
-            "KRS tidak ditemukan pada ruang kerja ini.",
-        ));
-    }
-    let sql = format!(
-        "SELECT {KRS_COLUMNS} FROM m_academic.pt_krs_entries WHERE id = $1 AND scope_type = $2 AND scope_id = $3"
-    );
-    let row = sqlx::query_as::<_, KrsRow>(&sql)
-        .bind(id)
-        .bind(scope_type.as_str())
-        .bind(scope_id)
-        .fetch_one(&state.pool)
-        .await?;
-    Ok(Json(ApiResponse::new(row)))
 }
 
 #[derive(Debug, Deserialize)]
@@ -1289,7 +1064,7 @@ pub async fn set_thesis_stage(
         "Nilai tidak dikenal.",
     )?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
-    let decided_on = (stage == "GRADUATED").then(|| Utc::now().date_naive());
+    let decided_on = (stage == "GRADUATED").then(edutren_core::input::today);
     let updated = sqlx::query(
         "UPDATE m_academic.pt_theses SET stage = $1, decided_on = COALESCE($2, decided_on)
          WHERE id = $3 AND scope_type = $4 AND scope_id = $5",

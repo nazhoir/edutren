@@ -129,19 +129,6 @@ export const SMART_SCREEN_SPECS: Record<string, SmartScreenSpec> = {
 			{ key: "templat-rapor", label: "Templat rapor" },
 		],
 	},
-	"academic/promotion": {
-		mode: "workspace",
-		title: "Kenaikan kelas & kelulusan",
-		description: "Pantau gelombang pemrosesan kenaikan kelas, tinggal kelas, dan kelulusan.",
-		icon: "trophy",
-		statusField: "status",
-		dateField: "meeting_on",
-		titleFields: ["name", "kind", "academic_year_to"],
-		related: [
-			{ key: "keputusan-kenaikan", label: "Keputusan per siswa" },
-			{ key: "rombel", label: "Rombongan belajar" },
-		],
-	},
 	"academic/khs": {
 		mode: "summary",
 		title: "KHS & transkrip semester",
@@ -229,17 +216,6 @@ export const SMART_SCREEN_SPECS: Record<string, SmartScreenSpec> = {
 		related: [{ key: "asrama", label: "Data asrama" }],
 		printable: true,
 	},
-	"teaching_modules/ai": {
-		mode: "workspace",
-		title: "Studio draf modul ajar",
-		description: "Kelola draf modul ajar terstruktur, tinjau status persetujuan, dan siapkan publikasi.",
-		icon: "sparkles",
-		statusField: "status",
-		groupField: "subject",
-		titleFields: ["title", "subject", "study_group_id"],
-		related: [{ key: "modul", label: "Daftar modul ajar" }],
-	},
-
 	// Accounting
 	"accounting/reports": {
 		mode: "summary",

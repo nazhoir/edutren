@@ -12,7 +12,7 @@ use edutren_core::{
     input::optional_text,
     middleware::AuthContext,
     permissions::{Permission, require_permission},
-    refs::ensure_reference,
+    refs::{ensure_in_use, ensure_reference},
     state::AppState,
 };
 use edutren_shared::{ApiResponse, AppError, AuditEntry, AuditRecorder, FieldError};
@@ -259,6 +259,15 @@ async fn create_assignment(
     ] {
         ensure_reference(&mut *tx, source, field, &auth, Some(value)).await?;
     }
+    ensure_in_use(
+        &mut *tx,
+        "m_employees.hr_positions",
+        "position_id",
+        Some(req.position_id),
+        &["INACTIVE"],
+        "Jabatan ini nonaktif. Aktifkan dulu atau pilih jabatan lain.",
+    )
+    .await?;
     let row = sqlx::query_as::<_, PositionAssignmentRow>(
         "INSERT INTO m_employees.hr_position_assignments
             (id, scope_type, scope_id, employee_id, position_id, sk_number, starts_on, ends_on, assignment_kind, tmt, notes)

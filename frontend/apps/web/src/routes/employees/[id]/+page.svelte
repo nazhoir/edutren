@@ -7,13 +7,15 @@
 import { onMount } from "svelte";
 import { session } from "#lib";
 import { page } from "$app/state";
+import ActAsButton from "../../../lib/app/people/ActAsButton.svelte";
+import ProfilePhoto from "../../../lib/app/people/ProfilePhoto.svelte";
 import FunctionalRoleSelect from "../../../lib/app/data/FunctionalRoleSelect.svelte";
 import EducationPanel from "../../../lib/modules/hr/panels/EducationPanel.svelte";
 import {
 	categoryOfGtk,
 	FUNCTIONAL_POSITION_HINT,
 } from "../../../lib/shared/core/functionalRoles";
-import { dateId, dateTimeId } from "../../../lib/shared/core/format";
+import { dateId, dateTimeId, isoDate } from "../../../lib/shared/core/format";
 import {
 	controlClass,
 	fieldLabelClass,
@@ -35,6 +37,7 @@ import {
 
 type Employee = {
 	id: string;
+	person_id: string | null;
 	scope_type: string;
 	scope_id: string;
 	nik: string;
@@ -522,7 +525,7 @@ let assignmentForm = $state({
 	unit_type: "",
 	unit_id: "",
 	unit_label: "",
-	starts_on: new Date().toISOString().slice(0, 10),
+	starts_on: isoDate(new Date()),
 	ends_on: "",
 	tmt: "",
 	decided_on: "",
@@ -542,7 +545,7 @@ function openAssignmentForm() {
 		unit_type: "",
 		unit_id: "",
 		unit_label: "",
-		starts_on: new Date().toISOString().slice(0, 10),
+		starts_on: isoDate(new Date()),
 		ends_on: "",
 		tmt: "",
 		decided_on: "",
@@ -870,7 +873,7 @@ let statusFormOpen = $state(false);
 function openStatusForm() {
 	statusForm = {
 		status: employee?.status ?? "ACTIVE",
-		effective_on: new Date().toISOString().slice(0, 10),
+		effective_on: isoDate(new Date()),
 		reason: "",
 		sk_id: "",
 	};
@@ -927,6 +930,9 @@ const issuedAssignments = $derived(
 >
 	{#snippet actions()}
 		<Button variant="secondary" href="/modules/employees/employees" icon="arrow-left">Daftar</Button>
+		{#if employee?.person_id}
+			<ActAsButton personId={employee.person_id} name={employee.full_name} />
+		{/if}
 		{#if canWrite && employee}
 			<Button variant="secondary" icon="refresh" onclick={openStatusForm}>Ubah status</Button>
 		{/if}
@@ -951,6 +957,11 @@ const issuedAssignments = $derived(
 				Pegawai ini dikelola lembaganya. Yayasan hanya dapat melihat datanya.
 			</Banner>
 		</div>
+	{/if}
+	{#if employee.person_id}
+		<section class="mb-5 rounded-xl border border-slate-200 bg-white p-4" aria-label="Foto profil">
+			<ProfilePhoto personId={employee.person_id} name={employee.full_name} editable={canWrite} />
+		</section>
 	{/if}
 	<section class="mb-5 grid grid-cols-2 gap-3 rounded-xl border border-slate-200 bg-white p-4 lg:grid-cols-4">
 		<div>

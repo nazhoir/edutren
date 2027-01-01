@@ -10,7 +10,8 @@ import {
 	PageHeader,
 	StatusBadge,
 } from "../../../shared/ui/index";
-import { controlClass, controlMonoClass, searchClass } from "../../../shared/ui/form/control";
+import { controlMonoClass, searchClass } from "../../../shared/ui/form/control";
+import MoneyInput from "../../../shared/ui/form/MoneyInput.svelte";
 import { viewHref } from "../../../app/viewSlugs";
 
 interface WalletItem {
@@ -30,7 +31,7 @@ let wallets = $state<WalletItem[]>([]);
 let nextCursor = $state<string | null>(null);
 let selectedId = $state<string | null>(null);
 let query = $state("");
-let amount = $state("");
+let amount = $state<number | null>(null);
 let cardUid = $state("");
 let pin = $state("");
 let loading = $state(true);
@@ -50,6 +51,8 @@ const ownerKind = (w: WalletItem) =>
 		.filter(Boolean)
 		.join(" · ");
 const selected = $derived(wallets.find((w) => w.id === selectedId) ?? null);
+const short = $derived(Boolean(selected && amount && amount > selected.balance_minor));
+const frozen = $derived(selected && selected.status !== "ACTIVE" ? "Dompet ini sedang dibekukan" : null);
 const totalBalance = $derived(wallets.reduce((sum, w) => sum + (w.balance_minor ?? 0), 0));
 
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
@@ -97,12 +100,11 @@ async function load(more = false) {
 
 async function submit(kind: "topup" | "debit") {
 	if (!selected) return;
-	const rupiahAmount = Math.round(Number(amount));
-	if (!Number.isFinite(rupiahAmount) || rupiahAmount <= 0) {
+	if (!amount) {
 		error = "Masukkan nominal lebih besar dari 0.";
 		return;
 	}
-	const amountMinor = rupiahAmount * 100;
+	const amountMinor = amount;
 	busy = true;
 	error = null;
 	notice = null;
@@ -123,7 +125,7 @@ async function submit(kind: "topup" | "debit") {
 			kind === "topup"
 				? `Isi saldo ${rupiah(amountMinor)} berhasil.`
 				: `Penarikan ${rupiah(amountMinor)} berhasil.`;
-		amount = "";
+		amount = null;
 		pin = "";
 		await load();
 	} catch (e) {
@@ -218,10 +220,19 @@ onMount(() => void load());
 					<p class="mt-1 text-lg font-bold text-teal-900">{rupiah(selected.balance_minor)}</p>
 				</div>
 				<div class="mt-3 space-y-2.5">
-					<label class="block text-xs">
-						<span class="mb-1 block font-medium text-slate-700">Nominal (Rp)</span>
-						<input class={controlClass} type="number" min="1" step="500" placeholder="50000" bind:value={amount} />
-					</label>
+					<div class="text-xs">
+						<label class="mb-1 block font-medium text-slate-700" for="counter-amount">Nominal</label>
+						<MoneyInput id="counter-amount" value={amount} onChange={(minor) => (amount = minor)} placeholder="50.000" describedBy="counter-left" />
+						{#if amount}
+							<p id="counter-left" class="mt-1 text-slate-600" aria-live="polite">
+								{#if short}
+									Saldo kurang {rupiah(amount - selected.balance_minor)} untuk ditarik. Setelah diisi, saldonya {rupiah(selected.balance_minor + amount)}.
+								{:else}
+									Setelah diisi {rupiah(selected.balance_minor + amount)}, setelah ditarik {rupiah(selected.balance_minor - amount)}.
+								{/if}
+							</p>
+						{/if}
+					</div>
 					<label class="block text-xs">
 						<span class="mb-1 block font-medium text-slate-700">Nomor kartu (dipakai saat penarikan)</span>
 						<input class={controlMonoClass} placeholder="Tempelkan kartu pada pembaca" bind:value={cardUid} />
@@ -231,8 +242,8 @@ onMount(() => void load());
 						<input class={controlMonoClass} type="password" inputmode="numeric" maxlength="6" placeholder="4–6 digit" bind:value={pin} />
 					</label>
 					<div class="grid grid-cols-2 gap-2 pt-1">
-						<Button variant="primary" loading={busy} onclick={() => void submit("topup")}>Isi saldo</Button>
-						<Button variant="danger" loading={busy} onclick={() => void submit("debit")}>Tarik saldo</Button>
+						<Button variant="primary" loading={busy} reason={frozen} onclick={() => void submit("topup")}>Isi saldo</Button>
+						<Button variant="danger" loading={busy} reason={frozen ?? (short ? "Saldo dompet kurang" : null)} onclick={() => void submit("debit")}>Tarik saldo</Button>
 					</div>
 				</div>
 			{:else}

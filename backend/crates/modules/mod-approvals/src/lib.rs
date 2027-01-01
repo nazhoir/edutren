@@ -10,6 +10,7 @@ use chrono::Utc;
 use edutren_core::permissions::{
     Permission, auth_grants, require_permission, require_read_permission,
 };
+use edutren_core::refs::ensure_reference;
 use edutren_core::{
     db::begin_tenant_tx,
     middleware::AuthContext,
@@ -662,24 +663,7 @@ pub async fn describe_request(
     Ok(())
 }
 
-/// `1234500` → `Rp12.345`; sen are only shown when there are any.
-pub fn rupiah(amount_minor: i64) -> String {
-    let whole = (amount_minor / 100).unsigned_abs().to_string();
-    let grouped = whole
-        .as_bytes()
-        .rchunks(3)
-        .rev()
-        .map(|part| std::str::from_utf8(part).unwrap_or_default())
-        .collect::<Vec<_>>()
-        .join(".");
-    let sen = (amount_minor % 100).unsigned_abs();
-    let sign = if amount_minor < 0 { "-" } else { "" };
-    if sen == 0 {
-        format!("{sign}Rp{grouped}")
-    } else {
-        format!("{sign}Rp{grouped},{sen:02}")
-    }
-}
+pub use edutren_shared::money::rupiah;
 
 /// Approver roles of a request in the active workspace, in stage order.
 ///
@@ -708,6 +692,64 @@ pub async fn approver_roles(
     Ok(roles)
 }
 
+fn parse_module(code: &str) -> Result<ModuleCode, AppError> {
+    ModuleCode::parse(code).ok_or_else(|| {
+        AppError::bad_request("UNKNOWN_MODULE", format!("Modul '{code}' tidak dikenali."))
+    })
+}
+
+/// Table that holds what a module asks approval for. A request names its record only by module and
+/// id, so the database cannot check it with a foreign key. Modules name a row they just wrote;
+/// [`ensure_entity`] checks an id that comes from a client.
+fn entity_table(module: ModuleCode) -> Option<&'static str> {
+    Some(match module {
+        ModuleCode::Employees => "m_employees.hr_sk_documents",
+        ModuleCode::Expenses => "m_expenses.mod_expense_claims",
+        ModuleCode::Invoicing => "m_invoicing.mod_invoice_adjustments",
+        ModuleCode::Letters => "m_letters.mod_letters",
+        ModuleCode::Pos => "m_pos.mod_pos_void_requests",
+        ModuleCode::TimeOff => "m_time_off.mod_leave_requests",
+        _ => return None,
+    })
+}
+
+/// Refuse a request about a record that is not in this workspace, or that already waits for a
+/// decision.
+async fn ensure_entity(
+    conn: &mut sqlx::PgConnection,
+    auth: &AuthContext,
+    module: ModuleCode,
+    entity_id: Uuid,
+) -> Result<(), AppError> {
+    let table = entity_table(module).ok_or_else(|| {
+        AppError::bad_request(
+            "APPROVAL_NOT_SUPPORTED",
+            "Modul ini tidak punya data yang diajukan untuk persetujuan.",
+        )
+    })?;
+    ensure_reference(&mut *conn, table, "entity_id", auth, Some(entity_id)).await?;
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let waiting: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM m_approvals.mod_approval_requests
+         WHERE scope_type = $1 AND scope_id = $2 AND module_code = $3 AND entity_id = $4
+           AND action IS NULL AND status IN ('PENDING', 'REVISION_REQUESTED'))",
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(module.as_str())
+    .bind(entity_id)
+    .fetch_one(conn)
+    .await?;
+    if waiting {
+        return Err(AppError::conflict(
+            "APPROVAL_ALREADY_PENDING",
+            None,
+            "Data ini sudah diajukan dan menunggu persetujuan.",
+        ));
+    }
+    Ok(())
+}
+
 /// Creates a request bound to a workflow category, if one is given.
 pub async fn issue_request_with_category(
     state: &AppState,
@@ -718,12 +760,7 @@ pub async fn issue_request_with_category(
     category_code: Option<&str>,
     amount_minor: Option<i64>,
 ) -> Result<Uuid, AppError> {
-    if ModuleCode::parse(module_code).is_none() {
-        return Err(AppError::bad_request(
-            "UNKNOWN_MODULE",
-            format!("Modul '{module_code}' tidak dikenali."),
-        ));
-    }
+    parse_module(module_code)?;
     if stage.trim().is_empty() {
         return Err(AppError::bad_request(
             "STAGE_REQUIRED",
@@ -798,6 +835,7 @@ pub async fn issue_request_with_category(
             note: None,
             foundation_id: auth.foundation_id,
             institution_id: auth.institution_id,
+            event_id: Some(Uuid::now_v7()),
         },
     )
     .await?;
@@ -845,6 +883,10 @@ pub async fn create(
 ) -> Result<Json<ApiResponse<ApprovalRow>>, AppError> {
     require_permission(&auth, Permission::SelfService)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
+    let module = parse_module(&req.module_code)?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    ensure_entity(&mut tx, &auth, module, req.entity_id).await?;
+    tx.commit().await?;
     let id = issue_request_with_category(
         &state,
         &auth,
@@ -1008,8 +1050,8 @@ pub async fn decide_request(
     .fetch_optional(&mut *tx)
     .await?
     .unwrap_or(false);
-    // Only the final outcome is reported to the source module.
-    if !staged && (status == "APPROVED" || status == "REJECTED") {
+    // The source module hears the final outcome, and that its record must be repaired first.
+    if !staged && matches!(status, "APPROVED" | "REJECTED" | "REVISION_REQUESTED") {
         ApprovalBridge::enqueue(
             &mut tx,
             &ApprovalEnvelope {
@@ -1021,6 +1063,7 @@ pub async fn decide_request(
                 note: note.map(str::to_string),
                 foundation_id: auth.foundation_id,
                 institution_id: auth.institution_id,
+                event_id: Some(Uuid::now_v7()),
             },
         )
         .await?;
@@ -1199,6 +1242,7 @@ pub async fn cancel(
         },
     )
     .await?;
+    tell_source(&mut tx, &auth, id, "CANCELLED").await?;
     tx.commit().await?;
 
     let row = sqlx::query_as::<_, ApprovalRow>(
@@ -1288,6 +1332,7 @@ pub async fn resubmit(
         },
     )
     .await?;
+    tell_source(&mut tx, &auth, id, "RESUBMITTED").await?;
     tx.commit().await?;
 
     let row = sqlx::query_as::<_, ApprovalRow>(
@@ -1307,6 +1352,7 @@ pub async fn resubmit(
 pub struct ApprovalPortImpl;
 
 impl edutren_core::ports::ApprovalPort for ApprovalPortImpl {
+    #[allow(clippy::too_many_arguments)]
     fn create_request<'a>(
         &'a self,
         state: &'a AppState,
@@ -1315,9 +1361,10 @@ impl edutren_core::ports::ApprovalPort for ApprovalPortImpl {
         entity_id: Uuid,
         stage: &'a str,
         category_code: Option<&'a str>,
+        title: &'a str,
     ) -> edutren_core::ports::PortFuture<'a, Uuid> {
         Box::pin(async move {
-            issue_request_with_category(
+            let id = issue_request_with_category(
                 state,
                 auth,
                 module_code,
@@ -1326,9 +1373,119 @@ impl edutren_core::ports::ApprovalPort for ApprovalPortImpl {
                 category_code,
                 None,
             )
-            .await
+            .await?;
+            describe_request(state, auth, id, title).await?;
+            Ok(id)
         })
     }
+
+    fn decide<'a>(
+        &'a self,
+        state: &'a AppState,
+        auth: &'a AuthContext,
+        request_id: Uuid,
+        decision: &'a str,
+        note: Option<&'a str>,
+    ) -> edutren_core::ports::PortFuture<'a, String> {
+        Box::pin(async move {
+            Ok(decide_request(state, auth, request_id, decision, note)
+                .await?
+                .status)
+        })
+    }
+
+    fn withdraw<'a>(
+        &'a self,
+        state: &'a AppState,
+        auth: &'a AuthContext,
+        request_id: Uuid,
+        reason: &'a str,
+    ) -> edutren_core::ports::PortFuture<'a, ()> {
+        Box::pin(withdraw_request(state, auth, request_id, reason))
+    }
+}
+
+/// Closes an open request because its record was taken back in the source module. The source
+/// module already knows, so nothing is queued for it.
+async fn withdraw_request(
+    state: &AppState,
+    auth: &AuthContext,
+    id: Uuid,
+    reason: &str,
+) -> Result<(), AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let closed = sqlx::query(
+        "UPDATE m_approvals.mod_approval_requests SET status = 'CANCELLED', decision_note = $4
+         WHERE id = $1 AND scope_type = $2 AND scope_id = $3
+           AND status IN ('PENDING', 'REVISION_REQUESTED')",
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(reason)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
+    if closed > 0 {
+        AuditRecorder::record(
+            &mut tx,
+            AuditEntry {
+                actor_user_id: Some(auth.user_id),
+                foundation_id: auth.foundation_id,
+                institution_id: auth.institution_id,
+                entity_table: "mod_approval_requests",
+                entity_id: id,
+                action: "CANCEL",
+                before_state: None,
+                after_state: Some(serde_json::json!({ "status": "CANCELLED", "reason": reason })),
+                ip_address: auth.client_ip.as_deref(),
+            },
+        )
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
+/// Tells the source module that the requester took a request back or sent it in again, so its
+/// record does not keep waiting for a decision that will never come.
+async fn tell_source(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    auth: &AuthContext,
+    id: Uuid,
+    outcome: &str,
+) -> Result<(), AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let source: Option<(String, Uuid, String, Uuid)> = sqlx::query_as(
+        "SELECT module_code, entity_id, stage, requester_id
+         FROM m_approvals.mod_approval_requests
+         WHERE id = $1 AND scope_type = $2 AND scope_id = $3 AND payload IS NULL",
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_optional(&mut **tx)
+    .await?;
+    let Some((module, entity_id, stage, requester_id)) = source else {
+        return Ok(());
+    };
+    ApprovalBridge::enqueue(
+        tx,
+        &ApprovalEnvelope {
+            module,
+            entity_id,
+            requester_id,
+            stage,
+            decision: Some(outcome.to_string()),
+            note: None,
+            foundation_id: auth.foundation_id,
+            institution_id: auth.institution_id,
+            event_id: Some(Uuid::now_v7()),
+        },
+    )
+    .await
+    .map(|_| ())
 }
 
 /// Registers the approval queue port for other modules (e.g. `mod-letters`).

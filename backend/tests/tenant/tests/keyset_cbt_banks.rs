@@ -1,6 +1,8 @@
 //! F4.01: keyset pagination for the question bank list. Tests: consecutive pages are complete without duplicates, and banks from
 //! other workspaces are not included.
 
+mod common;
+
 use axum::extract::{Query, State};
 use edutren_core::config::AppConfig;
 use edutren_core::db::create_pg_pool;
@@ -44,6 +46,7 @@ async fn setup() -> Option<(AppState, PgPool)> {
         return None;
     };
     let pool = create_pg_pool(&url, 5).await.expect("koneksi database uji");
+    common::migrate(&url).await;
     let state = AppState::new(
         pool.clone(),
         AppConfig::from_env().expect("konfigurasi uji"),

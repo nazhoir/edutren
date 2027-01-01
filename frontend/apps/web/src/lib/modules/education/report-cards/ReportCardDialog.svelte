@@ -64,7 +64,7 @@ onMount(() => void load());
 	{:else if !data}
 		<LoadingState label="Memuat rapor…" />
 	{:else}
-		<PrintSheet {layout} label="Rapor {data.student.full_name}, {data.period_name}">
+		<PrintSheet {layout} paged label="Rapor {data.student.full_name}, {data.period_name}">
 			<ReportCardPaper {data} {layout} {principal} />
 		</PrintSheet>
 	{/if}

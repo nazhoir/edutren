@@ -398,13 +398,56 @@ export const UNPLACED_REASON: Record<string, string> = {
 	CLASH: "jam kosong guru dan kelas tidak bertemu",
 };
 
-/** The next date (today included) that falls on a weekday, as YYYY-MM-DD. */
-export function nextDate(day: number, today = new Date()): string {
-	const date = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-	const iso = ((date.getDay() + 6) % 7) + 1;
-	date.setDate(date.getDate() + ((day - iso + 7) % 7));
-	const pad = (n: number) => String(n).padStart(2, "0");
-	return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+const DAY_MS = 86_400_000;
+const dayNumber = (iso: string) => Date.parse(`${iso}T00:00:00Z`) / DAY_MS;
+
+/** Every date a lesson takes place in its semester; the server counts the same way. */
+export function lessonDates(
+	entry: Entry,
+	period: Pick<Period, "starts_on" | "ends_on"> | undefined,
+): string[] {
+	if (!period) return [];
+	if (entry.schedule_mode === "CUSTOM_DATES")
+		return entry.specific_dates
+			.filter((d) => d >= period.starts_on && d <= period.ends_on)
+			.sort();
+	const first = dayNumber(period.starts_on);
+	const last = dayNumber(period.ends_on);
+	const base = dayNumber(entry.cycle_anchor_date ?? period.starts_on);
+	const cycle =
+		entry.schedule_mode === "CYCLE" ? Math.max(1, entry.cycle_length) : 1;
+	const dates: string[] = [];
+	// Day 0 (1 January 1970) was a Thursday.
+	const weekday = ((first + 3) % 7) + 1;
+	for (let at = first + ((entry.day_of_week - weekday + 7) % 7); at <= last; at += 7) {
+		const week = Math.floor((at - base) / 7);
+		const turn = (((week % cycle) + cycle) % cycle) + 1;
+		if (cycle === 1 || entry.active_weeks.includes(turn))
+			dates.push(new Date(at * DAY_MS).toISOString().slice(0, 10));
+	}
+	return dates;
+}
+
+/** Why a teacher cannot take over a lesson on this date, or `null` when they can. */
+export function substituteBusy(
+	board: Board,
+	entry: Entry,
+	teacherId: string,
+	date: string,
+): string | null {
+	const weekday = ((dayNumber(date) + 3) % 7) + 1;
+	const present = board.teacher_days[teacherId];
+	if (present?.length && !present.includes(weekday))
+		return `tidak hadir hari ${dayName(weekday)}`;
+	const lesson = board.entries.find(
+		(e) =>
+			e.id !== entry.id &&
+			e.employee_id === teacherId &&
+			e.starts_minute < entry.ends_minute &&
+			e.ends_minute > entry.starts_minute &&
+			lessonDates(e, board.periods.find((p) => p.id === e.period_id)).includes(date),
+	);
+	return lesson ? `mengajar di ${lesson.group_name}` : null;
 }
 
 // ------------------------------------------------------------------ bell-time editor

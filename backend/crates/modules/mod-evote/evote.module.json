@@ -64,6 +64,10 @@
         "pii": "none"
       },
       {
+        "name": "saf_evote_candidates",
+        "pii": "none"
+      },
+      {
         "name": "saf_evote_elections",
         "pii": "none"
       },
@@ -132,6 +136,12 @@
           "type": "list",
           "route": "/modules/evote/elections",
           "entity": "saf_evote_elections"
+        },
+        {
+          "id": "calon",
+          "type": "list",
+          "route": "/modules/evote/calon",
+          "entity": "saf_evote_candidates"
         },
         {
           "id": "dpt",

@@ -16,7 +16,11 @@ import {
 } from "../adapter";
 import { tableModule } from "../capabilities";
 import { DEEP_ROWS, everyPage } from "../shell/pages";
+import { today } from "../actionFields";
+import { roleByCode } from "../../shared/core/permissions";
 import { relationLabel } from "./relationLabels.svelte";
+import { currentSemester } from "./semester";
+import { semesterChoice } from "./semesterChoice.svelte";
 
 interface Props {
 	id: string;
@@ -27,13 +31,18 @@ interface Props {
 	/** Id that may not be picked. */
 	exclude?: string | null;
 	value: unknown;
-	onChange: (value: string | null) => void;
+	onChange: (value: string | null, auto?: boolean) => void;
 	/** The whole row that was picked, for screens that use more than its id. */
 	onPick?: (row: Row | null) => void;
 	label?: string;
 	placeholder?: string;
 	/** Said when `endpoint` offers nothing. With it, a single choice is picked by itself. */
 	emptyText?: string;
+	/**
+	 * A new record needs this: take the semester that is running, or the only row there is.
+	 * Told apart from a choice of the user by the second argument of `onChange`.
+	 */
+	autoPick?: boolean;
 	disabled?: boolean;
 	invalid?: boolean;
 	describedBy?: string;
@@ -50,6 +59,7 @@ const {
 	label,
 	placeholder,
 	emptyText,
+	autoPick = false,
 	disabled = false,
 	invalid = false,
 	describedBy,
@@ -111,7 +121,12 @@ function sub(row: Row): string {
 	if (row.nik) parts.push(`NIK ${maskNik(row.nik)}`);
 	if (row.code && !row.nik) parts.push(String(row.code));
 	// `/refs` rows carry one short hint (number, code, or semester) instead of columns.
-	if (row.hint) parts.push(String(row.hint));
+	if (row.hint)
+		parts.push(
+			table === "core_users"
+				? roleByCode(String(row.hint)).label
+				: String(row.hint),
+		);
 	if (typeof row.balance_minor === "number")
 		parts.push(`Saldo ${rupiah(row.balance_minor)}`);
 	// The status is stored as an enum code (`PLANNED`); show its Indonesian label.
@@ -219,7 +234,36 @@ $effect(() => {
 		.then((all) => {
 			if (stale) return;
 			offered = all.length;
-			if (all.length === 1 && !untrack(() => value)) choose(all[0]);
+			if (all.length === 1 && !untrack(() => value)) choose(all[0], true);
+		})
+		.catch(() => undefined);
+	return () => {
+		stale = true;
+	};
+});
+
+/** The row nobody has to choose: the running semester, or the only one in the list. */
+async function obvious(base: string): Promise<Row | undefined> {
+	if (table === "edu_academic_periods") {
+		await semesterChoice.load();
+		const running = currentSemester(semesterChoice.all, today());
+		return running && { ...running };
+	}
+	const list = (await readPage(base, { limit: "2" })).items;
+	return list.length === 1 && list[0]?.archived_at == null
+		? list[0]
+		: undefined;
+}
+
+$effect(() => {
+	const base = referenceEndpointForTable(table);
+	if (!autoPick || endpoint || disabled || isPerson || ownerMissing || !base)
+		return;
+	if (untrack(() => value)) return;
+	let stale = false;
+	void obvious(base)
+		.then((row) => {
+			if (!stale && row && !untrack(() => value || open)) choose(row, true);
 		})
 		.catch(() => undefined);
 	return () => {
@@ -280,13 +324,30 @@ async function change() {
 	document.getElementById(id)?.focus();
 }
 
-function choose(row: Row | null) {
+function choose(row: Row | null, auto = false) {
 	clearTimeout(blurTimer);
 	selected = row;
-	onChange(row ? String(row.id) : null);
+	onChange(row ? String(row.id) : null, auto);
 	onPick?.(row);
 	query = "";
 	open = false;
+}
+
+function showHighlighted() {
+	void tick().then(() =>
+		document
+			.getElementById(`${id}-option-${highlighted}`)
+			?.scrollIntoView({ block: "nearest" }),
+	);
+}
+
+/** In a dialog the list can open below the visible part; it grows while the choices load. */
+function intoView(list: HTMLElement) {
+	const observer = new ResizeObserver(() =>
+		list.scrollIntoView({ block: "nearest" }),
+	);
+	observer.observe(list);
+	return () => observer.disconnect();
 }
 
 function onKey(event: KeyboardEvent) {
@@ -294,9 +355,11 @@ function onKey(event: KeyboardEvent) {
 		event.preventDefault();
 		open = true;
 		highlighted = Math.min(shown.length - 1, highlighted + 1);
+		showHighlighted();
 	} else if (event.key === "ArrowUp") {
 		event.preventDefault();
 		highlighted = Math.max(0, highlighted - 1);
+		showHighlighted();
 	} else if (event.key === "Enter" && open) {
 		event.preventDefault();
 		const row = shown[highlighted];
@@ -326,14 +389,14 @@ function onKey(event: KeyboardEvent) {
 			{#if !disabled}
 				<button
 					type="button"
-					class="cursor-pointer rounded px-2 py-1 text-xs font-medium text-teal-800 hover:bg-teal-50"
+					class="min-h-9 cursor-pointer rounded px-2 text-xs font-medium text-teal-800 hover:bg-teal-50"
 					onclick={() => void change()}
 				>
 					Ganti
 				</button>
 				<button
 					type="button"
-					class="grid size-8 cursor-pointer place-items-center rounded text-slate-500 hover:bg-slate-100"
+					class="grid size-9 cursor-pointer place-items-center rounded text-slate-500 hover:bg-slate-100"
 					aria-label="Kosongkan pilihan"
 					onclick={() => choose(null)}
 				>
@@ -354,6 +417,7 @@ function onKey(event: KeyboardEvent) {
 				role="combobox"
 				aria-expanded={open}
 				aria-controls="{id}-list"
+				aria-activedescendant={open && shown[highlighted] ? `${id}-option-${highlighted}` : undefined}
 				aria-autocomplete="list"
 				aria-label={label}
 				aria-invalid={invalid ? "true" : undefined}
@@ -381,11 +445,12 @@ function onKey(event: KeyboardEvent) {
 	{#if open && !disabled}
 		<ul
 			id="{id}-list"
+			{@attach intoView}
 			role="listbox"
 			class="absolute z-30 mt-1 max-h-72 w-full overflow-auto rounded-md border border-slate-200 bg-white py-1 shadow-lg"
 		>
 			{#each shown as row, index (row.id)}
-				<li role="option" aria-selected={index === highlighted} tabindex="-1">
+				<li id="{id}-option-{index}" role="option" aria-selected={index === highlighted} tabindex="-1">
 					<button
 						type="button"
 						class="flex w-full cursor-pointer flex-col items-start px-3 py-2 text-left text-sm {index ===

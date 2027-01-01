@@ -84,6 +84,122 @@
         ]
       }
     },
+    "/api/v1/evote/elections/{id}": {
+      "patch": {
+        "operationId": "patch_evote_update_election",
+        "summary": "update election",
+        "tags": [
+          "evote"
+        ],
+        "x-edutren-module": "evote",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "evote.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "delete_evote_delete_election",
+        "summary": "delete election",
+        "tags": [
+          "evote"
+        ],
+        "x-edutren-module": "evote",
+        "responses": {
+          "204": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "evote.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/evote/elections/{id}/candidates": {
+      "get": {
+        "operationId": "get_evote_list_candidates",
+        "summary": "list candidates",
+        "tags": [
+          "evote"
+        ],
+        "x-edutren-module": "evote",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "evote.read",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post_evote_add_candidate",
+        "summary": "add candidate",
+        "tags": [
+          "evote"
+        ],
+        "x-edutren-module": "evote",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "evote.write",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/evote/elections/{id}/results": {
       "get": {
         "operationId": "get_evote_results",
@@ -146,8 +262,8 @@
     },
     "/api/v1/evote/elections/{id}/voters": {
       "post": {
-        "operationId": "post_evote_add_voter",
-        "summary": "add voter",
+        "operationId": "post_evote_add_voters",
+        "summary": "add voters",
         "tags": [
           "evote"
         ],

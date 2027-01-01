@@ -97,16 +97,13 @@ export const employees: ModuleUi = {
 					title: "Penempatan & tanggal",
 					description:
 						"Satminkal mengikuti lembaga ini; untuk satminkal di luar yayasan ubah dari halaman detail pegawai.",
-					fields: [
-						"started_on",
-						"appointed_on",
-					],
+					fields: ["started_on", "appointed_on"],
 				},
 				{ title: "Kontak", fields: ["phone", "email"] },
 				{
 					title: "Riwayat pendidikan",
 					description:
-						"BR-HR-01: minimal dua jenjang (SD/MI dan pendidikan terakhir). Nomor & berkas ijazah wajib untuk SLTA ke atas.",
+						"Minimal dua jenjang (SD/MI dan pendidikan terakhir). Nomor & berkas ijazah wajib untuk SLTA ke atas.",
 					fields: [],
 					repeater: {
 						field: "educations",
@@ -130,7 +127,7 @@ export const employees: ModuleUi = {
 					kind: "text",
 					pattern: "^\\d{16}$",
 					patternMessage: "NIK harus 16 digit angka.",
-					hint: "16 digit sesuai KTP.",
+					hint: "16 angka sesuai KTP. Tanggal lahir dan jenis kelamin terisi sendiri dari nomor ini.",
 				},
 				birth_place: { required: true },
 				gender: { kind: "radio", required: true, options: GENDER },
@@ -223,7 +220,6 @@ export const employees: ModuleUi = {
 			},
 			read: "HR_READ",
 			write: "HR_WRITE",
-			archivable: true,
 			deleteBlocked: () =>
 				"Pegawai tidak dihapus; gunakan Nonaktifkan, Pensiunkan, atau Berhentikan.",
 			sensitive: "NIK dan data keluarga hanya untuk peran SDM dan admin.",
@@ -395,8 +391,7 @@ export const employees: ModuleUi = {
 			form: [
 				{
 					title: "Mutasi pegawai",
-					description:
-						"Lembaga asal mengikuti lembaga yang sedang dibuka.",
+					description: "Lembaga asal mengikuti lembaga yang sedang dibuka.",
 					fields: [
 						"employee_id",
 						"kind",

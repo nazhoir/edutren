@@ -369,7 +369,7 @@ Judul: **Publikasi Ilmiah** — layar `/journal/<key>` dirender `DynamicModuleVi
 | Key | Layar | Tabel | Tampil di menu |
 |---|---|---|---|
 | `naskah-papan` | Papan naskah | `jrn_submissions` | ya |
-| `naskah` | Naskah | `jrn_submissions` | ya |
+| `naskah` | Daftar naskah | `jrn_submissions` | ya |
 | `review` | Review | `jrn_peer_reviews` | tidak (tab anak/tautan) |
 | `jurnal` | Daftar jurnal ilmiah | `jrn_journals` | ya |
 | `terbitan` | Terbitan | `jrn_issues` | ya |

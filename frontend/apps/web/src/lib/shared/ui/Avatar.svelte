@@ -4,11 +4,14 @@ import { hashString } from "../core/rng";
 
 interface Props {
 	name: string;
-	size?: "sm" | "md" | "lg";
+	size?: "sm" | "md" | "lg" | "xl";
 	src?: string | null;
 }
 
 const { name, size = "md", src = null }: Props = $props();
+/** A link that no longer works: show the initials instead of a broken picture. */
+let broken = $state<string | null>(null);
+const sizes = { sm: "size-8 text-xs", md: "size-10 text-sm", lg: "size-14 text-lg", xl: "size-20 text-2xl" };
 const palettes = [
 	"bg-teal-100 text-teal-900",
 	"bg-sky-100 text-sky-900",
@@ -21,4 +24,8 @@ const palettes = [
 const palette = $derived(palettes[hashString(name) % palettes.length]);
 </script>
 
-{#if src}<img {src} alt="" class="shrink-0 rounded-full object-cover {size === 'sm' ? 'size-8' : size === 'lg' ? 'size-14' : 'size-10'}" />{:else}<span class="inline-grid shrink-0 place-items-center rounded-full font-semibold {palette} {size === 'sm' ? 'size-8 text-xs' : size === 'lg' ? 'size-14 text-lg' : 'size-10 text-sm'}" aria-hidden="true">{initials(name)}</span>{/if}
+{#if src && src !== broken}
+	<img {src} alt="" draggable="false" onerror={() => (broken = src)} class="shrink-0 rounded-full bg-slate-100 object-cover {sizes[size]}" />
+{:else}
+	<span class="inline-grid shrink-0 place-items-center rounded-full font-semibold {palette} {sizes[size]}" aria-hidden="true">{initials(name)}</span>
+{/if}

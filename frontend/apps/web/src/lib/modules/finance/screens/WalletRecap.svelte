@@ -7,7 +7,7 @@ import {
 	controlClass,
 	fieldLabelTextClass,
 } from "../../../shared/ui/form/control";
-import { EmptyState, PageHeader } from "../../../shared/ui/index";
+import { EmptyState, PageHeader, stackTable } from "../../../shared/ui/index";
 
 const { code: _code }: { code: string; viewKey: string } = $props();
 
@@ -84,7 +84,7 @@ const shared = $derived((recap?.rows.length ?? 0) > 1);
 			<EmptyState icon="wallet" title="Belum ada transaksi bulan ini" description="Isi saldo dan belanja dari dompet akan dihitung di sini." />
 		{:else}
 			<div class="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-				<table class="min-w-full divide-y divide-slate-200 text-sm">
+				<table {@attach stackTable} class="min-w-full divide-y divide-slate-200 text-sm">
 					<thead class="bg-slate-50 text-xs font-semibold text-slate-600">
 						<tr>
 							<th scope="col" class="px-4 py-3 text-left">Lembaga</th>

@@ -4,7 +4,6 @@
 import { ErrorState, LoadingState } from "@edutren/ui";
 import { onMount } from "svelte";
 import { session } from "#lib";
-import { goto } from "$app/navigation";
 import {
 	dateTimeShortId,
 	dayDateId,
@@ -24,6 +23,7 @@ import {
 	PageHeader,
 } from "../../../shared/ui/index";
 import { groupExams, type MyExam } from "./exam";
+import { startExam } from "./startExam";
 
 const { home }: { home: string } = $props();
 
@@ -64,21 +64,14 @@ async function start(event: SubmitEvent) {
 	event.preventDefault();
 	const exam = starting;
 	if (!exam || busy) return;
-	if (!token.trim()) {
+	if (exam.needs_token && !token.trim()) {
 		tokenError = "Isi token yang dibacakan pengawas.";
 		return;
 	}
 	busy = true;
 	tokenError = null;
 	try {
-		await session.client.apiWrite(
-			`/portal/cbt/sessions/${exam.session_id}/attempts`,
-			{
-				method: "POST",
-				body: JSON.stringify({ token: token.trim() }),
-			},
-		);
-		await goto(roomOf(exam));
+		await startExam(home, exam.session_id, token.trim() || null);
 	} catch (e) {
 		tokenError = e instanceof Error ? e.message : "Ujian belum bisa dimulai.";
 	} finally {
@@ -99,7 +92,9 @@ const facts = (exam: MyExam) =>
 function when(exam: MyExam): string {
 	if (exam.state === "WAITING_GRADE" || exam.state === "GRADED")
 		return `Dikumpulkan ${dateTimeShortId(exam.submitted_at)}`;
-	return `${dayDateId(exam.starts_at)}, ${timeId(exam.starts_at)} sampai ${timeId(exam.ends_at)}`;
+	const day = dayDateId(exam.starts_at);
+	const lastDay = dayDateId(exam.ends_at);
+	return `${day}, ${timeId(exam.starts_at)} sampai ${lastDay === day ? "" : `${lastDay}, `}${timeId(exam.ends_at)}`;
 }
 
 onMount(() => void load());
@@ -160,11 +155,11 @@ onMount(() => void load());
 	<Dialog open title="Mulai {exam.title}" onClose={() => { if (!busy) starting = null; }}>
 		<form id="exam-token-form" class="space-y-4" onsubmit={start} novalidate>
 			<Banner tone="warning">Waktu {exam.duration_minutes} menit berjalan sejak Anda menekan Mulai dan tidak dapat dihentikan. Pindah tab atau aplikasi selama ujian tercatat dan terlihat oleh pengawas.</Banner>
-			<label class={fieldLabelClass}>
+			{#if exam.needs_token}<label class={fieldLabelClass}>
 				<span class={fieldLabelTextClass}>Token ujian</span>
 				<input class="{controlClass} font-mono tracking-widest uppercase" data-autofocus autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12" bind:value={token} aria-invalid={tokenError ? "true" : undefined} aria-describedby="exam-token-note" />
 				<span id="exam-token-note" class="mt-1 block text-sm {tokenError ? 'text-rose-700' : 'text-slate-600'}" role={tokenError ? "alert" : undefined}>{tokenError ?? "Dibacakan pengawas di ruang ujian."}</span>
-			</label>
+			</label>{:else if tokenError}<Banner tone="danger">{tokenError}</Banner>{/if}
 		</form>
 		{#snippet footer()}
 			<Button disabled={busy} onclick={() => (starting = null)}>Batal</Button>

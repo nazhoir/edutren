@@ -51,6 +51,8 @@ export interface ChildConfig {
 	edit?: boolean;
 	/** Why the rows are fixed for this parent, or `null` while they can still change. */
 	locked?: (parent: Row) => string | null;
+	/** Column that puts the rows in order, lowest first; newest first when left out. */
+	orderBy?: string;
 	/** Show the table's row actions (`actions.ts`) on the rows of this tab. */
 	rowActions?: boolean;
 }
@@ -90,8 +92,6 @@ export interface ViewConfig {
 	deleteBlocked?: (row: Row) => string | null;
 	/** What the server deletes along with the row, named in the confirmation. */
 	deletesWith?: string;
-	/** Archiving replaces deleting for master data. */
-	archivable?: boolean;
 	/** Read permission (any one is enough when it is an array). */
 	read?: Permission | Permission[];
 	write?: Permission;

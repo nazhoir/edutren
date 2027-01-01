@@ -1,6 +1,6 @@
 // Talks to the server for an import: loads the reference lists, checks, and stores the rows.
 
-import { EdutrenApiError } from "@edutren/api-client";
+import { EdutrenApiError, randomUuid } from "@edutren/api-client";
 import { num } from "../../shared/core/format";
 import { moduleByCode, viewForTable } from "../../modules/index";
 import { readEndpointForTable, referenceEndpointForTable } from "../adapter";
@@ -126,7 +126,7 @@ async function sendBatch(
 			method: "POST",
 			headers: {
 				"idempotency-key": dryRun
-					? crypto.randomUUID()
+					? randomUuid()
 					: `${rows[0].key}:${rows.length}`,
 			},
 			body: JSON.stringify({ rows: rows.map((row) => row.body) }),

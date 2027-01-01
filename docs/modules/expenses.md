@@ -237,7 +237,7 @@ stateDiagram-v2
 | `amount_minor` | `BIGINT` | ya | — | — | — |
 | `receipt_key` | `TEXT` | ya | — | — | — |
 | `note` | `TEXT` | tidak | — | — | — |
-| `status` | `VARCHAR(20)` | ya | 'PENDING' | `PENDING`, `APPROVED`, `REJECTED`, `PAID`, `REIMBURSED_IN_PAYROLL` | — |
+| `status` | `VARCHAR(20)` | ya | 'PENDING' | `PENDING`, `APPROVED`, `REJECTED`, `CANCELLED`, `PAID`, `REIMBURSED_IN_PAYROLL` | — |
 | `approval_id` | `UUID` | tidak | — | — | `mod_approval_requests` |
 | `created_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
 | `receipt_sha256` | `VARCHAR(64)` | tidak | — | — | — |

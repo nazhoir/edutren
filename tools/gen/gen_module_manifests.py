@@ -200,6 +200,7 @@ PUBLIC_ROUTES = [
     ("journals", "mod-journal", "journal"),
     ("payments", "mod-invoicing", "invoicing"),
     ("ppdb", "mod-students", "students"),
+    ("kiosk", "mod-services", "kiosk"),
 ]
 
 
@@ -262,22 +263,22 @@ CAPABILITIES_REQUIRED = {
 #: Platform modules: the capabilities they provide, without routes/tables of their own.
 PLATFORM_MODULES = {
     "files": (
-        "Files",
+        "Penyimpanan berkas",
         "Penyimpanan berkas (lokal/S3) untuk lampiran nota, materi, dan repository",
         ["files.storage"],
     ),
     "notifications": (
-        "Notifications",
+        "Notifikasi",
         "Notifikasi in-app, email, dan push ke pengguna",
         ["notifications.send"],
     ),
     "payments_gateway": (
-        "Payment Gateway",
+        "Gerbang pembayaran",
         "Adaptor penyedia VA/QRIS: pembuatan tagihan, callback bertanda tangan, rekonsiliasi",
         ["payments.gateway"],
     ),
     "webhooks": (
-        "Webhooks",
+        "Webhook",
         "Integrasi keluar/masuk bertanda tangan untuk pihak ketiga",
         ["integration.webhooks"],
     ),

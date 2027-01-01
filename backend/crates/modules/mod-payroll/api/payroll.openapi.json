@@ -3,7 +3,7 @@
   "info": {
     "title": "Penggajian API",
     "version": "0.1.0",
-    "description": "Slip gaji, honor mengajar & guru pengganti, serta employer costs"
+    "description": "Slip gaji, honor mengajar & guru pengganti, serta potongan dan klaim biaya"
   },
   "servers": [
     {
@@ -22,7 +22,7 @@
   "tags": [
     {
       "name": "payroll",
-      "description": "Slip gaji, honor mengajar & guru pengganti, serta employer costs"
+      "description": "Slip gaji, honor mengajar & guru pengganti, serta potongan dan klaim biaya"
     }
   ],
   "paths": {

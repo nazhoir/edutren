@@ -1,5 +1,5 @@
-//! Self-service kiosk: registering self-service screen devices, device pairing
-//! codes, and device heartbeats.
+//! Self-service kiosk: registering self-service screen devices and their pairing codes. The screen
+//! itself is served by `kiosk_screen`.
 
 use axum::{
     Json,
@@ -22,7 +22,7 @@ const DEVICES: Listing = Listing {
     parent: None,
 };
 
-pub const FEATURES: &[&str] = &["BALANCE", "SCHEDULE", "ATTENDANCE", "QUEUE"];
+pub const FEATURES: &[&str] = &["BALANCE", "SCHEDULE", "ATTENDANCE"];
 
 #[derive(Debug, Deserialize)]
 pub struct DeviceRequest {
@@ -142,35 +142,6 @@ pub async fn rotate_kiosk_code(
         return Err(AppError::not_found(
             "DEVICE_NOT_FOUND",
             "Perangkat tidak ditemukan.",
-        ));
-    }
-    let row = common::one(&mut tx, DEVICES.table, id, scope_type, scope_id).await?;
-    tx.commit().await?;
-    Ok(Json(ApiResponse::new(row)))
-}
-
-/// Device heartbeat (called by the kiosk app every few minutes).
-pub async fn kiosk_heartbeat(
-    State(state): State<AppState>,
-    auth: AuthContext,
-    Path(id): Path<Uuid>,
-) -> Result<Json<ApiResponse<Value>>, AppError> {
-    require_permission(&auth, Permission::Manage)?;
-    let (scope_type, scope_id) = common::scope(&auth)?;
-    let mut tx = common::tenant_tx(&state, &auth).await?;
-    let result = sqlx::query(
-        "UPDATE m_kiosk.ksk_devices SET last_seen_at = NOW() \
-         WHERE id = $1 AND scope_type = $2 AND scope_id = $3 AND status = 'ACTIVE'",
-    )
-    .bind(id)
-    .bind(scope_type.as_str())
-    .bind(scope_id)
-    .execute(&mut *tx)
-    .await?;
-    if result.rows_affected() == 0 {
-        return Err(AppError::not_found(
-            "DEVICE_NOT_FOUND",
-            "Perangkat aktif tidak ditemukan.",
         ));
     }
     let row = common::one(&mut tx, DEVICES.table, id, scope_type, scope_id).await?;

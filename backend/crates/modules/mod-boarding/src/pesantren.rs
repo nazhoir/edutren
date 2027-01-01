@@ -8,6 +8,7 @@ use axum::{
     routing::get,
 };
 use chrono::NaiveDate;
+use edutren_core::refs::ensure_reference;
 use edutren_core::{
     db::begin_tenant_tx,
     middleware::AuthContext,
@@ -108,6 +109,14 @@ async fn create_halaqah(
     require_permission(&auth, Permission::AcademicWrite)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    ensure_reference(
+        &mut *tx,
+        "employees",
+        "teacher_employee_id",
+        &auth,
+        req.teacher_employee_id,
+    )
+    .await?;
     let row = sqlx::query_as::<_, HalaqahRow>(
         "INSERT INTO m_boarding.pst_halaqahs (id, scope_type, scope_id, name, teacher_employee_id, schedule_label)
          VALUES ($1, $2, $3, $4, $5, $6)
@@ -207,6 +216,14 @@ async fn create_visit(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let id = Uuid::now_v7();
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    ensure_reference(
+        &mut *tx,
+        "students",
+        "student_id",
+        &auth,
+        Some(req.student_id),
+    )
+    .await?;
     let row = sqlx::query_as::<_, VisitRow>(
         "INSERT INTO m_boarding.pst_visits (id, scope_type, scope_id, student_id, visitor_name, visit_date, slot_label, qr_token)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8)

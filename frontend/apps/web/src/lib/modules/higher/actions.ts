@@ -144,7 +144,7 @@ export const HIGHER_ACTIONS: Record<string, RowAction[]> = {
 			statusColumn: "status",
 			hideWhen: (row) => row.is_active === false,
 			successMessage:
-				"Data diperiksa. Buka Job sinkron untuk melihat hasilnya dan mengirimkannya.",
+				"Data diperiksa. Buka Riwayat sinkronisasi untuk melihat hasilnya dan mengirimkannya.",
 			request: { method: "post", path: "/api/v1/pddikti/jobs" },
 			fields: [
 				{
@@ -246,7 +246,7 @@ export const HIGHER_ACTIONS: Record<string, RowAction[]> = {
 			tone: "primary",
 			statusColumn: "status",
 			fields: [
-				statusFieldOf("status", "Status", ["DRAFT", "PUBLISHED", "WITHDRAWN"]),
+				statusFieldOf("status", "Status", ["DRAFT", "PUBLISHED", "WITHDRAWN"], undefined, "repo_items"),
 			],
 		},
 		{

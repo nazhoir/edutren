@@ -35,6 +35,7 @@ import Icon from "../../lib/shared/ui/Icon.svelte";
 import PageHeader from "../../lib/shared/ui/PageHeader.svelte";
 import StatusBadge from "../../lib/shared/ui/StatusBadge.svelte";
 import Tabs from "../../lib/shared/ui/Tabs.svelte";
+import { stackTable } from "../../lib/shared/ui/stackTable";
 
 let catalog = $state<AppCatalogItem[]>([]);
 let loading = $state(true);
@@ -108,11 +109,17 @@ const packageModules = $derived(
 					routeCount: 0,
 					tables: [],
 				},
-				categoryLabel:
-					item.kind === "platform" ? "Platform" : "Modul tambahan",
+				categoryLabel: item.kind === "platform" ? "Platform" : "Modul tambahan",
 			}),
 		),
 );
+const moduleName = (code: string) =>
+	moduleByCode(code)?.label ?? catalogByCode.get(code)?.name ?? code;
+/** The server names modules by their code: `academic: Modul 'academic' masih …`. */
+const withModuleNames = (text: string) =>
+	text
+		.replace(/^'?[a-z_]+'?: /, "")
+		.replace(/'([a-z_]+)'/g, (_, code: string) => moduleName(code));
 const isPackage = (code: string) => !moduleByCode(code);
 // Prerequisites: the local registry for built-in modules, the server catalog for packages.
 const prerequisitesOf = (m: RegisteredModule) =>
@@ -137,7 +144,7 @@ const visibleModules = $derived.by(() => {
 function grouped(list: RegisteredModule[]) {
 	const out: { title: string; items: RegisteredModule[] }[] = [];
 	for (const m of list) {
-		const title = `${m.meta.tier === "core" ? "Modul inti" : "Plugin"} · ${m.categoryLabel}`;
+		const title = `${m.meta.tier === "core" ? "Modul inti" : "Modul tambahan"} · ${m.categoryLabel}`;
 		let g = out.find((x) => x.title === title);
 		if (!g) {
 			g = { title, items: [] };
@@ -226,7 +233,7 @@ async function applyToggle() {
 	try {
 		if (enable) {
 			const res = await session.client.installApp(mod.code);
-			actionNotice = `${mod.label} dipasang (${res.installed_modules.join(", ")}).`;
+			actionNotice = `${mod.label} dipasang (${res.installed_modules.map(moduleName).join(", ")}).`;
 			binaryErrors = res.binary_errors ?? [];
 			restartNeeded = res.restart_required;
 		} else {
@@ -259,13 +266,13 @@ async function saveCapabilities() {
 			capabilities,
 		);
 		capabilities = res.capabilities;
-		actionNotice = "Kapabilitas lembaga diperbarui; katalog disaring ulang.";
+		actionNotice = "Layanan lembaga disimpan. Katalog menyesuaikan.";
 		await loadCatalog();
 	} catch (err) {
 		errorMessage =
 			err instanceof EdutrenApiError
 				? err.message
-				: "Gagal menyimpan kapabilitas lembaga.";
+				: "Gagal menyimpan layanan lembaga.";
 	} finally {
 		capabilitiesBusy = false;
 	}
@@ -462,12 +469,12 @@ onMount(() => {
 		</div>
 	</div>
 
-	{#if bundle && bundle.modules.length}
+	{#if bundle && bundle.modules.some((code) => !enabledSet.has(code))}
 		<div class="mb-3 flex flex-wrap items-center gap-3 rounded-lg border border-teal-200 bg-teal-50/60 p-3">
 			<div class="min-w-0 flex-1">
 				<p class="text-sm font-semibold text-slate-900">Paket disarankan: {bundle.label}</p>
 				<p class="text-xs text-slate-600">
-					{bundle.modules.filter((code) => !enabledSet.has(code)).length} dari {bundle.modules.length} modul paket belum dipasang.
+					Belum dipasang: {bundle.modules.filter((code) => !enabledSet.has(code)).map(moduleName).join(", ")}.
 				</p>
 			</div>
 			<Button
@@ -483,7 +490,7 @@ onMount(() => {
 
 	{#if canEditCapabilities}
 		<div class="mb-3 rounded-lg border border-slate-200 bg-white p-3">
-			<p class="text-sm font-semibold text-slate-900">Kapabilitas lembaga</p>
+			<p class="text-sm font-semibold text-slate-900">Layanan yang dijalankan lembaga</p>
 			<p class="mb-2 text-xs text-slate-600">Menentukan modul yang ditawarkan, mis. asrama dan PKL. Perubahan langsung menyaring katalog.</p>
 			<div class="grid gap-2 sm:grid-cols-2">
 				{#each CAPABILITY_OPTIONS as c (c.value)}
@@ -495,7 +502,7 @@ onMount(() => {
 			</div>
 			<div class="mt-2">
 				<Button variant="secondary" size="sm" disabled={capabilitiesBusy} onclick={() => void saveCapabilities()}>
-					{capabilitiesBusy ? "Menyimpan…" : "Simpan kapabilitas"}
+					{capabilitiesBusy ? "Menyimpan…" : "Simpan"}
 				</Button>
 			</div>
 		</div>
@@ -586,7 +593,7 @@ onMount(() => {
 					Pantau status aktif setiap modul di seluruh lembaga di bawah Yayasan Anda.
 				</p>
 				<div class="mt-3 overflow-x-auto">
-					<table class="w-full min-w-[560px] text-left text-xs">
+					<table {@attach stackTable} class="w-full min-w-[560px] text-left text-xs">
 						<thead>
 							<tr class="border-b border-slate-200 text-slate-500">
 								<th class="py-1.5 pr-3 font-medium">Modul</th>
@@ -651,7 +658,7 @@ onMount(() => {
 									{#if isPackage(m.code)}
 										Paket tambahan · menu dari manifest
 									{:else}
-										{m.meta.tier === "core" ? "Inti" : "Plugin"} · {m.views.filter((v) => !v.hidden).length} layar · {m.meta.routeCount} endpoint
+										{m.meta.tier === "core" ? "Inti" : "Tambahan"} · {m.views.filter((v) => !v.hidden).length} layar
 									{/if}
 								</p>
 							</div>
@@ -670,7 +677,7 @@ onMount(() => {
 						</div>
 
 						<p class="mt-2 flex-1 text-sm text-slate-600">{m.description}</p>
-						{#if unavailable && !on}
+						{#if unavailable}
 							<p class="mt-2 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900">
 								{unavailable}
 							</p>
@@ -688,7 +695,7 @@ onMount(() => {
 						{/if}
 						{#if !here}
 							<p class="mt-1 text-xs text-amber-800">
-								Khusus rumpun {m.units?.join(", ")}.
+								Khusus {m.units?.map((unit) => enumLabel(unit)).join(", ")}.
 							</p>
 						{/if}
 
@@ -798,21 +805,23 @@ onMount(() => {
 >
 	{#if preview}
 		<p class="text-sm text-slate-700">
-			{preview.steps.length} modul: {preview.steps.join(", ") || "—"}
+			{#if preview.steps.length}
+				{preview.steps.length} modul akan {preview.action === "INSTALL" ? "dipasang" : "dicopot"}: {preview.steps.map(moduleName).join(", ")}.
+			{:else}
+				Tidak ada modul yang bisa {preview.action === "INSTALL" ? "dipasang" : "dicopot"} sekarang.
+			{/if}
 		</p>
 		{#if preview.recommended.length}
-			<p class="mt-2 text-xs text-slate-500">Disarankan: {preview.recommended.join(", ")}</p>
-		{/if}
-		{#if preview.provides_capabilities.length}
-			<p class="mt-1 text-xs text-slate-500">Kapabilitas: {preview.provides_capabilities.join(", ")}</p>
-		{/if}
-		{#if preview.data_schemas.length}
-			<p class="mt-1 text-xs text-slate-500">Skema data: {preview.data_schemas.join(", ")}</p>
+			<p class="mt-2 text-xs text-slate-500">Disarankan juga: {preview.recommended.map(moduleName).join(", ")}.</p>
 		{/if}
 		{#if preview.blocked.length}
 			<div class="mt-2">
 				<Banner tone="warning" title="Sebagian tidak dapat dijalankan">
-					{preview.blocked.join("; ")}
+					<ul class="list-disc space-y-1 pl-4">
+						{#each preview.blocked as reason (reason)}
+							<li>{withModuleNames(reason)}</li>
+						{/each}
+					</ul>
 				</Banner>
 			</div>
 		{/if}

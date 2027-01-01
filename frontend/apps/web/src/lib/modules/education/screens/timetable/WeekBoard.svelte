@@ -172,7 +172,7 @@ async function run(
 	}
 }
 
-const write = <T>(path: string, method: string, body?: unknown) =>
+const write = <T,>(path: string, method: string, body?: unknown) =>
 	session.client.apiWrite<T>(`/academic/timetable/${path}`, {
 		method,
 		...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -554,7 +554,7 @@ const pickEntry = (id: string) => {
 			{#if canWrite && board.groups.length && otherPeriods.length}
 				<p class="mt-4 text-sm text-slate-600">
 					Sudah pernah menyusun jadwal?
-					<button type="button" class="cursor-pointer font-medium text-teal-800 underline" onclick={() => { copyFrom = otherPeriods[0]?.id ?? ""; copyOpen = true; }}>Salin dari semester lain</button>
+					<button type="button" class="min-h-10 cursor-pointer font-medium text-teal-800 underline" onclick={() => { copyFrom = otherPeriods[0]?.id ?? ""; copyOpen = true; }}>Salin dari semester lain</button>
 				</p>
 			{/if}
 		</section>

@@ -408,7 +408,7 @@ diajukan salah satu dari ketiganya dan disetujui `INSTITUTION_ADMIN`.
 | Field | Tipe Rust | Wajib | Keterangan |
 |---|---|---|---|
 | `outlet_id` | `Uuid` | ya | — |
-| `sku` | `String` | ya | — |
+| `sku` | `String` | tidak | Left empty, the next code of the workspace is used. |
 | `name` | `String` | ya | — |
 | `cost_minor` | `Option<i64>` | tidak | — |
 | `price_minor` | `i64` | ya | — |
@@ -595,7 +595,7 @@ Unik: `UNIQUE (scope_id, client_nonce)`
 | `sale_id` | `UUID` | ya | — | — | `mod_pos_sales` |
 | `reason` | `TEXT` | ya | — | — | — |
 | `approval_id` | `UUID` | tidak | — | — | — |
-| `status` | `VARCHAR(16)` | ya | 'PENDING' | `PENDING`, `APPLIED`, `REJECTED` | — |
+| `status` | `VARCHAR(16)` | ya | 'PENDING' | `PENDING`, `APPLIED`, `REJECTED`, `CANCELLED` | — |
 | `requested_by_user_id` | `UUID` | tidak | — | — | `core_users` |
 | `created_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
 | `applied_at` | `TIMESTAMPTZ` | tidak | — | — | — |

@@ -3,7 +3,7 @@
   "info": {
     "title": "Repositori API",
     "version": "0.1.0",
-    "description": "Institutional Repository OAI-PMH & Dublin Core (auto-ingest TA)"
+    "description": "Repositori karya ilmiah dengan OAI-PMH & Dublin Core, termasuk tugas akhir"
   },
   "servers": [
     {
@@ -22,7 +22,7 @@
   "tags": [
     {
       "name": "repository",
-      "description": "Institutional Repository OAI-PMH & Dublin Core (auto-ingest TA)"
+      "description": "Repositori karya ilmiah dengan OAI-PMH & Dublin Core, termasuk tugas akhir"
     }
   ],
   "paths": {

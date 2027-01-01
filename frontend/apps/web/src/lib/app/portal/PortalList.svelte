@@ -16,7 +16,7 @@ import {
 } from "../../shared/ui/index";
 import AddRowDialog from "../data/AddRowDialog.svelte";
 import { signalApiError } from "../shell/moduleSignals";
-import { PORTAL_TABLES, portalFields, portalRequest } from "./portalTables";
+import { type PortalOpen, portalFields, portalOpeners, portalRequest } from "./portalTables";
 import { STAFF_HOME } from "../shell/routes";
 import { isNotLinked } from "./accountLink";
 import { homeCrumb, managesWorkspace } from "../shell/sessionNav";
@@ -53,9 +53,16 @@ const trail = $derived(
 );
 const fields = $derived(portalFields(endpoint, home));
 const request = $derived(portalRequest(endpoint, home));
-const opener = $derived(PORTAL_TABLES[endpoint]?.open);
-const openable = $derived(Boolean(opener && rows.some(opener.shown)));
-let opened = $state<Row | null>(null);
+const openers = $derived(
+	portalOpeners(endpoint, home, session.enabledModules),
+);
+const openable = $derived(rows.some((row) => openers.some((o) => o.shown(row))));
+/** A link for what has its own page, a dialog for the rest. */
+const openWith = (row: Row, opener: PortalOpen) =>
+	opener.href
+		? { href: opener.href(row, home) }
+		: { onclick: () => void (opened = { row, opener }) };
+let opened = $state.raw<{ row: Row; opener: PortalOpen } | null>(null);
 /** The only possible value of `request.single`, e.g. a guardian's one child. */
 let only = $state<string | null>(null);
 let opening = $state(false);
@@ -240,9 +247,11 @@ $effect(() => {
 								</div>
 							{/each}
 						</dl>
-						{#if opener?.shown(row)}
-							<div class="mt-3">
-								<Button icon={opener.icon} onclick={() => (opened = row)}>{opener.label}</Button>
+						{#if openers.some((o) => o.shown(row))}
+							<div class="mt-3 flex flex-wrap gap-2">
+								{#each openers.filter((o) => o.shown(row)) as opener (opener.label)}
+									<Button variant={opener.primary ? "primary" : "secondary"} icon={opener.icon} {...openWith(row, opener)}>{opener.label}</Button>
+								{/each}
 							</div>
 						{/if}
 					</li>
@@ -265,10 +274,10 @@ $effect(() => {
 									<td class="px-4 py-2.5 text-slate-800"><TypedCell {field} {row} /></td>
 								{/each}
 								{#if openable}
-									<td class="px-4 py-1.5 text-right">
-										{#if opener?.shown(row)}
-											<Button size="sm" variant="ghost" icon={opener.icon} onclick={() => (opened = row)}>{opener.label}</Button>
-										{/if}
+									<td class="px-4 py-1.5 text-right whitespace-nowrap">
+										{#each openers.filter((o) => o.shown(row)) as opener (opener.label)}
+											<Button size="sm" variant={opener.primary ? "secondary" : "ghost"} icon={opener.icon} {...openWith(row, opener)}>{opener.label}</Button>
+										{/each}
 									</td>
 								{/if}
 							</tr>
@@ -290,6 +299,7 @@ $effect(() => {
 		form={{
 			...request.form,
 			fields: request.form.fields.filter((field) => !only || field.name !== request.single),
+			endpoint: request.endpoint ?? endpoint,
 			send: sender(request.endpoint),
 		}}
 		label={request.title}
@@ -306,9 +316,19 @@ $effect(() => {
 	/>
 {/if}
 
-{#if opened && opener}
-	{@const row = opened}
-	{#await opener.dialog() then { default: Panel }}
-		<Panel {row} base={endpoint} onClose={() => (opened = null)} />
+{#if opened?.opener.dialog}
+	{@const loadDialog = opened.opener.dialog}
+	{@const { row } = opened}
+	{#await loadDialog() then { default: Panel }}
+		<Panel
+			{row}
+			base={endpoint}
+			onClose={() => (opened = null)}
+			onDone={(message) => {
+				opened = null;
+				notice = message;
+				void load();
+			}}
+		/>
 	{/await}
 {/if}

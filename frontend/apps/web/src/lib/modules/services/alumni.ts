@@ -28,6 +28,7 @@ export const alumni: ModuleUi = {
 				{
 					title: "Data alumni",
 					fields: [
+						"person_id",
 						"full_name",
 						"graduation_year",
 						"last_level",

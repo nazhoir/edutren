@@ -2,11 +2,14 @@
 // One side of an ID card drawn in millimetres. Supports all 12 element types,
 // rotation, opacity, lock indicator, Code 128 barcode, real member photos,
 // custom QR ECC/color/label, background image, snap grid, and alignment guides.
+// The designer, the preview, and paper all draw this one markup, so they look the same; the
+// designer only lays transparent buttons over it.
 import { code128Path } from "./barcode";
 import {
 	type CardData,
 	type CardElement,
 	type CardSide,
+	barcodeValue,
 	ELEMENT_LABELS,
 	fieldValue,
 	qrPath,
@@ -50,14 +53,14 @@ const resolvedQrPayload = $derived(
 	qrPayload || data?.verify_url || data?.qr_payload || "https://verifikasi.edutren.id/contoh",
 );
 
-function boxStyle(el: CardElement): string {
-	const parts = [
-		`left:${el.x}mm`,
-		`top:${el.y}mm`,
-		`width:${el.w}mm`,
-		`height:${el.h}mm`,
-	];
+function placeStyle(el: CardElement): string {
+	const parts = [`left:${el.x}mm`, `top:${el.y}mm`, `width:${el.w}mm`, `height:${el.h}mm`];
 	if (el.rotation) parts.push(`transform:rotate(${el.rotation}deg)`);
+	return parts.join(";");
+}
+
+function boxStyle(el: CardElement): string {
+	const parts = [placeStyle(el)];
 	if (el.opacity !== undefined && el.opacity < 1) parts.push(`opacity:${el.opacity}`);
 	if (el.type === "rect" && el.fill) parts.push(`background:${el.fill}`);
 	if (el.type === "circle") {
@@ -88,12 +91,6 @@ function label(el: CardElement): string {
 	return ELEMENT_LABELS[el.type];
 }
 
-function barcodeValue(el: CardElement): string {
-	if (!data) return el.barcode_field === "holder_name" ? "AHMAD FAUZAN" : "2026070123";
-	if (el.barcode_field === "number") return data.number || data.card_uid || "EDUTREN";
-	if (el.barcode_field === "holder_name") return data.holder_name || "EDUTREN";
-	return data.card_uid || data.number || "EDUTREN";
-}
 </script>
 
 {#snippet content(el: CardElement)}
@@ -113,20 +110,23 @@ function barcodeValue(el: CardElement): string {
 			{/if}
 		</div>
 	{:else if el.type === "barcode"}
-		{@const bc = code128Path(barcodeValue(el))}
-		<div class="bc-cell">
-			<svg viewBox="0 0 {bc.width} 36" preserveAspectRatio="none" class="bc-svg" shape-rendering="crispEdges" aria-hidden="true">
-				<rect width={bc.width} height="36" fill="#ffffff" />
-				<path d={bc.path} fill={el.color ?? "#000000"} />
-			</svg>
-			{#if el.barcode_show_text !== false}
-				<span class="bc-txt" style:color={el.color ?? "#000000"}>{bc.text}</span>
-			{/if}
-		</div>
+		{@const value = barcodeValue(el, data)}
+		{#if value}
+			{@const bc = code128Path(value)}
+			<div class="bc-cell">
+				<svg viewBox="0 0 {bc.width} 36" preserveAspectRatio="none" class="bc-svg" shape-rendering="crispEdges" aria-hidden="true">
+					<rect width={bc.width} height="36" fill="#ffffff" />
+					<path d={bc.path} fill={el.color ?? "#000000"} />
+				</svg>
+				{#if el.barcode_show_text !== false}
+					<span class="bc-txt" style:color={el.color ?? "#000000"}>{bc.text}</span>
+				{/if}
+			</div>
+		{/if}
 	{:else if el.type === "logo"}
 		{#if el.src || logo}
 			<img src={el.src || logo} alt="" class="fill contain" />
-		{:else}
+		{:else if !data}
 			<span class="ph">Logo</span>
 		{/if}
 	{:else if el.type === "photo"}
@@ -138,7 +138,7 @@ function barcodeValue(el: CardElement): string {
 	{:else if el.type === "signature" || el.type === "stamp" || el.type === "image"}
 		{#if el.src}
 			<img src={el.src} alt="" class="fill contain" />
-		{:else}
+		{:else if !data}
 			<span class="ph">{ELEMENT_LABELS[el.type]}</span>
 		{/if}
 	{/if}
@@ -162,25 +162,24 @@ function barcodeValue(el: CardElement): string {
 	{/if}
 
 	{#each side.elements as el (el.id)}
-		{#if editable}
+		<div class="el" class:words={el.type === "text" || el.type === "field"} style={boxStyle(el)}>{@render content(el)}</div>
+	{/each}
+	{#if editable}
+		{#each side.elements as el (el.id)}
 			<button
 				type="button"
-				class="el edit"
+				class="hit"
 				class:sel={selected === el.id}
 				class:locked={el.locked}
-				style={boxStyle(el)}
+				style={placeStyle(el)}
 				aria-label="{ELEMENT_LABELS[el.type]}: {label(el)}{el.locked ? ' (terkunci)' : ''}"
 				aria-pressed={selected === el.id}
 				onpointerdown={(event) => onPick?.(el.id, event)}
 				onfocus={() => onSelect?.(el.id)}
 				onkeydown={onKey}
-			>
-				{@render content(el)}
-			</button>
-		{:else}
-			<div class="el" style={boxStyle(el)}>{@render content(el)}</div>
-		{/if}
-	{/each}
+			></button>
+		{/each}
+	{/if}
 </div>
 
 <style>
@@ -189,8 +188,17 @@ function barcodeValue(el: CardElement): string {
 		overflow: hidden;
 		box-sizing: border-box;
 		color: #13241d;
-		font-family: "Plus Jakarta Sans Variable", Arimo, Arial, sans-serif;
-		line-height: 1.2;
+		/* Everything a page around the card could hand down is set here. */
+		font: 400 8pt / 1.2 "Plus Jakarta Sans Variable", Arimo, Arial, sans-serif;
+		letter-spacing: normal;
+		word-spacing: normal;
+		text-align: left;
+		text-transform: none;
+		text-indent: 0;
+		-webkit-text-size-adjust: 100%;
+		text-size-adjust: 100%;
+		/* Letters keep their exact width at every zoom, so lines break the same on paper. */
+		text-rendering: geometricPrecision;
 		color-scheme: light;
 		print-color-adjust: exact;
 		-webkit-print-color-adjust: exact;
@@ -234,36 +242,43 @@ function barcodeValue(el: CardElement): string {
 		position: absolute;
 		box-sizing: border-box;
 		overflow: hidden;
+	}
+	/* Text sits in the middle of its box, from the top when it does not fit. */
+	.words {
+		display: flex;
+		flex-direction: column;
+		justify-content: safe center;
+	}
+	.hit {
+		position: absolute;
+		box-sizing: border-box;
 		margin: 0;
 		padding: 0;
 		border: 0;
 		background: transparent;
-		font: inherit;
-		color: inherit;
-		text-align: inherit;
-	}
-	.edit {
 		cursor: move;
 		touch-action: none;
 		outline: 0.15mm dashed transparent;
 	}
-	.edit.locked {
+	.hit.locked {
 		cursor: not-allowed;
 	}
-	.edit:hover {
+	.hit:hover {
 		outline-color: rgba(11, 107, 78, 0.6);
 	}
-	.edit.sel {
+	.hit.sel {
 		outline: 0.35mm solid #e9a23b;
 		z-index: 5;
 	}
 	.txt {
 		display: block;
+		flex: none;
 		white-space: pre-line;
 		overflow-wrap: anywhere;
 	}
 	.fill {
 		display: block;
+		max-width: none;
 		width: 100%;
 		height: 100%;
 	}

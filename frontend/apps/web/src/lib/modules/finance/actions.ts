@@ -1,6 +1,20 @@
 // Row actions for the tables of the finance modules. `app/actions.ts` decides which ones show.
-import { money, reason } from "../../app/actionFields";
+import { money, reason, today } from "../../app/actionFields";
 import type { RowAction } from "../../app/actions";
+import { rupiah } from "../../shared/core/format";
+import type { Row } from "../../shared/core/types";
+
+/** What the wallet of the row still holds. */
+const BALANCE = {
+	read: (row: Row) => ({
+		label: "Saldo dompet",
+		minor: Number(row.balance_minor ?? 0),
+	}),
+};
+
+/** What is still to be paid of a bill. */
+const openMinor = (row: Row): number =>
+	Number(row.total_minor ?? 0) - Number(row.paid_minor ?? 0);
 
 export const FINANCE_ACTIONS: Record<string, RowAction[]> = {
 	// --- invoices & finance
@@ -13,28 +27,56 @@ export const FINANCE_ACTIONS: Record<string, RowAction[]> = {
 			tone: "primary",
 			from: ["UNPAID", "PARTIAL"],
 			statusColumn: "status",
+			dialog: () => import("./screens/billing/PayBill.svelte"),
+			fields: [],
+		},
+		{
+			table: "mod_invoices",
+			key: "installments",
+			label: "Buat rencana cicilan",
+			statusAction: false,
+			tone: "neutral",
+			from: ["UNPAID", "PARTIAL"],
+			statusColumn: "status",
+			module: "installments",
+			request: { method: "post", path: "/api/v1/installments" },
+			successMessage:
+				"Rencana cicilan dibuat. Catat setiap pembayarannya di Cicilan & Tunggakan, atau lewat tagihan ini.",
 			fields: [
 				{
-					name: "channel",
-					label: "Kanal",
-					kind: "select",
-					required: true,
-					options: [
-						{ value: "CASH", label: "Tunai" },
-						{ value: "TRANSFER", label: "Transfer bank" },
-						{ value: "QRIS", label: "QRIS" },
-					],
-					hint: "Untuk membayar dari dompet, buka Dompet & Tabungan lalu pilih Auto-debit tagihan.",
-				},
-				money("amount_minor", "Nominal dibayar"),
-				{
-					name: "reference",
-					label: "Referensi",
+					name: "title",
+					label: "Nama rencana",
 					kind: "text",
-					required: false,
-					placeholder: "No. transaksi / bukti",
+					required: true,
+					initial: (row) => `Cicilan ${String(row.title || row.invoice_number || "")}`.trim().slice(0, 200),
+				},
+				{
+					...money("total_minor", "Total yang dicicil"),
+					initial: openMinor,
+					limit: { read: (row) => ({ label: "Sisa tagihan", minor: openMinor(row) }) },
+				},
+				{
+					name: "installment_count",
+					label: "Jumlah angsuran",
+					kind: "number",
+					required: true,
+					initial: () => 3,
+					hint: "1 sampai 60 angsuran, sebulan sekali. Sisa pembagian masuk ke angsuran terakhir.",
+				},
+				{
+					name: "first_due_on",
+					label: "Jatuh tempo pertama",
+					kind: "date",
+					required: true,
+					initial: (row) => (String(row.due_on ?? "") > today() ? row.due_on : today()),
 				},
 			],
+			toBody: (values, row) => {
+				const count = Number(values.installment_count);
+				return Number.isInteger(count) && count >= 1 && count <= 60
+					? { body: { ...values, invoice_ref: row.id } }
+					: { errors: { installment_count: "Isi 1 sampai 60." } };
+			},
 		},
 		{
 			table: "mod_invoices",
@@ -44,20 +86,28 @@ export const FINANCE_ACTIONS: Record<string, RowAction[]> = {
 			tone: "danger",
 			from: ["UNPAID", "PARTIAL"],
 			confirm:
-				"Tagihan dibatalkan dan tidak dapat ditagih lagi. Tagihan yang sudah dibayar harus dikoreksi lewat credit note.",
+				"Tagihan dibatalkan dan tidak dapat ditagih lagi. Tagihan yang sudah dibayar harus dikurangi lewat Koreksi tagihan.",
 			statusColumn: "status",
 			fields: [reason("Alasan pembatalan")],
 		},
 		{
 			table: "mod_invoices",
 			key: "credit-notes",
-			label: "Koreksi (credit note)",
+			label: "Koreksi tagihan",
 			statusAction: false,
 			tone: "neutral",
 			from: ["PAID", "PARTIAL"],
 			statusColumn: "status",
 			fields: [
-				money("amount_minor", "Nominal koreksi"),
+				{
+					...money("amount_minor", "Nominal koreksi"),
+					limit: {
+						read: (row) => ({
+							label: "Yang sudah dibayar",
+							minor: Number(row.paid_minor ?? 0),
+						}),
+					},
+				},
 				reason("Alasan koreksi"),
 			],
 		},
@@ -118,6 +168,34 @@ export const FINANCE_ACTIONS: Record<string, RowAction[]> = {
 	mod_wallets: [
 		{
 			table: "mod_wallets",
+			key: "freeze",
+			label: "Bekukan",
+			statusAction: true,
+			tone: "danger",
+			from: ["ACTIVE"],
+			statusColumn: "status",
+			confirm:
+				"Dompet yang dibekukan tidak bisa dipakai membayar, diisi, atau dipindah dananya sampai dibuka lagi.",
+			successMessage: "Dompet dibekukan.",
+			request: { method: "post", path: "/api/v1/wallet/{id}/status" },
+			fields: [reason()],
+			toBody: ({ reason }) => ({ body: { status: "FROZEN", reason } }),
+		},
+		{
+			table: "mod_wallets",
+			key: "unfreeze",
+			label: "Buka pembekuan",
+			statusAction: true,
+			tone: "primary",
+			from: ["FROZEN"],
+			statusColumn: "status",
+			successMessage: "Dompet bisa dipakai lagi.",
+			request: { method: "post", path: "/api/v1/wallet/{id}/status" },
+			fields: [reason()],
+			toBody: ({ reason }) => ({ body: { status: "ACTIVE", reason } }),
+		},
+		{
+			table: "mod_wallets",
 			key: "topup",
 			label: "Isi saldo",
 			statusAction: false,
@@ -135,7 +213,7 @@ export const FINANCE_ACTIONS: Record<string, RowAction[]> = {
 			from: ["ACTIVE"],
 			statusColumn: "status",
 			fields: [
-				money(),
+				{ ...money(), limit: BALANCE },
 				{ name: "pin", label: "PIN dompet", kind: "password", required: false },
 			],
 		},
@@ -168,7 +246,24 @@ export const FINANCE_ACTIONS: Record<string, RowAction[]> = {
 					],
 					initial: () => "TO_SAVINGS",
 				},
-				money("amount_minor", "Jumlah"),
+				{
+					...money("amount_minor", "Jumlah"),
+					limit: {
+						by: ["direction", "savings_id"],
+						read: async (row, values) => {
+							if (values.direction !== "TO_SPENDING") return BALANCE.read(row);
+							if (!values.savings_id) return null;
+							const { session } = await import("#lib");
+							const pockets = await session.client.api<
+								{ id: string; saved_minor: number }[]
+							>(`/api/v1/wallet/${String(row.id)}/savings?limit=100`);
+							const pocket = pockets.find(({ id }) => id === values.savings_id);
+							return pocket
+								? { label: "Isi tabungan", minor: Number(pocket.saved_minor) }
+								: null;
+						},
+					},
+				},
 			],
 		},
 		{
@@ -201,7 +296,7 @@ export const FINANCE_ACTIONS: Record<string, RowAction[]> = {
 					label: "PIN baru",
 					kind: "password",
 					required: true,
-					hint: "6 angka; hanya pengguna yang berhak.",
+					hint: "4–6 angka. Mintalah pemilik dompet mengetiknya sendiri.",
 				},
 			],
 		},
@@ -267,7 +362,8 @@ export const FINANCE_ACTIONS: Record<string, RowAction[]> = {
 					ref: "mod_invoices",
 					endpoint: (row) => `/api/v1/wallet/${String(row.id)}/bills`,
 					required: true,
-					hint: "Tagihan pemilik dompet yang belum lunas di lembaga ini.",
+					hint: (row) =>
+						`Saldo dompet ${rupiah(Number(row.balance_minor ?? 0))}. Tagihan dilunasi sekaligus; bila saldonya kurang, bayar lewat Catat pembayaran pada tagihannya.`,
 					emptyText: "Pemilik dompet ini tidak punya tagihan yang belum lunas di lembaga ini.",
 				},
 			],

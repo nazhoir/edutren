@@ -34,6 +34,7 @@ export const frontOffice: ModuleUi = {
 						"organization",
 						"phone",
 						"purpose",
+						"host_person_id",
 						"host_name",
 					],
 				},

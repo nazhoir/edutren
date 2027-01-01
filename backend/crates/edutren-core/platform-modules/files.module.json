@@ -3,7 +3,7 @@
   "manifest_version": 1,
   "id": "files",
   "name": {
-    "id": "Files"
+    "id": "Penyimpanan berkas"
   },
   "summary": {
     "id": "Penyimpanan berkas (lokal/S3) untuk lampiran nota, materi, dan repository"

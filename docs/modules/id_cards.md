@@ -13,7 +13,7 @@
 | Tier / kategori | Plugin / Tata Kelola |
 | Prefix API | `/api/v1/id_cards` |
 | Crate | `mod-id-cards` |
-| Rute web | `/modules/id_cards` (kartu), `/modules/id_cards/templat` (editor, target); mobile `ecard.tsx` |
+| Rute web | `/modules/id_cards` (kartu), `/modules/id_cards/desainer` (satu-satunya editor templat; tautan lama `/templat` diarahkan ke sini); mobile `ecard.tsx` |
 | Menu | Plugin › Tata Kelola › Kartu Identitas |
 | Dipakai oleh | `wallet` (UID kartu & pencabutan), `library`, `cbt`, `attendance` (kartu RFID/QR) |
 | Status implementasi | Backend: templat (buat), terbitkan kartu (QR token, versi, masa berlaku; kartu lama otomatis dicabut), cabut. UI web: generik (terbitkan + Cabut). Mobile: `ecard.tsx` (E-Card). |
@@ -61,7 +61,7 @@ erDiagram
 | ID | Rute web | Jenis | Izin lihat | Status |
 |---|---|---|---|---|
 | H-01 | `/modules/id_cards` | list kartu | `HrRead` | Sebagian |
-| H-02 | `/modules/id_cards/templat` | manajemen templat terpadu di Studio Desain Kartu (buat, ubah, duplikasi, hapus, favorit, default) | `HrRead` | Ada |
+| H-02 | `/modules/id_cards/desainer` | manajemen templat terpadu di Desainer kartu (buat, ubah, duplikasi, hapus, favorit, default) | `HrRead` | Ada |
 | H-03 | `/modules/id_cards/desainer` | custom (desainer kanvas 2 sisi: geser/ubah ukuran elemen, data contoh, QR, logo dari Kop & cetak) | `HrWrite` (lihat: `HrRead`) | Ada |
 | H-04 | `/modules/id_cards/cetak-massal` | pilih kartu terbit → desain → pratinjau lembar (ukuran kertas dari Kop & cetak) → cetak dengan tanda potong, sisi belakang dicerminkan untuk cetak bolak-balik | `HrRead` | Ada |
 | H-05 | mobile `ecard.tsx` | custom | pemegang | Ada |
@@ -92,18 +92,18 @@ payload QR, status; aksi Cabut.
 | A-09 | Daftar kandidat anggota (siswa/pegawai via port `people`) | `HrRead` | — | `GET /id_cards/candidates` | Ada |
 | A-10 | Terbitkan massal (maks. 200 anggota/transaksi; cabut kartu aktif lama) | `HrWrite` | ya | `POST /id_cards/bulk-issue` | Ada |
 | A-11 | Daftar / unggah / ambil / hapus aset desain kartu | `HrRead` / `HrWrite` | hapus: ya | `GET /id_cards/assets`, `POST /id_cards/assets`, `GET /id_cards/assets/{id}`, `DELETE /id_cards/assets/{id}` | Ada |
-| A-12 | Hapus / duplikasi templat kartu | `HrWrite` | hapus: ya | `DELETE /id_cards/templates/{id}`, `POST /id_cards/templates/{id}/duplicate` | Ada |
+| A-12 | Hapus / duplikasi templat kartu (yang dipakai kartu terbit tidak bisa dihapus: `TEMPLATE_IN_USE`) | `HrWrite` | hapus: ya | `DELETE /id_cards/templates/{id}`, `POST /id_cards/templates/{id}/duplicate` | Ada |
 | A-13 | Verifikasi QR publik kartu (`public_token` tak tertebak, cek `EXPIRED` dinamis, foto privat aman) | publik | — | `GET /public/id-cards/verify/{token}`, `GET /public/id-cards/verify/{token}/photo` (web `/verify/card/{token}`) | Ada |
 | A-14 | Impor UID RFID massal (CSV/JSON berdasarkan NIS/NISN/NIP) | `HrWrite` | — | `POST /id_cards/import-uids` | Ada |
 | A-15 | Sapu status kedaluwarsa manual | `HrWrite` | — | `POST /id_cards/expire-overdue` | Ada |
-| A-16 | Ekspor PDF lembar multi-kartu server (QR + Code 128B + tanda potong + belakang cermin) | `HrRead` | — | `POST /id_cards/sheet-pdf` | Ada |
+| A-16 | Cetak kartu dari desainer (membawa desain yang dibuka) atau dari rincian kartu (membawa kartunya) | `HrRead` | — | layar Cetak massal, `GET /id_cards/print-data` | Ada |
 
 ## 8. Operasi Massal
 
 | ID | Operasi | Ketentuan | Status |
 |---|---|---|---|
 | B-01 | Terbitkan massal | Semua siswa rombel/pegawai unit; satu kartu aktif per orang (kartu lama dicabut). | Ada (`POST /id_cards/bulk-issue`) |
-| B-02 | Cetak massal | Lembar cetak A4/CR80/kustom (browser & PDF server `POST /id_cards/sheet-pdf`) dengan tanda potong & belakang dicerminkan. | Ada |
+| B-02 | Cetak massal | Digambar dengan komponen yang sama dengan desainer (`CardFace`), jadi ukuran dan isinya sama (K-119). Printer kartu: kertas = ukuran desain, satu kartu per lembar. Kertas biasa: tanda potong dan sisi belakang tepat di balik sisi depannya. Bagian yang datanya kosong diberi tahu sebelum dicetak dan tidak dicetak sebagai penanda. | Ada |
 | B-03 | Impor UID kartu | Pemetaan NIS/NISN/NIP + UID RFID ke kartu aktif (`POST /id_cards/import-uids`). | Ada |
 
 ## 9. Matriks CRUD
@@ -122,10 +122,12 @@ payload QR, status; aksi Cabut.
 
 | ID | Aturan | Penegakan | Status |
 |---|---|---|---|
-| R-01 | Nama pemegang wajib; tanggal berlaku valid. | `HOLDER_REQUIRED`, `INVALID_VALID_UNTIL` | Ada |
+| R-01 | Nama pemegang wajib; masa berlaku kartu baru paling awal hari ini. | `HOLDER_REQUIRED`, `INVALID_VALID_UNTIL` | Ada |
 | R-02 | UID kartu unik per ruang kerja. | `CARD_UID_USED` | Ada |
 | R-03 | Satu kartu aktif per orang; penerbitan baru mencabut yang lama. | `UPDATE … SET status = 'REVOKED'` (BR-CARD-01) | Ada |
 | R-04 | Kartu tercabut ditolak di dompet/perpustakaan/CBT. | `wallet`: `CARD_REVOKED` | Ada (dompet) |
+| R-05 | Penerbitan massal mencakup semua anggota yang dipilih; satu saja tidak dikenal, semuanya batal (K-118). | `CARD_HOLDER_NOT_FOUND` | Ada |
+| R-06 | UID ganda di impor hanya menggagalkan barisnya sendiri; baris lain tetap terpasang (K-118). | `POST /id_cards/import-uids` | Ada |
 
 ## 12. Hak Akses
 
@@ -141,7 +143,7 @@ dicabut/diterbitkan ulang.
 
 | ID | Gap | Dampak | Prioritas | Tugas terkait |
 |---|---|---|---|---|
-| G-01 | ~~Editor templat, daftar templat, cetak massal belum ada.~~ Sudah tersedia (`CardDesigner`, `CardPrintSheet`, `POST /id_cards/bulk-issue`, `POST /id_cards/sheet-pdf`, `POST /id_cards/import-uids`). | Selesai | P1 | T-111 |
+| G-01 | ~~Editor templat, daftar templat, cetak massal belum ada.~~ Sudah tersedia (`CardDesigner`, `CardPrintSheet`, `POST /id_cards/bulk-issue`, `POST /id_cards/import-uids`). | Selesai | P1 | T-111 |
 | G-02 | `person_id` tanpa FK lintas modul (referensi lunak); UI memakai pemilih kandidat (`GET /id_cards/candidates`). | Disengaja untuk isolasi modul | P2 | T-102, T-110 |
 | G-03 | ~~Kedaluwarsa otomatis & verifikasi QR belum ada.~~ Sudah tersedia (`id_cards.expire_overdue`, `POST /id_cards/expire-overdue`, `GET /public/id-cards/verify/{token}`). | Selesai | P2 | WP-3.5 (scheduler) |
 
@@ -166,18 +168,17 @@ dicabut/diterbitkan ulang.
 | Peran terkait | — |
 | UI web generik `/modules/id_cards` | ya |
 | Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/modules/governance/id-cards/CardDesigner.svelte`, `frontend/apps/web/src/lib/modules/governance/id-cards/CardPreviewPanel.svelte`, `frontend/apps/web/src/lib/modules/governance/id-cards/CardPrintSheet.svelte` |
-| Jumlah endpoint / tabel | 19 / 3 |
+| Jumlah endpoint / tabel | 18 / 3 |
 
 ### A.2 Endpoint
 
 | Method | Path | Handler | Audiens | Guard | Request | Response | Audit | Idempotency |
 |---|---|---|---|---|---|---|---|---|
-| GET | `/id_cards` | `list` | staff | HrRead | KeysetQuery | halaman `CardRow` | — | — |
+| GET | `/id_cards` | `list` | staff | HrRead | CardListQuery | halaman `CardRow` | — | — |
 | POST | `/id_cards` | `issue` | staff | HrWrite | IssueRequest | `CardRow` | gateway | — |
 | POST | `/id_cards/bulk-issue` | `bulk_issue` | staff | HrWrite | BulkIssueRequest | daftar `CardRow` | domain + gateway | — |
 | POST | `/id_cards/import-uids` | `import_uids` | staff | HrWrite | ImportUidsRequest | `Value` | domain + gateway | — |
 | POST | `/id_cards/expire-overdue` | `expire_overdue` | staff | HrWrite | — | `Value` | domain + gateway | — |
-| POST | `/id_cards/sheet-pdf` | `sheet_pdf` | staff | HrRead | SheetPdfRequest | Response | gateway | — |
 | GET | `/id_cards/candidates` | `list_candidates` | staff | HrRead | CandidateQuery | daftar `CardCandidateDto` | — | — |
 | GET | `/id_cards/assets` | `list_assets` | staff | HrRead | CardAssetQuery | daftar `CardAssetRow` | — | — |
 | POST | `/id_cards/assets` | `upload_asset` | staff | HrWrite | UploadCardAssetRequest | `CardAssetRow` | domain + gateway | — |
@@ -194,12 +195,14 @@ dicabut/diterbitkan ulang.
 
 ### A.3 DTO request
 
-**`KeysetQuery`** — dipakai `GET /id_cards`
+**`CardListQuery`** — dipakai `GET /id_cards`
 
 | Field | Tipe Rust | Wajib | Keterangan |
 |---|---|---|---|
 | `cursor` | `Option<Uuid>` | tidak | — |
 | `limit` | `Option<i64>` | tidak | — |
+| `q` | `Option<String>` | tidak | Part of the holder's name or the card UID. |
+| `status` | `Option<String>` | tidak | — |
 
 **`IssueRequest`** — dipakai `POST /id_cards`
 
@@ -225,21 +228,6 @@ dicabut/diterbitkan ulang.
 |---|---|---|---|
 | `items` | `Vec<ImportUidItem>` | ya | — |
 
-**`SheetPdfRequest`** — dipakai `POST /id_cards/sheet-pdf`
-
-| Field | Tipe Rust | Wajib | Keterangan |
-|---|---|---|---|
-| `card_ids` | `Vec<Uuid>` | ya | — |
-| `sheet_width_mm` | `Option<f64>` | tidak | — |
-| `sheet_height_mm` | `Option<f64>` | tidak | — |
-| `margin_mm` | `Option<f64>` | tidak | — |
-| `card_width_mm` | `Option<f64>` | tidak | — |
-| `card_height_mm` | `Option<f64>` | tidak | — |
-| `gap_mm` | `Option<f64>` | tidak | — |
-| `cut_marks` | `Option<bool>` | tidak | — |
-| `include_back` | `Option<bool>` | tidak | — |
-| `accent_hex` | `Option<String>` | tidak | — |
-
 **`CandidateQuery`** — dipakai `GET /id_cards/candidates`
 
 | Field | Tipe Rust | Wajib | Keterangan |
@@ -264,6 +252,13 @@ dicabut/diterbitkan ulang.
 | `name` | `String` | ya | — |
 | `mime_type` | `String` | ya | — |
 | `data_base64` | `String` | ya | — |
+
+**`KeysetQuery`** — dipakai `GET /id_cards/templates`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `cursor` | `Option<Uuid>` | tidak | — |
+| `limit` | `Option<i64>` | tidak | — |
 
 **`TemplateRequest`** — dipakai `POST /id_cards/templates`
 
@@ -393,15 +388,17 @@ Unik: `UNIQUE (scope_id, card_uid)`
 | `BULK_IDS_INVALID` | — | Pilih 1 sampai {MAX_PRINT_CARDS} anggota untuk penerbitan massal. | POST /id_cards/bulk-issue |
 | `CARD_DESIGN_INVALID` | — | Desain kartu tidak dikenali. Simpan ulang dari desainer kartu. | PATCH /id_cards/templates/{id}; POST /id_cards/templates |
 | `CARD_DESIGN_TOO_LARGE` | — | Desain kartu terlalu besar. Perkecil gambar latar atau logo. | PATCH /id_cards/templates/{id}; POST /id_cards/templates |
-| `CARD_IDS_INVALID` | — | Pilih 1 sampai {MAX_PRINT_CARDS} kartu untuk dicetak. | GET /id_cards/print-data; POST /id_cards/sheet-pdf |
-| `CARD_NOT_FOUND` | — | Tidak ada kartu yang ditemukan pada ruang kerja ini. | POST /id_cards/sheet-pdf; POST /id_cards/{id}/revoke |
+| `CARD_HOLDER_NOT_FOUND` | — | Ada anggota terpilih yang tidak terdaftar di ruang kerja ini. Muat ulang daftar anggota. | POST /id_cards/bulk-issue |
+| `CARD_IDS_INVALID` | — | Daftar kartu tidak valid. | GET /id_cards/print-data |
+| `CARD_NOT_FOUND` | — | Kartu tidak ditemukan. | POST /id_cards/{id}/revoke |
 | `CARD_SIZE_INVALID` | — | Ukuran kartu tidak dikenal. | PATCH /id_cards/templates/{id}; POST /id_cards/templates |
 | `CARD_UID_USED` | — | UID kartu sudah dipakai. | POST /id_cards |
 | `HOLDER_REQUIRED` | — | Nama pemegang wajib diisi. | POST /id_cards |
 | `IMPORT_INVALID` | — | Kirim 1 sampai 500 baris nomor induk dan UID kartu. | POST /id_cards/import-uids |
-| `INVALID_VALID_UNTIL` | — | valid_until harus YYYY-MM-DD. | POST /id_cards; POST /id_cards/bulk-issue |
+| `INVALID_VALID_UNTIL` | — | Tanggal masa berlaku kartu tidak dikenali. | POST /id_cards; POST /id_cards/bulk-issue |
 | `NAME_REQUIRED` | — | Nama aset wajib diisi (maksimal 160 karakter). | PATCH /id_cards/templates/{id}; POST /id_cards/assets; POST /id_cards/templates |
 | `TEMPLATE_EXISTS` | — | Template dengan nama itu sudah ada. | PATCH /id_cards/templates/{id}; POST /id_cards/templates; POST /id_cards/templates/{id}/duplicate |
+| `TEMPLATE_IN_USE` | — | Desain ini dipakai kartu yang sudah terbit, jadi tidak bisa dihapus. | DELETE /id_cards/templates/{id} |
 | `TEMPLATE_NOT_FOUND` | — | Template kartu tidak ditemukan. | DELETE /id_cards/templates/{id}; PATCH /id_cards/templates/{id}; POST /id_cards/templates/{id}/duplicate |
 
 ### A.8 Konfigurasi UI web generik
@@ -413,6 +410,5 @@ Judul: **Kartu Identitas** — layar `/id_cards/<key>` dirender `DynamicModuleVi
 | `kartu` | Kartu terbit | `mod_id_cards` | ya |
 | `desainer` | Desainer kartu | `mod_id_card_templates` | ya |
 | `cetak-massal` | Cetak massal | `mod_id_cards` | ya |
-| `templat` | Templat | `mod_id_card_templates` | ya |
 
 <!-- AUTO:END -->

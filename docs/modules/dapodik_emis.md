@@ -20,6 +20,8 @@
 
 ## 2. Tujuan dan Ruang Lingkup
 
+> **Belum tersedia.** Layanan luarnya belum tersambung. Modul tampil di Katalog Modul dengan keterangan itu dan tidak dapat dipasang (`ModuleCode::not_ready`, K-121).
+
 **Tujuan.** Menyamakan data siswa, GTK, dan rombel dengan Dapodik dan EMIS (tahap rencana).
 
 **Termasuk.** Status modul, pengaturan sinkron, rute sinkron.

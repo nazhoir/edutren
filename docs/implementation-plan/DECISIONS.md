@@ -903,7 +903,7 @@ Prinsip pemilihan, berurutan:
   3. **Yang memeriksa bukan kasirnya.** Pengelola toko atau bendahara memverifikasi. Selisih baru dijurnal setelah itu: kurang ke beban, lebih ke pendapatan.
   4. **Izin `TEACHING_READ` dan `TEACHING_WRITE`** untuk komponen dan nilai, kokurikuler, nilai ekskul, progres kitab, nilai dan BAP kampus, pengumpulan tugas, soal, serta percobaan ujian. Dimiliki admin lembaga, kepala, dan guru.
   5. **Peran kustom tidak kehilangan akses.** Migrasi memberi izin baru kepada peran kustom yang sudah punya `ACADEMIC_READ`/`ACADEMIC_WRITE`.
-  6. **Layar yang izinnya tidak dipegang menolak dengan jelas**, juga bila alamatnya diketik. Daftar yang hanya dilayani jalur umum `/rows` disembunyikan dari peran tanpa `MANAGE`, karena server pasti menolaknya.
+  6. **Layar yang izinnya tidak dipegang menolak dengan jelas**, juga bila alamatnya diketik. Daftar yang hanya dilayani jalur umum `/rows` disembunyikan dari peran tanpa `MANAGE`, karena server pasti menolaknya (bagian ini diganti K-121 butir 6).
 - **Alasan**: uang di laci perlu dapat dicocokkan, dan orang yang memegang uang tidak memeriksa dirinya sendiri. Nilai siswa adalah pekerjaan guru, bukan semua pemegang izin akademik.
 - **Rujukan**: `mod-pos/src/shifts.rs`, `edutren-core/src/permissions.rs`, migrasi `20261223000143` dan `20261223000144`, `lib/app/ViewGate.svelte`, [1798042479](../tasks/1798042479_SHIFT_KASIR_DAN_IZIN_NILAI.md).
 - **Celah yang diterima**: rapor cetak tetap `ACADEMIC_READ` karena tata usaha mencetaknya. Pembatalan penjualan setelah shift ditutup dicatat terpisah sejak K-83.
@@ -1158,6 +1158,151 @@ Prinsip pemilihan, berurutan:
 - **Status**: BERLAKU (2026-12-31). Permintaan pemilik.
 - **Isi**: basis data menautkan akun ke data orang dengan NIK yang sama di ruang kerja yang sama, saat akun atau datanya dibuat dan untuk data lama. Akun pendaftar tidak ditautkan karena NIK-nya belum diperiksa. Bila NIK berbeda, admin menautkannya di halaman pengguna; akun yang tertaut di lembaga lain tidak bisa diambil alih.
 - **Rujukan**: [1798675200](../tasks/1798675200_ALUR_PENILAIAN_SPMB_DAN_DOMPET.md).
+
+### K-111 — Rujukan dan pilihan yang saling terkait diperiksa di server
+- **Status**: BERLAKU (2026-12-31). Permintaan pemilik.
+- **Isi**: setiap id yang dikirim formulir harus menunjuk ke data ruang kerja sendiri (`refs::ensure_reference`), karena kunci asing mengabaikan RLS. Dua pilihan dalam satu data yang harus sejalan diperiksa dengan `refs::ensure_matches`; jalur `/rows` memakai daftar `AGREEMENTS` dan `SPANS` di `row_references.rs`. Di web, batas dan petunjuk isian ditulis sekali di `app/data/fieldGuides.ts` dan diperiksa sebelum dikirim.
+- **Rujukan**: [1798691187](../tasks/1798691187_ISIAN_JELAS_DAN_RELASI.md).
+
+### K-112 — KRS dan nilai mata kuliah
+- **Status**: BERLAKU (2026-12-31). Permintaan pemilik.
+- **Isi**:
+  1. KRS berisi kelas kuliah yang dipilih; total SKS dihitung dari kelasnya, tidak diketik. Batas 24 SKS, atau 21 bila IPS semester terakhir di bawah 3,00. Satu mata kuliah hanya dari satu kelas, dan kelas penuh ditolak.
+  2. Urutan status: draf atau ditolak, diajukan, lalu disetujui atau ditolak. KRS yang disetujui bisa dibuka lagi hanya selama belum ada nilai.
+  3. Prasyarat yang belum lulus ditolak (dikoreksi K-113; semula hanya diperingatkan).
+  4. Nilai hanya diisi dosen pengampu, per kelas, untuk mahasiswa yang KRS-nya disetujui. Huruf mengikuti angka: A mulai 85, B 75, C 65, D 50, selain itu E.
+  5. Nilai dikunci sekaligus satu kelas setelah lengkap, lalu IPS dan IPK dihitung. Mata kuliah yang diulang dihitung sekali dengan nilai terbaik. Nilai terkunci hanya berubah lewat revisi dengan alasan.
+- **Rujukan**: [1798694400](../tasks/1798694400_PILIH_KELAS_KRS.md).
+
+### K-113 — Dosen PA, jadwal kelas kuliah, dan prasyarat
+- **Status**: BERLAKU (2026-12-31). Permintaan pemilik. Mengoreksi K-112 butir 3.
+- **Isi**:
+  1. KRS hanya disetujui, ditolak, atau dibuka lagi setelah disetujui oleh dosen PA mahasiswa atau ketua program studinya. Tidak ada pengecualian untuk admin. KRS yang belum diputuskan boleh ditarik ke draf oleh pemegang izin akademik. Tanpa dosen PA dan ketua program studi, KRS tidak bisa diajukan.
+  2. Dosen PA, program studi, kelas kuliah, dan mata kuliah yang sudah lulus hanya diatur bagian akademik; peran pengajar, pustakawan, dan petugas kesehatan ditolak walau punya izin tulis akademik.
+  3. Jadwal kelas kuliah berisi hari, jam mulai, dan jam selesai; satu kelas satu pertemuan pekanan (dikoreksi K-117: boleh lebih dari satu). Dosen, ruang, mahasiswa peserta, dan jadwal rombel tidak boleh bentrok, dan basis data yang menolaknya. Ruang boleh ditandai dipakai bersama. Teks lama yang tidak terbaca sebagai hari dan jam tetap disimpan sebagai catatan.
+  4. Kelas yang jamnya bentrok atau prasyaratnya belum lulus tidak bisa dipilih di KRS.
+  5. Mata kuliah yang lulus sebelum memakai Edutren, pindahan, atau RPL dicatat dengan nilai A sampai D. Catatan itu memenuhi prasyarat dan masuk IPK serta total SKS, tidak masuk IPS.
+- **Rujukan**: [1798697100](../tasks/1798697100_DOSEN_PA_JADWAL_BENTROK_DAN_PRASYARAT.md).
+
+### K-114 — Data contoh per jenis lembaga dan foto profil
+- **Status**: BERLAKU (2026-12-31). Permintaan pemilik.
+- **Isi**:
+  1. "Isi data contoh" mengikuti jenis lembaga: jenjang, kelas, mata pelajaran, program studi, asrama, atau program kursus, lengkap dengan orang tua, jadwal, presensi, nilai, dan tagihan. Semua orang dan nomor karangan; hanya nama buku dan pengarangnya yang nyata.
+  2. Data contoh boleh dijalankan ulang dan tidak mengubah data yang sudah ada. Bagian yang berbenturan dengan data pengguna dilewati seluruhnya dan disebut di layar. Tagihan contoh hanya untuk siswa contoh.
+  3. Foto profil diganti di avatar orangnya. Setiap orang boleh mengganti fotonya sendiri; foto orang lain hanya oleh pemegang izin `MANAGE`, `HR_WRITE`, atau `ACADEMIC_WRITE` untuk orang yang tercatat di ruang kerja itu.
+  4. Foto disimpan sebagai berkas privat per ruang kerja dan dibuka lewat tautan paling lama 10 menit. Foto yang ditolak pemeriksa tidak ditampilkan.
+  5. Foto atau dokumen identitas yang diganti, dihapus, atau milik orang yang datanya dianonimkan ikut dihapus berkasnya.
+- **Rujukan**: [1798716000](../tasks/1798716000_DATA_CONTOH_DAN_FOTO_PROFIL.md).
+
+### K-115 — Dompet di loket tagihan dan satu editor per berkas
+- **Status**: BERLAKU (2026-12-31). Permintaan pemilik.
+- **Isi**:
+  1. "Catat pembayaran" menerima dompet siswa, sendiri atau digabung dengan satu cara bayar lain (tunai, transfer, VA, QRIS). Saldo selalu terlihat, dan nominal di atas saldo ditolak di layar dan di server.
+  2. Bagian dompet dan bagian lain dicatat dalam satu transaksi sebagai dua kuitansi; bila salah satu gagal, keduanya batal.
+  3. Dompet di loket hanya terbuka dengan PIN pemiliknya atau mandat wali yang masih cukup. Semua pembayaran bermandat pada bulan berjalan ikut menghabiskan batas mandat.
+  4. Tagihan induk Yayasan tetap tidak dibayar dari dompet siswa.
+  5. Formulir yang nominalnya punya batas (saldo, sisa angsuran, sisa pinjaman, dana program) menampilkan batas itu dan menolak nominal di atasnya sebelum dikirim.
+  6. Isi sebuah templat hanya punya satu editor: kartu identitas di Desainer kartu, surat di Studio Surat. Ukuran kertas kartu dipilih di layar cetaknya. Daftar templat surat hanya mengatur nama, kategori, izin pengajuan, dan status.
+  7. PIN dompet yang salah dibalas 403, bukan 401. Aplikasi menanggapi 401 dengan memperbarui sesi lalu mengirim ulang.
+- **Rujukan**: [1798732800](../tasks/1798732800_BAYAR_DARI_DOMPET_DAN_SATU_EDITOR.md).
+
+### K-116 — KRS dan pembayaran dari dompet di portal
+- **Status**: BERLAKU (2026-12-31). Permintaan pemilik.
+- **Isi**:
+  1. Mahasiswa membuat KRS sendiri di portal untuk semester yang belum berakhir, sudah punya kelas untuk program studinya, dan belum ada KRS-nya. Program studi dan nomor semester diisi dari data mahasiswa, bukan dikirim dari layar.
+  2. Aturan kelas sama dengan bagian akademik (K-112, K-113): batas SKS, kuota, jadwal bentrok, dan prasyarat diperiksa oleh kode yang sama.
+  3. Mahasiswa hanya mengisi, mengajukan, dan menarik kembali sebelum diputuskan. Keputusan tetap di dosen PA atau ketua program studi, juga bila mahasiswanya sekaligus dosen. Setelah semester berakhir KRS terkunci di portal.
+  4. Wali membayar tagihan anaknya dari dompet anak itu, penuh atau sebagian. Akun wali menjadi persetujuannya: tanpa PIN, tanpa mandat, dan tidak menghabiskan batas mandat. Transaksinya ditandai `GUARDIAN` agar terbedakan dari pembayaran di loket.
+  5. Akun peserta didik tidak bisa membayar tagihan dari portal.
+  6. Satu kode pilihan boleh dibaca berbeda per kolom (`COLUMN_VALUE_LABELS`): `TRANSFER` berarti "Transfer" pada pembayaran dan "Mutasi" pada SK. Kata umum dipakai bila kolomnya tidak disebut.
+- **Rujukan**: [1798736400](../tasks/1798736400_KRS_PORTAL_DAN_BAYAR_WALI.md).
+
+### K-117 — Kelas kuliah dengan beberapa pertemuan sepekan
+- **Status**: BERLAKU (2026-12-31). Permintaan pemilik. Mengoreksi K-113 butir 3.
+- **Isi**:
+  1. Satu kelas kuliah punya satu sampai tujuh pertemuan sepekan. Pertemuan pertama tetap di kolom hari dan jam; sisanya di `pt_class_offerings.more_meetings`. Ruang yang dikosongkan berarti ruang kelas itu.
+  2. Pemeriksaan bentrok dosen, ruang, peserta, dan rombel membaca semua pertemuan lewat satu fungsi basis data (`m_academic.pt_meetings`). Pertemuan sekelas juga tidak boleh saling tumpang tindih.
+  3. Jadwal kuliah di portal mahasiswa, wali, dan dosen diambil dari kelas kuliahnya, bukan dari jadwal pelajaran rombel. Mahasiswa hanya melihat kelas dari KRS yang sudah disetujui.
+- **Rujukan**: [1798740000](../tasks/1798740000_BEBERAPA_PERTEMUAN_DAN_ISIAN_LAYAR.md).
+
+### K-118 — Isian di editor surat, desainer kartu, dan papan jadwal
+- **Status**: BERLAKU (2026-12-31). Permintaan pemilik.
+- **Isi**:
+  1. Isian yang tidak dipakai oleh kode mana pun dihapus dari layar: "Akses peran" di surat dan kartu, deskripsi desain kartu, serta ukuran kustom dan PDF server di cetak massal kartu.
+  2. Perubahan yang belum tersimpan tidak hilang diam-diam: pengguna ditanya sebelum pindah, dan setiap isian ikut "Urungkan". Isian surat yang dikosongkan benar-benar dikosongkan di data.
+  3. Desain kartu mengikuti ukuran dan arah kartunya. Elemen yang melewati tepi diberi tahu dan bisa dimuatkan ke ukuran kartu. Printer kartu mencetak satu kartu penuh tanpa margin; arah dan margin hanya diatur untuk kertas biasa.
+  4. Setiap kartu dicetak dengan desain saat ia diterbitkan, kecuali pengguna memilih desain lain.
+  5. Penerbitan massal mencakup semua anggota yang dipilih atau batal seluruhnya; masa berlaku tidak boleh lampau. UID ganda saat impor chip hanya menggagalkan barisnya sendiri.
+  6. Guru pengganti hanya untuk tanggal pelajaran itu benar-benar berlangsung, bukan guru yang sama, dan bukan guru yang sedang mengajar.
+  7. Templat surat wajib punya nama dan isi, dan pembuatannya tercatat di audit.
+- **Rujukan**: [1798740000](../tasks/1798740000_BEBERAPA_PERTEMUAN_DAN_ISIAN_LAYAR.md).
+
+### K-119 — Yang tampil di layar sama dengan yang tercetak
+
+- **Tanggal**: 2027-01-01 · **Status**: Diterima
+- **Konteks**: Kartu yang dicetak tidak sama dengan di desainer: letak teks bergeser, kartu selain ukuran ATM terpotong, dan endpoint PDF di server menggambar desainnya sendiri. Sebagian rujukan juga menunjuk data tanpa diperiksa.
+- **Keputusan**:
+  1. Desainer, pratinjau, dan cetakan kartu memakai satu gambar yang sama (`CardFace`). Desainer hanya menaruh tombol transparan di atasnya.
+  2. "Printer kartu" berarti kertas seukuran desain kartu, apa pun ukurannya. Kartu berukuran campur tidak bisa dicetak sekaligus di mode ini.
+  3. Sisi belakang dicerminkan dari letak kartunya sendiri, sehingga tepat di balik sisi depan juga di lembar berisi beberapa ukuran.
+  4. Penanda kosong (logo, tanda tangan, stempel, gambar, barcode) tidak dicetak; layar menyebut bagian yang kosong. Tempat foto tetap dicetak supaya foto bisa ditempel.
+  5. `POST /id_cards/sheet-pdf` dihapus karena mengabaikan desain. PDF dibuat dari jendela cetak.
+  6. Desain yang dipakai kartu terbit tidak bisa dihapus.
+  7. Semua lembar cetak (`PrintSheet`) tidak mewarisi gaya teks dari layar, mencetak warna latar, dan tingginya satu halaman penuh, sehingga kaki halaman berada di bawah.
+  8. Rujukan tanpa kunci asing diperiksa server: data yang diajukan lewat `POST /approvals` dan tagihan pada rencana cicilan harus ada di ruang kerja yang sama.
+- **Rujukan**: [1798743600](../tasks/1798743600_CETAK_KARTU_SAMA_DENGAN_DESAINER.md).
+
+### K-120 — Cicilan mengikuti tagihannya, dan halaman cetak dibagi oleh aplikasi
+
+- **Tanggal**: 2027-01-01 · **Status**: Diterima
+- **Konteks**: Membayar angsuran tidak mengurangi tagihan yang dicicil, sehingga satu uang harus dicatat dua kali. Nomor halaman surat hanya tercetak di akhir surat.
+- **Keputusan**:
+  1. Membayar angsuran sebuah tagihan mencatat pembayaran tagihannya dalam transaksi yang sama (kuitansi dan jurnal), lewat `BillPort`. Dompet hanya dari halaman tagihan.
+  2. Perubahan pada tagihan (pembayaran lain, koreksi, pembatalan) diteruskan ke jadwal oleh trigger di skema cicilan, sehingga berlaku untuk semua jalur pembayaran.
+  3. Satu tagihan hanya punya satu rencana aktif. Rencananya dibuat dari halaman tagihan.
+  4. Angsuran selalu rupiah bulat; sisa pembagian masuk angsuran terakhir.
+  5. Surat dan rapor dibagi per halaman oleh `PrintSheet` (`paged`), bukan oleh peramban. Setiap lembar dicetak sebagai satu kertas penuh termasuk margin, sehingga pemenggalan di pratinjau sama dengan di kertas. Judul tabel tidak diulang di halaman berikutnya.
+  6. Pratinjau dibandingkan dengan PDF-nya, bukan dengan salinan cetak di halaman web: penyusutan oleh peramban hanya terlihat di PDF.
+- **Rujukan**: [1798747200](../tasks/1798747200_CICILAN_TAGIHAN_DAN_HALAMAN_SURAT.md).
+
+### K-121 — Yang tampil harus berfungsi
+
+- **Tanggal**: 2027-01-01 · **Status**: Diterima
+- **Konteks**: Beberapa layar, tombol, dan pengaturan ada tetapi tidak melakukan apa yang dikatakannya: kuis tanpa soal, pemilihan tanpa calon, anjungan tanpa layar, setelan yang tidak dibaca, dan ruang guru yang hanya bisa dilihat.
+- **Keputusan**:
+  1. Pengaturan, tombol, atau modul yang belum berfungsi tidak boleh bisa dipakai. Modul yang layanan luarnya belum tersambung (WhatsApp, Asisten AI, Dapodik dan EMIS) tetap terlihat di Katalog Modul dengan tulisan "Belum tersedia" dan ditolak server saat dipasang (`ModuleCode::not_ready`).
+  2. Ruang Pengajar membuka layar modul yang sama dengan yang dipakai kantor, sesuai izin guru. Tidak ada lagi salinan khusus baca.
+  3. Kuis kelas daring memakai bank soal dan ruang ujian CBT, tanpa token. Jadwal kuis diubah dengan membuat ulang kuisnya.
+  4. Pemilihan punya daftar calon. Suara menyebut calon terdaftar, dan calon tidak berubah setelah pemilihan dibuka.
+  5. Anjungan dihubungkan dengan kode perangkat, bukan akun. Layarnya hanya menampilkan yang dicentang pada perangkat itu.
+  6. Jalur umum `/rows` memakai izin per tabel (`row_grants.rs`), sama dengan izin yang menambah datanya. Ini menggantikan bagian akhir K-82 butir 6 yang menyembunyikan daftar itu dari peran tanpa `MANAGE`. Data yang sudah final tetap ditolak, dan data induk akademik hanya untuk kantor.
+  7. Status catatan biasa berpindah lewat satu daftar langkah (`status_steps.rs`). Status yang menggerakkan uang, stok, atau catatan lain tetap di handler modulnya.
+  8. Permintaan yang ditarik atau dikembalikan ikut mengubah catatan asalnya. Tombol setuju di surat memutus permintaan yang sama dengan Kotak masuk.
+  9. "Hari ini" adalah hari di Indonesia (WIB): sesi database memakai `Asia/Jakarta`, kode memakai `input::today()`, dan nomor dokumen memakai `numbering::indonesian_now()`. Partisi audit tetap dipotong tengah malam UTC.
+- **Rujukan**: [1798750800](../tasks/1798750800_YANG_TAMPIL_HARUS_BERFUNGSI.md), migrasi `20261231000168`.
+
+### K-122 — Admin dapat masuk sebagai pengguna lain
+
+- **Tanggal**: 2027-01-01 · **Status**: Diterima (permintaan pemilik; batasannya dipilih pelaksana)
+- **Konteks**: Admin perlu melihat persis apa yang dilihat pegawai, siswa, atau wali saat membantu, tanpa meminta kata sandi mereka.
+- **Keputusan**:
+  1. Hanya admin ruang kerja yang aktif, hanya ke akun yang punya peran di ruang kerja itu. Tidak bisa ke diri sendiri, admin lain, superadmin, atau akun yang belum diaktifkan. Alasan wajib diisi.
+  2. Satu kunjungan per admin, paling lama 60 menit, tanpa token penyegar. Kunjungan berakhir bila ditutup, habis waktunya, atau admin keluar dari semua perangkat.
+  3. Setiap perubahan dan baris audit membawa dua nama: pemilik akun dan adminnya (`core_audit_logs.impersonator_user_id`, diisi basis data dari `app.impersonator_id`).
+  4. Pemilik akun menerima pemberitahuan berisi nama admin dan alasannya.
+  5. Yang hanya boleh dilakukan pemiliknya ditolak dengan `OWNER_ONLY`: kata sandi, perangkat, SSO, MFA, tanda tangan, persetujuan, presensi sendiri, ujian, pengumpulan tugas, pemungutan suara, dompet, pembayaran, dan pesanan toko. Konseling tertutup seluruhnya, juga untuk dibaca.
+- **Alasan**: Admin sudah dapat mengelola data ini lewat layarnya sendiri. Yang tidak boleh dipalsukan adalah keputusan dan pengakuan seseorang.
+- **Rujukan**: `edutren-core/src/impersonation.rs`, `edutren-identity/src/auth/impersonate.rs`, migrasi `20270101000169`, [1798754400](../tasks/1798754400_PERIKSA_LAYAR_DAN_MASUK_SEBAGAI.md).
+
+### K-123 — Kode terbit sendiri bila dikosongkan, dan isian yang jelas jawabannya terisi
+
+- **Tanggal**: 2027-01-01 · **Status**: Diterima (melanjutkan pilihan pemilik "otomatis bila kosong")
+- **Keputusan**:
+  1. Kode aset, nomor anggota koperasi, barcode eksemplar, SKU barang dan produk, nomor sertifikat kursus, dan nomor agenda surat masuk boleh dikosongkan. Server memberi nomor berikutnya di ruang kerja itu (`numbering::next_code`, `next_number`). Nomor yang diketik tidak pernah diganti.
+  2. Layar mengisi sendiri yang jawabannya sudah pasti: semester berjalan, satu-satunya pilihan yang ada, kode dan alamat halaman dari nama, tanggal lahir dan jenis kelamin dari NIK, serta tanggal hari ini. Semuanya bisa diganti, dan berhenti mengikuti setelah diubah pengguna.
+  3. Setiap tindakan punya penjelasan satu atau dua kalimat di dialognya (`actionGuides.ts`); uji menolak tindakan tanpa penjelasan.
+  4. Di layar sempit, tabel tampil sebagai kartu (`stackTable`). Tombol yang belum bisa dipakai menyebut alasannya, juga saat diketuk.
+- **Rujukan**: `edutren-shared/src/numbering.rs`, `lib/app/data/{derive,fieldGuides,columnHints}.ts`, [1798754400](../tasks/1798754400_PERIKSA_LAYAR_DAN_MASUK_SEBAGAI.md).
 
 ## Riwayat konsolidasi
 

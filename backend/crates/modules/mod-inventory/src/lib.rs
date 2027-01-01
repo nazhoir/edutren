@@ -4,7 +4,8 @@ use axum::{
     routing::{get, patch, post},
 };
 use edutren_core::permissions::{Permission, require_permission, require_read_permission};
-use edutren_core::{middleware::AuthContext, state::AppState};
+use edutren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
+use edutren_shared::numbering::{CodeList, next_code};
 use edutren_shared::{ApiResponse, AppError, KeysetQuery, PaginatedResponse};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
@@ -19,6 +20,11 @@ pub struct WarehouseRequest {
 #[derive(Debug, Deserialize)]
 pub struct ItemRequest {
     pub warehouse_id: Uuid,
+    /// Left empty, the next code of the workspace is used.
+    #[serde(
+        default,
+        deserialize_with = "edutren_shared::http_helpers::text_or_empty"
+    )]
     pub sku: String,
     pub name: String,
     pub unit: Option<String>,
@@ -55,6 +61,13 @@ pub struct StockRow {
     /// Same as `id`; the stock tab of an item looks its rows up by this name.
     pub item_id: Uuid,
 }
+
+const ITEM_CODES: CodeList = CodeList {
+    table: "m_inventory.mod_inventory_items",
+    column: "sku",
+    prefix: "BRG",
+    digits: 4,
+};
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -153,10 +166,10 @@ pub async fn create_item(
     Json(req): Json<ItemRequest>,
 ) -> Result<Json<ApiResponse<StockRow>>, AppError> {
     require_permission(&auth, Permission::FinanceWrite)?;
-    if req.sku.trim().is_empty() || req.name.trim().is_empty() {
+    if req.name.trim().is_empty() {
         return Err(AppError::bad_request(
             "ITEM_INCOMPLETE",
-            "SKU dan nama barang wajib diisi.",
+            "Nama barang wajib diisi.",
         ));
     }
     if req.price_minor < 0 {
@@ -182,6 +195,11 @@ pub async fn create_item(
     }
 
     let id = Uuid::now_v7();
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let sku = match req.sku.trim() {
+        "" => next_code(&mut tx, &ITEM_CODES, scope_type.as_str(), scope_id).await?,
+        typed => typed.to_uppercase(),
+    };
     let result = sqlx::query(
         "INSERT INTO m_inventory.mod_inventory_items (id, scope_type, scope_id, warehouse_id, sku, name, unit, price_minor) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (scope_id, sku) DO NOTHING",
     )
@@ -189,19 +207,20 @@ pub async fn create_item(
     .bind(scope_type.as_str())
     .bind(scope_id)
     .bind(req.warehouse_id)
-    .bind(req.sku.trim().to_uppercase())
+    .bind(&sku)
     .bind(req.name.trim())
     .bind(req.unit.as_deref().map(str::trim).filter(|s| !s.is_empty()).unwrap_or("pcs"))
     .bind(req.price_minor)
-    .execute(&state.pool)
+    .execute(&mut *tx)
     .await?;
     if result.rows_affected() == 0 {
         return Err(AppError::conflict("SKU_EXISTS", None, "SKU sudah ada."));
     }
     sqlx::query("INSERT INTO m_inventory.mod_inventory_stock (item_id, quantity) VALUES ($1, 0)")
         .bind(id)
-        .execute(&state.pool)
+        .execute(&mut *tx)
         .await?;
+    tx.commit().await?;
 
     let row = sqlx::query_as::<_, StockRow>(
         r#"

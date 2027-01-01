@@ -432,13 +432,20 @@ async fn evote_terikat_token_dan_hasil_tersegel() {
         return;
     };
     let w = world(&pool).await;
-    let election = Uuid::now_v7();
+    let (election, candidate) = (Uuid::now_v7(), Uuid::now_v7());
     tenant::scope(bypass(), async {
         exec(
             &pool,
             "INSERT INTO saf_evote_elections (id, scope_type, scope_id, title, starts_at, ends_at, status)
              VALUES ($1, 'INSTITUTION', $2, 'OSIS', NOW(), NOW() + interval '1 day', 'OPEN')",
             &[election, w.scope],
+        )
+        .await;
+        exec(
+            &pool,
+            "INSERT INTO m_evote.saf_evote_candidates (id, scope_type, scope_id, election_id, position, name)
+             VALUES ($1, 'INSTITUTION', $2, $3, 1, 'Dewi')",
+            &[candidate, w.scope, election],
         )
         .await;
         for s in [w.student_a, w.student_b] {
@@ -479,7 +486,7 @@ async fn evote_terikat_token_dan_hasil_tersegel() {
             State(state.clone()),
             admin.clone(),
             Path(election),
-            Json(serde_json::from_value(json!({ "candidate_ref": "X" })).unwrap()),
+            Json(serde_json::from_value(json!({ "candidate_ref": candidate })).unwrap()),
         ),
     )
     .await;
@@ -493,8 +500,10 @@ async fn evote_terikat_token_dan_hasil_tersegel() {
             student_a.clone(),
             Path(election),
             Json(
-                serde_json::from_value(json!({ "student_id": w.student_b, "candidate_ref": "X" }))
-                    .unwrap(),
+                serde_json::from_value(
+                    json!({ "student_id": w.student_b, "candidate_ref": candidate }),
+                )
+                .unwrap(),
             ),
         ),
     )
@@ -519,7 +528,7 @@ async fn evote_terikat_token_dan_hasil_tersegel() {
             State(state.clone()),
             student_a.clone(),
             Path(election),
-            Json(serde_json::from_value(json!({ "candidate_ref": "Y" })).unwrap()),
+            Json(serde_json::from_value(json!({ "candidate_ref": candidate })).unwrap()),
         ),
     )
     .await;

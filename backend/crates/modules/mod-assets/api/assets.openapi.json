@@ -76,7 +76,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-edutren-permission": "assets.write",
+        "x-edutren-permission": "assets.asset_manage",
         "security": [
           {
             "bearer_auth": []
@@ -106,7 +106,37 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-edutren-permission": "assets.write",
+        "x-edutren-permission": "assets.asset_manage",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/assets/tickets/{id}/status": {
+      "post": {
+        "operationId": "post_assets_set_ticket_status",
+        "summary": "set ticket status",
+        "tags": [
+          "assets"
+        ],
+        "x-edutren-module": "assets",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "assets.asset_manage",
         "security": [
           {
             "bearer_auth": []
@@ -118,6 +148,36 @@
       "get": {
         "operationId": "get_assets_depreciation",
         "summary": "depreciation",
+        "tags": [
+          "assets"
+        ],
+        "x-edutren-module": "assets",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "assets.asset_manage",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/assets/{id}/dispose": {
+      "post": {
+        "operationId": "post_assets_dispose_asset",
+        "summary": "dispose asset",
         "tags": [
           "assets"
         ],
@@ -166,7 +226,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-edutren-permission": "assets.write",
+        "x-edutren-permission": "assets.asset_manage",
         "security": [
           {
             "bearer_auth": []
@@ -196,7 +256,7 @@
             "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
           }
         },
-        "x-edutren-permission": "assets.write",
+        "x-edutren-permission": "assets.asset_manage",
         "security": [
           {
             "bearer_auth": []

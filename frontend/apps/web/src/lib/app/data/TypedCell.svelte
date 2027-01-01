@@ -13,6 +13,8 @@ import {
 	rupiah,
 } from "../../shared/core/index";
 import { moduleByCode } from "../../modules/index";
+import { asMeetings, meetingText } from "../../shared/core/meetings";
+import { textOfHtml } from "../../print/sanitize";
 import { StatusBadge } from "../../shared/ui/index";
 import FileLink from "./FileLink.svelte";
 import { refIn, type TypedField } from "./form";
@@ -28,7 +30,7 @@ interface Props {
 
 const { field, row }: Props = $props();
 const value = $derived(row[field.name]);
-const empty = $derived(value === null || value === undefined || value === "");
+const empty = $derived(value === null || value === undefined || value === "" || (field.kind === "meetings" && asMeetings(value).length === 0));
 
 const BADGE_FIELDS = new Set([
 	"status",
@@ -42,12 +44,12 @@ const BADGE_FIELDS = new Set([
 	"access_level",
 ]);
 
-// `decided_by` and the like hold a user id, just as `*_id` columns do.
+// `decided_by` and `invoice_ref` hold an id, just as `*_id` columns do.
 const ref = $derived(
-	/_(id|by)$/.test(field.name) ? refIn(field, row) : undefined,
+	/_(id|by|ref)$/.test(field.name) ? refIn(field, row) : undefined,
 );
 // Some lists send the name next to the id, for roles that may not read the related table.
-const sentName = $derived(row[field.name.replace(/_(id|by)$/, "_name")]);
+const sentName = $derived(row[field.name.replace(/_(id|by|ref)$/, "_name")]);
 const refLabel = $derived(
 	ref && !empty
 		? typeof sentName === "string" && sentName
@@ -62,7 +64,7 @@ function shortId(id: unknown): string {
 
 /** Some tables keep these codes as plain text; they still get a label. */
 const columnKind = $derived<ColumnDef["kind"]>(
-	(field.name === "status" || field.name === "event_type") && /^[A-Z][A-Z_]+$/.test(String(value))
+	["status", "event_type", "channel"].includes(field.name) && /^[A-Z][A-Z_]+$/.test(String(value))
 		? "enum"
 		: ((field.column.kind as ColumnDef["kind"]) ?? "text"),
 );
@@ -115,6 +117,10 @@ const columnKind = $derived<ColumnDef["kind"]>(
 	<span class="whitespace-nowrap">{dateTimeId(value)}</span>
 {:else if field.kind === "grading_scale"}
 	<span class="text-slate-800">{formatGradingScaleSummary(value)}</span>
+{:else if field.kind === "meetings"}
+	{#each asMeetings(value) as one, index (index)}<span class="block">{meetingText(one)}</span>{/each}
+{:else if /^\s*<[a-z]/i.test(String(value))}
+	<span class="line-clamp-6 break-words whitespace-pre-line">{textOfHtml(String(value))}</span>
 {:else if typeof value === "object"}
 	<ObjectView {value} parts={field.parts} />
 {:else}

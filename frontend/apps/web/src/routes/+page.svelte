@@ -35,6 +35,7 @@ import PageHeader from "../lib/shared/ui/PageHeader.svelte";
 import StatCard from "../lib/shared/ui/StatCard.svelte";
 import StatusBadge from "../lib/shared/ui/StatusBadge.svelte";
 import ThemeToggle from "../lib/shared/ui/ThemeToggle.svelte";
+import { stackTable } from "../lib/shared/ui/stackTable";
 
 interface WorkItem {
 	href: string;
@@ -421,7 +422,7 @@ $effect(() => {
 				<a href="/onboarding" class="text-xs font-medium text-teal-800 hover:underline">Kelola unit</a>
 			</div>
 			<div class="mt-2 overflow-x-auto">
-				<table class="w-full min-w-[600px] text-sm">
+				<table {@attach stackTable} class="w-full min-w-[600px] text-sm">
 					<thead class="text-left text-xs text-slate-600">
 						<tr>
 							<th class="py-2 pr-2">Lembaga</th>
@@ -542,7 +543,7 @@ $effect(() => {
 			<section class="rounded-lg border border-slate-200 bg-white p-4">
 				<div class="flex items-center justify-between">
 					<h2 class="text-sm font-semibold text-slate-900">Menunggu keputusan Anda</h2>
-					<a href={viewHref("approvals", "kotak-masuk")} class="text-sm text-teal-800 hover:underline">Semua</a>
+					<a href={viewHref("approvals", "kotak-masuk")} class="-my-2 inline-flex min-h-10 items-center text-sm text-teal-800 hover:underline">Semua</a>
 				</div>
 				<ul class="mt-3 divide-y divide-slate-100">
 					{#each pendingApprovals.slice(0, 5) as r, idx (r.id ?? idx)}
@@ -569,7 +570,7 @@ $effect(() => {
 			<section class="rounded-lg border border-slate-200 bg-white p-4 {auditSpan}">
 				<div class="flex items-center justify-between">
 					<h2 class="text-sm font-semibold text-slate-900">Aktivitas terbaru</h2>
-					<a href="/audit" class="text-sm text-teal-800 hover:underline">Log audit</a>
+					<a href="/audit" class="-my-2 inline-flex min-h-10 items-center text-sm text-teal-800 hover:underline">Log audit</a>
 				</div>
 				<ul class="mt-3 divide-y divide-slate-100 text-sm">
 					{#each auditLogs.slice(0, 6) as log, idx (log.id ?? idx)}

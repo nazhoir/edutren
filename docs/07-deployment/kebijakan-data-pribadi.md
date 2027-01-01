@@ -34,6 +34,9 @@ Aturan bersama (`edutren-shared/src/pii.rs`):
 
 - **Tampilan penuh satu rekaman** (detail siswa/pegawai oleh pemegang izin tulis) dicatat di `core_audit_logs`
   dengan aksi `PII_VIEWED` beserta daftar kolom yang dibuka. Log audit dibaca ADMIN lewat `GET /api/v1/audit-logs`.
+- **Masuk sebagai pengguna lain** (K-122): admin dapat membuka akun pegawai, siswa, atau wali di ruang kerjanya, paling
+  lama 60 menit dan dengan alasan. Pemilik akun diberi tahu, setiap perubahan dicatat dengan kedua nama, catatan
+  konseling tidak bisa dibuka, dan transaksi dompet serta pengaturan keamanan akun hanya bisa dilakukan pemiliknya.
 
 ## 3. Log aplikasi
 
@@ -65,8 +68,10 @@ Aturan bersama (`edutren-shared/src/pii.rs`):
   (`FILE_LINK_EXPIRED`, `FILE_LINK_INVALID`). Respons unduhan memakai `Cache-Control: no-store` dan
   `Content-Disposition: attachment`.
 - Unggahan (`PRIVATE_FILE_UPLOADED`) dan setiap penerbitan tautan (`PRIVATE_FILE_LINK_ISSUED`) tercatat di audit.
-- Dokumen identitas orang (`/persons/{id}/documents`) wajib merujuk berkas privat (`file:<uuid>`). Hanya foto profil
-  yang boleh disimpan sebagai data URL.
+- Dokumen identitas orang (`/persons/{id}/documents`) wajib merujuk berkas privat (`file:<uuid>`). Foto profil
+  (`PUT`/`DELETE /persons/{id}/photo`) juga berkas privat; data URL lama tetap ditampilkan sampai fotonya diganti.
+  Setiap ruang kerja menyimpan salinannya sendiri, dan foto atau dokumen yang diganti atau dihapus ikut hilang dari
+  penyimpanan.
 - Kolom kunci berkas modul (`receipt_key` klaim pengeluaran, `diploma_key`/`sd_diploma_key` pelamar) divalidasi
   `files::ensure_private_ref`: rujukan `file:<uuid>` wajib milik ruang kerja dan tujuan yang sama, isi mentah `data:`
   ditolak. Kunci teks lama (nomor/nama nota) masih diterima karena tidak memuat isi berkas.
@@ -86,7 +91,7 @@ setiap hari pukul 02.30:
 | Data | Aturan | Bawaan |
 |---|---|---|
 | Log audit | dihapus setelah `audit_retention_days` (365–3650 hari) | 1825 hari (5 tahun) |
-| Data orang yang dihapus (`core_persons.deleted_at`) | dianonimkan setelah `deleted_person_retention_days` (7–3650 hari): NIK diganti penanda acak, nama `(data dihapus)`, kontak/alamat/orang tua/foto dikosongkan, tanggal lahir `1900-01-01`. Baris tetap ada agar riwayat nilai dan transaksi tidak rusak | 30 hari |
+| Data orang yang dihapus (`core_persons.deleted_at`) | dianonimkan setelah `deleted_person_retention_days` (7–3650 hari): NIK diganti penanda acak, nama `(data dihapus)`, kontak/alamat/orang tua/foto dikosongkan, tanggal lahir `1900-01-01`, foto profil dan dokumen identitasnya dihapus beserta berkasnya. Baris tetap ada agar riwayat nilai dan transaksi tidak rusak | 30 hari |
 | Refresh token kedaluwarsa/dicabut, token aktivasi terpakai/kedaluwarsa, hitungan gagal login | dihapus setelah 30 hari | tetap |
 
 Log audit tetap append-only (NFR-INT-04): trigger menolak `UPDATE` dan `DELETE`, kecuali `DELETE` oleh job retensi

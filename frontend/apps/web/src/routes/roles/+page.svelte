@@ -29,6 +29,7 @@ import EmptyState from "../../lib/shared/ui/EmptyState.svelte";
 import Icon from "../../lib/shared/ui/Icon.svelte";
 import PageHeader from "../../lib/shared/ui/PageHeader.svelte";
 import Tabs from "../../lib/shared/ui/Tabs.svelte";
+import { stackTable } from "../../lib/shared/ui/stackTable";
 
 type CustomRole = {
 	id: string;
@@ -185,6 +186,12 @@ const policyFeatures = [
 	{ key: "*", label: "Semua fitur (kebijakan dasar)" },
 	...features.map((f) => ({ key: f.key, label: f.label })),
 ];
+
+const ACTION_WORDS: Record<string, string> = {
+	create: "Tambah",
+	edit: "Ubah",
+	delete: "Hapus",
+};
 
 function featureLabel(key: string): string {
 	if (key === "*") return "Semua fitur (kebijakan dasar)";
@@ -476,7 +483,6 @@ onMount(() => {
 				<div class="flex items-start justify-between gap-2">
 					<div>
 						<h2 class="font-semibold text-slate-900">{r.label}</h2>
-						<p class="font-mono text-xs text-slate-500">{r.code}</p>
 					</div>
 					<span class="rounded bg-slate-100 px-2 py-0.5 text-xs text-slate-700">
 						{r.module ? (moduleByCode(r.module)?.label ?? r.module) : "Inti"}
@@ -528,7 +534,6 @@ onMount(() => {
 								<h2 class="font-semibold text-slate-900">{r.label}</h2>
 								<span class="rounded bg-teal-50 px-1.5 py-0.5 text-[11px] font-medium text-teal-800">Peran kustom</span>
 							</div>
-							<p class="font-mono text-xs text-slate-500">{r.code}</p>
 						</div>
 						<Button size="sm" variant="danger" icon="trash" onclick={() => void removeCustomRole(r.id)}>Hapus</Button>
 					</div>
@@ -553,7 +558,7 @@ onMount(() => {
 				<tr>
 					<th class="sticky left-0 bg-slate-50 px-3 py-2.5">Izin</th>
 					{#each allCombinedRoles.filter((r) => r.area === "admin") as r (r.code)}
-						<th class="px-2.5 py-2.5 text-center whitespace-nowrap" title={r.code}>{r.label}</th>
+						<th class="px-2.5 py-2.5 text-center whitespace-nowrap">{r.label}</th>
 					{/each}
 				</tr>
 			</thead>
@@ -568,7 +573,6 @@ onMount(() => {
 						<tr>
 							<td class="sticky left-0 bg-white px-3 py-2 font-medium text-slate-800 whitespace-nowrap">
 								{PERMISSION_LABELS[perm] ?? perm}
-								<span class="block font-mono text-[10px] font-normal text-slate-400">{perm}</span>
 							</td>
 							{#each allCombinedRoles.filter((r) => r.area === "admin") as r (r.code)}
 								<td class="px-2.5 py-2 text-center">
@@ -592,7 +596,7 @@ onMount(() => {
 		<label class="text-sm font-medium text-slate-700" for="access-role">Peran:</label>
 		<select id="access-role" bind:value={accessRoleCode} class="min-h-10 rounded-md border border-slate-300 bg-white px-3 text-sm font-medium">
 			{#each allCombinedRoles as r (r.code)}
-				<option value={r.code}>{r.label} ({r.code})</option>
+				<option value={r.code}>{r.label}</option>
 			{/each}
 		</select>
 		<div class="relative min-w-60 flex-1">
@@ -611,7 +615,7 @@ onMount(() => {
 		<p class="py-10 text-center text-sm text-slate-500">Memuat pengaturan fitur…</p>
 	{:else}
 		<div class="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-			<table class="min-w-full text-sm">
+			<table {@attach stackTable} class="min-w-full text-sm">
 				<thead class="bg-slate-50 text-left text-xs font-semibold text-slate-600 uppercase">
 					<tr>
 						<th class="px-3 py-2.5">Modul &amp; Layar</th>
@@ -627,7 +631,6 @@ onMount(() => {
 						<tr class="hover:bg-slate-50/70">
 							<td class="px-3 py-2">
 								<span class="font-medium text-slate-900">{f.label}</span>
-								<span class="ml-1.5 font-mono text-xs text-slate-400">{f.key}</span>
 							</td>
 							{#each [["can_view", "Lihat"], ["can_create", "Tambah"], ["can_edit", "Ubah"], ["can_delete", "Hapus"]] as [field, lbl] (field)}
 								<td class="px-3 py-2 text-center">
@@ -653,15 +656,15 @@ onMount(() => {
 {:else if tab === "persetujuan"}
 	<div class="mb-4">
 		<Banner tone="info">
-			Saat kebijakan aktif pada suatu fitur, tindakan tambah/ubah/hapus oleh peran yang tidak memiliki izin memutuskan persetujuan akan masuk ke antrean <strong>Kotak persetujuan</strong> secara berurutan dari langkah 1 hingga langkah terakhir.
+			Saat kebijakan aktif pada suatu fitur, tambah, ubah, atau hapus oleh orang yang tidak berwenang memutuskan akan menunggu di <strong>Kotak persetujuan</strong> secara berurutan dari langkah 1 hingga langkah terakhir.
 		</Banner>
 	</div>
 
 	{#if policies.length === 0}
 		<EmptyState
 			icon="clipboard-check"
-			title="Belum ada kebijakan persetujuan CRUD"
-			description="Tambahkan kebijakan berjenjang (mis. Staf TU -> Kepala Sekolah -> Admin Yayasan) untuk mengawasi perubahan data penting."
+			title="Belum ada perubahan yang perlu disetujui"
+			description="Tentukan data mana yang perubahannya harus disetujui dulu, misalnya oleh kepala sekolah lalu admin yayasan."
 		>
 			{#snippet children()}
 				<Button variant="primary" icon="plus" onclick={() => openPolicyModal()}>Tambah kebijakan</Button>
@@ -669,7 +672,7 @@ onMount(() => {
 		</EmptyState>
 	{:else}
 		<div class="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-			<table class="min-w-full text-sm">
+			<table {@attach stackTable} class="min-w-full text-sm">
 				<thead class="bg-slate-50 text-left text-xs font-semibold text-slate-600 uppercase">
 					<tr>
 						<th class="px-3 py-2.5">Fitur</th>
@@ -683,12 +686,11 @@ onMount(() => {
 						<tr>
 							<td class="px-3 py-2.5">
 								<span class="font-medium text-slate-900">{featureLabel(p.feature_key)}</span>
-								<span class="block font-mono text-xs text-slate-500">{p.feature_key}</span>
 							</td>
 							<td class="px-3 py-2.5">
 								<div class="flex flex-wrap gap-1">
 									{#each p.actions as act (act)}
-										<span class="rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">{act}</span>
+										<span class="rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">{ACTION_WORDS[act] ?? act}</span>
 									{/each}
 								</div>
 							</td>
@@ -834,7 +836,7 @@ onMount(() => {
 							class="min-h-10 flex-1 rounded-md border border-slate-300 bg-white px-3 text-sm"
 						>
 							{#each adminApproverRoles as ar (ar.code)}
-								<option value={ar.code}>{ar.label} ({ar.code})</option>
+								<option value={ar.code}>{ar.label}</option>
 							{/each}
 						</select>
 						{#if polSteps.length > 1}

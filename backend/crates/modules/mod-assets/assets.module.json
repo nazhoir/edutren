@@ -97,6 +97,10 @@
       "description": "Membaca data keuangan modul."
     },
     {
+      "key": "assets.role_access",
+      "description": "Akses berbasis peran/langkah alur kerja (bukan izin kasar)."
+    },
+    {
       "key": "assets.write",
       "description": "Menulis data keuangan modul."
     }

@@ -3,7 +3,7 @@
   "manifest_version": 1,
   "id": "webhooks",
   "name": {
-    "id": "Webhooks"
+    "id": "Webhook"
   },
   "summary": {
     "id": "Integrasi keluar/masuk bertanda tangan untuk pihak ketiga"

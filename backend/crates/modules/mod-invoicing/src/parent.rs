@@ -273,12 +273,18 @@ pub async fn pay_parent_invoice(
             "Jumlah pembayaran harus positif.",
         ));
     }
-    super::refuse_wallet_channel(&req.channel)?;
     let channel = req.channel.trim().to_uppercase();
-    if !matches!(channel.as_str(), "CASH" | "VA" | "QRIS") {
+    // A bill of the Foundation is split over its institutions; a wallet pays the bill of one.
+    if channel == "WALLET" || req.wallet_minor.is_some_and(|part| part != 0) {
+        return Err(AppError::bad_request(
+            "PAY_FROM_WALLET",
+            "Tagihan induk Yayasan belum bisa dibayar dari dompet. Pilih kanal lain.",
+        ));
+    }
+    if !matches!(channel.as_str(), "CASH" | "TRANSFER" | "VA" | "QRIS") {
         return Err(AppError::bad_request(
             "INVALID_CHANNEL",
-            "Kanal harus CASH, VA, atau QRIS.",
+            "Kanal harus CASH, TRANSFER, VA, atau QRIS.",
         ));
     }
     let key = headers

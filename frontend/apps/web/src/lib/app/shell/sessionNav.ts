@@ -34,5 +34,7 @@ export function managesWorkspace(): boolean {
 export function homeCrumb(): { label: string; href: string } {
 	if (areaFor(session.workContext) === "store")
 		return { label: "Toko", href: "/store" };
+	if (areaFor(session.workContext) === "teacher")
+		return { label: "Beranda", href: "/teacher" };
 	return { label: managesWorkspace() ? "Admin" : "Beranda", href: "/" };
 }

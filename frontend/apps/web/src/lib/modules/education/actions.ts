@@ -7,7 +7,7 @@ import {
 	today,
 } from "../../app/actionFields";
 import type { RowAction } from "../../app/actions";
-import { NEXT_STUDENT_STEPS, stepsFrom } from "../transferSteps";
+import { NEXT_STUDENT_STEPS, nextKrsSteps, stepsFrom } from "../transferSteps";
 
 const nextTransferSteps = stepsFrom(NEXT_STUDENT_STEPS);
 
@@ -330,6 +330,25 @@ export const EDUCATION_ACTIONS: Record<string, RowAction[]> = {
 	bk_cases: [
 		{
 			table: "bk_cases",
+			key: "status",
+			label: "Ubah status kasus",
+			statusAction: true,
+			tone: "neutral",
+			statusColumn: "status",
+			fields: [
+				{
+					...statusFieldOf("status", "Status baru", [
+						"OPEN",
+						"MONITORING",
+						"CLOSED",
+					]),
+					allowed: (row) =>
+						["OPEN", "MONITORING", "CLOSED"].filter((s) => s !== row.status),
+				},
+			],
+		},
+		{
+			table: "bk_cases",
 			key: "access",
 			label: "Beri akses berkas",
 			statusAction: false,
@@ -358,6 +377,66 @@ export const EDUCATION_ACTIONS: Record<string, RowAction[]> = {
 					expires_at: expires_at ? `${expires_at}T23:59:59+07:00` : null,
 				},
 			}),
+		},
+	],
+	edu_promotion_batches: [
+		{
+			table: "edu_promotion_batches",
+			key: "fill",
+			label: "Isi peserta",
+			statusAction: true,
+			tone: "primary",
+			from: ["DRAFT", "SUBMITTED", "APPROVED"],
+			statusColumn: "status",
+			successMessage:
+				"Peserta terisi lengkap dengan rata-rata nilai, kehadiran, dan usulan sistem.",
+			fields: [
+				{
+					name: "study_group_id",
+					label: "Kelas",
+					kind: "entity",
+					ref: "edu_study_groups",
+					required: false,
+					hint: "Kosongkan untuk mengisi semua kelas yang sesuai dengan jenis proses ini.",
+				},
+			],
+		},
+		{
+			table: "edu_promotion_batches",
+			key: "decide",
+			label: "Putuskan sisanya",
+			statusAction: true,
+			tone: "neutral",
+			from: ["DRAFT", "SUBMITTED", "APPROVED"],
+			statusColumn: "status",
+			successMessage: "Keputusan siswa yang tersisa sudah diisi.",
+			fields: [
+				{
+					name: "decision",
+					label: "Untuk siswa yang belum diputuskan",
+					kind: "radio",
+					required: true,
+					options: [
+						{ value: "SUGGESTION", label: "Ikuti usulan sistem" },
+						{ value: "ALL_PASS", label: "Naikkan atau luluskan semua" },
+					],
+					initial: () => "SUGGESTION",
+					hint: "Keputusan yang sudah Anda isi tidak berubah.",
+				},
+			],
+		},
+		{
+			table: "edu_promotion_batches",
+			key: "apply",
+			label: "Terapkan",
+			statusAction: true,
+			tone: "primary",
+			from: ["DRAFT", "SUBMITTED", "APPROVED"],
+			statusColumn: "status",
+			confirm:
+				"Siswa yang naik dipindah ke rombel baru di tahun ajaran berikutnya, dan yang lulus berubah status menjadi Lulus. Pastikan semua siswa sudah diputuskan; langkah ini tidak bisa dibatalkan.",
+			successMessage: "Hasil rapat diterapkan ke data siswa.",
+			fields: [],
 		},
 	],
 	edu_study_groups: [
@@ -510,7 +589,10 @@ export const EDUCATION_ACTIONS: Record<string, RowAction[]> = {
 			tone: "neutral",
 			statusColumn: "status",
 			permission: "ACADEMIC_READ",
-			request: { method: "get", path: "/api/v1/students/transfers/{id}/letter" },
+			request: {
+				method: "get",
+				path: "/api/v1/students/transfers/{id}/letter",
+			},
 			hideWhen: (row) =>
 				row.kind === "IN" ||
 				["REJECTED", "CANCELLED"].includes(String(row.status)),
@@ -688,18 +770,79 @@ export const EDUCATION_ACTIONS: Record<string, RowAction[]> = {
 	pt_krs_entries: [
 		{
 			table: "pt_krs_entries",
+			key: "classes",
+			label: "Pilih kelas",
+			statusAction: false,
+			tone: "neutral",
+			statusColumn: "status",
+			permission: "ACADEMIC_WRITE",
+			request: { method: "put", path: "/api/v1/higher_ed/krs/{id}/classes" },
+			dialog: () => import("./screens/academic/KrsClasses.svelte"),
+			fields: [],
+		},
+		{
+			table: "pt_krs_entries",
 			key: "status",
 			label: "Ubah status KRS",
 			statusAction: true,
+			hideWhen: (row) => nextKrsSteps(row).length === 0,
 			tone: "primary",
 			statusColumn: "status",
 			fields: [
-				statusFieldOf("status", "Status", [
-					"DRAFT",
-					"SUBMITTED",
-					"APPROVED",
-					"REJECTED",
-				]),
+				{
+					...statusFieldOf(
+						"status",
+						"Status",
+						["DRAFT", "SUBMITTED", "APPROVED", "REJECTED"],
+						(row) => nextKrsSteps(row)[0],
+					),
+					allowed: nextKrsSteps,
+				},
+			],
+		},
+	],
+	pt_class_offerings: [
+		{
+			table: "pt_class_offerings",
+			key: "grades",
+			label: "Isi nilai",
+			statusAction: false,
+			tone: "neutral",
+			statusColumn: "status",
+			permission: "TEACHING_WRITE",
+			allowed: (row) => row.taught_by_me === true,
+			request: {
+				method: "post",
+				path: "/api/v1/higher_ed/class-offerings/{id}/grades",
+			},
+			writes: "pt_grades",
+			dialog: () => import("./screens/marks/ClassGrades.svelte"),
+			fields: [],
+		},
+	],
+	pt_grades: [
+		{
+			table: "pt_grades",
+			key: "revise",
+			label: "Revisi nilai",
+			statusAction: false,
+			tone: "neutral",
+			statusColumn: "status",
+			from: ["FINAL"],
+			permission: "TEACHING_WRITE",
+			allowed: (row) => row.taught_by_me === true,
+			request: { method: "post", path: "/api/v1/higher_ed/grades/{id}/revise" },
+			successMessage: "Nilai direvisi. IPS dan IPK sudah dihitung ulang.",
+			fields: [
+				{
+					name: "numeric_score",
+					label: "Nilai angka baru",
+					kind: "decimal",
+					required: true,
+					hint: "0 sampai 100. Nilai huruf mengikuti angkanya.",
+					initial: (row) => row.numeric_score,
+				},
+				reason("Alasan revisi"),
 			],
 		},
 	],

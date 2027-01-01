@@ -6,7 +6,8 @@ import {
 	type ViewConfig,
 } from "../../modules/index";
 import { SCHEMA } from "../../shared/schema/schema";
-import { writeEndpointForTable } from "../adapter";
+import { endpointForTable, writeEndpointForTable } from "../adapter";
+import { routeAllows } from "../capabilities";
 import {
 	acceptedFields,
 	canFill,
@@ -18,6 +19,8 @@ import {
 export interface AddForm {
 	view: ViewConfig;
 	fields: TypedField[];
+	/** Where a new row is sent; `{id}` stands for the parent record. */
+	endpoint: string;
 	/** Sends the row; the view's own endpoint when left out. */
 	send?: (body: Record<string, unknown>) => Promise<unknown>;
 }
@@ -38,6 +41,20 @@ export function childView(child: ChildConfig, moduleCode?: string): ViewConfig {
 	);
 }
 
+/** The write route of a child row: under its parent when the module adds it there. */
+export function childEndpoint(
+	child: ChildConfig,
+	moduleCode: string | undefined,
+	method: "post" | "patch" | "delete",
+): string | null {
+	const nested = endpointForTable(child.table);
+	return method === "post" &&
+		nested?.includes("{id}") &&
+		routeAllows(nested, "post")
+		? nested
+		: writeEndpointForTable(child.table, moduleCode, method);
+}
+
 /** `null` when the server cannot add such a row, or needs more than one plain form. */
 export function childForm(
 	child: ChildConfig,
@@ -47,7 +64,7 @@ export function childForm(
 ): AddForm | null {
 	if (method === "post" ? !child.create : !child.edit) return null;
 	const view = childView(child, moduleCode);
-	const endpoint = writeEndpointForTable(child.table, view.module, method);
+	const endpoint = childEndpoint(child, view.module, method);
 	if (!endpoint) return null;
 	const sections = formSections(
 		view,
@@ -66,5 +83,5 @@ export function childForm(
 		asked,
 		method === "patch",
 	);
-	return fields.some((field) => !field.readonly) ? { view, fields } : null;
+	return fields.some((field) => !field.readonly) ? { view, fields, endpoint } : null;
 }

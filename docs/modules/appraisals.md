@@ -241,7 +241,7 @@ Unik: `UNIQUE (cycle_id, employee_id)`
 | `APPRAISAL_EXISTS` | — | Penilaian untuk siklus ini sudah ada. | POST /appraisals/records |
 | `CYCLE_EXISTS` | — | Siklus ini sudah ada. | POST /appraisals/cycles |
 | `CYCLE_INCOMPLETE` | — | Nama dan periode wajib diisi. | POST /appraisals/cycles |
-| `CYCLE_NOT_FOUND` | — | Buat siklus penilaian terlebih dahulu. | POST /appraisals/records |
+| `CYCLE_NOT_FOUND` | — | Belum ada siklus penilaian yang terbuka. Buat atau buka siklusnya dulu. | POST /appraisals/records |
 | `EMPLOYEE_NOT_FOUND` | — | Pegawai tidak ditemukan. | POST /appraisals/records |
 | `INVALID_SCORE` | — | Skor KPI harus antara 0 dan 100. | POST /appraisals/records |
 

@@ -1,12 +1,18 @@
 <script lang="ts">
 // Generic view for modules without local screen configuration (`.pmod` packages).
 // Menus and pages come from the server manifest (`GET /api/v1/apps/ui`); list-type
-// page data is read-only through `GET /api/v1/rows/<module>/<table>`.
+// page data is read-only through `GET /api/v1/rows/<module>/<table {@attach stackTable}>`.
 // Audit 1797561512 Phase 3 (K-A: the manifest is the main source, the local registry overrides).
 
 import { EdutrenApiError } from "@edutren/api-client";
 import { session } from "#lib";
-import { Button, EmptyState, Icon, PageHeader } from "../../shared/ui/index";
+import {
+	Button,
+	EmptyState,
+	Icon,
+	PageHeader,
+	stackTable,
+} from "../../shared/ui/index";
 import { signalApiError } from "../shell/moduleSignals";
 import { formatCell } from "./serverModuleFormat";
 
@@ -177,7 +183,7 @@ $effect(() => {
 		<EmptyState icon="inbox" title="Belum ada data" description="Tabel ini belum berisi data pada ruang kerja aktif." />
 	{:else}
 		<div class="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-			<table class="min-w-full text-sm">
+			<table {@attach stackTable} class="min-w-full text-sm">
 				<thead class="bg-slate-50 text-left text-xs font-semibold tracking-wide text-slate-500 uppercase">
 					<tr>
 						{#each columns as column (column)}

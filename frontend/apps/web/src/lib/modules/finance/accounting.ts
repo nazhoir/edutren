@@ -87,9 +87,6 @@ export const accounting: ModuleUi = {
 			sort: { field: "code", dir: "asc" },
 			read: "FINANCE_READ",
 			write: "FINANCE_WRITE",
-			archivable: true,
-			deleteBlocked: () =>
-				"Akun yang sudah dipakai jurnal hanya dapat diarsipkan.",
 		},
 		{
 			key: "akun-otomatis",

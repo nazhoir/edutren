@@ -107,7 +107,7 @@
         {
           "id": "pipeline",
           "label": {
-            "id": "Pipeline"
+            "id": "Papan pelamar"
           },
           "route": "/modules/recruitment/pipeline",
           "order": 1,
@@ -116,7 +116,7 @@
         {
           "id": "pelamar",
           "label": {
-            "id": "Pelamar"
+            "id": "Daftar pelamar"
           },
           "route": "/modules/recruitment/applicants",
           "order": 2,

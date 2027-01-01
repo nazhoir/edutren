@@ -163,7 +163,7 @@ $effect(() => {
 					{/each}
 				</ol>
 				<div class="flex justify-end">
-					<Button type="submit" variant="primary" loading={saving} disabled={"scores" in changes && changes.scores.length === 0}>Simpan poin</Button>
+					<Button type="submit" variant="primary" loading={saving} reason={"scores" in changes && changes.scores.length === 0 ? "Belum ada poin yang diubah" : null}>Simpan poin</Button>
 				</div>
 			</form>
 		{/if}

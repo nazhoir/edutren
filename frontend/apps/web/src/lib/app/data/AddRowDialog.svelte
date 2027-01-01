@@ -7,7 +7,14 @@ import { Button, confirmDialog, Dialog } from "../../shared/ui/index";
 import { httpApiAdapter, isPending } from "../adapter";
 import { approverRoles, pendingApprovalNotice } from "./approvalNotice";
 import type { AddForm } from "./childForm";
-import { initialValues, toPayload, visibleFields, withChange } from "./form";
+import {
+	formProblems,
+	initialValues,
+	toPayload,
+	visibleFields,
+	withChange,
+} from "./form";
+import { limitProblems } from "./moneyLimit";
 import TypedInput from "./TypedInput.svelte";
 
 const {
@@ -39,14 +46,12 @@ const FORM_ID = "add-row-form";
 // svelte-ignore state_referenced_locally
 let values = $state(initialValues([{ fields: form.fields }], row));
 // svelte-ignore state_referenced_locally
-const pristine = JSON.stringify(values);
+let pristine = JSON.stringify(values);
 let errors = $state<Record<string, string>>({});
 let failure = $state<string | null>(null);
 let saving = $state(false);
 
 const shown = $derived(visibleFields(form.fields, { ...values, ...fixed }));
-const blank = (value: unknown) =>
-	value === null || value === undefined || String(value).trim() === "";
 
 async function close() {
 	if (saving) return;
@@ -73,16 +78,12 @@ async function showFirstProblem() {
 async function save(event: SubmitEvent) {
 	event.preventDefault();
 	failure = null;
-	errors = Object.fromEntries(
-		shown
-			.filter(
-				(field) =>
-					field.required && !field.readonly && blank(values[field.name]),
-			)
-			.map((field) => [field.name, `${field.label} wajib diisi.`]),
-	);
+	errors = {
+		...(await limitProblems(shown, { ...values, ...fixed })),
+		...formProblems(shown, values, row),
+	};
 	if (Object.keys(errors).length > 0) {
-		failure = "Lengkapi isian yang ditandai.";
+		failure = "Perbaiki isian yang ditandai.";
 		void showFirstProblem();
 		return;
 	}
@@ -122,8 +123,11 @@ async function save(event: SubmitEvent) {
 					value={values[field.name]}
 					values={{ ...values, ...fixed }}
 					error={errors[field.name]}
-					onChange={(value) => {
-						values = withChange(form.fields, values, field.name, value);
+					isNew={!row}
+					onChange={(value, auto) => {
+						const untouched = JSON.stringify(values) === pristine;
+						values = withChange(form.fields, values, field.name, value, !row);
+						if (auto && untouched) pristine = JSON.stringify(values);
 						const { [field.name]: _, ...rest } = errors;
 						errors = rest;
 					}}

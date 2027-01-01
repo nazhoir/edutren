@@ -4,7 +4,13 @@
 import { onMount } from "svelte";
 import { session } from "#lib";
 import { dateTimeId, fileSize } from "../../shared/core/format";
-import { Banner, Button, confirmDialog, Progress } from "../../shared/ui/index";
+import {
+	Banner,
+	Button,
+	confirmDialog,
+	Progress,
+	stackTable,
+} from "../../shared/ui/index";
 import { controlClass, controlMonoClass } from "../../shared/ui/form/control";
 
 interface DatasetSpec {
@@ -460,7 +466,7 @@ onMount(() => void load());
 				</p>
 			{:else}
 				<div class="mt-4 overflow-x-auto">
-					<table class="w-full min-w-[680px] border-collapse text-left text-xs">
+					<table {@attach stackTable} class="w-full min-w-[680px] border-collapse text-left text-xs">
 						<thead>
 							<tr class="border-b border-slate-200 text-slate-500">
 								<th class="py-2 pr-3 font-medium">Waktu</th>

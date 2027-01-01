@@ -11,6 +11,7 @@ use axum::{
 };
 use chrono::{DateTime, Utc};
 use edutren_core::permissions::{Permission, require_permission, require_read_permission};
+use edutren_core::refs::ensure_reference;
 use edutren_core::{middleware::AuthContext, state::AppState};
 use edutren_shared::http_helpers::{allowed, clean_text, invalid};
 use edutren_shared::{ApiResponse, AppError};
@@ -400,6 +401,26 @@ pub async fn create_mapping(
     })?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let id = Uuid::now_v7();
+    let source = match entity {
+        "MAHASISWA" | "EMIS_SISWA" => Some("students"),
+        "DOSEN" | "EMIS_PEGAWAI" => Some("employees"),
+        "PRODI" => Some("study-programs"),
+        "MATA_KULIAH" => Some("m_academic.pt_courses"),
+        "KELAS" => Some("m_academic.pt_class_offerings"),
+        "NILAI" => Some("m_academic.pt_grades"),
+        "EMIS_ROMBEL" => Some("study-groups"),
+        _ => None,
+    };
+    if let Some(source) = source {
+        ensure_reference(
+            &state.pool,
+            source,
+            "local_uuid",
+            &auth,
+            Some(req.local_uuid),
+        )
+        .await?;
+    }
     let inserted = sqlx::query(
         r#"
         INSERT INTO m_pddikti_connector.pddikti_entity_mappings

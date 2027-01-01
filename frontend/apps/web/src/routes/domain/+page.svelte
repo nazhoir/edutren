@@ -26,6 +26,7 @@ import {
 	controlMonoClass,
 } from "../../lib/shared/ui/form/control";
 import PageHeader from "../../lib/shared/ui/PageHeader.svelte";
+import { stackTable } from "../../lib/shared/ui/stackTable";
 
 const CATEGORY_LABELS: Record<string, string> = {
 	finance: "Keuangan",
@@ -302,6 +303,7 @@ onMount(() => {
 						type="button"
 						onclick={() => goToStep(item.number)}
 						disabled={state === "upcoming"}
+						title={state === "upcoming" ? "Selesaikan langkah sebelumnya dulu" : undefined}
 						aria-current={state === "current" ? "step" : undefined}
 						class="flex min-h-16 w-full items-start gap-3 rounded-lg border p-3 text-left {state ===
 						'current'
@@ -493,7 +495,7 @@ onMount(() => {
 						<div class="mt-5">
 							<p class="mb-2 text-sm font-semibold text-slate-900">Rekaman DNS yang perlu dibuat</p>
 							<div class="overflow-x-auto rounded-md border border-slate-200">
-								<table class="w-full text-sm">
+								<table {@attach stackTable} class="w-full text-sm">
 									<thead class="bg-slate-50 text-left text-xs text-slate-600">
 										<tr>
 											<th class="px-3 py-2">Tipe</th>

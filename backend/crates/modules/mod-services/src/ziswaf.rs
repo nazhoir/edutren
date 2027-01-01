@@ -8,7 +8,7 @@ use axum::{
 use chrono::NaiveDate;
 use edutren_core::permissions::{Permission, require_permission, require_read_permission};
 use edutren_core::{middleware::AuthContext, state::AppState};
-use edutren_shared::{ApiResponse, AppError, PaginatedResponse};
+use edutren_shared::{ApiResponse, AppError, PaginatedResponse, money::rupiah};
 use serde::Deserialize;
 use serde_json::Value;
 use uuid::Uuid;
@@ -268,6 +268,7 @@ pub async fn create_ziswaf_distribution(
     .fetch_one(&mut *tx)
     .await?;
     if amount > balance {
+        let balance = rupiah(balance);
         return Err(AppError::conflict(
             "INSUFFICIENT_FUNDS",
             None,

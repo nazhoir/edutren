@@ -9,7 +9,7 @@ use edutren_core::db::create_pg_pool;
 
 pub async fn migrate(app_url: &str) {
     let url = std::env::var("EDUTREN_TEST_MIGRATE_URL").unwrap_or_else(|_| app_url.to_string());
-    let pool = create_pg_pool(&url, 1)
+    let pool = edutren_core::db::create_migration_pool(&url)
         .await
         .expect("koneksi migrasi database uji");
     sqlx::migrate!("../../migrations")

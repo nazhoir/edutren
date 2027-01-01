@@ -350,36 +350,6 @@
         ]
       }
     },
-    "/api/v1/id_cards/sheet-pdf": {
-      "post": {
-        "operationId": "post_id_cards_sheet_pdf",
-        "summary": "sheet pdf",
-        "tags": [
-          "id_cards"
-        ],
-        "x-edutren-module": "id_cards",
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "400": {
-            "description": "Permintaan tidak sah (MODUL_ALASAN)."
-          },
-          "401": {
-            "description": "Token tidak ada/kedaluwarsa."
-          },
-          "403": {
-            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
-          }
-        },
-        "x-edutren-permission": "id_cards.read",
-        "security": [
-          {
-            "bearer_auth": []
-          }
-        ]
-      }
-    },
     "/api/v1/id_cards/templates": {
       "get": {
         "operationId": "get_id_cards_list_templates",

@@ -7,6 +7,7 @@ use axum::{
 };
 use chrono::{DateTime, NaiveDate, Utc};
 use edutren_core::permissions::{Permission, require_permission, require_read_permission};
+use edutren_core::refs::ensure_matches;
 use edutren_core::{middleware::AuthContext, state::AppState};
 use edutren_shared::http_helpers::{allowed, clean_text, in_scope, invalid, parse_date};
 use edutren_shared::{ApiResponse, AppError};
@@ -557,6 +558,15 @@ pub async fn create_submission(
             "Terbitan tidak ditemukan pada ruang kerja ini.",
         ));
     }
+    ensure_matches(
+        &state.pool,
+        "m_journal.jrn_issues",
+        "issue_id",
+        req.issue_id,
+        "journal_id",
+        Some(req.journal_id),
+    )
+    .await?;
     let id = Uuid::now_v7();
     sqlx::query(
         r#"

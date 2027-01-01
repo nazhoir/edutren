@@ -1,5 +1,22 @@
 import type { ModuleUi } from "../types";
+import type { LimitOf } from "../../shared/core/types";
 import { FINANCE } from "./common";
+
+const PROGRAM_BALANCE: LimitOf = {
+	by: ["program_id"],
+	read: async ({ program_id }) => {
+		if (!program_id) return null;
+		// Loaded when it is asked for: this file is read outside the browser too.
+		const { session } = await import("#lib");
+		const programs = await session.client.api<
+			{ program_id: string; balance_minor: number }[]
+		>("/api/v1/ziswaf/report");
+		const program = programs.find((row) => row.program_id === program_id);
+		return program
+			? { label: "Saldo program", minor: Number(program.balance_minor) }
+			: null;
+	},
+};
 
 export const ziswaf: ModuleUi = {
 	code: "ziswaf",
@@ -84,6 +101,7 @@ export const ziswaf: ModuleUi = {
 			],
 			search: ["recipient_name"],
 			...FINANCE,
+			fields: { amount_minor: { limit: PROGRAM_BALANCE } },
 			form: [
 				{
 					title: "Penyaluran",

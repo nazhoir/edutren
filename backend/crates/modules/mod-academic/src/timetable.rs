@@ -21,7 +21,7 @@ use edutren_core::{
     foundation_basic::VISIBLE_SUBJECT_FILTER,
     middleware::AuthContext,
     people,
-    permissions::{Permission, auth_grants, require_permission, require_read_permission},
+    permissions::{Permission, require_permission, require_read_permission, runs_academics},
     state::AppState,
 };
 use edutren_shared::{ApiResponse, AppError};
@@ -442,21 +442,8 @@ struct Board {
     can_manage: bool,
 }
 
-/// Roles that hold `ACADEMIC_WRITE` for grades, attendance, or their own service, not for
-/// the timetable of the whole school. One wrong click here empties every class.
-const NOT_SCHEDULERS: [&str; 5] = ["TEACHER", "GURU", "MUSYRIF", "LIBRARIAN", "HEALTH_OFFICER"];
-
-fn is_scheduler(auth: &AuthContext) -> bool {
-    auth.is_superadmin
-        || (auth_grants(auth, Permission::AcademicWrite)
-            && !auth
-                .role_code
-                .as_deref()
-                .is_some_and(|role| NOT_SCHEDULERS.contains(&role.to_ascii_uppercase().as_str())))
-}
-
 pub(crate) fn require_scheduler(auth: &AuthContext) -> Result<(), AppError> {
-    if is_scheduler(auth) {
+    if runs_academics(auth) {
         return Ok(());
     }
     Err(AppError::forbidden(
@@ -547,7 +534,7 @@ async fn board(
     let mut settings = load_settings(&mut tx, scope, scope_id).await?;
     let mut new_codes = missing_codes(&settings.teacher_codes, &assignments, &entries);
     // Codes stay the same from one print to the next once a scheduler has seen them.
-    if !new_codes.is_empty() && is_scheduler(&auth) {
+    if !new_codes.is_empty() && runs_academics(&auth) {
         lock_scope(&mut tx, scope_id).await?;
         settings = load_settings(&mut tx, scope, scope_id).await?;
         new_codes = missing_codes(&settings.teacher_codes, &assignments, &entries);
@@ -557,7 +544,7 @@ async fn board(
     let slots = load_slots(&mut tx, scope, scope_id).await?;
     tx.commit().await?;
     Ok(Json(ApiResponse::new(Board {
-        can_manage: is_scheduler(&auth),
+        can_manage: runs_academics(&auth),
         period_id,
         periods,
         school_days: settings.school_days,
@@ -829,12 +816,18 @@ async fn lock_scope(tx: &mut Tx<'_>, scope_id: Uuid) -> Result<(), AppError> {
     Ok(())
 }
 
-/// Raised by the trigger `edu_enforce_room_free`; its message names the class in the room.
-pub(crate) const ROOM_CLASH: &str = "ex_edu_schedule_room";
+/// Raised by the triggers `edu_enforce_room_free` and `edu_enforce_free_of_pt_classes`; their
+/// messages name the class in the way.
+const ROOM_CLASH: &str = "ex_edu_schedule_room";
+const LECTURE_CLASH: &str = "ex_pt_class_schedule";
+
+pub(crate) fn names_the_clash(db: &dyn sqlx::error::DatabaseError) -> bool {
+    matches!(db.constraint(), Some(ROOM_CLASH | LECTURE_CLASH))
+}
 
 pub(crate) fn clash_error(err: sqlx::Error) -> AppError {
     match &err {
-        sqlx::Error::Database(db) if db.constraint() == Some(ROOM_CLASH) => {
+        sqlx::Error::Database(db) if names_the_clash(&**db) => {
             AppError::conflict("ACADEMIC_ROOM_BUSY", Some("FR-EDU-05"), db.message())
         }
         sqlx::Error::Database(db) if db.code().as_deref() == Some("23P01") => AppError::conflict(

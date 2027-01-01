@@ -19,44 +19,56 @@ import {
 	Icon,
 	PageHeader,
 	Tabs,
+	stackTable,
+	isBlank,
 } from "../../shared/ui/index";
 import ActionDialog from "./ActionDialog.svelte";
 import { actionsFor, actionsForRow, type RowAction } from "../actions";
 import {
 	httpApiAdapter,
 	isPending,
+	httpJson,
 	managersOnly,
 	nestedEndpointForTable,
 	decidedAbove,
 	opensRecordPage,
 	overseesInstitutions,
 	UnmappedTableError,
-	writeEndpointForTable,
 } from "../adapter";
 import { approverRoles, pendingApprovalNotice } from "./approvalNotice";
 import { routeAllows } from "../capabilities";
+import ActAsButton from "../people/ActAsButton.svelte";
+import ProfilePhoto from "../people/ProfilePhoto.svelte";
 import AddRowDialog from "./AddRowDialog.svelte";
-import { childForm, childView } from "./childForm";
+import { childEndpoint, childForm, childView } from "./childForm";
 import { detailPanel } from "../customScreens";
 import { detailColumns, liveColumns, typedField, visibleFields } from "./form";
 import { liveViewLabel, viewAllowedInContext } from "../shell/liveNav";
 import { everyPage } from "../shell/pages";
 import { panelField } from "../panels/panelSpecs";
-import { relationLabel } from "./relationLabels.svelte";
+import { relationLabel, withNames } from "./relationLabels.svelte";
 import { slotsForTable } from "./slots";
 import TypedCell from "./TypedCell.svelte";
 import { viewHref } from "../viewSlugs";
-import { holds, installed, mayRead, maySave } from "./writeAccess";
+import { installed, mayRead, maySave, readsRows } from "./writeAccess";
 
 interface Props {
 	code: string;
 	viewKey: string;
 	id: string;
-	portal?: boolean;
-	home?: string;
 }
 
-const { code, viewKey, id, portal = false, home = "/" }: Props = $props();
+const { code, viewKey, id }: Props = $props();
+
+/** Records of a person, shown with a profile photo. */
+const PHOTO_TABLES = new Set(["mod_students", "mod_employees"]);
+/** Same roles as `PUT /persons/{id}/photo`. */
+const mayChangePhoto = $derived(
+	session.isSuperadmin ||
+		["MANAGE", "HR_WRITE", "ACADEMIC_WRITE"].some((one) =>
+			session.permissions.includes(one),
+		),
+);
 
 type HistoryEntry = {
 	id: string;
@@ -99,19 +111,12 @@ const actions = $derived(
 		: [],
 );
 const label = $derived(view ? liveViewLabel(view, category) : "Data");
-const listHref = $derived(portal ? home : viewHref(code, viewKey));
-const crumbList = $derived(
-	portal
-		? [
-				{ label: "Beranda", href: home },
-				{ label: label, href: listHref },
-			]
-		: [
-				homeCrumb(),
-				{ label: mod?.label ?? code, href: `/modules/${code}` },
-				{ label: label, href: listHref },
-			],
-);
+const listHref = $derived(viewHref(code, viewKey));
+const crumbList = $derived([
+	homeCrumb(),
+	{ label: mod?.label ?? code, href: `/modules/${code}` },
+	{ label: label, href: listHref },
+]);
 
 let row = $state<Row | null>(null);
 let loading = $state(true);
@@ -141,11 +146,14 @@ const children = $derived<ChildConfig[]>(
 		(child) =>
 			installed(session, child.table) &&
 			mayRead(session, child.table) &&
-			(portal ||
-				Boolean(child.from) ||
-				holds(session, "MANAGE") ||
+			(Boolean(child.from) ||
+				session.isSuperadmin ||
+				session.permissions.length === 0 ||
+				readsRows(session.permissions, child.table) ||
 				!managersOnly(child.table, view?.module)) &&
-			(!child.units || !category || child.units.some((unit) => unit === category)),
+			(!child.units ||
+				!category ||
+				child.units.some((unit) => unit === category)),
 	),
 );
 const slots = $derived(
@@ -188,30 +196,30 @@ const availableActions = $derived(
 const openChild = $derived(children.find((child) => child.table === activeTab));
 /** Where a row of the open tab has a page of its own in this module, if it does. */
 const childPage = $derived(
-	portal
-		? undefined
-		: mod?.views.find(
-				(candidate) =>
-					candidate.table === openChild?.table &&
-					!candidate.hidden &&
-					!candidate.custom &&
-					viewAllowedInContext(candidate, category, scopeType) &&
-					opensRecordPage(candidate),
-			),
+	mod?.views.find(
+		(candidate) =>
+			candidate.table === openChild?.table &&
+			!candidate.hidden &&
+			!candidate.custom &&
+			viewAllowedInContext(candidate, category, scopeType) &&
+			opensRecordPage(candidate),
+	),
 );
 /** Why the rows of the open tab can no longer change, e.g. goods already ordered. */
-const childLocked = $derived(row && openChild?.locked ? openChild.locked(row) : null);
+const childLocked = $derived(
+	row && openChild?.locked ? openChild.locked(row) : null,
+);
 const RIGHTS = { post: "create", patch: "edit", delete: "delete" } as const;
 /** May this role add, change, or remove rows of the open tab? */
 function mayChange(method: keyof typeof RIGHTS): boolean {
-	if (!openChild || portal || inherited || childLocked || session.viewOnly(code))
+	if (!openChild || inherited || childLocked || session.viewOnly(code))
 		return false;
 	const { table } = openChild;
 	const owner = childView(openChild, view?.module).module ?? code;
-	const endpoint = writeEndpointForTable(table, owner, method);
+	const endpoint = childEndpoint(openChild, owner, method);
 	return (
 		endpoint !== null &&
-		maySave(session, table, endpoint) &&
+		maySave(session, table, endpoint, method) &&
 		session.featureAccess(owner, table, RIGHTS[method]) !== false
 	);
 }
@@ -227,7 +235,9 @@ const editForm = $derived(
 );
 const canRemove = $derived(Boolean(openChild?.edit) && mayChange("delete"));
 const childName = $derived(openChild?.singular ?? openChild?.label ?? "");
-const title = $derived(row && view ? titleOf(view.table, row, relationLabel) : label);
+const title = $derived(
+	row && view ? titleOf(view.table, row, relationLabel) : label,
+);
 
 async function loadRow() {
 	if (!view) return;
@@ -275,10 +285,13 @@ function afterChild(child: ChildConfig, message: string) {
 
 async function removeChild(child: ChildConfig, target: Row) {
 	const described = childView(child, view?.module);
+	const name = await withNames(() =>
+		titleOf(child.table, target, relationLabel),
+	);
 	if (
 		!(await confirmDialog({
 			title: `Hapus ${childName.toLowerCase()}?`,
-			message: `"${titleOf(child.table, target, relationLabel)}" akan dihapus.`,
+			message: `"${name}" akan dihapus.`,
 		}))
 	)
 		return;
@@ -299,6 +312,20 @@ async function removeChild(child: ChildConfig, target: Row) {
 		childFailed = e instanceof Error ? e.message : "Gagal menghapus data.";
 	}
 }
+
+/** Adds a row where the record on screen is part of the address. */
+const sendChild =
+	(endpoint: string) => async (body: Record<string, unknown>) => {
+		const { [openChild?.fk ?? ""]: _parent, ...own } = body;
+		const { data } = await httpJson(
+			endpoint.replace("{id}", encodeURIComponent(id)),
+			{
+				method: "POST",
+				body: JSON.stringify(own),
+			},
+		);
+		return data;
+	};
 
 /** Rows a tab shows in one table. */
 const CHILD_ROWS = 500;
@@ -329,7 +356,7 @@ async function loadChild(child: ChildConfig, module = view?.module) {
 			singular: child.label,
 		};
 		let items: Row[];
-		if (nested && !portal) {
+		if (nested) {
 			const url = base.replace("{id}", encodeURIComponent(id));
 			({ items } = await everyPage<Row>(async (cursor) => {
 				const { data, meta } = await session.client.apiList<{
@@ -352,6 +379,8 @@ async function loadChild(child: ChildConfig, module = view?.module) {
 			items = rows.filter((item) => String(item[child.fk]) === id);
 		}
 		if (childSeqs[child.table] !== seq) return;
+		const { orderBy } = child;
+		if (orderBy) items.sort((a, b) => Number(a[orderBy]) - Number(b[orderBy]));
 		childRows = { ...childRows, [child.table]: items };
 	} catch (e) {
 		if (childSeqs[child.table] !== seq) return;
@@ -446,7 +475,9 @@ async function afterAction(message: string) {
 
 async function submitAction(values: Record<string, unknown>) {
 	if (!view || !actionDialog) return;
-	const request = actionDialog.action.toBody?.(values, actionDialog.row) ?? { body: values };
+	const request = actionDialog.action.toBody?.(values, actionDialog.row) ?? {
+		body: values,
+	};
 	if ("errors" in request) {
 		actionFieldErrors = request.errors;
 		actionError = "Lengkapi isian yang ditandai.";
@@ -514,6 +545,9 @@ $effect(() => {
 		<PageHeader title={title} description={`${view.singular}${supervised ? ` milik ${row?.institution_name ?? "lembaga"}, hanya dapat dibaca di sini` : inherited ? " milik yayasan, hanya dapat dibaca di sini" : ""}`} icon={view.icon ?? mod.icon} crumbs={crumbList}>
 			{#snippet actions()}
 				<Button href={listHref} icon="arrow-left">Kembali</Button>
+				{#if PHOTO_TABLES.has(view.table) && typeof record.person_id === "string" && !supervised}
+					<ActAsButton personId={record.person_id} name={String(record.full_name ?? "")} />
+				{/if}
 				{#each availableActions as action (action.key)}
 					<Button
 						variant={action.tone === "danger" ? "danger" : action.tone === "primary" ? "primary" : "secondary"}
@@ -538,6 +572,11 @@ $effect(() => {
 
 		{#if activeTab === ""}
 			<section class="rounded-xl border border-slate-200 bg-white p-5">
+				{#if PHOTO_TABLES.has(view.table) && typeof record.person_id === "string"}
+					<div class="mb-5">
+						<ProfilePhoto personId={record.person_id} name={String(record.full_name ?? "")} editable={mayChangePhoto} />
+					</div>
+				{/if}
 				<dl class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
 					{#each visibleFields(fields, record).filter(({ name }) => name in record && name !== panelField(view.detailPanel)) as field (field.name)}
 						<div class="text-sm">
@@ -569,7 +608,7 @@ $effect(() => {
 				/>
 			{:else}
 				<div class="overflow-x-auto rounded-xl border border-slate-200 bg-white">
-					<table class="min-w-full divide-y divide-slate-200 text-sm">
+					<table {@attach stackTable} class="min-w-full divide-y divide-slate-200 text-sm">
 						<caption class="sr-only">Riwayat perubahan data ini</caption>
 						<thead class="bg-slate-50 text-left text-xs font-semibold tracking-wide text-slate-600 uppercase">
 							<tr>
@@ -620,7 +659,7 @@ $effect(() => {
 					/>
 				{:else}
 					<div class="overflow-x-auto rounded-xl border border-slate-200 bg-white">
-						<table class="min-w-full divide-y divide-slate-200 text-sm">
+						<table {@attach stackTable} class="min-w-full divide-y divide-slate-200 text-sm">
 							<thead class="bg-slate-50 text-left text-xs font-semibold tracking-wide text-slate-600 uppercase">
 								<tr>
 									{#each fieldsOfChild as field (field.name)}
@@ -632,8 +671,8 @@ $effect(() => {
 							<tbody class="divide-y divide-slate-100">
 								{#each rows as childRow, index (childRow.id ?? index)}
 									<tr class="hover:bg-slate-50/70">
-										{#each fieldsOfChild as field (field.name)}
-											<td class="px-4 py-2.5 text-slate-800"><TypedCell field={field} row={childRow} /></td>
+										{#each fieldsOfChild as field, at (field.name)}
+											<td data-empty={at > 0 && isBlank(childRow[field.name])} class="px-4 py-2.5 text-slate-800"><TypedCell field={field} row={childRow} /></td>
 										{/each}
 										{#if childActions.length || childPage || editForm || canRemove}
 											<td class="px-4 py-1.5">
@@ -703,7 +742,7 @@ $effect(() => {
 	{@const form = rowDialog.row ? editForm : addForm}
 	{#if form}
 		<AddRowDialog
-			{form}
+			form={rowDialog.row ? form : { ...form, send: form.endpoint.includes("{id}") ? sendChild(form.endpoint) : undefined }}
 			row={rowDialog.row}
 			label={childName}
 			fixed={{ [child.fk]: id }}

@@ -32,7 +32,7 @@ export const blog: ModuleUi = {
 			fields: {
 				body: { kind: "richtext", rows: 12 },
 				slug: {
-					hint: "Terisi otomatis dari judul; huruf kecil dan tanda hubung.",
+					hint: "Bagian akhir alamat artikel. Terisi sendiri dari judul.",
 				},
 			},
 			read: "CONTENT_PUBLISH",

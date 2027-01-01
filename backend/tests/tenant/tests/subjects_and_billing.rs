@@ -313,6 +313,36 @@ impl World {
         .await
     }
 
+    /// One run issues a limited number of items and other suites leave theirs in this database, so
+    /// it goes on until nothing of these schools is left behind, as the server does every minute.
+    async fn run_due(&self, now: chrono::DateTime<chrono::Utc>) {
+        for _ in 0..40 {
+            edutren_core::billing::run_due(&self.state, now)
+                .await
+                .unwrap();
+            let left: i64 = tenant::scope(bypass(), async {
+                sqlx::query_scalar(
+                    "SELECT COUNT(*) FROM m_invoicing.mod_billing_items b
+                     WHERE b.status = 'ACTIVE' AND b.scope_id IN ($1, $2)
+                       AND b.next_run_on <= ($3 AT TIME ZONE 'Asia/Jakarta')::date
+                       AND NOT EXISTS (SELECT 1 FROM m_invoicing.mod_billing_runs r
+                                       WHERE r.billing_item_id = b.id AND r.last_error IS NOT NULL)",
+                )
+                .bind(self.smp)
+                .bind(self.sma)
+                .bind(now)
+                .fetch_one(&self.pool)
+                .await
+                .expect("tagihan yang menunggu")
+            })
+            .await;
+            if left == 0 {
+                return;
+            }
+        }
+        panic!("tagihan otomatis tidak kunjung terbit");
+    }
+
     async fn set_next_run(&self, item: &str, date: &str) {
         exec(
             &self.pool,
@@ -853,23 +883,15 @@ async fn scheduled_items_issue_themselves() {
 
     // 17:30 UTC on 30 January is already 31 January in Jakarta.
     let at = |text: &str| text.parse::<chrono::DateTime<chrono::Utc>>().unwrap();
-    edutren_core::billing::run_due(&w.state, at("2030-01-30T16:30:00Z"))
-        .await
-        .unwrap();
+    w.run_due(at("2030-01-30T16:30:00Z")).await;
     assert_eq!(w.bills(&id).await, 0);
-    edutren_core::billing::run_due(&w.state, at("2030-01-30T17:30:00Z"))
-        .await
-        .unwrap();
+    w.run_due(at("2030-01-30T17:30:00Z")).await;
     assert_eq!(w.bills(&id).await, 1);
-    edutren_core::billing::run_due(&w.state, at("2030-01-31T03:00:00Z"))
-        .await
-        .unwrap();
+    w.run_due(at("2030-01-31T03:00:00Z")).await;
     assert_eq!(w.bills(&id).await, 1);
 
     // The server was off for two months: both months are billed, each under its own title.
-    edutren_core::billing::run_due(&w.state, at("2030-04-01T03:00:00Z"))
-        .await
-        .unwrap();
+    w.run_due(at("2030-04-01T03:00:00Z")).await;
     let rows = w
         .ok(&smp, "GET", &format!("{ITEMS}/{id}/invoices"), Value::Null)
         .await;
@@ -923,9 +945,7 @@ async fn scheduled_items_issue_themselves() {
     )
     .await;
     w.set_next_run(&paused, "2030-04-29").await;
-    edutren_core::billing::run_due(&w.state, at("2030-04-30T03:00:00Z"))
-        .await
-        .unwrap();
+    w.run_due(at("2030-04-30T03:00:00Z")).await;
     assert_eq!(w.bills(&paused).await, 0);
     let broken = w
         .ok(&smp, "GET", &format!("{ITEMS}/{paused}"), Value::Null)

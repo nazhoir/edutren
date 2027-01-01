@@ -28,10 +28,9 @@ import { viewHref } from "../../../app/viewSlugs";
 interface Props {
 	code: string;
 	viewKey: string;
-	portal?: boolean;
 }
 
-const { code, viewKey, portal = false }: Props = $props();
+const { code, viewKey }: Props = $props();
 
 const SETUP_KEYS = [
 	"tahun-ajaran",
@@ -208,9 +207,7 @@ const periodHref = $derived(
 		description={selfView?.description ??
 			"Ringkasan tahun ajaran aktif, semester aktif, dan kesiapan struktur akademik beserta tautan ke halaman pengelolaannya."}
 		icon={selfView?.icon ?? "settings"}
-		crumbs={portal
-			? []
-			: [
+		crumbs={[
 					homeCrumb(),
 					{ label: mod?.label ?? code, href: `/modules/${code}` },
 					{ label: selfView?.label ?? "Pengaturan akademik" },
@@ -220,12 +217,12 @@ const periodHref = $derived(
 			<Button size="sm" variant="secondary" icon="refresh" onclick={() => void load()}>
 				Muat ulang
 			</Button>
-			{#if !portal && yearHref}
+			{#if yearHref}
 				<Button size="sm" variant="secondary" icon="calendar" href={yearHref}>
 					Kelola tahun ajaran
 				</Button>
 			{/if}
-			{#if !portal && periodHref}
+			{#if periodHref}
 				<Button size="sm" variant="primary" icon="arrow-right" href={periodHref}>
 					Kelola semester
 				</Button>
@@ -278,7 +275,7 @@ const periodHref = $derived(
 							: "Tambahkan dan aktifkan tahun ajaran pada menu Tahun ajaran."}
 					</p>
 				</div>
-				{#if !portal && yearHref}
+				{#if yearHref}
 					<div class="mt-4">
 						<Button size="sm" variant="secondary" icon="arrow-right" href={yearHref}>
 							Buka tahun ajaran
@@ -308,7 +305,7 @@ const periodHref = $derived(
 							: "Tambahkan semester Ganjil/Genap pada menu Semester & periode lalu aktifkan."}
 					</p>
 				</div>
-				{#if !portal && periodHref}
+				{#if periodHref}
 					<div class="mt-4">
 						<Button size="sm" variant="secondary" icon="arrow-right" href={periodHref}>
 							Buka semester &amp; periode
@@ -356,17 +353,15 @@ const periodHref = $derived(
 								<p class="mt-1 text-xs text-slate-500">Data tercatat pada ruang kerja ini.</p>
 							{/if}
 						</div>
-						{#if !portal}
-							<div class="mt-4">
-								<a
-									href={section.href}
-									class="inline-flex min-h-9 items-center gap-1.5 text-xs font-semibold text-teal-800 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
-								>
-									Kelola {section.label.toLowerCase()}
-									<Icon name="arrow-right" size={14} />
-								</a>
-							</div>
-						{/if}
+						<div class="mt-4">
+							<a
+								href={section.href}
+								class="inline-flex min-h-9 items-center gap-1.5 text-xs font-semibold text-teal-800 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
+							>
+								Kelola {section.label.toLowerCase()}
+								<Icon name="arrow-right" size={14} />
+							</a>
+						</div>
 					</div>
 				{/each}
 			</div>

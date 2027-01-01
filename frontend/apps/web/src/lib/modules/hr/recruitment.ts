@@ -11,7 +11,7 @@ export const recruitment: ModuleUi = {
 		{
 			key: "pipeline",
 			table: "mod_applicants",
-			label: "Pipeline",
+			label: "Papan pelamar",
 			singular: "Pelamar",
 			icon: "kanban",
 			custom: "recruitment/pipeline",
@@ -21,7 +21,7 @@ export const recruitment: ModuleUi = {
 		{
 			key: "pelamar",
 			table: "mod_applicants",
-			label: "Pelamar",
+			label: "Daftar pelamar",
 			singular: "Pelamar",
 			icon: "user-plus",
 			columns: ["full_name", "position", "source", "created_at", "stage"],

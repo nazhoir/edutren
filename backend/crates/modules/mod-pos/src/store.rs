@@ -16,6 +16,7 @@ use edutren_core::{
     refs::ensure_reference,
     state::AppState,
 };
+use edutren_shared::numbering::{CodeList, next_code};
 use edutren_shared::{ApiResponse, AppError, KeysetQuery, ListQuery, PaginatedResponse};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Value, json};
@@ -138,9 +139,21 @@ pub struct ProductRow {
     pub track_stock: bool,
 }
 
+const PRODUCT_CODES: CodeList = CodeList {
+    table: "m_pos.pos_products",
+    column: "sku",
+    prefix: "PRD",
+    digits: 4,
+};
+
 #[derive(Debug, Deserialize)]
 pub struct CreateProductRequest {
     pub outlet_id: Uuid,
+    /// Left empty, the next code of the workspace is used.
+    #[serde(
+        default,
+        deserialize_with = "edutren_shared::http_helpers::text_or_empty"
+    )]
     pub sku: String,
     pub name: String,
     pub cost_minor: Option<i64>,
@@ -549,9 +562,15 @@ async fn create_product(
         .stock_qty
         .map(|stock| count(stock, "stock_qty"))
         .transpose()?;
+    let sku = if req.sku.trim().is_empty() {
+        let (scope_type, scope_id) = auth.active_module_scope()?;
+        next_code(&mut tx, &PRODUCT_CODES, scope_type.as_str(), scope_id).await?
+    } else {
+        req.sku
+    };
     let product = ProductRequest {
         outlet_id: req.outlet_id,
-        sku: req.sku,
+        sku,
         name: req.name,
         cost_minor: req.cost_minor,
         price_minor: req.price_minor,

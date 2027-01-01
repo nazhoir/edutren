@@ -309,7 +309,7 @@ Judul: **Konektor Neo Feeder** — layar `/pddikti_connector/<key>` dirender `Dy
 | Key | Layar | Tabel | Tampil di menu |
 |---|---|---|---|
 | `sinkronisasi` | Dasbor sinkron | `pddikti_sync_jobs` | ya |
-| `job` | Job sinkron | `pddikti_sync_jobs` | ya |
+| `job` | Riwayat sinkronisasi | `pddikti_sync_jobs` | ya |
 | `konfigurasi` | Konfigurasi bridge | `pddikti_sync_configs` | ya |
 | `pemetaan` | Pemetaan ID | `pddikti_entity_mappings` | ya |
 

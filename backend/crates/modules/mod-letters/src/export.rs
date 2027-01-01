@@ -310,7 +310,7 @@ async fn export_register_csv(
         let dt = r
             .letter_date
             .map(|d| d.to_string())
-            .unwrap_or_else(|| r.created_at.date_naive().to_string());
+            .unwrap_or_else(|| edutren_core::input::day_of(r.created_at).to_string());
         csv.push_str(&format!(
             "{},{},{},{},{},{},{},{}\n",
             csv_cell(&r.letter_number),
@@ -383,10 +383,11 @@ fn margins_mm(design: &Value) -> (f64, f64, f64, f64) {
 }
 
 fn substitute_vars(input: &str, letter: &LetterRow, org_name: &str, first_signer: &str) -> String {
-    let date_str = letter
-        .letter_date
-        .map(|d| d.format("%d-%m-%Y").to_string())
-        .unwrap_or_else(|| letter.created_at.format("%d-%m-%Y").to_string());
+    let date_str = edutren_core::billing::long_date(
+        letter
+            .letter_date
+            .unwrap_or_else(|| edutren_core::input::day_of(letter.created_at)),
+    );
     let pairs = [
         ("nama_penerima", letter.recipient.as_deref().unwrap_or("")),
         (
@@ -692,10 +693,11 @@ pub async fn build_pdf_for_letter(
     let max_chars =
         ((content_w_pt / (font_size_pt.clamp(7.0, 18.0) * 0.50)).floor() as usize).max(24);
     let body_lines = body_lines_with_breaks(&resolved_body, max_chars);
-    let letter_date = letter
-        .letter_date
-        .map(|d| d.format("%d-%m-%Y").to_string())
-        .unwrap_or_else(|| letter.created_at.format("%d-%m-%Y").to_string());
+    let letter_date = edutren_core::billing::long_date(
+        letter
+            .letter_date
+            .unwrap_or_else(|| edutren_core::input::day_of(letter.created_at)),
+    );
 
     let lh_align = lh_cfg
         .as_ref()
@@ -965,10 +967,11 @@ async fn download_docx(
         .unwrap_or(11.0);
     let resolved_body = substitute_vars(&letter.body, &letter, &org_name, first_signer);
     let body_paragraphs = body_lines_with_breaks(&resolved_body, 1000);
-    let letter_date = letter
-        .letter_date
-        .map(|d| d.format("%d-%m-%Y").to_string())
-        .unwrap_or_else(|| letter.created_at.format("%d-%m-%Y").to_string());
+    let letter_date = edutren_core::billing::long_date(
+        letter
+            .letter_date
+            .unwrap_or_else(|| edutren_core::input::day_of(letter.created_at)),
+    );
     let qr_cfg = extract_qr_config(&letter.qr_config_json);
     let verification_url = qr_cfg.show.then(|| {
         let token = letter
@@ -1242,23 +1245,67 @@ pub async fn transition_status(
         ));
     }
 
+    if from == "PENDING" && letter.sign_document_id.is_some() && target != "CANCELLED" {
+        return Err(AppError::conflict(
+            "LETTER_BEING_SIGNED",
+            None,
+            "Surat ini sedang ditandatangani. Statusnya berubah setelah semua penanda tangan selesai.",
+        ));
+    }
+    if from == "FINAL" && target == "PUBLISHED" && approval_required(&state, &auth, &letter).await?
+    {
+        return Err(AppError::conflict(
+            "LETTER_APPROVAL_REQUIRED",
+            None,
+            "Surat dari templat ini harus disetujui atau ditandatangani sebelum diterbitkan.",
+        ));
+    }
+
     // Enqueue approval request via decoupled ApprovalPort before marking PENDING so a
     // failed queue write never leaves a letter orphaned without an approval task.
-    let approval_request_id = if target == "PENDING"
-        && let Some(port) = edutren_core::ports::approval_port()
-    {
-        let stage = letter
-            .classification_code
-            .as_deref()
-            .filter(|s| !s.trim().is_empty())
-            .unwrap_or("LETTER_APPROVAL");
-        Some(
-            port.create_request(&state, &auth, "letters", id, stage, None)
+    let mut approval_request_id = None;
+    if let Some(port) = edutren_core::ports::approval_port() {
+        let open_request = open_request(&state, &auth, id).await?;
+        if target == "PENDING" {
+            if let Some(request) = open_request {
+                port.withdraw(&state, &auth, request, "Diajukan ulang dengan isi terbaru.")
+                    .await?;
+            }
+            let title = format!("Surat {}: {}", letter.letter_number, letter.title);
+            approval_request_id = Some(
+                port.create_request(
+                    &state,
+                    &auth,
+                    "letters",
+                    id,
+                    "LETTER_APPROVAL",
+                    None,
+                    &title,
+                )
                 .await?,
-        )
-    } else {
-        None
-    };
+            );
+        } else if let (Some(request), "PENDING") = (open_request, from) {
+            if target == "APPROVED" {
+                // The same decision as in the inbox, with the same rules.
+                let outcome = port
+                    .decide(&state, &auth, request, "APPROVED", reason)
+                    .await?;
+                if outcome != "APPROVED" {
+                    // The next approver still has to decide.
+                    let waiting = fetch_letter(&state, id, scope_type.as_str(), scope_id).await?;
+                    return Ok(Json(ApiResponse::new(waiting)));
+                }
+            } else {
+                port.withdraw(
+                    &state,
+                    &auth,
+                    request,
+                    reason.unwrap_or("Pengajuan ditarik dari Studio Surat."),
+                )
+                .await?;
+            }
+        }
+    }
 
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     sqlx::query(
@@ -1305,6 +1352,102 @@ pub async fn transition_status(
 
     let updated = fetch_letter(&state, id, scope_type.as_str(), scope_id).await?;
     Ok(Json(ApiResponse::new(updated)))
+}
+
+/// Whether the letter comes from a template whose letters need an official's approval.
+async fn approval_required(
+    state: &AppState,
+    auth: &AuthContext,
+    letter: &LetterRow,
+) -> Result<bool, AppError> {
+    let Some(template_id) = letter.template_id else {
+        return Ok(false);
+    };
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let required: Option<bool> = sqlx::query_scalar(
+        "SELECT requires_approval FROM m_letters.ltr_templates
+         WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+    )
+    .bind(template_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(required.unwrap_or(false))
+}
+
+/// The approval request this letter was last sent in with, whatever became of it.
+pub(crate) async fn open_request(
+    state: &AppState,
+    auth: &AuthContext,
+    letter_id: Uuid,
+) -> Result<Option<Uuid>, AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let request: Option<Option<Uuid>> = sqlx::query_scalar(
+        "SELECT approval_request_id FROM m_letters.mod_letters
+         WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+    )
+    .bind(letter_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(request.flatten())
+}
+
+/// Brings a decision from the approval inbox to the letter. A refusal, a request for repair and
+/// a request taken back all open the letter for editing again.
+pub async fn apply_approval_decision(
+    state: &AppState,
+    auth: &AuthContext,
+    letter_id: Uuid,
+    decision: &str,
+) -> Result<bool, AppError> {
+    let (from, target) = match decision {
+        "APPROVED" => ("PENDING", "APPROVED"),
+        "REJECTED" | "REVISE" | "CANCELLED" => ("PENDING", "DRAFT"),
+        "RESUBMITTED" => ("DRAFT", "PENDING"),
+        _ => return Ok(false),
+    };
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let changed = sqlx::query(
+        "UPDATE m_letters.mod_letters SET status = $4, updated_at = NOW()
+         WHERE id = $1 AND scope_type = $2 AND scope_id = $3 AND status = $5
+           AND sign_document_id IS NULL",
+    )
+    .bind(letter_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(target)
+    .bind(from)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
+    if changed == 0 {
+        return Ok(false);
+    }
+    AuditRecorder::record(
+        &mut tx,
+        AuditEntry {
+            actor_user_id: Some(auth.user_id),
+            foundation_id: auth.foundation_id,
+            institution_id: auth.institution_id,
+            entity_table: "mod_letters",
+            entity_id: letter_id,
+            action: "APPROVAL_SYNC",
+            before_state: Some(serde_json::json!({ "status": from })),
+            after_state: Some(serde_json::json!({ "status": target, "decision": decision })),
+            ip_address: None,
+        },
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(true)
 }
 
 async fn clone_letter_internal(

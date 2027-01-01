@@ -132,6 +132,23 @@ export function looksLikeHtml(text: string): boolean {
 	return /<(p|div|br|b|strong|i|em|u|ul|ol|li|table|h3|h4|span)\b/i.test(text);
 }
 
+/** What a formatted text says, a line per block, for lists and details that show no layout. */
+export function textOfHtml(html: string): string {
+	return html
+		.replace(/<!--[\s\S]*?-->/g, "")
+		.replaceAll("[PAGE_BREAK]", "\n")
+		.replace(/<br\s*\/?>|<\/(?:p|div|li|tr|h[1-6])>/gi, "\n")
+		.replace(/<[^>]*>/g, "")
+		.replace(/&nbsp;/g, " ")
+		.replace(/&lt;/g, "<")
+		.replace(/&gt;/g, ">")
+		.replace(/&quot;/g, '"')
+		.replace(/&#39;/g, "'")
+		.replace(/&amp;/g, "&")
+		.replace(/\n{2,}/g, "\n")
+		.trim();
+}
+
 export function plainTextToHtml(text: string): string {
 	return text
 		.split(/\n{2,}/)
@@ -156,17 +173,23 @@ export const MERGE_FIELDS = [
 ] as const;
 
 /**
- * Fills `{{field}}` and `{field}` placeholders. Values are escaped; unknown fields stay
+ * Fills `{{field}}` and `{field}` placeholders in HTML. Values are escaped; unknown fields stay
  * visible so the writer notices them in the preview.
  */
-export function fillMergeFields(html: string, values: Record<string, string>): string {
-	return html
-		.replace(/\{\{\s*([a-z_]+)\s*\}\}/g, (whole, key: string) => {
-			const value = values[key];
-			return value === undefined || value === "" ? whole : escapeText(value);
-		})
-		.replace(/\{([a-z_]+)\}/g, (whole, key: string) => {
-			const value = values[key];
-			return value === undefined || value === "" ? whole : escapeText(value);
-		});
+export const fillMergeFields = (html: string, values: Record<string, string>): string =>
+	fillPlaceholders(html, values, escapeText);
+
+/** The same for plain text, which Svelte escapes itself. */
+export const fillMergeText = (text: string, values: Record<string, string>): string =>
+	fillPlaceholders(text, values, (value) => value);
+
+function fillPlaceholders(
+	source: string,
+	values: Record<string, string>,
+	write: (value: string) => string,
+): string {
+	const fill = (whole: string, key: string) => (values[key] ? write(values[key]) : whole);
+	return source
+		.replace(/\{\{\s*([a-z_]+)\s*\}\}/g, fill)
+		.replace(/\{([a-z_]+)\}/g, fill);
 }

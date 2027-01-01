@@ -92,3 +92,22 @@ pub async fn in_scope(
         .await?;
     Ok(found.is_some())
 }
+
+/// For a text with `#[serde(default)]` that may be left empty: a form sends an empty field as
+/// `null`, which means the same as not sending it.
+pub fn text_or_empty<'de, D>(deserializer: D) -> Result<String, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Ok(<Option<String> as serde::Deserialize>::deserialize(deserializer)?.unwrap_or_default())
+}
+
+/// For `Option<Option<T>>` in a PATCH body with `#[serde(default)]`: a field that is not sent stays
+/// `None` (leave it), and `null` becomes `Some(None)` (clear it).
+pub fn some_or_null<'de, D, T>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: serde::Deserialize<'de>,
+{
+    Ok(Some(serde::Deserialize::deserialize(deserializer)?))
+}

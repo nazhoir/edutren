@@ -7,6 +7,7 @@ use axum::{
     routing::{get, patch, post},
 };
 use base64::Engine;
+use edutren_core::refs::ensure_reference;
 use edutren_core::{
     db::begin_tenant_tx,
     middleware::AuthContext,
@@ -224,8 +225,11 @@ pub struct TemplateUpdateRequest {
     pub is_default: Option<bool>,
     #[serde(default)]
     pub access_role: Option<String>,
-    #[serde(default)]
-    pub letterhead_id: Option<Uuid>,
+    #[serde(
+        default,
+        deserialize_with = "edutren_shared::http_helpers::some_or_null"
+    )]
+    pub letterhead_id: Option<Option<Uuid>>,
     #[serde(default)]
     pub number_kind: Option<String>,
     #[serde(default)]
@@ -633,6 +637,22 @@ async fn create_signer_profile(
     let id = Uuid::now_v7();
     let is_default = req.is_default.unwrap_or(false);
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    ensure_reference(
+        &mut *tx,
+        "m_letters.ltr_assets",
+        "signature_asset_id",
+        &auth,
+        req.signature_asset_id,
+    )
+    .await?;
+    ensure_reference(
+        &mut *tx,
+        "m_letters.ltr_assets",
+        "stamp_asset_id",
+        &auth,
+        req.stamp_asset_id,
+    )
+    .await?;
     if is_default {
         sqlx::query(
             "UPDATE m_letters.ltr_signer_profiles SET is_default = FALSE
@@ -721,6 +741,22 @@ async fn update_signer_profile(
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    ensure_reference(
+        &mut *tx,
+        "m_letters.ltr_assets",
+        "signature_asset_id",
+        &auth,
+        req.signature_asset_id,
+    )
+    .await?;
+    ensure_reference(
+        &mut *tx,
+        "m_letters.ltr_assets",
+        "stamp_asset_id",
+        &auth,
+        req.stamp_asset_id,
+    )
+    .await?;
     if req.is_default == Some(true) {
         sqlx::query(
             "UPDATE m_letters.ltr_signer_profiles SET is_default = FALSE
@@ -1084,6 +1120,14 @@ async fn update_template(
     };
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    ensure_reference(
+        &mut *tx,
+        "m_letters.ltr_letterheads",
+        "letterhead_id",
+        &auth,
+        req.letterhead_id.flatten(),
+    )
+    .await?;
     if req.is_default == Some(true) {
         sqlx::query(
             "UPDATE m_letters.ltr_templates SET is_default = FALSE
@@ -1109,7 +1153,7 @@ async fn update_template(
             is_favorite = COALESCE($10, t.is_favorite),
             is_default = COALESCE($11, t.is_default),
             access_role = COALESCE($12, t.access_role),
-            letterhead_id = COALESCE($13, t.letterhead_id),
+            letterhead_id = CASE WHEN $23 THEN $13 ELSE t.letterhead_id END,
             number_kind = COALESCE($14, t.number_kind),
             design_json = COALESCE($15, t.design_json),
             signers_json = COALESCE($16, t.signers_json),
@@ -1131,7 +1175,7 @@ async fn update_template(
     .bind(req.is_favorite)
     .bind(req.is_default)
     .bind(req.access_role.as_deref())
-    .bind(req.letterhead_id)
+    .bind(req.letterhead_id.flatten())
     .bind(
         req.number_kind
             .as_deref()
@@ -1145,6 +1189,7 @@ async fn update_template(
     .bind(id)
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .bind(req.letterhead_id.is_some())
     .fetch_optional(&mut *tx)
     .await?;
     let row = row.ok_or_else(|| {

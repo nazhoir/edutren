@@ -200,7 +200,7 @@ pub async fn create_points(
                 value,
             )
         })?,
-        None => Utc::now().date_naive(),
+        None => edutren_core::input::today(),
     };
     let (scope_type, scope_id) = auth.active_module_scope()?;
     require_student(&state, req.student_id, scope_type, scope_id).await?;

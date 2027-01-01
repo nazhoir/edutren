@@ -4,8 +4,11 @@
 import type {
 	ColumnDef,
 	ColumnKind,
+	DeriveFrom,
+	FieldOverride,
 	FilePurpose,
 	InputKind,
+	LimitOf,
 	PartDef,
 	RefBy,
 	Row,
@@ -17,6 +20,7 @@ import {
 	SECRET_COLUMNS,
 	SYSTEM_COLUMNS,
 } from "../../shared/core/index";
+import { num } from "../../shared/core/format";
 import type { RepeaterConfig, ViewConfig } from "../../modules/index";
 import {
 	BODY_FIELDS,
@@ -24,7 +28,11 @@ import {
 	GENERIC_STATUS_LOCKS,
 	GENERIC_WRITABLE_COLUMNS,
 } from "../capabilities";
+import { COLUMN_HINTS } from "./columnHints";
+import { FIELD_GUIDES } from "./fieldGuides";
+import { filledMeetings, meetingsProblem } from "../../shared/core/meetings";
 import { cleanParts, fromPairs } from "./structured";
+import { derivedFrom } from "./derive";
 
 /** Columns that are only meaningful for certain institution types. */
 const CATEGORY_ONLY: Record<string, string[]> = {
@@ -46,18 +54,25 @@ const CATEGORY_ONLY: Record<string, string[]> = {
 export const GENDER_VALUES = ["L", "P"] as const;
 
 /** Choice options (value + Indonesian label) for enum/radio/select fields. */
-export function enumOptions(column: ColumnDef): TypedField["options"] {
+export function enumOptions(
+	column: ColumnDef,
+	table: string,
+): TypedField["options"] {
 	const values = column.enum?.length
 		? column.enum
 		: column.name === "gender"
 			? [...GENDER_VALUES]
 			: [];
-	return values.map((value) => ({ value, label: enumLabel(value) }));
+	return values.map((value) => ({
+		value,
+		label: enumLabel(value, `${table}.${column.name}`),
+	}));
 }
 
 /** Columns filled by the system/actions, not typed by the user in the add/edit form. */
 export const AUTO_COLUMNS = new Set([
 	"billing_item_id",
+	"cbt_session_id",
 	"billing_period",
 	"catalog_key",
 	"grade_hours",
@@ -212,6 +227,8 @@ export const IMPLICIT_REFS: Record<string, string> = {
 	cycle_id: "qa_ami_cycles",
 	finding_id: "qa_ami_findings",
 	invoice_id: "mod_invoices",
+	invoice_ref: "mod_invoices",
+	billing_item_id: "mod_billing_items",
 	savings_id: "mod_savings",
 	run_id: "mod_payroll_runs",
 	claim_id: "mod_expense_claims",
@@ -306,14 +323,26 @@ export function refIn(
 		: field.ref;
 }
 
-/** Form values after one changed; an id picked from a table that no longer applies is cleared. */
+/**
+ * Form values after one changed. An id picked from a table that no longer applies is cleared, and
+ * what the new value says about other fields is filled in there, unless the user filled them.
+ */
 export function withChange(
 	fields: TypedField[],
 	values: Record<string, unknown>,
 	name: string,
 	value: unknown,
+	isNew = false,
 ): Record<string, unknown> {
 	const next = { ...values, [name]: value };
+	const before = derivedFrom(fields, name, values[name], isNew);
+	const after = derivedFrom(fields, name, value, isNew);
+	for (const field of fields) {
+		if (!(field.name in after) || field.readonly) continue;
+		const current = values[field.name];
+		if (blank(current) || current === before[field.name])
+			next[field.name] = after[field.name];
+	}
 	for (const field of fields)
 		if (field.refBy?.field === name && values[name] !== value)
 			next[field.name] = null;
@@ -348,9 +377,12 @@ export interface TypedField {
 	rows?: number;
 	span: 1 | 2;
 	showWhen?: { field: string; in: string[] };
+	suggest?: FieldOverride["suggest"];
 	countField?: string;
 	parts?: PartDef[];
+	limit?: LimitOf;
 	initial?: unknown;
+	from?: DeriveFrom;
 }
 
 /**
@@ -437,6 +469,8 @@ export function acceptedFields(
 		if (
 			!editing ||
 			field.formOnly ||
+			// What the system fills in by itself is read on the record, not in its form.
+			!field.required ||
 			field.name === "status" ||
 			field.name === "stage"
 		)
@@ -469,9 +503,19 @@ function columnLength(column: ColumnDef): number | undefined {
 	return limit ? Number(limit) : undefined;
 }
 
+/** What the view says about a column, on top of the guide every screen shares. */
+export function overrideOf(
+	view: ViewConfig,
+	column: string,
+): FieldOverride | undefined {
+	const guide = FIELD_GUIDES[view.table]?.[column];
+	const own = view.fields?.[column];
+	return guide && own ? { ...guide, ...own } : (own ?? guide);
+}
+
 export function typedField(view: ViewConfig, column: ColumnDef): TypedField {
-	const override = view.fields?.[column.name] ?? {};
-	const options = override.options ?? enumOptions(column);
+	const override = overrideOf(view, column.name) ?? {};
+	const options = override.options ?? enumOptions(column, view.table);
 	const kind = override.kind ?? choiceKind(kindOf(column), options.length);
 	return {
 		name: column.name,
@@ -490,9 +534,10 @@ export function typedField(view: ViewConfig, column: ColumnDef): TypedField {
 		notOwn: override.notOwn,
 		formOnly: override.formOnly,
 		placeholder: override.placeholder,
-		hint: override.hint,
+		hint: override.hint ?? COLUMN_HINTS[column.name],
 		min:
-			override.min ?? (kind === "money" || kind === "number" ? 0 : undefined),
+			override.min ??
+			(["money", "number", "decimal"].includes(kind) ? 0 : undefined),
 		max: override.max,
 		maxLength: override.maxLength ?? columnLength(column),
 		pattern: override.pattern,
@@ -501,15 +546,19 @@ export function typedField(view: ViewConfig, column: ColumnDef): TypedField {
 		purpose: override.purpose,
 		rows: override.rows,
 		showWhen: override.showWhen,
+		suggest: override.suggest,
 		countField: override.countField,
 		parts: override.parts,
+		limit: override.limit,
 		initial: override.initial,
+		from: override.from,
 		span:
 			override.span ??
 			(kind === "textarea" ||
 			kind === "richtext" ||
 			kind === "parts" ||
 			kind === "pairs" ||
+			kind === "meetings" ||
 			kind === "answers" ||
 			kind === "choices" ||
 			kind === "weeks" ||
@@ -527,7 +576,7 @@ export function writableColumns(
 	category?: string | null,
 ): ColumnDef[] {
 	return columns.filter((column) => {
-		const override = view.fields?.[column.name];
+		const override = overrideOf(view, column.name);
 		if (override?.hidden === true) return false;
 		if (SYSTEM_COLUMNS.has(column.name)) return false;
 		if (!relevantColumn(column.name, category)) return false;
@@ -617,9 +666,12 @@ export function detailColumns(
 ): ColumnDef[] {
 	// The server copies `person_id` from the student or employee the row already names.
 	const named = columns.some(({ name }) => /(student|employee)_id$/.test(name));
+	// The server fills `due_date` for bills whose `due_on` is empty; two dates would only confuse.
+	const dated = columns.some(({ name }) => name === "due_on");
 	return columns.filter(
 		(column) =>
 			column.name !== "id" &&
+			!(dated && column.name === "due_date") &&
 			column.name !== "scope_id" &&
 			column.name !== "scope_type" &&
 			!INTERNAL_COLUMNS.has(column.name) &&
@@ -636,6 +688,7 @@ export function coerceValue(field: TypedField, raw: unknown): unknown {
 	// empty, not become the text "null" when sent back through PATCH.
 	if (field.kind === "parts") return cleanParts(raw);
 	if (field.kind === "pairs") return fromPairs(raw);
+	if (field.kind === "meetings") return filledMeetings(raw);
 	if (field.kind === "choices") return Array.isArray(raw) ? raw : [];
 	if (raw === "" || raw === undefined || raw === null) {
 		return field.kind === "grading_scale" ? {} : null;
@@ -728,6 +781,9 @@ function computedDefault(kind: ColumnKind, expression: string): string | null {
 	if (!/^\(*\s*(current_|now\s*\(|[a-z_]+\()/i.test(expression)) return null;
 	if (!/^\(*\s*(current_|now)/i.test(expression)) return "";
 	const now = Date.now();
+	// A month as it is typed: `2026-12`.
+	if (/current_month/i.test(expression))
+		return new Date(now + 7 * 3_600_000).toISOString().slice(0, 7);
 	if (kind === "date") {
 		const offset = /current_date\s*\+\s*(\d+)/i.exec(expression);
 		const days = offset ? Number(offset[1]) : 0;
@@ -740,6 +796,85 @@ function computedDefault(kind: ColumnKind, expression: string): string | null {
 	return kind === "datetime"
 		? new Date(now - (now % 60_000)).toISOString()
 		: "";
+}
+
+const blank = (value: unknown) =>
+	value === null || value === undefined || String(value).trim() === "";
+
+/** Why a filled value cannot be saved: its format, or a number outside the limits. */
+export function valueProblem(field: TypedField, value: unknown): string | null {
+	if (field.readonly || blank(value)) return null;
+	if (["number", "decimal", "money"].includes(field.kind)) {
+		const number = Number(value);
+		if (!Number.isFinite(number)) return `${field.label} harus berupa angka.`;
+		if (field.kind === "number" && !Number.isInteger(number))
+			return `${field.label} harus bilangan bulat.`;
+		if (field.min !== undefined && number < field.min)
+			return `${field.label} paling kecil ${num(field.min)}.`;
+		if (field.max !== undefined && number > field.max)
+			return `${field.label} paling besar ${num(field.max)}.`;
+		return null;
+	}
+	if (field.kind === "meetings") return meetingsProblem(value);
+	if (typeof value !== "string") return null;
+	const text = value.trim();
+	if (field.pattern && !new RegExp(field.pattern).test(text))
+		return field.patternMessage ?? `Format ${field.label} tidak sesuai.`;
+	if (field.kind === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text))
+		return "Tulis alamat e-mail lengkap, misalnya nama@contoh.id.";
+	return null;
+}
+
+/**
+ * What stops the form from being saved, by field. A value that was already stored is left
+ * alone: older data must not block a change to something else.
+ */
+export function formProblems(
+	fields: TypedField[],
+	values: Record<string, unknown>,
+	stored?: Record<string, unknown> | null,
+): Record<string, string> {
+	const problems: Record<string, string> = {};
+	for (const field of fields) {
+		if (field.readonly) continue;
+		const value = values[field.name];
+		if (blank(value)) {
+			if (field.required) problems[field.name] = `${field.label} wajib diisi.`;
+			continue;
+		}
+		if (stored && stored[field.name] === value) continue;
+		const problem = valueProblem(field, value);
+		if (problem) problems[field.name] = problem;
+	}
+	for (const [start, end] of SPANS) {
+		const from = fields.find((field) => field.name === start);
+		const to = fields.find((field) => field.name === end);
+		if (!from || !to || problems[end]) continue;
+		if (stored?.[start] === values[start] && stored?.[end] === values[end])
+			continue;
+		if (endsBefore(values[start], values[end]))
+			problems[end] = `${to.label} mendahului ${from.label.toLowerCase()}.`;
+	}
+	return problems;
+}
+
+/** Fields that open and close a span; the same pairs the server keeps in order. */
+const SPANS = [
+	["starts_on", "ends_on"],
+	["starts_at", "ends_at"],
+	["start_date", "end_date"],
+	["opens_on", "closes_on"],
+	["check_in", "check_out"],
+	["year_in", "year_out"],
+	["ayah_from", "ayah_to"],
+	["starts_minute", "ends_minute"],
+] as const;
+
+function endsBefore(start: unknown, end: unknown): boolean {
+	if (blank(start) || blank(end)) return false;
+	const [from, to] = [Number(start), Number(end)];
+	if (Number.isFinite(from) && Number.isFinite(to)) return to < from;
+	return Date.parse(String(end)) < Date.parse(String(start));
 }
 
 /** Initial form values: the existing row, or `initial` from the configuration. */
@@ -771,6 +906,14 @@ export function initialValues(
 				} else {
 					out[field.name] = cleaned;
 				}
+			} else if (
+				!row &&
+				field.required &&
+				(field.kind === "select" || field.kind === "radio") &&
+				field.options.length === 1
+			) {
+				// Nothing to choose between.
+				out[field.name] = field.options[0]?.value;
 			} else out[field.name] = field.kind === "switch" ? false : "";
 		}
 	}

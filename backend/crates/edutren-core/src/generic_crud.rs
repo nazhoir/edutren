@@ -3,7 +3,8 @@
 //! Previously only two entities had an update endpoint; the UI then showed
 //! Edit/Delete buttons for 138 other views that ended in 404. This module provides one
 //! safe path:
-//! - `Manage` guard (staff/admin only; guardian/student contexts are rejected first),
+//! - `Manage` guard, or the permission that `row_grants` lists for the table (guardian/student
+//!   contexts are rejected first),
 //! - `PATCH` only changes columns on the allowlist generated from the migrations
 //!   (`writable_columns.rs`), so workflow status, balances, and secrets cannot be overwritten,
 //! - the row must be in the token's scope (`scope_type`, `scope_id` from the JWT, not the body),
@@ -20,7 +21,7 @@ use axum::{
     extract::{Path, Query, State},
     http::{Method, StatusCode},
     response::{IntoResponse, Response},
-    routing::get,
+    routing::{get, post},
 };
 use edutren_shared::{
     ApiResponse, AppError, AuditEntry, AuditRecorder, FieldError, KeysetPageMeta, PaginatedResponse,
@@ -36,9 +37,9 @@ use crate::{
         is_foundation_basic_table,
     },
     middleware::{AuthContext, RouteAudience, authorize_module},
-    permissions::{Permission, require_permission},
     rbac::{FeatureAction, check_feature_override},
     registry::ScopeType,
+    row_grants::require_row_permission,
     row_references::{self, Writer},
     state::AppState,
     writable_columns::writable_columns,
@@ -133,6 +134,7 @@ const UPDATABLE_TABLES: &[(&str, &str)] = &[
     ("elearning", "lms_quizzes"),
     ("elearning", "lms_class_announcements"),
     ("academic", "edu_promotion_batches"),
+    ("academic", "edu_promotion_items"),
     ("academic", "rpt_cards"),
     ("academic", "pt_bap_logs"),
     ("academic", "pt_krs_entries"),
@@ -161,6 +163,7 @@ const UPDATABLE_TABLES: &[(&str, &str)] = &[
     ("guest_house", "gst_rooms"),
     ("guest_house", "gst_bookings"),
     ("kiosk", "ksk_devices"),
+    ("evote", "saf_evote_candidates"),
     ("transport", "trn_vehicles"),
     ("transport", "trn_routes"),
     ("transport", "trn_passengers"),
@@ -175,8 +178,16 @@ const UPDATABLE_TABLES: &[(&str, &str)] = &[
 const NOT_CREATABLE: &[(&str, &str)] = &[
     // `POST /assets/{id}/loans` refuses an asset that was written off.
     ("assets", "mod_asset_loans"),
+    // `POST /assets/{id}/tickets` also marks the asset as damaged.
+    ("assets", "mod_asset_tickets"),
     // `PUT /academic/teaching-assignments/{id}/members` sets the whole group at once.
     ("academic", "edu_teaching_group_members"),
+    // `POST /academic/promotions/{id}/fill` adds the students with their results.
+    ("academic", "edu_promotion_items"),
+    // `POST /elearning/courses/{id}/quizzes` opens the exam session the quiz runs in.
+    ("elearning", "lms_quizzes"),
+    // `POST /evote/elections/{id}/candidates` numbers them and stops once voting has begun.
+    ("evote", "saf_evote_candidates"),
 ];
 
 /// Columns that become final: (table, columns, SQL condition on `t`, message once it is false).
@@ -185,10 +196,41 @@ const NOT_CREATABLE: &[(&str, &str)] = &[
 /// fields up front; the other conditions only show their message after saving.
 const EDITABLE_WHILE: &[(&str, &[&str], &str, &str)] = &[
     (
+        "edu_promotion_batches",
+        &["academic_year_to", "kind", "period_from_id"],
+        "t.status NOT IN ('APPLIED')",
+        "Proses yang sudah diterapkan tidak bisa diubah lagi.",
+    ),
+    (
+        "edu_promotion_items",
+        &["decision", "to_group_name"],
+        "EXISTS (SELECT 1 FROM m_academic.edu_promotion_batches b \
+         WHERE b.id = t.batch_id AND b.status <> 'APPLIED')",
+        "Keputusan tidak bisa diubah karena prosesnya sudah diterapkan.",
+    ),
+    (
         "edu_leave_permits",
         &["starts_at", "ends_at"],
         "t.status IN ('REQUESTED')",
         "Waktu izin hanya bisa diubah selama izin belum diputuskan.",
+    ),
+    (
+        "saf_evote_candidates",
+        &["description", "election_id", "name", "position"],
+        "EXISTS (SELECT 1 FROM m_evote.saf_evote_elections e \
+         WHERE e.id = t.election_id AND e.status = 'DRAFT')",
+        "Calon tidak bisa diubah setelah pemilihan dibuka.",
+    ),
+    (
+        "lms_quizzes",
+        &[
+            "bank_id",
+            "cbt_session_id",
+            "duration_minutes",
+            "question_count",
+        ],
+        "FALSE",
+        "Soal dan waktu kuis diatur saat kuis dibuat. Ubah waktunya di Ujian CBT.",
     ),
     (
         "lms_assignments",
@@ -216,6 +258,24 @@ const EDITABLE_WHILE: &[(&str, &[&str], &str, &str)] = &[
         "Skor tidak bisa diubah karena penilaian sudah final.",
     ),
     (
+        "pt_class_offerings",
+        &["course_id", "period_id"],
+        "NOT EXISTS (SELECT 1 FROM m_academic.pt_krs_items i WHERE i.offering_id = t.id)",
+        "Mata kuliah dan semester kelas ini tidak bisa diubah karena sudah ada pesertanya.",
+    ),
+    (
+        "pt_krs_entries",
+        &["student_id", "study_program_id", "period_id", "semester"],
+        "t.status IN ('DRAFT', 'REJECTED')",
+        "KRS yang sudah diajukan tidak bisa diubah. Kembalikan ke draf dulu.",
+    ),
+    (
+        "pt_krs_entries",
+        &["student_id", "study_program_id", "period_id"],
+        "NOT EXISTS (SELECT 1 FROM m_academic.pt_krs_items i WHERE i.krs_id = t.id)",
+        "Mahasiswa, program studi, dan semester tidak bisa diubah selama KRS memuat kelas. Lepas dulu kelasnya.",
+    ),
+    (
         "pt_mbkm_rpl_conversions",
         &["sks"],
         "t.status IN ('PROPOSED')",
@@ -223,18 +283,105 @@ const EDITABLE_WHILE: &[(&str, &[&str], &str, &str)] = &[
     ),
 ];
 
-/// Condition and message guarding the final columns of `table` that `payload` touches.
-fn final_columns_guard(table: &str, payload: &Value) -> Option<(&'static str, &'static str)> {
-    let object = payload.as_object()?;
+/// Rows that may only be deleted while a condition on `t` holds: (table, SQL condition, message).
+/// Deleting any later would leave its consequences behind: a posted claim, a student who moved on.
+///
+/// `gen_ui_capabilities.py` reads the `t.status IN (...)` conditions for the delete button.
+const DELETABLE_WHILE: &[(&str, &str, &str)] = &[
+    (
+        "saf_evote_candidates",
+        "EXISTS (SELECT 1 FROM m_evote.saf_evote_elections e \
+         WHERE e.id = t.election_id AND e.status = 'DRAFT')",
+        "Calon tidak bisa dihapus setelah pemilihan dibuka.",
+    ),
+    (
+        "lms_quizzes",
+        "t.cbt_session_id IS NULL",
+        "Hapus kuis lewat tombol Hapus kuis agar ujiannya ikut dihapus.",
+    ),
+    (
+        "edu_promotion_batches",
+        "t.status IN ('DRAFT', 'SUBMITTED', 'APPROVED', 'REJECTED')",
+        "Proses yang sudah diterapkan tidak dapat dihapus.",
+    ),
+    (
+        "edu_promotion_items",
+        "EXISTS (SELECT 1 FROM m_academic.edu_promotion_batches b \
+         WHERE b.id = t.batch_id AND b.status <> 'APPLIED')",
+        "Peserta tidak bisa dihapus karena prosesnya sudah diterapkan.",
+    ),
+    (
+        "gst_bookings",
+        "t.status IN ('BOOKED', 'CHECKED_OUT', 'CANCELLED')",
+        "Tamu masih menginap. Catat keluar dulu.",
+    ),
+    (
+        "mod_appraisals",
+        "t.status IN ('DRAFT', 'SUBMITTED')",
+        "Penilaian yang sudah final tidak dapat dihapus.",
+    ),
+    (
+        "mod_asset_loans",
+        "t.status IN ('RETURNED')",
+        "Aset masih dipinjam. Catat pengembaliannya dulu.",
+    ),
+    (
+        "mod_asset_tickets",
+        "t.status IN ('CLOSED')",
+        "Selesaikan tiketnya dulu agar status aset ikut kembali.",
+    ),
+    (
+        "mod_expense_claims",
+        "t.status IN ('REJECTED', 'CANCELLED')",
+        "Hanya klaim yang ditolak atau dibatalkan yang dapat dihapus.",
+    ),
+    (
+        "mod_leave_requests",
+        "t.status IN ('REJECTED', 'CANCELLED')",
+        "Hanya cuti yang ditolak atau dibatalkan yang dapat dihapus.",
+    ),
+    (
+        "mod_letters",
+        "t.status IN ('DRAFT')",
+        "Hanya draf yang dapat dihapus. Surat lain dibatalkan atau dicabut.",
+    ),
+    (
+        "pt_krs_entries",
+        "t.status IN ('DRAFT', 'REJECTED')",
+        "KRS yang sudah diajukan tidak dapat dihapus. Kembalikan ke draf dulu.",
+    ),
+    (
+        "pt_mbkm_rpl_conversions",
+        "t.status IN ('PROPOSED', 'REJECTED')",
+        "Konversi yang sudah disetujui tidak dapat dihapus karena ikut dihitung di IPK.",
+    ),
+    (
+        "rpt_cards",
+        "t.status IN ('DRAFT')",
+        "Rapor yang sudah terbit tidak dapat dihapus.",
+    ),
+];
+
+/// Condition, message, and sent values of every guard on `table` that `payload` touches.
+fn final_columns_guards(
+    table: &str,
+    payload: &Value,
+) -> Vec<(&'static str, &'static str, serde_json::Map<String, Value>)> {
     EDITABLE_WHILE
         .iter()
-        .find(|(name, columns, _, _)| {
-            *name == table && columns.iter().any(|column| object.contains_key(*column))
+        .filter(|(name, ..)| *name == table)
+        .filter_map(|(_, columns, condition, message)| {
+            let sent: serde_json::Map<String, Value> = columns
+                .iter()
+                .filter_map(|column| Some((column.to_string(), payload.get(*column)?.clone())))
+                .collect();
+            (!sent.is_empty()).then_some((*condition, *message, sent))
         })
-        .map(|(_, _, condition, message)| (*condition, *message))
+        .collect()
 }
 
-/// Refuse the change when it touches a column that is already final on this row.
+/// Refuse the change when it gives a column that is already final on this row another value. A
+/// form sends every field, so a value that stays the same is no change.
 async fn ensure_not_final(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     module: &str,
@@ -242,19 +389,19 @@ async fn ensure_not_final(
     id: Uuid,
     payload: &Value,
 ) -> Result<(), AppError> {
-    let Some((condition, message)) = final_columns_guard(table, payload) else {
-        return Ok(());
-    };
-    // `FOR UPDATE` keeps the status still until the caller's own UPDATE commits.
-    let open: Option<bool> = sqlx::query_scalar(&format!(
-        "SELECT {condition} FROM {} t WHERE t.id = $1 FOR UPDATE",
-        qualified_table(module, table)
-    ))
-    .bind(id)
-    .fetch_optional(&mut **tx)
-    .await?;
-    if open == Some(false) {
-        return Err(AppError::conflict("COLUMN_FINAL", None, message));
+    for (condition, message, sent) in final_columns_guards(table, payload) {
+        // `FOR UPDATE` keeps the status still until the caller's own UPDATE commits.
+        let open: Option<bool> = sqlx::query_scalar(&format!(
+            "SELECT ({condition}) OR to_jsonb(t) @> $2 FROM {} t WHERE t.id = $1 FOR UPDATE",
+            qualified_table(module, table)
+        ))
+        .bind(id)
+        .bind(Value::Object(sent))
+        .fetch_optional(&mut **tx)
+        .await?;
+        if open == Some(false) {
+            return Err(AppError::conflict("COLUMN_FINAL", None, message));
+        }
     }
     Ok(())
 }
@@ -470,7 +617,6 @@ const READ_ONLY_TABLES: &[(&str, &str)] = &[
     ("website", "cms_page_blocks"),
     ("courses", "crs_ratings"),
     ("courses", "crs_session_attendance"),
-    ("academic", "edu_promotion_items"),
     ("academic", "edu_schedule_substitutions"),
     ("academic", "edu_study_group_memberships"),
     ("academic", "grd_remedial_logs"),
@@ -508,6 +654,8 @@ const READ_ONLY_TABLES: &[(&str, &str)] = &[
     ("boarding", "pst_tahfidz_exams"),
     ("academic", "pt_academic_leaves"),
     ("academic", "pt_krs_items"),
+    // `/higher_ed/prior-courses` counts the IPK again after every change.
+    ("academic", "pt_prior_courses"),
     ("academic", "pt_tracer_studies"),
     ("quality_assurance", "qa_lkps_snapshots"),
     ("academic", "rpt_cocurricular"),
@@ -625,6 +773,22 @@ pub fn router() -> Router<AppState> {
                 .patch(update_row_generic)
                 .delete(delete_row_generic),
         )
+        .route(
+            "/{module}/{table}/{id}/status",
+            post(crate::status_steps::set_row_status),
+        )
+}
+
+/// The module, workspace, and feature checks of an edit, for `status_steps`.
+pub(crate) async fn authorize_status_change(
+    state: &AppState,
+    auth: &AuthContext,
+    module: &str,
+    table: &str,
+) -> Result<(), AppError> {
+    authorize_table_module(state, auth, module, table, Method::PATCH).await?;
+    enforce_feature_override(state, auth, module, table, FeatureAction::Edit).await?;
+    ensure_foundation_basic_writable(auth, module, table)
 }
 
 /// Reject the action when the role has a `core_role_feature_grants` override set to `false`.
@@ -704,7 +868,7 @@ async fn create_row_generic(
     Path((module, table)): Path<(String, String)>,
     Json(payload): Json<Value>,
 ) -> Result<Response, AppError> {
-    require_permission(&auth, Permission::Manage)?;
+    require_row_permission(&auth, &module, &table, true)?;
     // The module must be active in this workspace (NFR-SEC-02). Without this the generic path
     // becomes a back door into module tables that have not been enabled.
     authorize_table_module(&state, &auth, &module, &table, Method::POST).await?;
@@ -911,7 +1075,7 @@ async fn list_rows_generic(
     Path((module, table)): Path<(String, String)>,
     Query(query): Query<edutren_shared::ListQuery>,
 ) -> Result<Json<PaginatedResponse<Value>>, AppError> {
-    require_permission(&auth, Permission::Manage)?;
+    require_row_permission(&auth, &module, &table, false)?;
     // The module must be active in this workspace (NFR-SEC-02). Without this the generic path
     // becomes a back door into module tables that have not been enabled.
     authorize_table_module(&state, &auth, &module, &table, Method::GET).await?;
@@ -1194,7 +1358,7 @@ async fn get_row_generic(
     auth: AuthContext,
     Path((module, table, id)): Path<(String, String, Uuid)>,
 ) -> Result<Json<ApiResponse<Value>>, AppError> {
-    require_permission(&auth, Permission::Manage)?;
+    require_row_permission(&auth, &module, &table, false)?;
     // The module must be active in this workspace (NFR-SEC-02). Without this the generic path
     // becomes a back door into module tables that have not been enabled.
     authorize_table_module(&state, &auth, &module, &table, Method::GET).await?;
@@ -1248,14 +1412,14 @@ async fn update_row_generic(
     Path((module, table, id)): Path<(String, String, Uuid)>,
     Json(payload): Json<Value>,
 ) -> Result<Response, AppError> {
-    require_permission(&auth, Permission::Manage)?;
+    require_row_permission(&auth, &module, &table, true)?;
     // The module must be active in this workspace (NFR-SEC-02). Without this the generic path
     // becomes a back door into module tables that have not been enabled.
     authorize_table_module(&state, &auth, &module, &table, Method::PATCH).await?;
     enforce_feature_override(&state, &auth, &module, &table, FeatureAction::Edit).await?;
     let table_name = writable_table_of(&module, &table)?;
     ensure_foundation_basic_writable(&auth, &module, table_name)?;
-    if final_columns_guard(table_name, &payload).is_some() {
+    if !final_columns_guards(table_name, &payload).is_empty() {
         // Checked before the change is held too, so nobody approves a change that cannot apply.
         let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
         ensure_not_final(&mut tx, &module, table_name, id, &payload).await?;
@@ -1393,7 +1557,7 @@ async fn delete_row_generic(
     auth: AuthContext,
     Path((module, table, id)): Path<(String, String, Uuid)>,
 ) -> Result<Response, AppError> {
-    require_permission(&auth, Permission::Manage)?;
+    require_row_permission(&auth, &module, &table, true)?;
     // The module must be active in this workspace (NFR-SEC-02). Without this the generic path
     // becomes a back door into module tables that have not been enabled.
     authorize_table_module(&state, &auth, &module, &table, Method::DELETE).await?;
@@ -1437,6 +1601,20 @@ async fn delete_impl(
             "Data tidak ditemukan pada ruang kerja ini.",
         ));
     };
+    if let Some((_, open, message)) = DELETABLE_WHILE
+        .iter()
+        .find(|(name, ..)| *name == table_name)
+    {
+        let may: Option<bool> = sqlx::query_scalar(&format!(
+            "SELECT {open} FROM {qualified} t WHERE t.id = $1 FOR UPDATE"
+        ))
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        if may == Some(false) {
+            return Err(AppError::conflict("ROW_FINAL", None, *message));
+        }
+    }
     // Deleting a parent row still referenced by children would violate an FK; catch it as 409.
     let deleted = sqlx::query(&format!(
         "DELETE FROM {qualified} t WHERE t.id = $1 AND {condition}"
@@ -1954,11 +2132,11 @@ mod tests {
             for column in *columns {
                 assert!(allowed.contains(column), "{table}.{column} tidak terdaftar");
                 let payload = json!({ *column: 1 });
-                assert!(final_columns_guard(table, &payload).is_some());
+                assert!(!final_columns_guards(table, &payload).is_empty());
             }
         }
         // Editing another column of the same row is not affected by the guard.
-        assert!(final_columns_guard("lppm_grants", &json!({ "title": "x" })).is_none());
+        assert!(final_columns_guards("lppm_grants", &json!({ "title": "x" })).is_empty());
     }
 
     #[test]

@@ -1,8 +1,11 @@
 pub mod billing;
 pub mod gateway;
 pub mod parent;
+mod portal_pay;
+mod ports;
 pub mod receipts;
 pub use gateway::public_router;
+pub use ports::register_ports;
 
 use axum::{
     Json, Router,
@@ -12,7 +15,11 @@ use axum::{
 };
 use edutren_core::permissions::{Permission, require_permission, require_read_permission};
 use edutren_core::{
-    db::begin_tenant_tx, middleware::AuthContext, refs::ReferenceRow, state::AppState,
+    db::begin_tenant_tx,
+    middleware::AuthContext,
+    ports::{BillConsent, BillWallet, wallet_ledger},
+    refs::ReferenceRow,
+    state::AppState,
 };
 use edutren_shared::{ApiResponse, AppError, AuditEntry, AuditRecorder, SequenceNumberEngine};
 use edutren_shared::{KeysetQuery, PaginatedResponse};
@@ -39,8 +46,13 @@ pub struct CreateRequest {
 #[derive(Debug, Deserialize)]
 pub struct PayRequest {
     pub channel: String,
+    /// Paid through `channel`.
     pub amount_minor: i64,
     pub reference: Option<String>,
+    /// Part taken from the pupil's wallet on top of `amount_minor`; `WALLET` alone needs none.
+    pub wallet_minor: Option<i64>,
+    /// PIN of the wallet; a guardian's mandate stands in for it.
+    pub pin: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -89,6 +101,7 @@ pub fn router() -> Router<AppState> {
         .route("/{id}/receipts", get(receipts::payments))
         .route("/receipts/{id}", get(receipts::receipt))
         .route("/{id}/pay", post(pay))
+        .route("/{id}/wallet", get(invoice_wallet))
         .route("/{id}/void", post(void_invoice))
         .route("/{id}/credit-notes", post(credit_note))
         .route("/{id}/gateway-charge", post(create_gateway_charge))
@@ -140,15 +153,18 @@ pub struct PaymentChannelsDto {
     pub unavailable: Vec<&'static str>,
 }
 
-/// Payment channels follow the module that provides the `payments.gateway` capability. Paying from
-/// a wallet is not one of them: that starts at the wallet, which gives up the money.
-pub fn payment_channels(has_gateway: bool) -> PaymentChannelsDto {
-    let mut channels = vec!["CASH"];
+/// Ways to pay at the counter. Virtual accounts and QRIS follow the module that provides the
+/// `payments.gateway` capability; paying from the pupil's wallet needs the wallet module.
+pub fn payment_channels(has_gateway: bool, has_wallet: bool) -> PaymentChannelsDto {
+    let mut channels = vec!["CASH", "TRANSFER"];
     let mut unavailable = Vec::new();
     if has_gateway {
         channels.extend(["VA", "QRIS"]);
     } else {
         unavailable.extend(["VA", "QRIS"]);
+    }
+    if has_wallet {
+        channels.push("WALLET");
     }
     PaymentChannelsDto {
         channels,
@@ -164,13 +180,57 @@ pub async fn payment_channels_handler(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let enabled = state.modules.enabled_ids(scope_type, scope_id).await?;
     let has_gateway = edutren_core::module_catalog::has_capability(&enabled, "payments.gateway");
-    Ok(Json(ApiResponse::new(payment_channels(has_gateway))))
+    Ok(Json(ApiResponse::new(payment_channels(
+        has_gateway,
+        enabled.contains("wallet"),
+    ))))
+}
+
+/// The wallet that can pay this bill; empty when the wallet module is off or the pupil has none.
+async fn wallet_of_bill(
+    state: &AppState,
+    auth: &AuthContext,
+    invoice_id: Uuid,
+) -> Result<Option<BillWallet>, AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let person: Option<Option<Uuid>> = sqlx::query_scalar(
+        "SELECT person_id FROM m_invoicing.mod_invoices
+         WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+    )
+    .bind(invoice_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_optional(&state.pool)
+    .await?;
+    let person = person
+        .ok_or_else(|| AppError::not_found("INVOICE_NOT_FOUND", "Tagihan tidak ditemukan."))?;
+    let enabled = state.modules.enabled_ids(scope_type, scope_id).await?;
+    match person {
+        Some(person) if enabled.contains("wallet") => {
+            wallet_ledger()?.bill_wallet(state, auth, person).await
+        }
+        _ => Ok(None),
+    }
+}
+
+/// `GET /invoicing/{id}/wallet`: the balance the cashier compares the bill with.
+pub async fn invoice_wallet(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(id): Path<Uuid>,
+) -> Result<Json<ApiResponse<Option<BillWallet>>>, AppError> {
+    require_permission(&auth, Permission::FinanceWrite)?;
+    Ok(Json(ApiResponse::new(
+        wallet_of_bill(&state, &auth, id).await?,
+    )))
 }
 
 /// Guardian portal route: only bills of the calling guardian's children.
 pub fn portal_router() -> Router<AppState> {
     Router::new()
         .route("/", get(portal_list))
+        .route("/{id}/wallet", get(portal_pay::portal_bill_wallet))
+        .route("/{id}/pay", post(portal_pay::portal_pay_bill))
         .route("/{id}/receipts", get(receipts::portal_payments))
         .route("/receipts/{id}", get(receipts::portal_receipt))
 }
@@ -401,18 +461,19 @@ pub async fn create(
     Ok(Json(ApiResponse::new(row)))
 }
 
-/// A counter payment "from the wallet" would settle the bill while the balance stays as it was.
-/// Only the wallet module takes the money and records the payment in one transaction.
-fn refuse_wallet_channel(channel: &str) -> Result<(), AppError> {
-    if channel.trim().eq_ignore_ascii_case("WALLET") {
-        return Err(AppError::bad_request(
-            "PAY_FROM_WALLET",
-            "Pembayaran dari dompet dilakukan di menu Dompet, aksi Auto-debit tagihan, supaya saldonya ikut terpotong.",
-        ));
-    }
-    Ok(())
+/// The caller's `Idempotency-Key`, or a new one.
+fn idempotency_key(headers: &HeaderMap) -> String {
+    headers
+        .get("idempotency-key")
+        .and_then(|value| value.to_str().ok())
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string)
+        .unwrap_or_else(|| Uuid::now_v7().to_string())
 }
 
+/// Records a payment at the counter: through one channel, from the pupil's wallet, or both. The
+/// wallet is debited in the same transaction, so a bill is never settled with money still in it.
 pub async fn pay(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -421,27 +482,115 @@ pub async fn pay(
     Json(req): Json<PayRequest>,
 ) -> Result<Json<ApiResponse<InvoiceRow>>, AppError> {
     require_permission(&auth, Permission::FinanceWrite)?;
-    refuse_wallet_channel(&req.channel)?;
-    let key = headers
-        .get("idempotency-key")
-        .and_then(|value| value.to_str().ok())
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .map(str::to_string)
-        .unwrap_or_else(|| Uuid::now_v7().to_string());
+    let key = idempotency_key(&headers);
+    let only_wallet = req.channel.trim().eq_ignore_ascii_case("WALLET");
+    let from_wallet = if only_wallet {
+        if req.wallet_minor.is_some_and(|part| part != 0) {
+            return Err(AppError::bad_request(
+                "INVALID_PAYMENT",
+                "Pilih kanal lain untuk bagian yang tidak dibayar dari dompet.",
+            ));
+        }
+        req.amount_minor
+    } else {
+        req.wallet_minor.unwrap_or(0)
+    };
+    if from_wallet < 0 || req.amount_minor <= 0 {
+        return Err(AppError::bad_request(
+            "INVALID_PAYMENT",
+            "Jumlah pembayaran harus positif.",
+        ));
+    }
+    let wallet = if from_wallet > 0 {
+        Some(wallet_of_bill(&state, &auth, id).await?.ok_or_else(|| {
+            AppError::not_found("WALLET_NOT_FOUND", "Peserta didik ini belum punya dompet.")
+        })?)
+    } else {
+        None
+    };
+
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
-    let row = record_payment_in_tx(
-        &mut tx,
-        &auth,
-        id,
-        &req.channel,
-        req.amount_minor,
-        &key,
-        req.reference.as_deref(),
-    )
-    .await?;
+    let mut row = None;
+    if let Some(wallet) = wallet {
+        let wallet_key = format!("{key}:WALLET");
+        // A repeated request returns the bill as it is; the wallet already paid.
+        let (_, repeated) = lock_invoice(&mut tx, &auth, id, &wallet_key).await?;
+        // The bill is checked first, so a wrong amount never counts as a wrong PIN.
+        row = Some(
+            record_payment_in_tx(
+                &mut tx,
+                &auth,
+                id,
+                "WALLET",
+                from_wallet,
+                &wallet_key,
+                Some(&format!("INVOICE:{id}")),
+            )
+            .await?,
+        );
+        if !repeated {
+            wallet_ledger()?
+                .debit_for_bill(
+                    &mut tx,
+                    &state,
+                    &auth,
+                    wallet.wallet_id,
+                    id,
+                    from_wallet,
+                    BillConsent::PinOrMandate(req.pin.as_deref()),
+                )
+                .await?;
+        }
+    }
+    let row = match row {
+        Some(row) if only_wallet => row,
+        _ => {
+            record_payment_in_tx(
+                &mut tx,
+                &auth,
+                id,
+                &req.channel,
+                req.amount_minor,
+                &key,
+                req.reference.as_deref(),
+            )
+            .await?
+        }
+    };
     tx.commit().await?;
     Ok(Json(ApiResponse::new(row)))
+}
+
+/// Locks the bill of the active workspace and says whether this key already paid part of it.
+async fn lock_invoice(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    auth: &AuthContext,
+    id: Uuid,
+    idempotency_key: &str,
+) -> Result<(InvoiceRow, bool), AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    let invoice = sqlx::query_as::<_, InvoiceRow>(
+        r#"
+        SELECT id, scope_type, scope_id, invoice_number, student_id, total_minor, paid_minor, status, channel, created_at, title, due_on
+        FROM m_invoicing.mod_invoices
+        WHERE id = $1 AND scope_type = $2 AND scope_id = $3
+        FOR UPDATE
+        "#,
+    )
+    .bind(id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_optional(&mut **tx)
+    .await?
+    .ok_or_else(|| AppError::not_found("INVOICE_NOT_FOUND", "Tagihan tidak ditemukan."))?;
+    let replayed: Option<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM m_invoicing.mod_invoice_payments WHERE invoice_id = $1 AND idempotency_key = $2",
+    )
+    .bind(id)
+    .bind(idempotency_key)
+    .fetch_optional(&mut **tx)
+    .await?;
+    Ok((invoice, replayed.is_some()))
 }
 
 /// Records a payment in its own transaction. Other modules call this for
@@ -479,10 +628,13 @@ pub async fn record_payment_in_tx(
         ));
     }
     let channel = channel.trim().to_uppercase();
-    if !matches!(channel.as_str(), "CASH" | "VA" | "QRIS" | "WALLET") {
+    if !matches!(
+        channel.as_str(),
+        "CASH" | "TRANSFER" | "VA" | "QRIS" | "WALLET"
+    ) {
         return Err(AppError::bad_request(
             "INVALID_CHANNEL",
-            "Kanal harus CASH, VA, QRIS, atau WALLET.",
+            "Kanal harus CASH, TRANSFER, VA, QRIS, atau WALLET.",
         ));
     }
     let idempotency_key = idempotency_key.trim();
@@ -494,29 +646,8 @@ pub async fn record_payment_in_tx(
     }
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
-    let invoice = sqlx::query_as::<_, InvoiceRow>(
-        r#"
-        SELECT id, scope_type, scope_id, invoice_number, student_id, total_minor, paid_minor, status, channel, created_at, title, due_on
-        FROM m_invoicing.mod_invoices
-        WHERE id = $1 AND scope_type = $2 AND scope_id = $3
-        FOR UPDATE
-        "#,
-    )
-    .bind(id)
-    .bind(scope_type.as_str())
-    .bind(scope_id)
-    .fetch_optional(&mut **tx)
-    .await?
-    .ok_or_else(|| AppError::not_found("INVOICE_NOT_FOUND", "Tagihan tidak ditemukan."))?;
-
-    let replayed: Option<Uuid> = sqlx::query_scalar(
-        "SELECT id FROM m_invoicing.mod_invoice_payments WHERE invoice_id = $1 AND idempotency_key = $2",
-    )
-    .bind(id)
-    .bind(idempotency_key)
-    .fetch_optional(&mut **tx)
-    .await?;
-    if replayed.is_some() {
+    let (invoice, replayed) = lock_invoice(tx, auth, id, idempotency_key).await?;
+    if replayed {
         return Ok(invoice);
     }
 
@@ -708,7 +839,7 @@ pub async fn credit_note(
     }
     if let Some(wallet_id) = req.refund_wallet_id {
         let (scope_type, scope_id) = auth.active_module_scope()?;
-        let exists = edutren_core::ports::wallet_ledger()?
+        let exists = wallet_ledger()?
             .wallet_in_scope(&state.pool, scope_type.as_str(), scope_id, wallet_id)
             .await?;
         if !exists {
@@ -820,7 +951,7 @@ pub async fn apply_adjustment_decision(
     adjustment_id: Uuid,
     decision: &str,
 ) -> Result<bool, AppError> {
-    if !matches!(decision, "APPROVED" | "REJECTED") {
+    if !matches!(decision, "APPROVED" | "REJECTED" | "CANCELLED") {
         return Ok(false);
     }
     let (scope_type, scope_id) = auth.active_module_scope()?;
@@ -854,13 +985,12 @@ pub async fn apply_adjustment_decision(
         return Ok(false);
     }
 
-    if decision == "REJECTED" {
-        sqlx::query(
-            "UPDATE m_invoicing.mod_invoice_adjustments SET status = 'REJECTED' WHERE id = $1",
-        )
-        .bind(adjustment_id)
-        .execute(&mut *tx)
-        .await?;
+    if decision != "APPROVED" {
+        sqlx::query("UPDATE m_invoicing.mod_invoice_adjustments SET status = $2 WHERE id = $1")
+            .bind(adjustment_id)
+            .bind(decision)
+            .execute(&mut *tx)
+            .await?;
         tx.commit().await?;
         return Ok(true);
     }
@@ -1014,7 +1144,7 @@ async fn refund_wallet(
     invoice_id: Uuid,
     actor: Uuid,
 ) -> Result<(), AppError> {
-    edutren_core::ports::wallet_ledger()?
+    wallet_ledger()?
         .credit_reversal(
             tx,
             scope_type,
@@ -1113,24 +1243,15 @@ mod tests {
     }
 
     #[test]
-    fn channels_are_explicit() {
-        assert!(matches!(
-            "QRIS".to_uppercase().as_str(),
-            "CASH" | "VA" | "QRIS" | "WALLET"
-        ));
-        assert!(!matches!(
-            "EWALLET".to_uppercase().as_str(),
-            "CASH" | "VA" | "QRIS" | "WALLET"
-        ));
-    }
-
-    #[test]
     fn gateway_capability_controls_va_and_qris() {
-        let without = payment_channels(false);
-        assert_eq!(without.channels, vec!["CASH"]);
+        let without = payment_channels(false, false);
+        assert_eq!(without.channels, vec!["CASH", "TRANSFER"]);
         assert_eq!(without.unavailable, vec!["VA", "QRIS"]);
-        let with = payment_channels(true);
-        assert_eq!(with.channels, vec!["CASH", "VA", "QRIS"]);
+        let with = payment_channels(true, true);
+        assert_eq!(
+            with.channels,
+            vec!["CASH", "TRANSFER", "VA", "QRIS", "WALLET"]
+        );
         assert!(with.unavailable.is_empty());
     }
 }

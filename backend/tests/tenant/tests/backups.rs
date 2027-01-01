@@ -21,6 +21,7 @@ const LEFT_OUT: &[&str] = &[
     // Credentials, sessions, and one-time codes.
     "core_activation_tokens",
     "core_api_keys",
+    "core_impersonations",
     "core_mfa_recovery_codes",
     "core_password_resets",
     "core_push_tokens",
@@ -28,6 +29,7 @@ const LEFT_OUT: &[&str] = &[
     "core_sso_auth_codes",
     "core_sso_login_tickets",
     "core_sso_sessions",
+    "core_user_devices",
     "core_user_mfa",
     // Queues, logs of runs, and the archives themselves.
     "core_backups",
@@ -36,6 +38,7 @@ const LEFT_OUT: &[&str] = &[
     "core_job_runs",
     "core_login_attempts",
     "core_module_operations",
+    "core_notification_reads",
     "core_notifications",
     "core_tenant_archives",
     // Belongs to the server, not to one workspace.

@@ -6,13 +6,14 @@ use axum::{
     routing::{get, patch, post},
 };
 use chrono::{DateTime, Utc};
+use edutren_core::refs::ensure_reference;
 use edutren_core::{
     db::begin_tenant_tx,
     middleware::AuthContext,
-    permissions::{Permission, require_permission},
+    permissions::{Permission, auth_grants, require_permission},
     state::AppState,
 };
-use edutren_shared::{ApiResponse, AppError};
+use edutren_shared::{ApiResponse, AppError, FieldError};
 use edutren_shared::{KeysetQuery, PaginatedResponse};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
@@ -90,8 +91,29 @@ async fn submit_assignment(
     Json(req): Json<SubmitRequest>,
 ) -> Result<Json<ApiResponse<SubmissionRow>>, AppError> {
     require_permission(&auth, Permission::SelfService)?;
+    // A pupil hands in their own work; a teacher may record it for the pupil.
+    if !auth_grants(&auth, Permission::TeachingWrite) && !auth.is_superadmin {
+        auth.require_self_student(&state.pool, req.student_id)
+            .await?;
+    }
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    ensure_reference(
+        &mut *tx,
+        "m_elearning.lms_assignments",
+        "assignment_id",
+        &auth,
+        Some(req.assignment_id),
+    )
+    .await?;
+    ensure_reference(
+        &mut *tx,
+        "students",
+        "student_id",
+        &auth,
+        Some(req.student_id),
+    )
+    .await?;
     let row = sqlx::query_as::<_, SubmissionRow>(
         "INSERT INTO m_elearning.lms_submissions
             (id, scope_type, scope_id, assignment_id, student_id, answer_text, file_key, status, submitted_at)
@@ -159,6 +181,17 @@ pub async fn grade_submission(
     .fetch_optional(&mut *tx)
     .await?;
     if let Some((max_score, study_group_id, subject, course_title)) = context {
+        if !(0.0..=f64::from(max_score)).contains(&req.score) {
+            return Err(AppError::validation(
+                "INVALID_SCORE",
+                None,
+                format!("Nilai tugas ini harus 0 sampai {max_score}."),
+                vec![FieldError {
+                    field: "score".to_string(),
+                    issue: format!("Isi 0 sampai {max_score}."),
+                }],
+            ));
+        }
         let normalized = ((req.score / f64::from(max_score.max(1))) * 100.0).clamp(0.0, 100.0);
         let normalized = (normalized * 100.0).round() / 100.0;
         let note = format!("LMS: {course_title}");

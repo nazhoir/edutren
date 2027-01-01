@@ -86,11 +86,22 @@ async fn student(pool: &PgPool, scope: Uuid, name: &str, nis: &str) -> (Uuid, Uu
     let student = Uuid::now_v7();
     let nik = format!("{:016}", person.as_u128() % 10_000_000_000_000_000);
     sqlx::query(
-        "INSERT INTO core_persons (id, nik, full_name, birth_date) VALUES ($1, $2, $3, '2012-01-01')",
+        "INSERT INTO core_institutions (id, governance_mode, category, code, name)
+         VALUES ($1, 'STANDALONE', 'FORMAL', $2, 'Sekolah Uji') ON CONFLICT (id) DO NOTHING",
+    )
+    .bind(scope)
+    .bind(format!("P{}", &scope.simple().to_string()[20..]))
+    .execute(pool)
+    .await
+    .expect("institution");
+    sqlx::query(
+        "INSERT INTO core_persons (id, nik, full_name, birth_date, owner_institution_id)
+         VALUES ($1, $2, $3, '2012-01-01', $4)",
     )
     .bind(person)
     .bind(&nik)
     .bind(name)
+    .bind(scope)
     .execute(pool)
     .await
     .expect("person");
@@ -401,6 +412,18 @@ async fn card_designs_and_print_data() {
     .0
     .data;
 
+    // The card is printed with this design, so the design stays.
+    let removed = tenant::scope(
+        t,
+        mod_id_cards::delete_template(State(state.clone()), admin.clone(), Path(template)),
+    )
+    .await;
+    assert!(
+        code(&removed).contains("TEMPLATE_IN_USE"),
+        "{}",
+        code(&removed)
+    );
+
     let print = tenant::scope(
         t,
         mod_id_cards::print_data(
@@ -454,6 +477,130 @@ async fn card_designs_and_print_data() {
         "{}",
         code(&invalid)
     );
+}
+
+#[tokio::test]
+async fn cards_for_many_members_leave_nobody_out() {
+    let Some((state, pool)) = setup().await else {
+        return;
+    };
+    let scope = Uuid::now_v7();
+    let t = tenant_for(scope);
+    let admin = auth(scope, "ADMIN");
+    // More members than one candidate page, and the asked one sorts last.
+    let person = tenant::scope(bypass(), async {
+        sqlx::query(
+            "INSERT INTO m_students.mod_students
+                 (id, scope_type, scope_id, nik, full_name, birth_date, nis)
+             SELECT gen_random_uuid(), 'INSTITUTION', $1, 'N' || n || left($1::text, 8),
+                    'Anggota ' || lpad(n::text, 4, '0'), DATE '2012-01-01', 'M' || n
+             FROM generate_series(1, 510) n",
+        )
+        .bind(scope)
+        .execute(&pool)
+        .await
+        .expect("members");
+        sqlx::query_scalar::<_, Uuid>(
+            "SELECT COALESCE(person_id, id) FROM m_students.mod_students
+             WHERE scope_id = $1 AND nis = 'M510'",
+        )
+        .bind(scope)
+        .fetch_one(&pool)
+        .await
+        .expect("last member")
+    })
+    .await;
+    let issue = |body: serde_json::Value| {
+        tenant::scope(
+            t,
+            mod_id_cards::bulk_issue(
+                State(state.clone()),
+                admin.clone(),
+                Json(serde_json::from_value(body).unwrap()),
+            ),
+        )
+    };
+    let cards = issue(json!({ "person_ids": [person] }))
+        .await
+        .expect("bulk issue")
+        .0
+        .data;
+    assert_eq!(cards.len(), 1);
+    assert_eq!(cards[0].holder_name, "Anggota 0510");
+
+    let stranger = issue(json!({ "person_ids": [person, Uuid::now_v7()] })).await;
+    assert!(
+        code(&stranger).contains("CARD_HOLDER_NOT_FOUND"),
+        "{}",
+        code(&stranger)
+    );
+    let past = issue(json!({ "person_ids": [person], "valid_until": "2020-01-01" })).await;
+    assert!(
+        code(&past).contains("INVALID_VALID_UNTIL"),
+        "{}",
+        code(&past)
+    );
+
+    // One UID that is already taken is skipped; the rows around it are kept.
+    let ids: Vec<Uuid> = tenant::scope(bypass(), async {
+        sqlx::query_scalar(
+            "SELECT COALESCE(person_id, id) FROM m_students.mod_students
+             WHERE scope_id = $1 AND nis IN ('M1', 'M2', 'M3') ORDER BY nis",
+        )
+        .bind(scope)
+        .fetch_all(&pool)
+        .await
+        .expect("members")
+    })
+    .await;
+    let issued = issue(json!({ "person_ids": ids })).await.expect("cards").0;
+    assert_eq!(issued.data.len(), 3);
+
+    // The list finds a card by name or UID among all cards, not just the loaded page.
+    let found = |query: mod_id_cards::CardListQuery| {
+        tenant::scope(
+            t,
+            mod_id_cards::list(State(state.clone()), admin.clone(), Query(query)),
+        )
+    };
+    let by_name = found(mod_id_cards::CardListQuery {
+        q: Some("anggota 0002".into()),
+        ..Default::default()
+    })
+    .await
+    .expect("list")
+    .0;
+    assert_eq!(by_name.data.len(), 1);
+    assert_eq!(by_name.data[0].holder_name, "Anggota 0002");
+    let revoked = found(mod_id_cards::CardListQuery {
+        status: Some("REVOKED".into()),
+        ..Default::default()
+    })
+    .await
+    .expect("list")
+    .0;
+    assert!(revoked.data.is_empty());
+    let imported = tenant::scope(
+        t,
+        mod_id_cards::import_uids(
+            State(state.clone()),
+            admin.clone(),
+            Json(
+                serde_json::from_value(json!({ "items": [
+                    { "number": "M1", "card_uid": "AA01" },
+                    { "number": "M2", "card_uid": "AA01" },
+                    { "number": "M3", "card_uid": "AA03" },
+                ]}))
+                .unwrap(),
+            ),
+        ),
+    )
+    .await
+    .expect("import")
+    .0
+    .data;
+    assert_eq!(imported["updated"], 2, "{imported}");
+    assert_eq!(imported["errors"][0]["number"], "M2", "{imported}");
 }
 
 #[tokio::test]

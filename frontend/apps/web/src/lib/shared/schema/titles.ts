@@ -45,6 +45,10 @@ const TITLES: Record<string, Title> = {
 	pt_kkn_daily_logs: (r) => `${dateId(r.log_date)} · ${s(r.activity)}`,
 	pt_class_offerings: (r, name) =>
 		`${name("pt_courses", r.course_id)} · ${s(r.class_code)}`,
+	pt_prior_courses: (r, name) =>
+		`${name("mod_students", r.student_id)} · ${name("pt_courses", r.course_id)}`,
+	pt_krs_items: (r, name) =>
+		`${name("mod_students", r.student_id)} · ${name("pt_class_offerings", r.offering_id)}`,
 	pt_grades: (r, name) =>
 		`${name("mod_students", r.student_id)} · ${name("pt_courses", r.course_id)}`,
 	crs_enrollments: (r, name) =>
@@ -176,6 +180,42 @@ const TITLES: Record<string, Title> = {
 	core_audit_logs: (r) => `${s(r.action)} · ${s(r.module_code)}`,
 	core_users: (r) => s(r.display_name),
 	core_notifications: (r) => s(r.title),
+	ins_schedules: (r, name) =>
+		`${name("ins_plans", r.plan_id)} · angsuran ke-${s(r.seq)}`,
+	kop_loans: (r, name) =>
+		`${name("kop_members", r.member_id)} · pinjaman ${rupiah(r.principal_minor)}`,
+	kop_savings: (r, name) =>
+		`${name("kop_members", r.member_id)} · ${enumLabel(r.saving_kind, "kop_savings.saving_kind")} ${dateId(r.recorded_on)}`,
+	zis_receipts: (r, name) =>
+		`${s(r.donor_name)} · ${name("zis_programs", r.program_id)}`,
+	zis_distributions: (r, name) =>
+		`${s(r.recipient_name)} · ${name("zis_programs", r.program_id)}`,
+	trn_passengers: (r) =>
+		[s(r.passenger_name), s(r.stop_name)].filter(Boolean).join(" · "),
+	trn_boardings: (r, name) =>
+		`${name("trn_passengers", r.passenger_id)} · ${dateId(r.boarded_at)}`,
+	fo_visitors: (r) =>
+		[s(r.visitor_name), s(r.organization)].filter(Boolean).join(" · "),
+	gst_bookings: (r, name) =>
+		`${s(r.guest_name)} · ${name("gst_rooms", r.room_id)} · ${dateId(r.check_in)}`,
+	pos_purchase_items: (r, name) => name("pos_products", r.product_id),
+	shp_order_items: (r, name) => name("shp_products", r.product_id),
+	ltr_dispositions: (r, name) =>
+		`Disposisi ${name("ltr_incoming", r.incoming_id)} · ${name("mod_employees", r.to_employee_id)}`,
+	pst_room_inspections: (r, name) =>
+		`${name("edu_dormitories", r.dormitory_id)}${r.room ? ` kamar ${s(r.room)}` : ""} · ${dateId(r.inspected_on)}`,
+	bk_classical_services: (r) => `${s(r.topic)} · ${dateId(r.held_on)}`,
+	crs_assessments: (r, name) =>
+		`${name("crs_enrollments", r.enrollment_id)} · ${name("crs_competency_units", r.unit_id)}`,
+	obe_course_maps: (r, name) =>
+		`${s(r.course_code)} · ${name("obe_outcomes", r.outcome_id)}`,
+	oapi_deliveries: (r) => `${s(r.event)} · ${dateId(r.created_at)}`,
+	wa_templates: (r) => enumLabel(r.event),
+	grd_assessment_rules: (r) => enumLabel(r.kind),
+	mod_journal_account_mappings: (r, name) =>
+		`${enumLabel(r.mapping_key)} · ${name("mod_accounts", r.account_id)}`,
+	gws_connections: (r) => s(r.admin_email),
+	gws_shares: (r) => s(r.domain),
 };
 
 const FALLBACK_FIELDS = [

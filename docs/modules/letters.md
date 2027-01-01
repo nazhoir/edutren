@@ -40,7 +40,7 @@ pencabutan, arsip surat masuk/keluar, permohonan izin (target).
 | F-05 | Persetujuan sebelum tanda tangan | Kategori approval per jenis surat. | Ada (`ApprovalPort` mengirim permintaan `LETTER_APPROVAL` saat status beralih ke `PENDING` dan menyimpan `approval_request_id`) | catatan WP-2.1 |
 | F-06 | Surat masuk/keluar | Register surat masuk (pengirim, perihal, disposisi). | Ada (API & DB; UI register lanjutan) | — |
 | F-07 | Perizinan | Permohonan izin (keluar asrama, kegiatan) → persetujuan → surat izin. | Belum (izin asrama ada di `boarding`) | — |
-| F-08 | Detail & cetak | Pratinjau surat berkop, ekspor PDF multi-halaman & DOCX, unduh PDF bersegel. | Ada | — |
+| F-08 | Detail & cetak | Pratinjau surat berkop per halaman; teks atas, teks bawah, dan nomor halaman ada di setiap lembar, dan boleh memuat isian seperti `{nomor_surat}`; ekspor PDF multi-halaman & DOCX, unduh PDF bersegel. | Ada | — |
 
 ## 4. Entitas dan Relasi
 
@@ -87,7 +87,9 @@ lewat `GET /portal/letters/requests` (identitas dari token).
 | H-01 | `/modules/letters` | list | `HrRead` | Sebagian |
 | H-02 | `/modules/letters/{id}` | detail (pratinjau berkop, ekspor PDF/DOCX, status tanda tangan, tautan verifikasi, revisi/duplikasi) | `HrRead` | Ada |
 | H-03 | `/modules/letters/editor` | studio surat 3-panel: kop, templat, format teks, variabel, multi-penandatangan, stempel, QR, riwayat, ekspor PDF/DOCX | `LetterProcess` atau `HrWrite` | Ada |
-| H-04 | `/modules/letters/templates` | manajemen templat terpadu di Studio Surat (simpan, favorit, default, duplikasi, hapus) | `LetterProcess` atau `HrWrite` | Ada |
+| H-04 | `/modules/letters/templates` | daftar templat: nama, kategori, izin pengajuan, dan status. Isi, kop, penandatangan, dan QR hanya diubah di Studio Surat (`/modules/letters/editor?template={id}`) | `LetterProcess` atau `HrWrite` | Ada |
+
+**H-04:** `PATCH /letters/templates/{id}` membiarkan kolom yang tidak dikirim; `letterhead_id: null` melepas kop dari templat.
 
 **H-01:** cari nomor/judul; filter jenis, status (draf/ditandatangani/dicabut), tanggal; kolom Nomor,
 Judul, Jenis, Status tanda tangan (teks), Dibuat oleh, Tanggal; aksi **Tanda tangani** (draf), **Unduh PDF**,
@@ -98,7 +100,7 @@ Judul, Jenis, Status tanda tangan (teks), Dibuat oleh, Tanggal; aksi **Tanda tan
 | Form | Endpoint | Field (Input; Wajib) | Validasi | Status |
 |---|---|---|---|---|
 | FM-01 Buat surat | `POST /letters` | Templat/jenis (target), Judul (`title`; ya), Isi (`body`, editor teks kaya; ya) | `LETTER_INCOMPLETE` | Ada |
-| FM-02 Templat | `POST /letters/templates` | Kategori (12 nilai), nama, deskripsi, kop, isi dengan variabel, penandatangan, QR, akses peran, favorit/default | `INVALID_CATEGORY`, `CONFIG_TOO_LARGE` | Ada |
+| FM-02 Templat | `POST /letters/templates` | Kategori (12 nilai), nama, deskripsi, kop, isi dengan variabel, penandatangan, QR, akses peran, favorit/default | `INVALID_CATEGORY`, `CONFIG_TOO_LARGE`, `LETTER_TEMPLATE_INCOMPLETE` (nama dan isi wajib) | Ada |
 
 ## 7. Tombol dan Aksi
 
@@ -268,7 +270,7 @@ Notifikasi (target): penanda tangan — surat menunggu; pembuat — surat ditand
 | DELETE | `/letters/templates/{id}` | `delete_template` | staff | HrWrite atau LetterProcess | path:Uuid | `Value` | domain + gateway | — |
 | POST | `/letters/templates/{id}/duplicate` | `duplicate_template` | staff | HrWrite atau LetterProcess | path:Uuid | `Value` | domain + gateway | — |
 | GET | `/letters/templates` | `list_templates` | staff | HrRead atau LetterProcess atau SelfService | — | daftar `TemplateRow` | — | — |
-| POST | `/letters/templates` | `create_template` | staff | HrWrite atau LetterProcess | CreateTemplateRequest | `TemplateRow` | gateway | — |
+| POST | `/letters/templates` | `create_template` | staff | HrWrite atau LetterProcess | CreateTemplateRequest | `TemplateRow` | domain + gateway | — |
 | GET | `/letters/requests` | `list_requests` | staff | HrRead atau LetterProcess atau SelfService | KeysetQuery | halaman `RequestRow` | — | — |
 | POST | `/letters/requests` | `create_request` | staff | HrWrite atau LetterProcess atau SelfService | CreateLetterRequest | `RequestRow` | gateway | — |
 | GET | `/letters/incoming` | `list_incoming` | staff | HrRead atau LetterProcess | KeysetQuery | halaman `IncomingRow` | — | — |
@@ -326,7 +328,7 @@ Notifikasi (target): penanda tangan — surat menunggu; pembuat — surat ditand
 | `attachment` | `Option<String>` | tidak | — |
 | `classification_code` | `Option<String>` | tidak | — |
 | `letter_date` | `Option<NaiveDate>` | tidak | — |
-| `letterhead_id` | `Option<Uuid>` | tidak | — |
+| `letterhead_id` | `Option<Option<Uuid>>` | tidak | — |
 | `design_json` | `Option<Value>` | tidak | — |
 | `signers_json` | `Option<Value>` | tidak | — |
 | `qr_config_json` | `Option<Value>` | tidak | — |
@@ -423,7 +425,7 @@ Notifikasi (target): penanda tangan — surat menunggu; pembuat — surat ditand
 | `is_favorite` | `Option<bool>` | tidak | — |
 | `is_default` | `Option<bool>` | tidak | — |
 | `access_role` | `Option<String>` | tidak | — |
-| `letterhead_id` | `Option<Uuid>` | tidak | — |
+| `letterhead_id` | `Option<Option<Uuid>>` | tidak | — |
 | `number_kind` | `Option<String>` | tidak | — |
 | `design_json` | `Option<Value>` | tidak | — |
 | `signers_json` | `Option<Value>` | tidak | — |
@@ -795,6 +797,8 @@ Unik: `UNIQUE (scope_id, letter_number)`
 | `LETTERHEAD_NOT_FOUND` | — | Kop surat tidak ditemukan pada ruang kerja ini. | DELETE /letters/letterheads/{id}; PATCH /letters/letterheads/{id}; POST /letters |
 | `LETTER_ALREADY_SIGNED` | — | Surat ini sudah selesai ditandatangani. | POST /letters/{id}/sign |
 | `LETTER_ALREADY_SUBMITTED` | — | Surat ini sudah diajukan untuk tanda tangan. | POST /letters/{id}/request-signing |
+| `LETTER_APPROVAL_REQUIRED` | — | Surat dari templat ini harus disetujui atau ditandatangani sebelum diterbitkan. | POST /letters/{id}/status |
+| `LETTER_BEING_SIGNED` | — | Surat ini sedang ditandatangani. Statusnya berubah setelah semua penanda tangan selesai. | POST /letters/{id}/status |
 | `LETTER_BODY_TOO_LARGE` | — | Isi surat terlalu panjang. | PATCH /letters/{id}; POST /letters |
 | `LETTER_DOCX_LOCKED_AFTER_SIGN` | — | Surat yang sudah diajukan atau ditandatangani tidak dapat diunduh sebagai DOCX. Unduh sebagai PDF. | GET /letters/{id}/docx |
 | `LETTER_FIELD_TOO_LONG` | — | Kolom {field} maksimal {max} karakter. | PATCH /letters/{id}; POST /letters; POST /letters/requests/{id}/status; POST /portal/letters/requests |
@@ -805,6 +809,7 @@ Unik: `UNIQUE (scope_id, letter_number)`
 | `LETTER_NOT_REQUESTABLE` | — | Surat ini tidak dapat diajukan dari portal. | POST /portal/letters/requests |
 | `LETTER_NOT_SIGNABLE` | — | Surat ini tidak dapat diajukan untuk tanda tangan. | POST /letters/{id}/request-signing; POST /letters/{id}/sign |
 | `LETTER_NUMBER_EXISTS` | — | Nomor surat sudah digunakan pada ruang kerja ini. | POST /letters; POST /letters/{id}/duplicate; POST /letters/{id}/revise |
+| `LETTER_TEMPLATE_INCOMPLETE` | — | Nama dan isi templat wajib diisi. | POST /letters/templates |
 | `LETTER_TEMPLATE_NOT_FOUND` | — | Templat surat tidak ditemukan pada ruang kerja ini. | DELETE /letters/templates/{id}; PATCH /letters/templates/{id}; POST /letters; POST /letters/bulk-generate; POST /letters/templates/{id}/duplicate |
 | `MULTI_SIGNER_REQUIRES_REQUEST` | — | Surat ini melibatkan penanda tangan lain atau lebih dari satu penanda tangan. Gunakan tombol Ajukan TTD agar setiap penanda tangan memproses gilirannya. | POST /letters/{id}/sign |
 | `NAME_REQUIRED` | — | Nama kop surat wajib diisi (maksimal 160 karakter). | PATCH /letters/letterheads/{id}; POST /letters/assets; POST /letters/letterheads |

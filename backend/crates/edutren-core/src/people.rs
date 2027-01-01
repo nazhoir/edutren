@@ -132,6 +132,99 @@ where
     .flatten())
 }
 
+/// The active student of the workspace who is this person.
+pub async fn student_of_person<'e, E>(
+    executor: E,
+    scope_type: ScopeType,
+    scope_id: Uuid,
+    person_id: Uuid,
+) -> Result<Option<Uuid>, AppError>
+where
+    E: PgExecutor<'e>,
+{
+    Ok(sqlx::query_scalar(
+        "SELECT id FROM m_students.mod_students
+         WHERE person_id = $1 AND scope_type = $2 AND scope_id = $3 AND status = 'ACTIVE'
+         ORDER BY created_at DESC LIMIT 1",
+    )
+    .bind(person_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_optional(executor)
+    .await?)
+}
+
+/// The active employee of the workspace who is this person.
+pub async fn employee_of_person<'e, E>(
+    executor: E,
+    scope_type: ScopeType,
+    scope_id: Uuid,
+    person_id: Uuid,
+) -> Result<Option<Uuid>, AppError>
+where
+    E: PgExecutor<'e>,
+{
+    Ok(sqlx::query_scalar(
+        "SELECT id FROM m_employees.mod_employees
+         WHERE person_id = $1 AND scope_type = $2 AND scope_id = $3 AND status = 'ACTIVE'
+         ORDER BY created_at DESC LIMIT 1",
+    )
+    .bind(person_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_optional(executor)
+    .await?)
+}
+
+/// Leaves of a teacher that hold `date` and still wait for a substitute: id, first and last day.
+pub async fn open_substitute_needs<'e, E>(
+    executor: E,
+    scope_type: ScopeType,
+    scope_id: Uuid,
+    employee_id: Uuid,
+    date: chrono::NaiveDate,
+) -> Result<Vec<(Uuid, chrono::NaiveDate, chrono::NaiveDate)>, AppError>
+where
+    E: PgExecutor<'e>,
+{
+    Ok(sqlx::query_as(
+        "SELECT id, start_date, end_date FROM m_time_off.mod_substitute_triggers
+         WHERE scope_type = $1 AND scope_id = $2 AND employee_id = $3 AND status = 'OPEN'
+           AND $4 BETWEEN start_date AND end_date",
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(employee_id)
+    .bind(date)
+    .fetch_all(executor)
+    .await?)
+}
+
+/// Every lesson of that leave now has a substitute.
+pub async fn substitute_need_met<'e, E>(executor: E, id: Uuid) -> Result<(), AppError>
+where
+    E: PgExecutor<'e>,
+{
+    sqlx::query("UPDATE m_time_off.mod_substitute_triggers SET status = 'ASSIGNED' WHERE id = $1")
+        .bind(id)
+        .execute(executor)
+        .await?;
+    Ok(())
+}
+
+/// The active login of a person, when they have one.
+pub async fn user_of_person<'e, E>(executor: E, person_id: Uuid) -> Result<Option<Uuid>, AppError>
+where
+    E: PgExecutor<'e>,
+{
+    Ok(sqlx::query_scalar(
+        "SELECT id FROM core_users WHERE person_id = $1 AND is_active ORDER BY id LIMIT 1",
+    )
+    .bind(person_id)
+    .fetch_optional(executor)
+    .await?)
+}
+
 /// The student belongs to one of the institutions under the foundation (for parent billing
 /// across units). Returns `(person_id, institution_id)` when it matches.
 pub async fn student_person_in_foundation<'e, E>(
@@ -171,6 +264,28 @@ where
     .bind(person_id)
     .fetch_optional(executor)
     .await?)
+}
+
+/// `L` or `P` of a student, when it is filled in.
+pub async fn student_gender<'e, E>(
+    executor: E,
+    scope_type: ScopeType,
+    scope_id: Uuid,
+    student_id: Uuid,
+) -> Result<Option<String>, AppError>
+where
+    E: PgExecutor<'e>,
+{
+    let gender: Option<Option<String>> = sqlx::query_scalar(
+        "SELECT gender::text FROM m_students.mod_students
+         WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
+    )
+    .bind(student_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_optional(executor)
+    .await?;
+    Ok(gender.flatten())
 }
 
 /// `people.assert_role`: writes made on behalf of a person must check
@@ -282,6 +397,91 @@ where
     .await?)
 }
 
+/// Who a student answers to in their studies.
+#[derive(Debug, Clone, Copy, Default, sqlx::FromRow)]
+pub struct StudentAdvising {
+    pub id: Uuid,
+    /// Academic advisor (dosen PA).
+    pub advisor_employee_id: Option<Uuid>,
+    pub study_program_id: Option<Uuid>,
+}
+
+/// Read port: advisor and study program for a list of student ids in that workspace.
+pub async fn student_advising<'e, E>(
+    executor: E,
+    scope_type: ScopeType,
+    scope_id: Uuid,
+    student_ids: &[Uuid],
+) -> Result<Vec<StudentAdvising>, AppError>
+where
+    E: PgExecutor<'e>,
+{
+    Ok(sqlx::query_as(
+        "SELECT id, advisor_employee_id, study_program_id FROM m_students.mod_students
+         WHERE scope_type = $1 AND scope_id = $2 AND id = ANY($3)",
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(student_ids)
+    .fetch_all(executor)
+    .await?)
+}
+
+/// What a student is enrolled in, as their own study plan needs it.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct StudentEnrollment {
+    pub status: String,
+    pub study_program_id: Option<Uuid>,
+    pub entry_year: Option<i32>,
+}
+
+/// Read port: the enrollment of one student of that workspace.
+pub async fn student_enrollment<'e, E>(
+    executor: E,
+    scope_type: ScopeType,
+    scope_id: Uuid,
+    student_id: Uuid,
+) -> Result<Option<StudentEnrollment>, AppError>
+where
+    E: PgExecutor<'e>,
+{
+    Ok(sqlx::query_as(
+        "SELECT status, study_program_id, entry_year FROM m_students.mod_students
+         WHERE scope_type = $1 AND scope_id = $2 AND id = $3",
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(student_id)
+    .fetch_optional(executor)
+    .await?)
+}
+
+/// Read port: students of this advisor or of these study programs, and students without a study
+/// program, whom the caller places by the program of the document at hand.
+pub async fn students_answering_to<'e, E>(
+    executor: E,
+    scope_type: ScopeType,
+    scope_id: Uuid,
+    advisor_id: Uuid,
+    program_ids: &[Uuid],
+) -> Result<Vec<StudentAdvising>, AppError>
+where
+    E: PgExecutor<'e>,
+{
+    Ok(sqlx::query_as(
+        "SELECT id, advisor_employee_id, study_program_id FROM m_students.mod_students
+         WHERE scope_type = $1 AND scope_id = $2
+           AND (advisor_employee_id = $3 OR study_program_id = ANY($4)
+                OR (study_program_id IS NULL AND cardinality($4) > 0))",
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(advisor_id)
+    .bind(program_ids)
+    .fetch_all(executor)
+    .await?)
+}
+
 /// Read port: every active student of the workspace (`id`, `full_name`, `nis`), by name.
 pub async fn active_students<'e, E>(
     executor: E,
@@ -298,6 +498,56 @@ where
     )
     .bind(scope_type.as_str())
     .bind(scope_id)
+    .fetch_all(executor)
+    .await?)
+}
+
+/// Close the enrolment of students who graduated; anyone no longer active stays as they are.
+pub async fn graduate_students(
+    tx: &mut sqlx::PgConnection,
+    scope_type: ScopeType,
+    scope_id: Uuid,
+    student_ids: &[Uuid],
+) -> Result<u64, AppError> {
+    Ok(sqlx::query(
+        "UPDATE m_students.mod_students SET status = 'GRADUATED'
+         WHERE id = ANY($3) AND scope_type = $1 AND scope_id = $2 AND status = 'ACTIVE'",
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(student_ids)
+    .execute(tx)
+    .await?
+    .rows_affected())
+}
+
+/// Read port: share of recorded school days each student attended, in percent. Official leave does
+/// not count against anyone; students without a record are left out.
+pub async fn attendance_rates<'e, E>(
+    executor: E,
+    scope_type: ScopeType,
+    scope_id: Uuid,
+    student_ids: &[Uuid],
+    from: chrono::NaiveDate,
+    to: chrono::NaiveDate,
+) -> Result<Vec<(Uuid, f64)>, AppError>
+where
+    E: PgExecutor<'e>,
+{
+    Ok(sqlx::query_as(
+        "SELECT person_id,
+                ROUND(100.0 * COUNT(*) FILTER (WHERE status <> 'ALPA') / COUNT(*), 2)::float8
+         FROM m_attendance.mod_attendance
+         WHERE scope_type = $1 AND scope_id = $2 AND person_type = 'STUDENT'
+           AND person_id = ANY($3) AND attendance_date BETWEEN $4 AND $5
+           AND status <> 'CUTI_RESMI'
+         GROUP BY person_id",
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(student_ids)
+    .bind(from)
+    .bind(to)
     .fetch_all(executor)
     .await?)
 }
@@ -455,6 +705,8 @@ pub struct CardCandidateFilter<'a> {
     pub unit: Option<&'a str>,
     pub query: Option<&'a str>,
     pub include_inactive: bool,
+    /// Only these people; the workspace check stays the same.
+    pub person_ids: Option<&'a [Uuid]>,
     pub limit: i64,
 }
 
@@ -521,6 +773,7 @@ where
             FROM core_person_documents d
             WHERE d.scope_type = $1 AND d.scope_id = $2
               AND d.person_id = c.person_id AND d.kind = 'PHOTO'
+              AND d.status <> 'REJECTED'
             ORDER BY d.updated_at DESC LIMIT 1
         ) pd ON TRUE
         WHERE ($4::text IS NULL OR LOWER(COALESCE(c.unit, '')) LIKE $4)
@@ -528,6 +781,7 @@ where
                OR LOWER(c.full_name) LIKE $5
                OR LOWER(COALESCE(c.number, '')) LIKE $5
                OR LOWER(COALESCE(c.unit, '')) LIKE $5)
+          AND ($8::uuid[] IS NULL OR c.person_id = ANY($8))
         ORDER BY c.role, c.unit NULLS LAST, c.full_name
         LIMIT $7
         "#,
@@ -539,6 +793,7 @@ where
     .bind(q)
     .bind(include_inactive)
     .bind(clamped)
+    .bind(filter.person_ids)
     .fetch_all(executor)
     .await?)
 }
@@ -582,6 +837,7 @@ where
             SELECT d.file_key FROM core_person_documents d
             WHERE d.scope_type = $1 AND d.scope_id = $2
               AND d.person_id = p.person_id AND d.kind = 'PHOTO'
+              AND d.status <> 'REJECTED'
             ORDER BY d.updated_at DESC LIMIT 1
         ) pd ON TRUE
         "#,

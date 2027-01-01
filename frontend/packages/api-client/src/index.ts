@@ -99,7 +99,7 @@ export interface RawRequestOptions {
 	keepError?: boolean;
 }
 
-function randomUuid(): string {
+export function randomUuid(): string {
 	const c = globalThis.crypto;
 	if (c && typeof c.randomUUID === "function") {
 		return c.randomUUID();
@@ -371,25 +371,6 @@ export class EdutrenClient {
 		return this.apiBlob(`/backups/${encodeURIComponent(id)}/download`);
 	}
 
-	downloadIdCardSheetPdf(payload: {
-		card_ids: string[];
-		sheet_width_mm?: number;
-		sheet_height_mm?: number;
-		margin_mm?: number;
-		card_width_mm?: number;
-		card_height_mm?: number;
-		gap_mm?: number;
-		cut_marks?: boolean;
-		include_back?: boolean;
-		accent_hex?: string;
-	}): Promise<Blob> {
-		return this.apiBlob("/id_cards/sheet-pdf", {
-			method: "POST",
-			headers: { "content-type": "application/json" },
-			body: JSON.stringify(payload),
-		});
-	}
-
 	verifyCheckFileByToken<T = Record<string, unknown>>(
 		token: string,
 		file: Blob | ArrayBuffer,
@@ -544,6 +525,24 @@ export class EdutrenClient {
 		return this.request<AnnouncementDto[]>("/announcements");
 	}
 
+	publishAnnouncement(payload: {
+		title: string;
+		body: string;
+		audience: string;
+		pinned: boolean;
+	}) {
+		return this.request<AnnouncementDto>("/announcements", {
+			method: "POST",
+			body: JSON.stringify(payload),
+		});
+	}
+
+	deleteAnnouncement(id: string) {
+		return this.request<unknown>(`/announcements/${encodeURIComponent(id)}`, {
+			method: "DELETE",
+		});
+	}
+
 	reportPeriods() {
 		return this.request<ReportPeriodDto[]>("/academic/report-periods");
 	}
@@ -592,6 +591,31 @@ export class EdutrenClient {
 		return this.request<{ url: string; expires_at: string }>(
 			`/files/${encodeURIComponent(fileId)}/link`,
 			{ method: "POST" },
+		);
+	}
+
+	/** Profile photos by person id; people without one are left out. */
+	personPhotos(personIds: string[]) {
+		return this.request<Record<string, string>>(
+			`/persons/photos?ids=${personIds.map(encodeURIComponent).join(",")}`,
+		);
+	}
+
+	/** Your own photo, or that of someone you manage. */
+	savePersonPhoto(
+		personId: string,
+		payload: { mime_type: string; content_base64: string },
+	) {
+		return this.request<{ person_id: string; url: string }>(
+			`/persons/${encodeURIComponent(personId)}/photo`,
+			{ method: "PUT", body: JSON.stringify(payload) },
+		);
+	}
+
+	removePersonPhoto(personId: string) {
+		return this.request<{ removed: boolean }>(
+			`/persons/${encodeURIComponent(personId)}/photo`,
+			{ method: "DELETE" },
 		);
 	}
 
@@ -976,9 +1000,28 @@ export class EdutrenClient {
 	}
 
 	/** `portal`: also list parent and student accounts of the institution. */
-	listUsers(options: { portal?: boolean } = {}) {
+	listUsers(options: { portal?: boolean; personId?: string } = {}) {
+		const query = new URLSearchParams();
+		if (options.portal) query.set("portal", "true");
+		if (options.personId) query.set("person_id", options.personId);
 		return this.request<ManagedUser[]>(
-			`/auth/users${options.portal ? "?portal=true" : ""}`,
+			`/auth/users${query.size ? `?${query}` : ""}`,
+		);
+	}
+
+	/** Open someone's account as an administrator; the reason is shown to its owner. */
+	startImpersonation(membershipId: string, reason: string) {
+		return this.request<AuthTokenResponse>("/auth/impersonations", {
+			method: "POST",
+			body: JSON.stringify({ membership_id: membershipId, reason }),
+		});
+	}
+
+	stopImpersonation() {
+		return this.request<boolean>(
+			"/auth/impersonations/stop",
+			{ method: "POST" },
+			{ refresh: false },
 		);
 	}
 

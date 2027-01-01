@@ -934,7 +934,7 @@ Unik: `UNIQUE (scope_id, nik)`
 | `DECREE_NOT_SUPERSEDABLE` | — | Hanya SK terbit yang dapat digantikan. | POST /employees/{id}/sk/{sk_id}/supersede |
 | `DECREE_NUMBER_REQUIRED` | — | SK belum dapat diterbitkan karena nomor SK belum diisi. Klik Ubah draf untuk melengkapi nomor SK dan tanggal penetapan, lalu klik Terbitkan. | POST /employees/{id}/sk/{sk_id}/issue |
 | `DECREE_REVOCATION_REASON_REQUIRED` | — | Alasan pencabutan wajib diisi. | POST /employees/{id}/sk/{sk_id}/revoke |
-| `DECREE_SUPERSEDES_NOT_FOUND` | — | SK yang digantikan tidak ditemukan pada pegawai ini. | POST /employees/{id}/sk; POST /employees/{id}/sk/{sk_id}/supersede |
+| `DECREE_SUPERSEDES_NOT_FOUND` | — | SK yang digantikan tidak ditemukan pada pegawai ini. | PATCH /employees/{id}/sk/{sk_id}; POST /employees/{id}/sk; POST /employees/{id}/sk/{sk_id}/supersede |
 | `DECREE_TITLE_REQUIRED` | — | Judul SK wajib diisi (1-200 karakter) pada tahap pencatatan draf SK, misalnya \ | PATCH /employees/{id}/sk/{sk_id}; POST /employees/{id}/sk; POST /employees/{id}/sk/{sk_id}/supersede |
 | `EMPLOYEE_NOT_FOUND` | — | Pegawai tidak ditemukan. | GET /employees/position-assignments; GET /employees/{id}; GET /employees/{id}/assignments; GET /employees/{id}/history; GET /employees/{id}/sk; PATCH /employees/{id}; PATCH /employees/{id}/educations/{education_id}; POST /employees/position-assignments; POST /employees/{id}/assignments; POST /employees/{id}/sk; POST /employees/{id}/sk/{sk_id}/supersede; POST /employees/{id}/status |
 | `EMPTY_UPDATE` | — | Tidak ada kolom yang dikirim untuk diubah. | PATCH /employees/{id}; PATCH /employees/{id}/educations/{education_id} |
@@ -951,7 +951,6 @@ Unik: `UNIQUE (scope_id, nik)`
 | `INVALID_NIK` | BR-EMP-01 | NIK harus 16 digit angka. | POST /employees; POST /employees/{id}/educations |
 | `INVALID_PAYLOAD` | — | Isian mutasi pegawai tidak lengkap. | PATCH /employees/transfers/{id} |
 | `INVALID_STATUS_TRANSITION` | BR-HR-02 | Status {} tidak dapat diubah menjadi {target}. | POST /employees/transfers/{id}/status; POST /employees/{id}/status |
-| `INVALID_SUPERSEDES` | — | SK tidak dapat menggantikan pegawai. | POST /employees/{id}/sk; POST /employees/{id}/sk/{sk_id}/supersede |
 | `INVALID_TRANSFER_KIND` | — | Jenis adalah mutasi atau tugas tambahan. | PATCH /employees/transfers/{id}; POST /employees/transfers |
 | `INVALID_VERIFICATION_STATUS` | — | Status verifikasi data tidak dikenali. | PATCH /employees/{id}; PATCH /employees/{id}/educations/{education_id} |
 | `NAME_REQUIRED` | BR-EMP-01 | Nama wajib diisi bila NIK belum terdaftar sebagai pengguna. | POST /employees; POST /employees/{id}/educations |

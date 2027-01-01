@@ -122,7 +122,7 @@ Data kesehatan termasuk data sensitif dan hanya dibaca petugas berizin. Audit ga
 | Method | Path | Handler | Audiens | Guard | Request | Response | Audit | Idempotency |
 |---|---|---|---|---|---|---|---|---|
 | GET | `/boarding/health-visits` | `list_health` | staff | AcademicRead | KeysetQuery | halaman `HealthRow` | — | — |
-| POST | `/boarding/health-visits` | `create_health` | staff | AcademicWrite | CreateHealthVisitRequest | `HealthRow` | gateway | — |
+| POST | `/boarding/health-visits` | `create_health` | staff | AcademicWrite | CreateHealthVisitRequest | `HealthRow` | domain + gateway | — |
 
 ### A.3 DTO request
 

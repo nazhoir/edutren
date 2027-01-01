@@ -170,7 +170,7 @@ onMount(() => void load());
 				<div class="flex flex-wrap items-center justify-end gap-3">
 					<p class="text-sm text-slate-700" aria-live="polite">{changed.length > 0 ? `${changed.length} perubahan belum disimpan` : ""}</p>
 					<Button disabled={changed.length === 0 || busy !== null} onclick={() => (picked = { ...stored })}>Batalkan</Button>
-					<Button variant="primary" loading={busy === "save"} disabled={changed.length === 0 || busy !== null} onclick={() => void save()}>Simpan akun</Button>
+					<Button variant="primary" loading={busy === "save"} disabled={busy !== null} reason={changed.length === 0 ? "Belum ada perubahan" : null} onclick={() => void save()}>Simpan akun</Button>
 				</div>
 			{/if}
 		{/if}

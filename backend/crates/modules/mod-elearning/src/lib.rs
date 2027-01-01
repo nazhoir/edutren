@@ -1,3 +1,5 @@
+pub mod classroom;
+pub mod quizzes;
 pub mod submissions;
 
 use axum::{
@@ -6,8 +8,15 @@ use axum::{
     routing::{get, post},
 };
 use chrono::{DateTime, Utc};
-use edutren_core::permissions::{Permission, require_permission, require_read_permission};
-use edutren_core::{middleware::AuthContext, state::AppState};
+use edutren_core::db::begin_tenant_tx;
+use edutren_core::permissions::{
+    Permission, auth_grants, require_permission, require_read_permission,
+};
+use edutren_core::{
+    middleware::AuthContext,
+    refs::{ensure_in_use, ensure_reference},
+    state::AppState,
+};
 use edutren_shared::http_helpers::{clean_text, in_scope, invalid};
 use edutren_shared::{ApiResponse, AppError};
 use edutren_shared::{KeysetQuery, PaginatedResponse};
@@ -69,6 +78,7 @@ pub async fn publish_lesson(
 pub fn router() -> Router<AppState> {
     Router::new()
         .merge(submissions::router())
+        .merge(quizzes::router())
         .route("/courses", get(list_courses).post(create_course))
         .route("/courses/{id}/enroll", post(enroll))
         .route(
@@ -83,12 +93,13 @@ pub fn router() -> Router<AppState> {
             "/courses/{id}/assignments",
             get(list_assignments).post(create_assignment),
         )
-        .route("/courses/{id}/quizzes", get(list_quizzes).post(create_quiz))
 }
 
 /// Student/guardian portal route: e-learning classes the student/child attends.
 pub fn portal_router() -> Router<AppState> {
-    Router::new().route("/courses", get(portal_courses))
+    Router::new()
+        .route("/courses", get(portal_courses))
+        .merge(classroom::router())
 }
 
 pub async fn portal_courses(
@@ -97,6 +108,7 @@ pub async fn portal_courses(
     axum::extract::Query(page): axum::extract::Query<edutren_shared::KeysetQuery>,
 ) -> Result<Json<edutren_shared::PaginatedResponse<serde_json::Value>>, AppError> {
     let actor = edutren_core::portal_self::actor(&state, &auth).await?;
+    classroom::follow_classes(&state, &auth, &actor).await?;
     edutren_core::portal_self::rows_paged(
         &state,
         &actor,
@@ -106,7 +118,7 @@ pub async fn portal_courses(
             FROM m_elearning.lms_courses c
             JOIN m_elearning.lms_enrollments e ON e.course_id = c.id
             WHERE c.scope_type = $1 AND c.scope_id = $2
-              AND e.scope_type = $1 AND e.scope_id = $2
+              AND e.scope_type = $1 AND e.scope_id = $2 AND c.status <> 'DRAFT'
               AND {}
               AND ($4::uuid IS NULL OR c.id > $4)
             ORDER BY c.id LIMIT $5
@@ -230,6 +242,7 @@ pub async fn create_course(
     }
 
     let id = Uuid::now_v7();
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let inserted = sqlx::query(
         r#"
         INSERT INTO m_elearning.lms_courses (id, scope_type, scope_id, study_group_id, subject, title, description)
@@ -244,15 +257,28 @@ pub async fn create_course(
     .bind(&subject)
     .bind(&title)
     .bind(&description)
-    .execute(&state.pool)
+    .execute(&mut *tx)
     .await?;
     if inserted.rows_affected() == 0 {
         return Err(AppError::conflict(
             "LMS_COURSE_DUPLICATE",
             Some("FR-EDU-07"),
-            "Course untuk rombel dan mapel itu sudah ada.",
+            "Kelas daring untuk rombel dan mapel itu sudah ada.",
         ));
     }
+    let students = mod_academic::group_student_ids(&mut tx, req.study_group_id).await?;
+    sqlx::query(
+        "INSERT INTO m_elearning.lms_enrollments (id, scope_type, scope_id, course_id, student_id)
+         SELECT gen_random_uuid(), $1, $2, $3, s.id FROM UNNEST($4::uuid[]) AS s(id)
+         ON CONFLICT (course_id, student_id) DO NOTHING",
+    )
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .bind(id)
+    .bind(&students)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
 
     let row = sqlx::query_as::<_, CourseRow>(
         r#"
@@ -281,8 +307,11 @@ pub async fn enroll(
 ) -> Result<Json<ApiResponse<Value>>, AppError> {
     require_permission(&auth, Permission::SelfService)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
-    auth.require_self_student(&state.pool, req.student_id)
-        .await?;
+    // A teacher adds any student of the school; a student only adds themselves.
+    if !auth_grants(&auth, Permission::TeachingWrite) && !auth.is_superadmin {
+        auth.require_self_student(&state.pool, req.student_id)
+            .await?;
+    }
     if !in_scope(
         &state.pool,
         "m_elearning.lms_courses",
@@ -297,6 +326,15 @@ pub async fn enroll(
             "Data tidak ditemukan pada ruang kerja ini.",
         ));
     }
+    ensure_in_use(
+        &state.pool,
+        "m_elearning.lms_courses",
+        "course_id",
+        Some(course_id),
+        &["DRAFT", "ARCHIVED"],
+        "Kelas daring ini belum dibuka atau sudah diarsipkan.",
+    )
+    .await?;
     if !edutren_core::people::student_in_scope(&state.pool, scope_type, scope_id, req.student_id)
         .await?
     {
@@ -324,7 +362,7 @@ pub async fn enroll(
         return Err(AppError::conflict(
             "LMS_ENROLLMENT_DUPLICATE",
             Some("FR-EDU-07"),
-            "Siswa sudah terdaftar pada course ini.",
+            "Siswa sudah terdaftar di kelas daring ini.",
         ));
     }
     Ok(Json(ApiResponse::new(
@@ -415,7 +453,7 @@ pub async fn create_announcement(
     {
         return Err(AppError::not_found(
             "LMS_COURSE_NOT_FOUND",
-            "Course tidak ditemukan.",
+            "Kelas daring tidak ditemukan.",
         ));
     }
     let id = Uuid::now_v7();
@@ -450,6 +488,8 @@ pub struct CreateLessonRequest {
     #[serde(default)]
     pub content: Option<Value>,
     pub position: Option<i16>,
+    /// The teaching module the lesson was made from.
+    pub teaching_module_id: Option<Uuid>,
 }
 
 #[derive(Debug, Serialize, FromRow)]
@@ -524,14 +564,23 @@ pub async fn create_lesson(
     {
         return Err(AppError::not_found(
             "LMS_COURSE_NOT_FOUND",
-            "Course tidak ditemukan.",
+            "Kelas daring tidak ditemukan.",
         ));
     }
+    ensure_reference(
+        &state.pool,
+        "m_teaching_modules.cur_teaching_modules",
+        "teaching_module_id",
+        &auth,
+        req.teaching_module_id,
+    )
+    .await?;
     let id = Uuid::now_v7();
     sqlx::query(
         r#"
-        INSERT INTO m_elearning.lms_lessons (id, scope_type, scope_id, course_id, title, content, position)
-        VALUES ($1, $2, $3, $4, $5, $6, $7)
+        INSERT INTO m_elearning.lms_lessons
+            (id, scope_type, scope_id, course_id, title, content, position, teaching_module_id)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
         "#,
     )
     .bind(id)
@@ -541,6 +590,7 @@ pub async fn create_lesson(
     .bind(&title)
     .bind(&content)
     .bind(req.position.unwrap_or(0))
+    .bind(req.teaching_module_id)
     .execute(&state.pool)
     .await?;
     let row = sqlx::query_as::<_, LessonRow>(
@@ -672,7 +722,7 @@ pub async fn create_assignment(
     {
         return Err(AppError::not_found(
             "LMS_COURSE_NOT_FOUND",
-            "Course tidak ditemukan.",
+            "Kelas daring tidak ditemukan.",
         ));
     }
     let id = Uuid::now_v7();
@@ -705,169 +755,4 @@ pub async fn create_assignment(
     .fetch_one(&state.pool)
     .await?;
     Ok(Json(ApiResponse::new(row)))
-}
-
-#[derive(Debug, Deserialize)]
-pub struct CreateQuizRequest {
-    pub title: String,
-    pub quiz_type: Option<String>,
-    pub kktp: Option<i16>,
-    pub question_count: Option<i16>,
-}
-
-#[derive(Debug, Serialize, FromRow)]
-pub struct QuizRow {
-    pub id: Uuid,
-    pub course_id: Uuid,
-    pub title: String,
-    pub quiz_type: String,
-    pub kktp: i16,
-    pub question_count: i16,
-    pub created_at: DateTime<Utc>,
-}
-
-pub async fn list_quizzes(
-    State(state): State<AppState>,
-    auth: AuthContext,
-    Path(course_id): Path<Uuid>,
-    Query(page): Query<KeysetQuery>,
-) -> Result<Json<PaginatedResponse<QuizRow>>, AppError> {
-    require_read_permission(&auth, &[Permission::AcademicRead])?;
-
-    let (scope_type, scope_id) = auth.active_module_scope()?;
-    let limit = page.clamped_limit();
-    let rows = sqlx::query_as::<_, QuizRow>(
-        r#"
-        SELECT id, course_id, title, quiz_type, kktp, question_count, created_at
-        FROM m_elearning.lms_quizzes
-        WHERE course_id = $1 AND scope_type = $2 AND scope_id = $3
-        AND ($4::uuid IS NULL OR (created_at, id) < (SELECT created_at, id FROM m_elearning.lms_quizzes WHERE id = $4))
-        ORDER BY created_at DESC, id DESC LIMIT $5
-        "#,
-    )
-    .bind(course_id)
-    .bind(scope_type.as_str())
-    .bind(scope_id)
-    .bind(page.cursor)
-    .bind(limit + 1)
-    .fetch_all(&state.pool)
-    .await?;
-    Ok(Json(PaginatedResponse::from_keyset(rows, limit, |row| {
-        row.id
-    })))
-}
-
-pub async fn create_quiz(
-    State(state): State<AppState>,
-    auth: AuthContext,
-    Path(course_id): Path<Uuid>,
-    Json(req): Json<CreateQuizRequest>,
-) -> Result<Json<ApiResponse<QuizRow>>, AppError> {
-    require_permission(&auth, Permission::AcademicWrite)?;
-    let title = clean_text(&req.title, 120).ok_or_else(|| {
-        invalid(
-            "title",
-            "LMS_TITLE_INVALID",
-            Some("FR-EDU-07"),
-            "Judul kuis wajib diisi, maksimal 120 karakter.",
-            &req.title,
-        )
-    })?;
-    let quiz_type = match req.quiz_type.as_deref() {
-        None => "QUIZ",
-        Some(value) if value.trim().eq_ignore_ascii_case("REMEDIAL") => "REMEDIAL",
-        Some(value) if value.trim().eq_ignore_ascii_case("QUIZ") => "QUIZ",
-        Some(value) => {
-            return Err(invalid(
-                "quiz_type",
-                "LMS_QUIZ_TYPE_INVALID",
-                Some("FR-EDU-07"),
-                "quiz_type harus QUIZ atau REMEDIAL.",
-                value,
-            ));
-        }
-    };
-    let kktp = req.kktp.unwrap_or(75);
-    if !(0..=100).contains(&kktp) {
-        return Err(invalid(
-            "kktp",
-            "LMS_KKTP_INVALID",
-            Some("FR-EDU-07"),
-            "kktp harus 0-100.",
-            &kktp.to_string(),
-        ));
-    }
-    let question_count = req.question_count.unwrap_or(0);
-    if question_count < 0 {
-        return Err(invalid(
-            "question_count",
-            "LMS_QUESTION_COUNT_INVALID",
-            Some("FR-EDU-07"),
-            "question_count tidak boleh negatif.",
-            &question_count.to_string(),
-        ));
-    }
-    let (scope_type, scope_id) = auth.active_module_scope()?;
-    if !in_scope(
-        &state.pool,
-        "m_elearning.lms_courses",
-        course_id,
-        scope_type.as_str(),
-        scope_id,
-    )
-    .await?
-    {
-        return Err(AppError::not_found(
-            "LMS_COURSE_NOT_FOUND",
-            "Course tidak ditemukan.",
-        ));
-    }
-    let id = Uuid::now_v7();
-    sqlx::query(
-        r#"
-        INSERT INTO m_elearning.lms_quizzes
-            (id, scope_type, scope_id, course_id, title, quiz_type, kktp, question_count)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-        "#,
-    )
-    .bind(id)
-    .bind(scope_type.as_str())
-    .bind(scope_id)
-    .bind(course_id)
-    .bind(&title)
-    .bind(quiz_type)
-    .bind(kktp)
-    .bind(question_count)
-    .execute(&state.pool)
-    .await?;
-    let row = sqlx::query_as::<_, QuizRow>(
-        r#"
-        SELECT id, course_id, title, quiz_type, kktp, question_count, created_at
-        FROM m_elearning.lms_quizzes WHERE id = $1 AND scope_type = $2 AND scope_id = $3
-        "#,
-    )
-    .bind(id)
-    .bind(scope_type.as_str())
-    .bind(scope_id)
-    .fetch_one(&state.pool)
-    .await?;
-    Ok(Json(ApiResponse::new(row)))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn trims_and_bounds_text() {
-        assert_eq!(clean_text("  Materi 1 ", 120), Some("Materi 1".to_string()));
-        assert_eq!(clean_text("   ", 120), None);
-        assert_eq!(clean_text(&"a".repeat(121), 120), None);
-    }
-
-    #[test]
-    fn rejects_non_object_json() {
-        assert!(parse_json_object(Some(serde_json::json!([1, 2])), "content").is_err());
-        assert!(parse_json_object(None, "content").unwrap().is_object());
-    }
 }

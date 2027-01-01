@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, test } from "bun:test";
 import {
 	defaultProfile,
@@ -9,7 +9,12 @@ import {
 	profileProblem,
 	resolveLayout,
 } from "./profile";
-import { fillMergeFields, sanitizeLetterHtml } from "./sanitize";
+import {
+	fillMergeFields,
+	fillMergeText,
+	sanitizeLetterHtml,
+	textOfHtml,
+} from "./sanitize";
 
 describe("print profile", () => {
 	test("unknown or broken values fall back to defaults", () => {
@@ -77,6 +82,12 @@ describe("letter sanitizer", () => {
 		expect(sanitizeLetterHtml("<p>1 < 2 & <i>miring")).toBe("<p>1 &lt; 2 &amp; <i>miring</i></p>");
 	});
 
+	test("a formatted text reads as plain lines in a list", () => {
+		expect(textOfHtml("<p>Dengan <b>hormat</b>,</p><p>A &amp; B</p>")).toBe(
+			"Dengan hormat,\nA & B",
+		);
+	});
+
 	test("plain text becomes paragraphs", () => {
 		expect(sanitizeLetterHtml("Dengan hormat,\n\nKami mengundang\nBapak.")).toBe(
 			"<p>Dengan hormat,</p><p>Kami mengundang<br>Bapak.</p>",
@@ -85,6 +96,10 @@ describe("letter sanitizer", () => {
 
 	test("merge fields are escaped and unknown ones stay", () => {
 		expect(fillMergeFields("{{nama}} {{x}}", { nama: "<Ali>" })).toBe("&lt;Ali&gt; {{x}}");
+	});
+
+	test("the texts above and below a page take the same fields, unescaped", () => {
+		expect(fillMergeText("{nama} {{nama}} {x}", { nama: "R&D" })).toBe("R&D R&D {x}");
 	});
 });
 
@@ -97,4 +112,20 @@ test("lembar cetak hanya menyembunyikan halaman selama lembarnya ada", () => {
 		"body:has(> .edutren-print-root) > *:not(.edutren-print-root)",
 	);
 	expect(source).not.toContain("(body > *:not(.edutren-print-root))");
+});
+
+test("lembar yang dibagi per halaman tidak mengulang judul tabel hanya saat dicetak", () => {
+	const source = readFileSync(new URL("./PrintSheet.svelte", import.meta.url), "utf8");
+	expect(source).toMatch(/\.leaf-flow :global\(:is\(thead, tfoot\)\) \{\s*display: table-row-group;/);
+});
+
+test("tabel pada lembar cetak tidak memakai nama kelas tata letak Tailwind", () => {
+	const root = new URL("../", import.meta.url);
+	const printed = readdirSync(root, { recursive: true, encoding: "utf8" })
+		.filter((name) => name.endsWith(".svelte"))
+		.map((name) => [name, readFileSync(new URL(name, root), "utf8")] as const)
+		.filter(([name, source]) => /Paper\.svelte$/.test(name) || source.includes("<PrintSheet"));
+	expect(printed.length).toBeGreaterThan(5);
+	for (const [name, source] of printed)
+		expect(source, name).not.toMatch(/<table class="(?:[^"]* )?(?:grid|flex|block|contents)[ "]/);
 });

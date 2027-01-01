@@ -21,6 +21,8 @@ export interface MyExam {
 	question_count: number;
 	submitted_at: string | null;
 	score: number | null;
+	/** False for a quiz of an online class: no proctor reads a token out. */
+	needs_token: boolean;
 	state: ExamState;
 }
 

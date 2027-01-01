@@ -10,16 +10,18 @@ use axum::{
     routing::get,
 };
 use chrono::NaiveDate;
+use edutren_core::refs::{ensure_in_use, ensure_matches, ensure_reference};
 use edutren_core::{
     db::begin_tenant_tx,
     middleware::AuthContext,
     permissions::{Permission, require_permission},
     state::AppState,
 };
+use edutren_shared::numbering::{PatternContext, next_number};
 use edutren_shared::{ApiResponse, AppError};
 use edutren_shared::{KeysetQuery, PaginatedResponse};
 use serde::{Deserialize, Serialize};
-use sqlx::{FromRow, Row};
+use sqlx::{FromRow, Postgres, Row, Transaction};
 use uuid::Uuid;
 
 #[derive(Debug, Serialize, FromRow)]
@@ -92,6 +94,11 @@ pub struct CertificateRow {
 #[derive(Debug, Deserialize)]
 pub struct IssueCertificateRequest {
     pub enrollment_id: Uuid,
+    /// Left empty, the next number in the certificate format of the workspace is used.
+    #[serde(
+        default,
+        deserialize_with = "edutren_shared::http_helpers::text_or_empty"
+    )]
     pub certificate_number: String,
     pub issued_on: NaiveDate,
 }
@@ -343,6 +350,31 @@ async fn create_batch(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let id = Uuid::now_v7();
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    ensure_reference(
+        &mut *tx,
+        "m_courses.crs_programs",
+        "program_id",
+        &auth,
+        Some(req.program_id),
+    )
+    .await?;
+    ensure_in_use(
+        &mut *tx,
+        "m_courses.crs_programs",
+        "program_id",
+        Some(req.program_id),
+        &["INACTIVE"],
+        "Program ini nonaktif. Aktifkan dulu programnya atau pilih program lain.",
+    )
+    .await?;
+    ensure_reference(
+        &mut *tx,
+        "employees",
+        "instructor_employee_id",
+        &auth,
+        req.instructor_employee_id,
+    )
+    .await?;
     let row = sqlx::query_as::<_, BatchRow>(
         "INSERT INTO m_courses.crs_batches
             (id, scope_type, scope_id, program_id, name, instructor_employee_id, starts_on, ends_on, quota)
@@ -401,6 +433,48 @@ async fn create_enrollment(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let id = Uuid::now_v7();
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    ensure_reference(
+        &mut *tx,
+        "students",
+        "student_id",
+        &auth,
+        Some(req.student_id),
+    )
+    .await?;
+    // Lock the batch so two registrations cannot take the last seat together.
+    let quota: i64 = sqlx::query_scalar(
+        "SELECT quota::bigint FROM m_courses.crs_batches
+         WHERE id = $1 AND scope_type = $2 AND scope_id = $3 FOR UPDATE",
+    )
+    .bind(req.batch_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or_else(|| AppError::not_found("NOT_FOUND", "Batch kursus tidak ditemukan."))?;
+    ensure_in_use(
+        &mut *tx,
+        "m_courses.crs_batches",
+        "batch_id",
+        Some(req.batch_id),
+        &["DRAFT", "COMPLETED", "CANCELLED"],
+        "Batch ini tidak sedang menerima peserta. Buka dulu lewat Ubah status.",
+    )
+    .await?;
+    let taken: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM m_courses.crs_enrollments
+         WHERE batch_id = $1 AND status <> 'DROPPED'",
+    )
+    .bind(req.batch_id)
+    .fetch_one(&mut *tx)
+    .await?;
+    if taken >= quota {
+        return Err(AppError::conflict(
+            "BATCH_FULL",
+            None,
+            format!("Batch ini hanya menerima {quota} peserta."),
+        ));
+    }
     let row = sqlx::query_as::<_, EnrollmentRow>(
         "INSERT INTO m_courses.crs_enrollments (id, scope_type, scope_id, batch_id, student_id, enrolled_on)
          VALUES ($1, $2, $3, $4, $5, $6)
@@ -434,6 +508,33 @@ async fn record_assessment(
     require_permission(&auth, Permission::AcademicWrite)?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    ensure_reference(
+        &mut *tx,
+        "m_courses.crs_enrollments",
+        "enrollment_id",
+        &auth,
+        Some(req.enrollment_id),
+    )
+    .await?;
+    let program_id: Uuid = sqlx::query_scalar(
+        "SELECT b.program_id FROM m_courses.crs_enrollments e
+         JOIN m_courses.crs_batches b ON b.id = e.batch_id
+         WHERE e.id = $1 AND e.scope_type = $2 AND e.scope_id = $3",
+    )
+    .bind(req.enrollment_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_one(&mut *tx)
+    .await?;
+    ensure_matches(
+        &mut *tx,
+        "m_courses.crs_competency_units",
+        "unit_id",
+        Some(req.unit_id),
+        "program_id",
+        Some(program_id),
+    )
+    .await?;
     let min_score: f64 = sqlx::query(
         "SELECT min_score::float8 AS min_score FROM m_courses.crs_competency_units
          WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
@@ -446,8 +547,8 @@ async fn record_assessment(
     .ok_or_else(|| AppError::not_found("NOT_FOUND", "Unit kompetensi tidak ditemukan."))?
     .get("min_score");
     let result = valid_competency_result(req.score, min_score);
-    let id = Uuid::now_v7();
-    sqlx::query(
+    // An assessment of the same unit is replaced, and then keeps its own id.
+    let id: Uuid = sqlx::query_scalar(
         "INSERT INTO m_courses.crs_assessments
             (id, scope_type, scope_id, enrollment_id, unit_id, score, result, assessed_on)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
@@ -455,9 +556,10 @@ async fn record_assessment(
             score = EXCLUDED.score,
             result = EXCLUDED.result,
             assessed_on = EXCLUDED.assessed_on,
-            updated_at = NOW()",
+            updated_at = NOW()
+         RETURNING id",
     )
-    .bind(id)
+    .bind(Uuid::now_v7())
     .bind(scope_type.as_str())
     .bind(scope_id)
     .bind(req.enrollment_id)
@@ -465,7 +567,7 @@ async fn record_assessment(
     .bind(req.score)
     .bind(result)
     .bind(req.assessed_on)
-    .execute(&mut *tx)
+    .fetch_one(&mut *tx)
     .await?;
     tx.commit().await?;
     Ok(Json(ApiResponse::new(serde_json::json!({
@@ -503,6 +605,35 @@ async fn list_certificates(
     })))
 }
 
+/// The next certificate number that nobody typed by hand before.
+async fn free_certificate_number(
+    tx: &mut Transaction<'_, Postgres>,
+    scope_id: Uuid,
+    foundation_id: Option<Uuid>,
+) -> Result<String, AppError> {
+    loop {
+        let number = next_number(
+            tx,
+            scope_id,
+            foundation_id,
+            "CERTIFICATE",
+            &PatternContext::default(),
+        )
+        .await?;
+        let taken: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM m_courses.crs_certificates
+             WHERE scope_id = $1 AND certificate_number = $2)",
+        )
+        .bind(scope_id)
+        .bind(&number)
+        .fetch_one(&mut **tx)
+        .await?;
+        if !taken {
+            return Ok(number);
+        }
+    }
+}
+
 async fn issue_certificate(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -513,6 +644,27 @@ async fn issue_certificate(
     let id = Uuid::now_v7();
     let qr_token = format!("CRS-{id}");
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    ensure_reference(
+        &mut *tx,
+        "m_courses.crs_enrollments",
+        "enrollment_id",
+        &auth,
+        Some(req.enrollment_id),
+    )
+    .await?;
+    ensure_in_use(
+        &mut *tx,
+        "m_courses.crs_enrollments",
+        "enrollment_id",
+        Some(req.enrollment_id),
+        &["DROPPED"],
+        "Peserta ini sudah berhenti, jadi sertifikat tidak bisa diterbitkan.",
+    )
+    .await?;
+    let certificate_number = match req.certificate_number.trim() {
+        "" => free_certificate_number(&mut tx, scope_id, auth.foundation_id).await?,
+        typed => typed.to_string(),
+    };
     let row = sqlx::query_as::<_, CertificateRow>(
         "INSERT INTO m_courses.crs_certificates
             (id, scope_type, scope_id, enrollment_id, certificate_number, issued_on, qr_token)
@@ -523,7 +675,7 @@ async fn issue_certificate(
     .bind(scope_type.as_str())
     .bind(scope_id)
     .bind(req.enrollment_id)
-    .bind(req.certificate_number.trim())
+    .bind(&certificate_number)
     .bind(req.issued_on)
     .bind(&qr_token)
     .fetch_one(&mut *tx)

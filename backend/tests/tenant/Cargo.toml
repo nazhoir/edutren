@@ -15,6 +15,7 @@ jsonwebtoken.workspace = true
 mod-academic = { path = "../../crates/modules/mod-academic" }
 mod-accounting = { path = "../../crates/modules/mod-accounting" }
 mod-appraisals = { path = "../../crates/modules/mod-appraisals" }
+mod-assets = { path = "../../crates/modules/mod-assets" }
 mod-attendance = { path = "../../crates/modules/mod-attendance" }
 mod-boarding = { path = "../../crates/modules/mod-boarding" }
 mod-higher-ed = { path = "../../crates/modules/mod-higher-ed" }

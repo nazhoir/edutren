@@ -173,28 +173,31 @@ export const WORKFLOWS: Workflow[] = [
 				linkOnly: true,
 			},
 			{
-				title: "Catat proses dan hasil rapat",
-				text: "Buat proses kenaikan, lalu isi tanggal rapat dan nomor berita acaranya.",
-				view: "academic/proses-kenaikan",
-				also: ["academic/kenaikan"],
-			},
-			{
 				title: "Siapkan tahun ajaran dan semester baru",
 				text: "Buat keduanya dulu, karena rombel baru harus menempel pada semester baru.",
 				view: "academic/periode",
 				linkOnly: true,
 			},
 			{
-				title: "Tempatkan siswa di rombel baru",
-				text: "Buat rombel tingkat berikutnya, lalu tekan Atur anggota. Catatan kenaikan tidak memindahkan siswa secara otomatis.",
+				title: "Buat rombel tingkat berikutnya",
+				text: "Nama rombelnya dipakai sebagai tujuan siswa yang naik kelas.",
 				view: "academic/rombel",
 				linkOnly: true,
 			},
 			{
-				title: "Ubah status siswa yang lulus",
-				text: "Tekan Ubah status pada data siswa, lalu pilih Lulus.",
-				view: "students/siswa",
-				linkOnly: true,
+				title: "Buat proses dan isi pesertanya",
+				text: "Tambah proses kenaikan atau kelulusan, lalu tekan Isi peserta. Rata-rata nilai, kehadiran, dan usulan naik atau tinggal terisi sendiri.",
+				view: "academic/kenaikan",
+			},
+			{
+				title: "Catat keputusan rapat",
+				text: "Buka prosesnya, ubah siswa yang keputusannya berbeda, lalu tekan Putuskan sisanya untuk siswa lain. Isi juga tanggal rapat dan nomor berita acaranya.",
+				view: "academic/kenaikan",
+			},
+			{
+				title: "Terapkan ke data siswa",
+				text: "Tekan Terapkan. Siswa yang naik masuk ke rombel barunya dan yang lulus berubah status menjadi Lulus.",
+				view: "academic/kenaikan",
 			},
 		],
 	},
@@ -271,7 +274,6 @@ export const WORKFLOWS: Workflow[] = [
 				title: "Susun modul ajar",
 				text: "Selama masih draf, isinya bebas diubah.",
 				view: "teaching_modules/modul",
-				also: ["teaching_modules/generator-ai"],
 			},
 			{
 				title: "Ajukan",
@@ -386,8 +388,18 @@ export const WORKFLOWS: Workflow[] = [
 			},
 			{
 				title: "Buka kelas kuliah",
-				text: "Tentukan dosen, ruang, hari, jam, dan kapasitas untuk semester ini.",
+				text: "Tentukan dosen, hari, jam, ruang, dan kapasitas untuk semester ini. Jadwal yang bentrok ditolak.",
 				view: "academic/kelas-kuliah",
+			},
+			{
+				title: "Tetapkan dosen PA",
+				text: "Tekan Atur bimbingan pada dosennya, lalu centang mahasiswanya. KRS hanya disetujui dosen PA atau ketua program studi.",
+				view: "students/dosen-pa",
+			},
+			{
+				title: "Catat mata kuliah yang sudah lulus",
+				text: "Hanya untuk mahasiswa yang sudah kuliah sebelum kampus memakai Edutren, pindahan, atau RPL. Bisa lewat Impor Excel.",
+				view: "academic/mk-lulus",
 			},
 		],
 	},
@@ -398,8 +410,8 @@ export const WORKFLOWS: Workflow[] = [
 		units: CAMPUS,
 		steps: [
 			{
-				title: "Catat KRS",
-				text: "Paling banyak 24 SKS. Mahasiswa dengan IPS di bawah 3,00 dibatasi 21 SKS; periksa sendiri karena batas ini tidak dicek otomatis.",
+				title: "Buat KRS dan pilih kelasnya",
+				text: "Tekan Pilih kelas pada KRS mahasiswa. Paling banyak 24 SKS, atau 21 bila IPS terakhir di bawah 3,00. Kelas yang jamnya bentrok atau prasyaratnya belum lulus tidak bisa dipilih.",
 				view: "academic/krs",
 			},
 			{
@@ -409,17 +421,18 @@ export const WORKFLOWS: Workflow[] = [
 			},
 			{
 				title: "Dosen PA menyetujui atau menolak",
-				text: "KRS yang disetujui terkunci. KRS yang ditolak diperbaiki, lalu diajukan lagi.",
+				text: "Hanya dosen PA mahasiswa itu atau ketua program studinya. KRS yang disetujui terkunci dan mahasiswanya masuk daftar nilai kelas. KRS yang ditolak diperbaiki, lalu diajukan lagi.",
 				view: "academic/krs",
 			},
 			{
 				title: "Isi nilai mata kuliah",
-				text: "Nilai yang sudah final tidak bisa diubah lewat formulir biasa.",
-				view: "academic/nilai-mk",
+				text: "Dosen pengampu menekan Isi nilai pada kelasnya, lalu Kunci nilai setelah lengkap. Nilai final hanya berubah lewat Revisi nilai.",
+				view: "academic/kelas-kuliah",
+				also: ["academic/nilai-mk"],
 			},
 			{
 				title: "Periksa KHS",
-				text: "Lihat SKS, IPS, dan IPK mahasiswa.",
+				text: "SKS, IPS, dan IPK dihitung sendiri dari nilai yang sudah dikunci.",
 				view: "academic/khs",
 				also: ["academic/status-semester"],
 			},
@@ -818,7 +831,7 @@ export const WORKFLOWS: Workflow[] = [
 			},
 			{
 				title: "Catat pembayaran",
-				text: "Tekan Catat pembayaran pada tagihan. Pembayaran sebagian boleh dicatat, sisanya tetap terhitung.",
+				text: "Tekan Catat pembayaran pada tagihan. Bisa dicicil, dari dompet siswa, atau sebagian dari dompet dan sisanya tunai.",
 				view: "invoicing/tagihan",
 			},
 			{
@@ -829,7 +842,7 @@ export const WORKFLOWS: Workflow[] = [
 			},
 			{
 				title: "Koreksi bila salah",
-				text: "Tekan Batalkan tagihan bila belum dibayar, atau Koreksi (credit note) bila sudah. Keduanya berlaku setelah disetujui.",
+				text: "Tekan Batalkan tagihan bila belum dibayar, atau Koreksi tagihan bila sudah. Keduanya berlaku setelah disetujui.",
 				view: "invoicing/tagihan",
 				also: ["invoicing/penyesuaian"],
 			},
@@ -842,12 +855,12 @@ export const WORKFLOWS: Workflow[] = [
 		steps: [
 			{
 				title: "Buat rencana cicilan",
-				text: "Isi total, jumlah angsuran, dan jatuh tempo pertama. Jadwalnya dibuat otomatis.",
+				text: "Untuk mencicil tagihan, buka tagihannya lalu tekan Buat rencana cicilan. Cicilan lain dibuat di sini. Jadwalnya dibuat otomatis.",
 				view: "installments/rencana",
 			},
 			{
 				title: "Catat setiap pembayaran",
-				text: "Tekan Catat bayar angsuran. Rencana selesai sendiri saat semua angsuran lunas.",
+				text: "Tekan Catat bayar angsuran. Angsuran sebuah tagihan ikut mengurangi tagihannya. Rencana selesai sendiri saat semua angsuran lunas.",
 				view: "installments/angsuran",
 			},
 		],
@@ -1232,7 +1245,6 @@ export const WORKFLOWS: Workflow[] = [
 				title: "Siapkan desain",
 				text: "Atur sisi depan dan belakang. Lewati bila memakai desain contoh bawaan.",
 				view: "id_cards/desainer",
-				also: ["id_cards/templat"],
 			},
 			{
 				title: "Terbitkan kartu",

@@ -7,8 +7,10 @@
 
 use chrono::{DateTime, Datelike, FixedOffset, NaiveDate, Utc};
 use edutren_shared::AppError;
+use uuid::Uuid;
 
 use crate::{
+    registry::ScopeType,
     scheduler::{JobDefinition, JobRegistry},
     state::AppState,
     tenant::{self, TenantContext},
@@ -49,6 +51,17 @@ pub fn core_registry() -> JobRegistry {
             }),
         },
         JobDefinition {
+            code: "core.notification_digest",
+            name: "Ringkasan harian notifikasi lewat email",
+            module_code: None,
+            // 17.00 WIB.
+            cron: "0 10 * * *",
+            handler: std::sync::Arc::new(|state: AppState| {
+                Box::pin(async move { crate::notifications::send_digests(&state).await })
+                    as JobFuture
+            }),
+        },
+        JobDefinition {
             code: "invoicing.reconcile",
             name: "Rekonsiliasi status tagihan dengan pembayaran",
             module_code: Some("invoicing"),
@@ -83,6 +96,50 @@ pub fn core_registry() -> JobRegistry {
             cron: "30 17 1 * *",
             handler: std::sync::Arc::new(|state: AppState| {
                 Box::pin(async move { assets_depreciation(&state, Utc::now()).await }) as JobFuture
+            }),
+        },
+        JobDefinition {
+            code: "assets.loans_overdue",
+            name: "Tandai peminjaman aset yang terlambat",
+            module_code: Some("assets"),
+            cron: "10 17 * * *",
+            handler: std::sync::Arc::new(|state: AppState| {
+                Box::pin(async move {
+                    mark_overdue(
+                        &state,
+                        "m_assets.mod_asset_loans",
+                        ("due_at", "returned_at"),
+                        Utc::now(),
+                    )
+                    .await
+                }) as JobFuture
+            }),
+        },
+        JobDefinition {
+            code: "library.loans_overdue",
+            name: "Tandai peminjaman buku yang terlambat",
+            module_code: Some("library"),
+            cron: "12 17 * * *",
+            handler: std::sync::Arc::new(|state: AppState| {
+                Box::pin(async move {
+                    mark_overdue(
+                        &state,
+                        "m_library.lib_circulations",
+                        ("due_on", "returned_on"),
+                        Utc::now(),
+                    )
+                    .await
+                }) as JobFuture
+            }),
+        },
+        JobDefinition {
+            code: "time_off.substitutes_close",
+            name: "Tutup kebutuhan guru pengganti yang sudah lewat",
+            module_code: Some("time_off"),
+            cron: "14 17 * * *",
+            handler: std::sync::Arc::new(|state: AppState| {
+                Box::pin(async move { close_past_substitutes(&state, Utc::now()).await })
+                    as JobFuture
             }),
         },
         JobDefinition {
@@ -178,7 +235,7 @@ pub async fn invoicing_due_reminders(
                    'Tagihan ' || i.invoice_number || ' mendekati jatuh tempo',
                    'Jatuh tempo ' || to_char(due.day, 'DD-MM-YYYY') || '. Sisa Rp'
                        || ((i.total_minor - i.paid_minor) / 100)::text || '.',
-                   '/invoicing/' || i.id::text,
+                   '/modules/invoicing/invoices/' || i.id::text,
                    'invoicing.due_reminder',
                    'invoice-due:' || i.id::text || ':' || due.day::text,
                    jsonb_build_object('invoice_id', i.id, 'due_date', due.day)
@@ -195,12 +252,66 @@ pub async fn invoicing_due_reminders(
         .bind(horizon)
         .execute(&state.pool)
         .await?;
+        remind_guardians(state, today, horizon).await?;
         Ok(usize::try_from(result.rows_affected()).unwrap_or(usize::MAX))
     })
     .await
 }
 
-/// `mod_invoice_payments` is the source of truth; bill statuses that
+/// The same bills, told to the guardians who pay them. The outbox key keeps it to one message
+/// per bill and due date.
+async fn remind_guardians(
+    state: &AppState,
+    today: chrono::NaiveDate,
+    horizon: chrono::NaiveDate,
+) -> Result<(), AppError> {
+    type Due = (Uuid, String, Uuid, Uuid, String, chrono::NaiveDate, i64);
+    let mut tx = crate::db::begin_system_tx(&state.pool).await?;
+    let bills: Vec<Due> = sqlx::query_as(
+        "SELECT i.id, i.scope_type, i.scope_id, i.student_id, i.invoice_number, due.day,
+                i.total_minor - i.paid_minor
+         FROM m_invoicing.mod_invoices i
+         CROSS JOIN LATERAL (SELECT COALESCE(i.due_on, i.due_date) AS day) due
+         WHERE i.status IN ('UNPAID', 'PARTIAL') AND i.student_id IS NOT NULL
+           AND due.day BETWEEN $1 AND $2 AND i.total_minor > i.paid_minor
+           AND NOT EXISTS (
+                SELECT 1 FROM core_integration_outbox o
+                WHERE o.idempotency_key =
+                      'guardian_notices:invoice-due-guardian:' || i.id::text || ':' || due.day::text)",
+    )
+    .bind(today)
+    .bind(horizon)
+    .fetch_all(&mut *tx)
+    .await?;
+    for (id, scope_type, scope_id, student_id, number, day, rest) in bills {
+        let institution = scope_type == ScopeType::Institution.as_str();
+        crate::notifications::GuardianNotice {
+            foundation_id: (!institution).then_some(scope_id),
+            institution_id: institution.then_some(scope_id),
+            student_id,
+            event_code: "invoicing.due_reminder.guardian".into(),
+            link: "/guardian/invoices".into(),
+            dedupe_key: format!("invoice-due-guardian:{id}:{day}"),
+            vars: serde_json::Map::from_iter([
+                ("invoice_number".to_string(), number.into()),
+                (
+                    "due_date".to_string(),
+                    day.format("%d-%m-%Y").to_string().into(),
+                ),
+                (
+                    "outstanding".to_string(),
+                    edutren_shared::money::rupiah(rest).into(),
+                ),
+            ]),
+        }
+        .enqueue(&mut tx)
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
+/// `mod_invoice_payments` minus the applied credit notes is the source of truth; bill statuses that
 /// diverge (e.g. an interrupted process) are restored to the correct value.
 pub async fn invoicing_reconcile(state: &AppState, now: DateTime<Utc>) -> Result<usize, AppError> {
     tenant::scope(bypass(), async {
@@ -208,7 +319,11 @@ pub async fn invoicing_reconcile(state: &AppState, now: DateTime<Utc>) -> Result
             r#"
             WITH sums AS (
                 SELECT i.id, i.total_minor,
-                       COALESCE(SUM(p.amount_minor) FILTER (WHERE p.paid_at <= $1), 0) AS paid
+                       COALESCE(SUM(p.amount_minor) FILTER (WHERE p.paid_at <= $1), 0)
+                         - COALESCE((SELECT SUM(a.amount_minor)
+                                     FROM m_invoicing.mod_invoice_adjustments a
+                                     WHERE a.invoice_id = i.id AND a.kind = 'CREDIT_NOTE'
+                                       AND a.status = 'APPLIED'), 0) AS paid
                 FROM m_invoicing.mod_invoices i
                 LEFT JOIN m_invoicing.mod_invoice_payments p ON p.invoice_id = i.id
                 WHERE i.status IN ('UNPAID', 'PARTIAL', 'PAID')
@@ -366,7 +481,8 @@ impl RetentionReport {
 ///   login counts older than 30 days are deleted.
 /// - Deleted personal data (`deleted_at`) older than
 ///   `deleted_person_retention_days` is anonymized: identity and contact are cleared,
-///   the row stays so history references (grades, transactions) are not broken.
+///   the row stays so history references (grades, transactions) are not broken. Their photos
+///   and identity documents are deleted.
 pub async fn data_retention(
     state: &AppState,
     now: DateTime<Utc>,
@@ -435,7 +551,40 @@ pub async fn data_retention(
     .execute(&mut *tx)
     .await?
     .rows_affected();
+    // Their photos and identity documents go too, content included.
+    let files: Vec<(
+        uuid::Uuid,
+        String,
+        String,
+        Option<String>,
+        String,
+        uuid::Uuid,
+    )> = sqlx::query_as(
+        "WITH gone AS (
+             DELETE FROM core_person_documents d USING core_persons p
+              WHERE p.id = d.person_id AND p.deleted_at IS NOT NULL AND p.full_name = $1
+             RETURNING d.file_key, d.scope_type, d.scope_id)
+         DELETE FROM core_private_files f USING gone
+          WHERE gone.file_key = 'file:' || f.id::text
+            AND f.scope_type = gone.scope_type AND f.scope_id = gone.scope_id
+         RETURNING f.id, f.storage_key, f.storage_backend, f.external_key,
+                   f.scope_type::text, f.scope_id",
+    )
+    .bind(ANONYMIZED_NAME)
+    .fetch_all(&mut *tx)
+    .await?;
     tx.commit().await?;
+    for (id, storage_key, backend, external_key, scope_type, scope_id) in &files {
+        crate::files::discard_content(
+            state,
+            *id,
+            storage_key,
+            backend,
+            external_key.as_deref(),
+            (scope_type, *scope_id),
+        )
+        .await;
+    }
     Ok(RetentionReport {
         audit_logs,
         refresh_tokens,
@@ -443,6 +592,46 @@ pub async fn data_retention(
         login_attempts,
         persons_anonymized,
     })
+}
+
+/// Loans that should have been back before today, in both directions: a due date that was moved
+/// forward makes the loan a normal one again. The names are constants of this file.
+pub async fn mark_overdue(
+    state: &AppState,
+    table: &'static str,
+    (due, returned): (&'static str, &'static str),
+    now: DateTime<Utc>,
+) -> Result<usize, AppError> {
+    let mut tx = crate::db::begin_system_tx(&state.pool).await?;
+    let updated = sqlx::query(&format!(
+        "UPDATE {table} SET status = CASE WHEN {due} < $1 THEN 'OVERDUE' ELSE 'LOANED' END
+         WHERE {returned} IS NULL AND status <> 'RETURNED'
+           AND status IS DISTINCT FROM CASE WHEN {due} < $1 THEN 'OVERDUE' ELSE 'LOANED' END"
+    ))
+    .bind(local_date(now))
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
+    tx.commit().await?;
+    Ok(usize::try_from(updated).unwrap_or(usize::MAX))
+}
+
+/// A leave that is over no longer needs a substitute.
+pub async fn close_past_substitutes(
+    state: &AppState,
+    now: DateTime<Utc>,
+) -> Result<usize, AppError> {
+    let mut tx = crate::db::begin_system_tx(&state.pool).await?;
+    let updated = sqlx::query(
+        "UPDATE m_time_off.mod_substitute_triggers SET status = 'CLOSED'
+         WHERE status <> 'CLOSED' AND end_date < $1",
+    )
+    .bind(local_date(now))
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
+    tx.commit().await?;
+    Ok(usize::try_from(updated).unwrap_or(usize::MAX))
 }
 
 /// Flips `ACTIVE` ID cards past `valid_until` (WIB operational date) to `EXPIRED`.

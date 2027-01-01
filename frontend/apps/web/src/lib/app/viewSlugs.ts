@@ -11,6 +11,7 @@ import { moduleByCode } from "../modules/index";
 const MODULE_SLUG: Record<string, string> = {
 	// 64 modules: new module screens.
 	"google_workspace/akun": "accounts",
+	"cbt/bank-bersama": "shared-banks",
 	"google_workspace/pengajuan": "requests",
 	"google_workspace/grup": "groups",
 	"google_workspace/lembaga": "institutions",
@@ -79,7 +80,6 @@ const MODULE_SLUG: Record<string, string> = {
 	"recruitment/pipeline": "pipeline",
 	"letters/editor": "editor",
 	"letters/surat": "letters",
-	"id_cards/templat": "templates",
 	"letters/templat": "templates",
 	"academic/templat-rapor": "report-templates",
 	"counseling/beranda": "overview",
@@ -127,6 +127,7 @@ const KEY_SLUG: Record<string, string> = {
 	disposisi: "dispositions",
 	dokumen: "documents",
 	dompet: "wallets",
+	"dosen-pa": "advisors",
 	dpt: "voter-roll",
 	ebook: "ebooks",
 	editor: "editor",
@@ -134,7 +135,6 @@ const KEY_SLUG: Record<string, string> = {
 	ekskul: "extracurriculars",
 	evaluasi: "evaluations",
 	fakultas: "faculties",
-	"generator-ai": "ai-generator",
 	gudang: "warehouses",
 	halaman: "pages",
 	halaqah: "halaqah",
@@ -193,6 +193,7 @@ const KEY_SLUG: Record<string, string> = {
 	mapel: "subjects",
 	"mata-kuliah": "courses",
 	materi: "lessons",
+	"mk-lulus": "prior-courses",
 	mbkm: "independent-learning",
 	mitra: "partners",
 	modul: "teaching-modules",
@@ -248,7 +249,6 @@ const KEY_SLUG: Record<string, string> = {
 	produk: "products",
 	program: "programs",
 	"progres-kitab": "kitab-progress",
-	"proses-kenaikan": "promotion-process",
 	ptk: "corrective-actions",
 	rapor: "report-cards",
 	rekap: "summary",
@@ -311,6 +311,12 @@ export function viewSlug(moduleCode: string | undefined, key: string): string {
 	return MODULE_SLUG[`${moduleCode}/${key}`] ?? KEY_SLUG[key] ?? key;
 }
 
+/** Screens that merged into another one: a saved link opens that one. */
+const MOVED: Record<string, string> = {
+	"id_cards/templat": "desainer",
+	"id_cards/templates": "desainer",
+};
+
 /** Match a URL segment (English slug or old key) to one module screen. */
 export function matchView<T extends Pick<ViewConfig, "key">>(
 	moduleCode: string | undefined,
@@ -334,5 +340,7 @@ export function viewHref(moduleCode: string, key: string): string {
  */
 export function resolveViewKey(moduleCode: string, segment: string): string {
 	const views = moduleByCode(moduleCode)?.views;
+	const moved = MOVED[`${moduleCode}/${segment}`];
+	if (moved) return moved;
 	return (views && matchView(moduleCode, views, segment)?.key) ?? segment;
 }

@@ -3,6 +3,9 @@
 //! audit retention/anonymization. Real database; skipped without `DATABASE_URL`.
 mod common;
 
+/// The retention job cleans the whole installation, so the tests that run it take turns.
+static RETENTION: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 use axum::{
     Router,
     body::Body,
@@ -277,7 +280,10 @@ async fn daftar_dimasker_untuk_peran_baca_dan_tampilan_penuh_teraudit() {
 fn app(state: &AppState) -> Router {
     Router::new()
         .nest("/api/v1/files", edutren_core::files::router())
-        .nest("/api/v1/persons", edutren_core::documents::router())
+        .nest(
+            "/api/v1/persons",
+            edutren_core::documents::router().merge(edutren_core::photos::router()),
+        )
         .layer(from_fn_with_state(state.clone(), tenant_scope))
         .with_state(state.clone())
 }
@@ -533,6 +539,28 @@ async fn berkas_privat_tautan_sepuluh_menit_dan_izin() {
 
     // Identity documents must reference a private file with the matching purpose.
     let person = Uuid::now_v7();
+    tenant::scope(bypass(), async {
+        sqlx::query(
+            "INSERT INTO core_persons (id, nik, full_name, birth_date)
+             VALUES ($1, $2, 'Orang Uji', '1990-01-01')",
+        )
+        .bind(person)
+        .bind(format!("99{:014}", person.as_u128() % 100_000_000_000_000))
+        .execute(&pool)
+        .await
+        .expect("orang uji");
+        sqlx::query(
+            "INSERT INTO core_person_roles (id, person_id, role, scope_type, scope_id)
+             VALUES ($1, $2, 'EMPLOYEE', 'INSTITUTION', $3)",
+        )
+        .bind(Uuid::now_v7())
+        .bind(person)
+        .bind(scope)
+        .execute(&pool)
+        .await
+        .expect("peran uji");
+    })
+    .await;
     let doc = |file_key: String| {
         json!({
             "kind": "KTP",
@@ -564,7 +592,7 @@ async fn berkas_privat_tautan_sepuluh_menit_dan_izin() {
     assert_eq!(json_of(&body)["error"]["code"], "PRIVATE_FILE_NOT_FOUND");
 
     tenant::scope(bypass(), async {
-        let _ = sqlx::query("DELETE FROM core_person_documents WHERE person_id = $1")
+        let _ = sqlx::query("DELETE FROM core_persons WHERE id = $1")
             .bind(person)
             .execute(&pool)
             .await;
@@ -703,6 +731,7 @@ fn walk(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
 
 #[tokio::test]
 async fn retensi_audit_dan_anonimisasi_data_terhapus() {
+    let _turn = RETENTION.lock().await;
     let _guard = common::lock_security_settings().await;
     let Some((state, pool, _dir)) = setup().await else {
         return;
@@ -1045,6 +1074,181 @@ async fn sk_pegawai_disimpan_privat_dan_diunduh_lewat_tautan() {
             .bind(user)
             .execute(&pool)
             .await;
+    })
+    .await;
+}
+
+/// The smallest JPEG the server accepts: only its signature is checked.
+fn photo_body(mark: u8) -> Value {
+    let bytes = [0xFF, 0xD8, 0xFF, 0xE0, mark];
+    json!({
+        "mime_type": "image/jpeg",
+        "content_base64": base64::engine::general_purpose::STANDARD.encode(bytes),
+    })
+}
+
+#[tokio::test]
+async fn profile_photos_belong_to_their_person_and_workspace() {
+    let _turn = RETENTION.lock().await;
+    let Some((state, pool, dir)) = setup().await else {
+        return;
+    };
+    let app = app(&state);
+    let (school, other_school) = (Uuid::now_v7(), Uuid::now_v7());
+    let (account, admin) = (Uuid::now_v7(), Uuid::now_v7());
+    let (person, pupil) = (Uuid::now_v7(), Uuid::now_v7());
+    tenant::scope(bypass(), async {
+        for (id, name) in [(person, "Wali Foto"), (pupil, "Siswa Foto")] {
+            sqlx::query(
+                "INSERT INTO core_persons (id, nik, full_name, birth_date)
+                 VALUES ($1, $2, $3, '2010-01-01')",
+            )
+            .bind(id)
+            .bind(format!("99{:014}", id.as_u128() % 100_000_000_000_000))
+            .bind(name)
+            .execute(&pool)
+            .await
+            .expect("orang uji");
+        }
+        for (id, linked) in [(account, Some(person)), (admin, None)] {
+            sqlx::query(
+                "INSERT INTO core_users (id, email, full_name, password_hash, person_id)
+                 VALUES ($1, $2, 'Akun Foto', 'x', $3)",
+            )
+            .bind(id)
+            .bind(format!("foto-{}@uji.test", id.simple()))
+            .bind(linked)
+            .execute(&pool)
+            .await
+            .expect("akun uji");
+        }
+        for scope in [school, other_school] {
+            sqlx::query(
+                "INSERT INTO core_person_roles (id, person_id, role, scope_type, scope_id)
+                 VALUES ($1, $2, 'STUDENT', 'INSTITUTION', $3)",
+            )
+            .bind(Uuid::now_v7())
+            .bind(pupil)
+            .bind(scope)
+            .execute(&pool)
+            .await
+            .expect("peran uji");
+        }
+    })
+    .await;
+    let own = token(&state, account, school, &["SELF_SERVICE"]);
+    let staff = token(&state, admin, school, &["MANAGE"]);
+    let staff_elsewhere = token(&state, admin, other_school, &["MANAGE"]);
+    let mine = format!("/api/v1/persons/{person}/photo");
+    let pupils = format!("/api/v1/persons/{pupil}/photo");
+    let both = format!("/api/v1/persons/photos?ids={person},{pupil}");
+    let put = |uri: &str, token: &str, mark: u8| {
+        let (app, uri, token) = (app.clone(), uri.to_string(), token.to_string());
+        async move {
+            call(
+                &app,
+                Method::PUT,
+                &uri,
+                Some(&token),
+                Some(photo_body(mark)),
+            )
+            .await
+        }
+    };
+    let photos = |token: &str| {
+        let (app, uri, token) = (app.clone(), both.clone(), token.to_string());
+        async move {
+            json_of(&call(&app, Method::GET, &uri, Some(&token), None).await.2)["data"].clone()
+        }
+    };
+
+    // Your own photo needs no staff permission; someone else's does.
+    let (status, _, body) = put(&mine, &own, 1).await;
+    assert_eq!(status, StatusCode::OK, "{}", json_of(&body));
+    let (status, _, _) = put(&pupils, &own, 1).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    // Staff reach people on record here, not any id.
+    let (status, _, body) = put(&pupils, &staff, 2).await;
+    assert_eq!(status, StatusCode::OK, "{}", json_of(&body));
+    let (status, _, body) = put(&mine, &staff_elsewhere, 3).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{}", json_of(&body));
+    // The same pupil at another school has a photo of their own there.
+    let (status, _, body) = put(&pupils, &staff_elsewhere, 4).await;
+    assert_eq!(status, StatusCode::OK, "{}", json_of(&body));
+    // A PDF is a fine document but not a photo.
+    let (status, _, body) = call(
+        &app,
+        Method::PUT,
+        &mine,
+        Some(&own),
+        Some(json!({ "mime_type": "application/pdf", "content_base64": "JVBERi0=" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{}", json_of(&body));
+
+    // The links work without a session, and only show people the caller may see.
+    let seen = photos(&own).await;
+    assert!(seen[pupil.to_string()].is_null(), "{seen}");
+    let link = seen[person.to_string()]
+        .as_str()
+        .expect("tautan")
+        .to_string();
+    let (status, headers, bytes) = call(&app, Method::GET, &link, None, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers["content-type"], "image/jpeg");
+    assert_eq!(bytes.last(), Some(&1));
+    assert_eq!(
+        photos(&staff).await.as_object().map(|all| all.len()),
+        Some(2)
+    );
+
+    // Replacing and removing leave no old file behind.
+    assert_eq!(walk(&dir.path).len(), 3);
+    let (status, _, _) = put(&mine, &own, 5).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(walk(&dir.path).len(), 3);
+    let (status, _, _) = call(&app, Method::DELETE, &mine, Some(&own), None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(walk(&dir.path).len(), 2);
+    assert_eq!(photos(&own).await, json!({}));
+    let (status, _, _) = call(&app, Method::DELETE, &mine, Some(&own), None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // A rejected photo is no longer shown.
+    tenant::scope(bypass(), async {
+        sqlx::query("UPDATE core_person_documents SET status = 'REJECTED' WHERE person_id = $1")
+            .bind(pupil)
+            .execute(&pool)
+            .await
+            .expect("tolak foto");
+    })
+    .await;
+    assert_eq!(photos(&staff).await, json!({}));
+
+    // Once the data of a deleted person is anonymized, their photos are gone everywhere.
+    tenant::scope(bypass(), async {
+        sqlx::query(
+            "UPDATE core_persons SET deleted_at = NOW() - INTERVAL '30 years' WHERE id = $1",
+        )
+        .bind(pupil)
+        .execute(&pool)
+        .await
+        .expect("hapus orang");
+    })
+    .await;
+    edutren_core::scheduler::jobs::data_retention(&state, chrono::Utc::now())
+        .await
+        .expect("retensi");
+    assert_eq!(walk(&dir.path).len(), 0);
+    tenant::scope(bypass(), async {
+        for sql in [
+            "DELETE FROM core_users WHERE person_id = $1",
+            "DELETE FROM core_persons WHERE id = $1",
+        ] {
+            for id in [person, pupil] {
+                let _ = sqlx::query(sql).bind(id).execute(&pool).await;
+            }
+        }
     })
     .await;
 }

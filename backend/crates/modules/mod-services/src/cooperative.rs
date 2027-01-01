@@ -7,8 +7,10 @@ use axum::{
 };
 use chrono::NaiveDate;
 use edutren_core::permissions::{Permission, require_permission, require_read_permission};
+use edutren_core::refs::ensure_reference;
 use edutren_core::{middleware::AuthContext, state::AppState};
-use edutren_shared::{ApiResponse, AppError, PaginatedResponse};
+use edutren_shared::numbering::{CodeList, next_code};
+use edutren_shared::{ApiResponse, AppError, PaginatedResponse, money::rupiah};
 use serde::Deserialize;
 use serde_json::Value;
 use sqlx::Row;
@@ -35,10 +37,22 @@ const LOANS: Listing = Listing {
     parent: Some("member_id"),
 };
 
+const MEMBER_NUMBERS: CodeList = CodeList {
+    table: "m_cooperative.kop_members",
+    column: "member_no",
+    prefix: "AGT",
+    digits: 4,
+};
+
 #[derive(Debug, Deserialize)]
 pub struct MemberRequest {
+    /// Left empty, the next member number of the workspace is used.
+    #[serde(
+        default,
+        deserialize_with = "edutren_shared::http_helpers::text_or_empty"
+    )]
     pub member_no: String,
-    pub full_name: String,
+    pub full_name: Option<String>,
     pub joined_on: NaiveDate,
     pub person_id: Option<Uuid>,
 }
@@ -81,19 +95,22 @@ pub async fn create_cooperative_member(
     Json(req): Json<MemberRequest>,
 ) -> Result<Json<ApiResponse<Value>>, AppError> {
     require_permission(&auth, Permission::StoreManage)?;
-    let member_no = common::required(
-        &req.member_no,
-        "MEMBER_NO_REQUIRED",
-        "Nomor anggota wajib diisi.",
-    )?;
-    let name = common::required(
-        &req.full_name,
-        "MEMBER_NAME_REQUIRED",
-        "Nama anggota wajib diisi.",
-    )?;
     let (scope_type, scope_id) = common::scope(&auth)?;
     let id = Uuid::now_v7();
     let mut tx = common::tenant_tx(&state, &auth).await?;
+    ensure_reference(&mut *tx, "persons", "person_id", &auth, req.person_id).await?;
+    let name = common::person_name(
+        &mut tx,
+        &req.full_name,
+        req.person_id,
+        "MEMBER_NAME_REQUIRED",
+        "Nama anggota wajib diisi atau pilih dari data.",
+    )
+    .await?;
+    let member_no = match req.member_no.trim() {
+        "" => next_code(&mut tx, &MEMBER_NUMBERS, scope_type.as_str(), scope_id).await?,
+        typed => typed.to_string(),
+    };
     let inserted = sqlx::query(
         r#"
         INSERT INTO m_cooperative.kop_members (id, scope_type, scope_id, person_id, member_no, full_name, joined_on)
@@ -230,6 +247,7 @@ pub async fn create_cooperative_saving(
         .fetch_one(&mut *tx)
         .await?;
         if amount > balance {
+            let balance = rupiah(balance);
             return Err(AppError::conflict(
                 "INSUFFICIENT_SAVINGS",
                 None,
@@ -354,9 +372,10 @@ pub async fn pay_cooperative_loan(
         ));
     }
     if paid + amount > principal {
+        let left = rupiah(principal - paid);
         return Err(AppError::bad_request(
             "OVERPAYMENT",
-            format!("Sisa pinjaman hanya {}.", principal - paid),
+            format!("Sisa pinjaman hanya {left}."),
         ));
     }
     sqlx::query(

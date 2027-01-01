@@ -260,6 +260,36 @@
         ]
       }
     },
+    "/api/v1/portal/parent_shop/orders/{id}/cancel": {
+      "post": {
+        "operationId": "post_parent_shop_portal_cancel_shop_order",
+        "summary": "portal cancel shop order",
+        "tags": [
+          "parent_shop"
+        ],
+        "x-edutren-module": "parent_shop",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Permintaan tidak sah (MODUL_ALASAN)."
+          },
+          "401": {
+            "description": "Token tidak ada/kedaluwarsa."
+          },
+          "403": {
+            "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+          }
+        },
+        "x-edutren-permission": "parent_shop.portal",
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/portal/parent_shop/products": {
       "get": {
         "operationId": "get_parent_shop_portal_shop_products",

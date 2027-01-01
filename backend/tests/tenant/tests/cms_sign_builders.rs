@@ -80,6 +80,30 @@ async fn seed_user(pool: &PgPool, user_id: Uuid, name: &str) {
     .await;
 }
 
+/// The school itself and an account with a role in it: only those can be picked as signer.
+async fn seed_member(pool: &PgPool, school: Uuid, user_id: Uuid, name: &str) {
+    seed_user(pool, user_id, name).await;
+    tenant::scope(bypass(), async {
+        for sql in [
+            format!(
+                "INSERT INTO core_institutions (id, governance_mode, category, code, name)
+                 VALUES ('{school}', 'STANDALONE', 'FORMAL', 'S{}', 'Sekolah Uji')
+                 ON CONFLICT (id) DO NOTHING",
+                &school.simple().to_string()[20..]
+            ),
+            format!(
+                "INSERT INTO core_context_memberships
+                     (id, user_id, scope_type, institution_id, role_code)
+                 VALUES (gen_random_uuid(), '{user_id}', 'INSTITUTION', '{school}',
+                         'INSTITUTION_ADMIN')"
+            ),
+        ] {
+            sqlx::query(&sql).execute(pool).await.expect("seed member");
+        }
+    })
+    .await;
+}
+
 #[tokio::test]
 async fn website_blocks_support_update_reorder_and_delete() {
     let Some((state, _pool)) = setup().await else {
@@ -248,8 +272,8 @@ async fn sign_multisigner_enforces_order_and_updates_public_verdict() {
     let scope = Uuid::now_v7();
     let u1 = Uuid::now_v7();
     let u2 = Uuid::now_v7();
-    seed_user(&pool, u1, "Kepala Sekolah").await;
-    seed_user(&pool, u2, "Ketua Yayasan").await;
+    seed_member(&pool, scope, u1, "Kepala Sekolah").await;
+    seed_member(&pool, scope, u2, "Ketua Yayasan").await;
     let t = tenant_for(scope);
     let a1 = auth(u1, scope, "ADMIN");
     let a2 = auth(u2, scope, "ADMIN");
@@ -454,7 +478,7 @@ async fn signing_outcome_updates_only_the_linked_letter() {
         let scope = Uuid::now_v7();
         let other_scope = Uuid::now_v7();
         let user_id = Uuid::now_v7();
-        seed_user(&pool, user_id, "Kepala Sekolah").await;
+        seed_member(&pool, scope, user_id, "Kepala Sekolah").await;
         let admin = auth(user_id, scope, "ADMIN");
         let t = tenant_for(scope);
         let doc_id = tenant::scope(

@@ -3,7 +3,7 @@
   "info": {
     "title": "Kasir & Kantin API",
     "version": "0.1.0",
-    "description": "Kasir kantin, koperasi, & toko dengan dukungan offline-first & Wallet"
+    "description": "Kasir kantin, koperasi, & toko: tunai atau dompet siswa, shift kasir, titip jual, dan pembatalan"
   },
   "servers": [
     {
@@ -22,7 +22,7 @@
   "tags": [
     {
       "name": "pos",
-      "description": "Kasir kantin, koperasi, & toko dengan dukungan offline-first & Wallet"
+      "description": "Kasir kantin, koperasi, & toko: tunai atau dompet siswa, shift kasir, titip jual, dan pembatalan"
     }
   ],
   "paths": {

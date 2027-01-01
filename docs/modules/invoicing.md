@@ -28,7 +28,7 @@ menerima pembayaran dari berbagai kanal secara aman, dan mengoreksi tagihan tanp
 **Pengguna.** Bendahara/keuangan (terbitkan, terima bayar, koreksi), kepala/admin (setujui koreksi),
 wali (lihat & bayar tagihan anak di portal).
 
-**Termasuk.** Tagihan + item, nomor otomatis, pembayaran CASH/VA/QRIS/WALLET, riwayat pembayaran,
+**Termasuk.** Tagihan + item, nomor otomatis, pembayaran CASH/TRANSFER/VA/QRIS/WALLET (termasuk gabungan dompet + kanal lain), riwayat pembayaran,
 void, credit note (+ refund ke dompet), portal wali, item tagihan dengan terbit otomatis, pengingat jatuh tempo.
 
 **Tidak termasuk.** Rekonsiliasi mutasi bank manual; adapter penyedia PJP konkret (baru sandbox HMAC).
@@ -41,7 +41,7 @@ void, credit note (+ refund ke dompet), portal wali, item tagihan dengan terbit 
 | F-02 | Nomor tagihan otomatis | Unik per ruang kerja `(scope_id, invoice_number)` dari mesin nomor urut. | Ada | — |
 | F-03 | Pembayaran atomik & idempoten | Kunci baris tagihan, satu baris `mod_invoice_payments` per bayar, `Idempotency-Key` wajib. | Ada | T-040, BR-FIN-01 |
 | F-03a | Kuitansi per pembayaran | Setiap baris pembayaran (cicilan, gateway, dompet, tagihan induk dan bagiannya) mendapat `receipt_number` dari subjek penomoran `RECEIPT` (`KW/{TAHUN}/{BULAN}/{SEQ:5}`). Cetak A4/A5 berkop atau struk 58/80 mm, dengan terbilang, sisa tagihan, dan QR ke `/verify/{id pembayaran}`. | Ada | K-85 |
-| F-04 | Kanal pembayaran | CASH, WALLET, VA, QRIS; VA/QRIS lewat adapter gateway bertanda tangan HMAC (`POST /invoicing/{id}/gateway-charge`, webhook publik `/api/v1/public/payments/webhook`); penyedia PJP nyata belum. | Sebagian | K-10, T-045 |
+| F-04 | Kanal pembayaran | CASH, TRANSFER, WALLET, VA, QRIS; bagian dari dompet dapat digabung dengan satu kanal lain dalam satu pencatatan; VA/QRIS lewat adapter gateway bertanda tangan HMAC (`POST /invoicing/{id}/gateway-charge`, webhook publik `/api/v1/public/payments/webhook`); penyedia PJP nyata belum. | Sebagian | K-10, T-045 |
 | F-05 | Auto-debit dompet | Bayar dari dompet dengan mandat aktif (dipanggil dari `wallet`). | Ada | T-042 |
 | F-06 | Void | Tagihan belum dibayar dibatalkan setelah approval `INVOICE_ADJUSTMENT`. | Ada | T-043, BR-FIN-01 |
 | F-07 | Credit note | Koreksi tagihan yang sudah dibayar (≤ jumlah dibayar) lewat approval; opsional refund ke dompet. | Ada | T-043 |
@@ -134,7 +134,9 @@ erDiagram
 
 | Label | Field API | Input | Wajib | Validasi/aturan | Status |
 |---|---|---|---|---|---|
-| Kanal | `channel` | pilihan CASH/VA/QRIS; dari dompet lewat Auto-debit tagihan di modul Dompet | ya | `INVALID_CHANNEL`, `PAY_FROM_WALLET` | Ada |
+| Kanal | `channel` | pilihan CASH/TRANSFER/VA/QRIS/WALLET; WALLET hanya muncul bila modul Dompet aktif | ya | `INVALID_CHANNEL` | Ada |
+| Dari dompet | `wallet_minor` | nominal dalam sen, sisanya memakai `channel` | tidak | 0 sampai `amount_minor`; saldo cukup (`INSUFFICIENT_BALANCE`), dompet aktif (`WALLET_FROZEN`) | Ada |
+| PIN dompet | `pin` | PIN pemilik dompet | bila mandat wali tidak cukup | `WALLET_PIN_REQUIRED`, `INVALID_PIN` | Ada |
 | Jumlah | `amount_minor` | `MoneyInput`, default = sisa | ya | > 0 (`INVALID_PAYMENT`); ≤ sisa; tagihan tidak VOID/CREDITED (`INVOICE_NOT_PAYABLE`); belum lunas (`ALREADY_PAID`) | Ada |
 | Referensi | `reference` | teks (no. transaksi bank/QRIS) | wajib untuk VA/QRIS (target) | maks 120 | Ada (opsional) |
 
@@ -164,10 +166,12 @@ erDiagram
 | A-06a | Kuitansi | H-02 | `FinanceRead` | - | `GET /invoicing/{id}/receipts` (daftar pembayaran satu tagihan), `GET /invoicing/receipts/{id}` | satu kuitansi: pembayar, uraian, dibayar sebelumnya, dibayar sekarang, sisa, kuitansi induk | Ada |
 | A-06b | Kuitansi (portal) | H-06 | `PortalSelf` | - | `GET /portal/invoicing/{id}/receipts`, `GET /portal/invoicing/receipts/{id}` | sama, hanya milik sendiri atau anak | Ada |
 | A-06c | Verifikasi kuitansi | `/verify/{id}` | tanpa login | - | `GET /api/v1/public/payments/receipts/{id}` | nomor, penerbit, jumlah, sisa; nama pembayar disamarkan | Ada |
+| A-06c | Bayar dari dompet anak (portal wali) | H-06 | `PortalSelf`, wali dari anak itu | ya | `GET /portal/invoicing/{id}/wallet`, `POST /portal/invoicing/{id}/pay` | penuh atau sebagian, tanpa PIN dan tanpa mandat (K-116); tagihan dan dompet dalam satu transaksi | Ada |
 | A-07 | Tagihan saya (portal) | H-06 | `PortalSelf` | — | `GET /portal/invoicing` | tagihan anak atau milik siswa sendiri | Ada |
 | A-08 | Detail | H-02 | `FinanceRead` | — | target `GET /invoicing/{id}` | detail lengkap | Belum |
 | A-09 | Riwayat pembayaran | H-02 | `FinanceRead` | — | target, belum ada di kode: `GET /invoicing/{id}/payments` | daftar pembayaran | Belum |
-| A-09b | Kanal pembayaran | — | `FinanceRead` | — | `GET /invoicing/payment-channels` | daftar kanal aktif (tunai, transfer, QRIS) | Ada (API) |
+| A-09b | Kanal pembayaran | — | `FinanceRead` | — | `GET /invoicing/payment-channels` | daftar kanal aktif (tunai, transfer, QRIS, dompet) | Ada (API) |
+| A-09c | Saldo dompet pemilik tagihan | dialog Catat pembayaran | `FinanceWrite` | — | `GET /invoicing/{id}/wallet` | saldo, status, PIN, sisa mandat bulan ini | Ada |
 | A-10a | Daftar dan rincian item | H-04 | `FinanceRead` | — | `GET /invoicing/billing-items`, `GET /invoicing/billing-items/{id}`, `GET /invoicing/billing-items/{id}/invoices` | item, riwayat terbit, tagihan yang dihasilkan | Ada |
 | A-10b | Buat dan ubah item | H-04 | `FinanceWrite` | — | `POST /invoicing/billing-items`, `PUT /invoicing/billing-items/{id}` | perubahan hanya berlaku untuk tagihan berikutnya | Ada |
 | A-10c | Pilih penerima | H-04 | `FinanceRead` (pratinjau `FinanceWrite`) | — | `GET /invoicing/billing-options`, `GET /invoicing/billing-students`, `POST /invoicing/billing-items/preview` | pilihan kriteria, cari siswa, jumlah dan nama penerima | Ada |
@@ -227,6 +231,8 @@ Penyesuaian: `PENDING → APPLIED` (approval disetujui, efek lewat outbox) atau 
 | R-04 | Pembayaran tidak ganda (retry aman). | `Idempotency-Key` wajib (`INVALID_IDEMPOTENCY_KEY`), unik per tagihan; kunci baris `FOR UPDATE` | Ada |
 | R-05 | Tagihan yang sudah dibayar tidak di-void; gunakan credit note. | `CREDIT_NOTE_REQUIRED`, `INVOICE_NOT_VOIDABLE` (BR-FIN-01) | Ada |
 | R-06 | Satu penyesuaian tertunda per tagihan. | `ADJUSTMENT_PENDING` | Ada |
+| R-06a | Dompet hanya dipakai untuk tagihan pemiliknya, sebesar saldo; dibuka dengan PIN atau mandat wali aktif. Bagian dompet dan kanal lain disimpan sebagai dua kuitansi dalam satu transaksi: salah satu gagal, keduanya batal. | `INSUFFICIENT_BALANCE`, `WALLET_FROZEN`, `WALLET_PIN_REQUIRED`, `MANDATE_LIMIT_EXCEEDED` | Ada |
+| R-06b | Tagihan induk Yayasan tidak dibayar dari dompet siswa. | `PAY_FROM_WALLET` | Ada |
 | R-07 | Credit note ≤ jumlah dibayar; dompet refund harus ada. | `CREDIT_EXCEEDS_PAID`, `WALLET_NOT_FOUND` | Ada |
 | R-08 | Koreksi tagihan wajib disetujui (`INVOICE_ADJUSTMENT`). | approval + outbox | Ada |
 | R-09 | Tagihan tidak boleh dibuat untuk siswa non-aktif. | item tagihan hanya memilih siswa aktif; tagihan satuan belum memeriksa | Sebagian |
@@ -286,7 +292,7 @@ Penyesuaian: `PENDING → APPLIED` (approval disetujui, efek lewat outbox) atau 
 | Peran terkait | `FINANCE` (Keuangan / Tagihan) |
 | UI web generik `/modules/invoicing` | ya |
 | Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/modules/finance/screens/BillingItemForm.svelte`, `frontend/apps/web/src/lib/modules/finance/screens/BillingItems.svelte` |
-| Jumlah endpoint / tabel | 25 / 8 |
+| Jumlah endpoint / tabel | 28 / 8 |
 
 ### A.2 Endpoint
 
@@ -300,6 +306,7 @@ Penyesuaian: `PENDING → APPLIED` (approval disetujui, efek lewat outbox) atau 
 | GET | `/invoicing/{id}/receipts` | `payments` | staff | FinanceRead | path:Uuid | daftar `PaymentRow` | — | — |
 | GET | `/invoicing/receipts/{id}` | `receipt` | staff | FinanceRead | path:Uuid | `Receipt` | — | — |
 | POST | `/invoicing/{id}/pay` | `pay` | staff | FinanceWrite | PayRequest | `InvoiceRow` | domain + gateway | wajib |
+| GET | `/invoicing/{id}/wallet` | `invoice_wallet` | staff | FinanceWrite | path:Uuid | opsional `BillWallet` | — | — |
 | POST | `/invoicing/{id}/void` | `void_invoice` | staff | FinanceWrite | VoidRequest | `Value` | gateway | — |
 | POST | `/invoicing/{id}/credit-notes` | `credit_note` | staff | FinanceWrite | CreditNoteRequest | `Value` | gateway | — |
 | POST | `/invoicing/parent-invoices` | `create_parent_invoice` | staff | FinanceWrite | — | `ParentInvoiceDto` | gateway | — |
@@ -315,6 +322,8 @@ Penyesuaian: `PENDING → APPLIED` (approval disetujui, efek lewat outbox) atau 
 | POST | `/invoicing/billing-items/{id}/issue` | `issue_now` | staff | FinanceWrite | path:Uuid | `Issued` | gateway | — |
 | GET | `/invoicing/billing-items/{id}/invoices` | `invoices` | staff | FinanceRead | KeysetQuery | halaman `IssuedInvoiceRow` | — | — |
 | GET | `/portal/invoicing` | `portal_list` | portal | terautentikasi (tanpa izin khusus) | KeysetQuery | Response | — | — |
+| GET | `/portal/invoicing/{id}/wallet` | `portal_bill_wallet` | portal | PortalSelf | path:Uuid | opsional `ChildWallet` | — | — |
+| POST | `/portal/invoicing/{id}/pay` | `portal_pay_bill` | portal | PortalSelf | PortalPayRequest | `InvoiceRow` | domain + gateway | — |
 | GET | `/portal/invoicing/{id}/receipts` | `portal_payments` | portal | terautentikasi (tanpa izin khusus) | path:Uuid | daftar `PaymentRow` | — | — |
 | GET | `/portal/invoicing/receipts/{id}` | `portal_receipt` | portal | terautentikasi (tanpa izin khusus) | path:Uuid | `Receipt` | — | — |
 
@@ -341,8 +350,10 @@ Penyesuaian: `PENDING → APPLIED` (approval disetujui, efek lewat outbox) atau 
 | Field | Tipe Rust | Wajib | Keterangan |
 |---|---|---|---|
 | `channel` | `String` | ya | — |
-| `amount_minor` | `i64` | ya | — |
+| `amount_minor` | `i64` | ya | Paid through `channel`. |
 | `reference` | `Option<String>` | tidak | — |
+| `wallet_minor` | `Option<i64>` | tidak | Part taken from the pupil's wallet on top of `amount_minor`; `WALLET` alone needs none. |
+| `pin` | `Option<String>` | tidak | PIN of the wallet; a guardian's mandate stands in for it. |
 
 **`VoidRequest`** — dipakai `POST /invoicing/{id}/void`
 
@@ -386,6 +397,12 @@ Penyesuaian: `PENDING → APPLIED` (approval disetujui, efek lewat outbox) atau 
 |---|---|---|---|
 | `status` | `String` | ya | — |
 
+**`PortalPayRequest`** — dipakai `POST /portal/invoicing/{id}/pay`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `amount_minor` | `i64` | ya | — |
+
 ### A.4 DTO response
 
 - **`InvoiceRow`**: `id`, `scope_type`, `scope_id`, `invoice_number`, `student_id`, `total_minor`, `paid_minor`, `status`, `channel`?, `created_at`, `title`?, `due_on`?
@@ -398,6 +415,7 @@ Penyesuaian: `PENDING → APPLIED` (approval disetujui, efek lewat outbox) atau 
 - **`BillingItemDetail`**: `item`, `runs`, `students`
 - **`BillingItemDto`**: `id`, `name`, `amount_minor`, `audience`, `schedule`, `due_days`, `status`, `next_run_on`?, `last_run_on`?, `invoice_count`, `billed_minor`, `paid_minor`
 - **`IssuedInvoiceRow`**: `id`, `invoice_number`, `student_id`, `title`?, `institution_name`, `total_minor`, `paid_minor`, `due_on`?, `status`
+- **`ChildWallet`**: `balance_minor`, `status`
 
 ### A.5 Tabel dan kolom
 
@@ -455,7 +473,7 @@ Unik: `UNIQUE (billing_item_id, billing_period)`
 | `refund_wallet_id` | `UUID` | tidak | — | — | `mod_wallets` |
 | `approval_id` | `UUID` | tidak | — | — | `mod_approval_requests` |
 | `requested_by_user_id` | `UUID` | ya | — | — | `core_users` |
-| `status` | `VARCHAR(20)` | ya | 'PENDING' | `PENDING`, `APPLIED`, `REJECTED` | — |
+| `status` | `VARCHAR(20)` | ya | 'PENDING' | `PENDING`, `APPLIED`, `REJECTED`, `CANCELLED` | — |
 | `created_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
 | `applied_at` | `TIMESTAMPTZ` | tidak | — | — | — |
 
@@ -509,7 +527,7 @@ Unik: `UNIQUE (scope_id, idempotency_key)`; `UNIQUE (provider, provider_ref)`
 | `id` | `UUID` | ya | — | — | — |
 | `invoice_id` | `UUID` | ya | — | — | `mod_invoices` |
 | `amount_minor` | `BIGINT` | ya | — | — | — |
-| `channel` | `VARCHAR(20)` | ya | — | `CASH`, `VA`, `QRIS`, `WALLET` | — |
+| `channel` | `VARCHAR(20)` | ya | — | `CASH`, `TRANSFER`, `VA`, `QRIS`, `WALLET` | — |
 | `reference` | `VARCHAR(120)` | tidak | — | — | — |
 | `idempotency_key` | `VARCHAR(120)` | ya | — | — | — |
 | `paid_by_user_id` | `UUID` | ya | — | — | `core_users` |
@@ -570,7 +588,7 @@ Unik: `UNIQUE (scope_id, invoice_number)`
 | Kode | Aturan | Pesan | Endpoint |
 |---|---|---|---|
 | `ADJUSTMENT_PENDING` | — | Tagihan ini masih punya penyesuaian yang menunggu keputusan. | POST /invoicing/{id}/credit-notes; POST /invoicing/{id}/void |
-| `ALREADY_PAID` | — | Tagihan sudah lunas. | POST /invoicing/{id}/pay |
+| `ALREADY_PAID` | — | Tagihan sudah lunas. | POST /invoicing/{id}/pay; POST /portal/invoicing/{id}/pay |
 | `BILLING_AMOUNT_INVALID` | — | Nominal harus lebih dari Rp0 dan paling banyak Rp100 miliar. | PUT /invoicing/billing-items/{id} |
 | `BILLING_DUE_DAYS_INVALID` | — | Jatuh tempo diisi 0 sampai 365 hari setelah terbit. | PUT /invoicing/billing-items/{id} |
 | `BILLING_ITEM_ENDED` | — | Item tagihan ini sudah berakhir. Buat item baru untuk menagih lagi. | POST /invoicing/billing-items/{id}/issue; POST /invoicing/billing-items/{id}/status; PUT /invoicing/billing-items/{id} |
@@ -582,19 +600,18 @@ Unik: `UNIQUE (scope_id, invoice_number)`
 | `CREDIT_EXCEEDS_PAID` | — | Credit note melebihi jumlah yang sudah dibayar. | POST /invoicing/{id}/credit-notes |
 | `CREDIT_NOTE_REQUIRED` | BR-FIN-01 | Tagihan yang sudah dibayar hanya dapat dikoreksi lewat credit note. | POST /invoicing/{id}/void |
 | `EMPTY_INVOICE` | — | Tagihan harus punya item. | POST /invoicing; POST /invoicing/billing-items |
-| `INVALID_CHANNEL` | — | Kanal harus CASH, VA, QRIS, atau WALLET. | POST /invoicing/{id}/pay |
+| `INVALID_CHANNEL` | — | Kanal harus CASH, TRANSFER, VA, QRIS, atau WALLET. | POST /invoicing/{id}/pay; POST /portal/invoicing/{id}/pay |
 | `INVALID_CREDIT_AMOUNT` | — | Jumlah credit note harus positif. | POST /invoicing/{id}/credit-notes |
-| `INVALID_IDEMPOTENCY_KEY` | — | Idempotency-Key wajib 1-120 karakter. | POST /invoicing/{id}/pay |
+| `INVALID_IDEMPOTENCY_KEY` | — | Idempotency-Key wajib 1-120 karakter. | POST /invoicing/{id}/pay; POST /portal/invoicing/{id}/pay |
 | `INVALID_INVOICE_ITEM` | — | Setiap item harus punya label dan jumlah positif. | POST /invoicing; POST /invoicing/billing-items |
-| `INVALID_PAYMENT` | — | Jumlah pembayaran harus positif. | POST /invoicing/{id}/pay |
-| `INVOICE_NOT_FOUND` | — | Tagihan tidak ditemukan. | GET /invoicing/{id}/ledger; GET /invoicing/{id}/receipts; GET /portal/invoicing/{id}/receipts; POST /invoicing; POST /invoicing/billing-items; POST /invoicing/{id}/credit-notes; POST /invoicing/{id}/pay; POST /invoicing/{id}/void |
-| `INVOICE_NOT_PAYABLE` | — | Tagihan yang dibatalkan atau dikreditkan tidak dapat dibayar. | POST /invoicing/{id}/pay |
+| `INVALID_PAYMENT` | — | Pilih kanal lain untuk bagian yang tidak dibayar dari dompet. | POST /invoicing/{id}/pay; POST /portal/invoicing/{id}/pay |
+| `INVOICE_NOT_FOUND` | — | Tagihan tidak ditemukan. | GET /invoicing/{id}/ledger; GET /invoicing/{id}/receipts; GET /invoicing/{id}/wallet; GET /portal/invoicing/{id}/receipts; GET /portal/invoicing/{id}/wallet; POST /invoicing; POST /invoicing/billing-items; POST /invoicing/{id}/credit-notes; POST /invoicing/{id}/pay; POST /invoicing/{id}/void; POST /portal/invoicing/{id}/pay |
+| `INVOICE_NOT_PAYABLE` | — | Tagihan yang dibatalkan atau dikreditkan tidak dapat dibayar. | POST /invoicing/{id}/pay; POST /portal/invoicing/{id}/pay |
 | `INVOICE_NOT_VOIDABLE` | BR-FIN-01 | Status tagihan ini tidak dapat dibatalkan. | POST /invoicing/{id}/void |
-| `PAY_FROM_WALLET` | — | Pembayaran dari dompet dilakukan di menu Dompet, aksi Auto-debit tagihan, supaya saldonya ikut terpotong. | POST /invoicing/{id}/pay |
 | `REASON_REQUIRED` | — | Alasan pembatalan wajib diisi. | POST /invoicing/{id}/credit-notes; POST /invoicing/{id}/void |
-| `RECEIPT_NOT_FOUND` | — | Kuitansi tidak ditemukan. | GET /invoicing/billing-items/{id}; GET /invoicing/receipts/{id}; GET /invoicing/{id}/ledger; GET /invoicing/{id}/receipts; GET /portal/invoicing/receipts/{id}; GET /portal/invoicing/{id}/receipts; POST /invoicing; POST /invoicing/billing-items; POST /invoicing/billing-items/{id}/status; POST /invoicing/{id}/credit-notes; POST /invoicing/{id}/pay; POST /invoicing/{id}/void; PUT /invoicing/billing-items/{id} |
+| `RECEIPT_NOT_FOUND` | — | Kuitansi tidak ditemukan. | GET /invoicing/billing-items/{id}; GET /invoicing/receipts/{id}; GET /invoicing/{id}/ledger; GET /invoicing/{id}/receipts; GET /invoicing/{id}/wallet; GET /portal/invoicing/receipts/{id}; GET /portal/invoicing/{id}/receipts; GET /portal/invoicing/{id}/wallet; POST /invoicing; POST /invoicing/billing-items; POST /invoicing/billing-items/{id}/status; POST /invoicing/{id}/credit-notes; POST /invoicing/{id}/pay; POST /invoicing/{id}/void; POST /portal/invoicing/{id}/pay; PUT /invoicing/billing-items/{id} |
 | `STUDENT_NOT_FOUND` | — | Siswa tidak ditemukan. | POST /invoicing; POST /invoicing/billing-items |
-| `WALLET_NOT_FOUND` | — | Dompet pengembalian tidak ditemukan. | POST /invoicing/{id}/credit-notes |
+| `WALLET_NOT_FOUND` | — | Peserta didik ini belum punya dompet. | POST /invoicing/{id}/credit-notes; POST /invoicing/{id}/pay; POST /portal/invoicing/{id}/pay |
 
 ### A.8 Konfigurasi UI web generik
 
@@ -605,7 +622,7 @@ Judul: **Tagihan** — layar `/invoicing/<key>` dirender `DynamicModuleView`.
 | `tagihan` | Tagihan | `mod_invoices` | ya |
 | `tagihan-massal` | Item tagihan | `mod_invoices` | ya |
 | `pembayaran` | Pembayaran | `mod_invoice_payments` | ya |
-| `penyesuaian` | Void & credit note | `mod_invoice_adjustments` | ya |
+| `penyesuaian` | Pembatalan & koreksi | `mod_invoice_adjustments` | ya |
 | `rincian` | Rincian tagihan | `mod_invoice_ledgers` | tidak (tab anak/tautan) |
 
 <!-- AUTO:END -->

@@ -6,7 +6,7 @@ export const invoicing: ModuleUi = {
 	label: "Tagihan",
 	icon: "receipt",
 	description:
-		"Tagihan SPP/syahriah/UKT, pembayaran tunai/VA/QRIS/dompet, void dan credit note ber-persetujuan.",
+		"Tagihan SPP/syahriah/UKT, pembayaran tunai/VA/QRIS/dompet, serta pembatalan dan koreksi yang perlu disetujui.",
 	views: [
 		{
 			key: "tagihan",
@@ -136,7 +136,7 @@ export const invoicing: ModuleUi = {
 		{
 			key: "penyesuaian",
 			table: "mod_invoice_adjustments",
-			label: "Void & credit note",
+			label: "Pembatalan & koreksi",
 			singular: "Penyesuaian",
 			icon: "rotate",
 			readonly: true,

@@ -31,11 +31,12 @@ export const assets: ModuleUi = {
 				},
 			],
 			fields: {
-				asset_code: { hint: "Format AST-0000; dicetak pada label QR." },
+				asset_code: {
+					hint: "Dicetak pada label QR. Kosongkan agar nomor berikutnya dipakai.",
+				},
 			},
 			read: ["ASSET_MANAGE", "FINANCE_READ"],
 			write: "ASSET_MANAGE",
-			archivable: true,
 			deleteBlocked: () =>
 				"Aset tidak dihapus; gunakan Hapuskan agar riwayat tetap ada.",
 			detailPanel: "assets/depreciation",
@@ -45,7 +46,7 @@ export const assets: ModuleUi = {
 					fk: "asset_id",
 					label: "Tiket pemeliharaan",
 					columns: ["created_at", "note", "status"],
-					create: true,
+					rowActions: true,
 				},
 				{
 					table: "mod_asset_loans",

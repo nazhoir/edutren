@@ -11,6 +11,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use chrono::NaiveDate;
+use edutren_core::refs::ensure_reference;
 use edutren_core::{
     db::begin_tenant_tx,
     middleware::AuthContext,
@@ -333,7 +334,6 @@ pub struct PendingApprovalResponse {
 
 #[derive(Debug, Clone, FromRow)]
 struct EmployeeRef {
-    id: Uuid,
     workforce_category: Option<String>,
     employment_status: Option<String>,
 }
@@ -667,7 +667,7 @@ async fn employee_ref(
     scope_id: Uuid,
 ) -> Result<EmployeeRef, AppError> {
     sqlx::query_as::<_, EmployeeRef>(
-        "SELECT id, workforce_category, employment_status
+        "SELECT workforce_category, employment_status
          FROM m_employees.mod_employees
          WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
     )
@@ -769,6 +769,41 @@ pub async fn create_sk_document(
     create_sk_impl(state, auth, employee_id, req).await
 }
 
+/// The replaced decree belongs to the same employee, and the issuer is the workspace's own
+/// school or its Foundation.
+async fn check_decree_links(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    auth: &AuthContext,
+    employee_id: Uuid,
+    decree_id: Option<Uuid>,
+    supersedes_id: Option<Uuid>,
+    issuer_id: Option<Uuid>,
+) -> Result<(), AppError> {
+    let (scope_type, scope_id) = auth.active_module_scope()?;
+    if let Some(supersedes_id) = supersedes_id {
+        let found: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM m_employees.hr_sk_documents
+             WHERE id = $1 AND employee_id = $2 AND scope_type = $3 AND scope_id = $4)",
+        )
+        .bind(supersedes_id)
+        .bind(employee_id)
+        .bind(scope_type.as_str())
+        .bind(scope_id)
+        .fetch_one(&mut **tx)
+        .await?;
+        if !found || decree_id == Some(supersedes_id) {
+            return Err(AppError::not_found(
+                "DECREE_SUPERSEDES_NOT_FOUND",
+                "SK yang digantikan tidak ditemukan pada pegawai ini.",
+            ));
+        }
+    }
+    if issuer_id.is_some() && issuer_id != auth.foundation_id {
+        ensure_reference(&mut **tx, "institutions", "issuer_id", auth, issuer_id).await?;
+    }
+    Ok(())
+}
+
 async fn create_sk_impl(
     state: AppState,
     auth: AuthContext,
@@ -835,32 +870,16 @@ async fn create_sk_impl(
     )
     .await?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
-    let employee = employee_ref(&mut tx, employee_id, scope_type.as_str(), scope_id).await?;
-    if let Some(supersedes_id) = req.supersedes_id {
-        if supersedes_id == employee.id {
-            return Err(AppError::bad_request(
-                "INVALID_SUPERSEDES",
-                "SK tidak dapat menggantikan pegawai.",
-            ));
-        }
-        let found: Option<Uuid> = sqlx::query_scalar(
-            "SELECT id FROM m_employees.hr_sk_documents
-             WHERE id = $1 AND employee_id = $2 AND scope_type = $3 AND scope_id = $4",
-        )
-        .bind(supersedes_id)
-        .bind(employee_id)
-        .bind(scope_type.as_str())
-        .bind(scope_id)
-        .fetch_optional(&mut *tx)
-        .await?;
-        if found.is_none() {
-            return Err(AppError::not_found(
-                "DECREE_SUPERSEDES_NOT_FOUND",
-                "SK yang digantikan tidak ditemukan pada pegawai ini.",
-            ));
-        }
-    }
-
+    employee_ref(&mut tx, employee_id, scope_type.as_str(), scope_id).await?;
+    check_decree_links(
+        &mut tx,
+        &auth,
+        employee_id,
+        None,
+        req.supersedes_id,
+        req.issuer_id,
+    )
+    .await?;
     let id = Uuid::now_v7();
     let status = if req.submit_for_approval {
         "SUBMITTED"
@@ -946,6 +965,15 @@ pub async fn update_sk_document(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let existing = load_sk(&mut tx, employee_id, sk_id, scope_type.as_str(), scope_id).await?;
+    check_decree_links(
+        &mut tx,
+        &auth,
+        employee_id,
+        Some(sk_id),
+        req.supersedes_id.flatten(),
+        req.issuer_id.flatten(),
+    )
+    .await?;
     if !matches!(existing.status.as_str(), "DRAFT" | "SUBMITTED") {
         return Err(AppError::validation(
             "DECREE_NOT_EDITABLE",
@@ -1549,7 +1577,7 @@ async fn employee_ref_pool(
     scope_id: Uuid,
 ) -> Result<EmployeeRef, AppError> {
     sqlx::query_as::<_, EmployeeRef>(
-        "SELECT id, workforce_category, employment_status
+        "SELECT workforce_category, employment_status
          FROM m_employees.mod_employees
          WHERE id = $1 AND scope_type = $2 AND scope_id = $3",
     )
@@ -2146,7 +2174,7 @@ pub async fn apply_sk_decision(
     sk_id: Uuid,
     decision: &str,
 ) -> Result<bool, AppError> {
-    if !matches!(decision, "APPROVED" | "REJECTED") {
+    if !matches!(decision, "APPROVED" | "REJECTED" | "CANCELLED") {
         return Ok(false);
     }
     let (scope_type, scope_id) = auth.active_module_scope()?;
@@ -2165,7 +2193,7 @@ pub async fn apply_sk_decision(
     let Some(row) = row else {
         return Ok(false);
     };
-    if decision == "REJECTED" {
+    if decision != "APPROVED" {
         let after = sqlx::query_as::<_, SkDocumentRow>(&format!(
             "UPDATE m_employees.hr_sk_documents
              SET status = 'DRAFT', updated_at = NOW()
@@ -2186,7 +2214,11 @@ pub async fn apply_sk_decision(
                 institution_id: auth.institution_id,
                 entity_table: "hr_sk_documents",
                 entity_id: sk_id,
-                action: "SK_REJECTED",
+                action: if decision == "CANCELLED" {
+                    "SK_WITHDRAWN"
+                } else {
+                    "SK_REJECTED"
+                },
                 before_state: serde_json::to_value(&row).ok(),
                 after_state: serde_json::to_value(&after).ok(),
                 ip_address: None,

@@ -5,8 +5,11 @@ use axum::{
 };
 use edutren_core::permissions::{Permission, require_permission, require_read_permission};
 use edutren_core::{
+    change_log::{Change, record_change},
+    db::begin_tenant_tx,
     input::optional_text,
     middleware::AuthContext,
+    notifications::GuardianNotice,
     refs::{self, ensure_reference},
     state::AppState,
 };
@@ -16,6 +19,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
 
+pub mod kiosk;
 mod self_service;
 
 /// Read port: the employee already has attendance in the date range. For `GTK` rows,
@@ -377,6 +381,7 @@ pub async fn create(
 
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let id = Uuid::now_v7();
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let result = sqlx::query(
         r#"
         INSERT INTO m_attendance.mod_attendance
@@ -395,10 +400,10 @@ pub async fn create(
     .bind(&method)
     .bind(req.latitude)
     .bind(req.longitude)
-    .bind(status)
+    .bind(&status)
     .bind(check_in)
     .bind(note)
-    .execute(&state.pool)
+    .execute(&mut *tx)
     .await?;
     if result.rows_affected() == 0 {
         return Err(AppError::conflict(
@@ -418,8 +423,39 @@ pub async fn create(
     .bind(id)
     .bind(scope_type.as_str())
     .bind(scope_id)
-    .fetch_one(&state.pool)
+    .fetch_one(&mut *tx)
     .await?;
+    record_change(
+        &mut tx,
+        &auth,
+        Change {
+            action: "ATTENDANCE_RECORDED",
+            table: "mod_attendance",
+            id,
+            before: None,
+            after: Some(serde_json::json!({
+                "person_id": req.person_id, "date": date, "status": &status, "method": &method,
+            })),
+        },
+    )
+    .await?;
+    // Old days typed in afterwards are no news.
+    if person_type == "STUDENT"
+        && status == "ALPA"
+        && date >= edutren_core::input::today() - chrono::Duration::days(3)
+    {
+        GuardianNotice::new(
+            &auth,
+            req.person_id,
+            "attendance.absent.guardian",
+            "/guardian/notifications",
+            format!("attendance-absent:{id}"),
+            [("date", date.format("%d-%m-%Y").to_string())],
+        )
+        .enqueue(&mut tx)
+        .await?;
+    }
+    tx.commit().await?;
     Ok(Json(ApiResponse::new(row)))
 }
 

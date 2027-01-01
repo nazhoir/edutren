@@ -181,7 +181,7 @@
         {
           "id": "asrama",
           "label": {
-            "id": "Asrama"
+            "id": "Data asrama"
           },
           "route": "/modules/boarding/dormitories",
           "order": 2

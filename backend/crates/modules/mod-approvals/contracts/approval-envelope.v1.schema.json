@@ -21,6 +21,11 @@
     "decision": { "type": ["string", "null"] },
     "note": { "type": ["string", "null"] },
     "foundation_id": { "type": ["string", "null"], "format": "uuid" },
-    "institution_id": { "type": ["string", "null"], "format": "uuid" }
+    "institution_id": { "type": ["string", "null"], "format": "uuid" },
+    "event_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Pembeda satu keputusan dari keputusan berikutnya pada catatan yang sama."
+    }
   }
 }

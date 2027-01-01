@@ -60,6 +60,10 @@ export const letters: ModuleUi = {
 				},
 				template_id: { label: "Templat" },
 				approval_request_id: { hidden: true },
+				// The preview below shows these as the letter itself.
+				design_json: { hidden: true },
+				signers_json: { hidden: true },
+				qr_config_json: { hidden: true },
 			},
 			editBlocked: (r) =>
 				r.status === "SIGNED" || r.status === "REVOKED"
@@ -80,7 +84,7 @@ export const letters: ModuleUi = {
 			label: "Templat surat",
 			singular: "Templat",
 			description:
-				"Buat kerangka surat agar tidak mengetik ulang dari nol. Isi kode klasifikasi, jabatan penandatangan, dan kerangka teks; untuk mengatur kop, margin, multi-penandatangan, dan posisi QR gunakan Studio Surat.",
+				"Daftar templat dan siapa yang boleh mengajukannya. Isi, kop, penandatangan, dan QR sebuah templat ditulis di Studio Surat.",
 			icon: "layout",
 			group: "Surat keluar",
 			columns: [
@@ -105,7 +109,6 @@ export const letters: ModuleUi = {
 						"category",
 						"classification_code",
 						"signer_role",
-						"body",
 						"requestable",
 						"requires_approval",
 						"status",
@@ -132,14 +135,6 @@ export const letters: ModuleUi = {
 					placeholder: "Contoh: Kepala Sekolah",
 					hint: "Jabatan utama yang menandatangani surat dari templat ini.",
 				},
-				body: {
-					kind: "textarea",
-					rows: 10,
-					label: "Isi templat",
-					placeholder:
-						"Contoh: Yang bertanda tangan di bawah ini menerangkan bahwa {nama_penerima}...",
-					hint: "Variabel yang didukung: {nama_penerima}, {jabatan_penerima}, {alamat_penerima}, {nomor_surat}, {tanggal_surat}, {perihal}, {lampiran}, {kode_surat}, {nama_organisasi}, {nama_penandatangan}.",
-				},
 				requestable: {
 					label: "Bisa diajukan dari portal",
 					hint: "Aktifkan bila siswa, wali, atau pegawai boleh mengajukan surat ini.",
@@ -148,12 +143,16 @@ export const letters: ModuleUi = {
 					label: "Perlu persetujuan",
 					hint: "Aktifkan bila ajuan wajib disetujui pejabat sebelum diterbitkan.",
 				},
+				design_json: { hidden: true },
+				signers_json: { hidden: true },
+				qr_config_json: { hidden: true },
 				status: {
 					hint: "Hanya templat Aktif yang muncul di Studio Surat dan Ajuan surat.",
 				},
 			},
 			detailPanel: "letters/template-preview",
-			createLabel: "Tambah templat",
+			createLabel: "Buat templat di Studio Surat",
+			createPath: "/modules/letters/editor",
 		},
 		{
 			key: "ajuan",

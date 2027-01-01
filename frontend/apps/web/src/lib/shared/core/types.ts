@@ -73,12 +73,7 @@ export interface ModuleMeta {
 export type Row = Record<string, unknown> & { id: string };
 
 export type Tone =
-	| "neutral"
-	| "info"
-	| "success"
-	| "warning"
-	| "danger"
-	| "accent";
+	"neutral" | "info" | "success" | "warning" | "danger" | "accent";
 
 /** Decides who may upload and open a stored file (`edutren-core/src/files.rs`). */
 export type FilePurpose =
@@ -115,6 +110,7 @@ export type InputKind =
 	| "parts"
 	| "pairs"
 	| "answers"
+	| "meetings"
 	| "email"
 	| "tel"
 	| "url"
@@ -137,6 +133,30 @@ export interface PartDef {
 	placeholder?: string;
 	hint?: string;
 	maxLength?: number;
+}
+
+/** The most a money field can take, e.g. what a wallet still holds. */
+export interface MoneyLimit {
+	label: string;
+	minor: number;
+}
+
+export interface LimitOf {
+	by: string[];
+	read: (
+		values: Record<string, unknown>,
+	) => MoneyLimit | null | Promise<MoneyLimit | null>;
+}
+
+/** How a field follows another one, see `FieldOverride.from`. */
+export interface DeriveFrom {
+	/** The field it follows; with several, whichever the form has. */
+	field: string | string[];
+	/**
+	 * `code`: short code of a name. `slug`: address of a title. `same`: the value itself.
+	 * `workday`: whether a calendar event of this kind is a day with lessons.
+	 */
+	as: "code" | "slug" | "same" | "workday";
 }
 
 export interface FieldDef {
@@ -173,12 +193,18 @@ export interface FieldDef {
 	span?: 1 | 2;
 	/** Initial value for a new form, written like a column default (`CURRENT_DATE` = today). */
 	initial?: unknown;
+	/** In a new form: filled in from another field until the user changes it. */
+	from?: DeriveFrom;
 	/** Show (and send) this field only while another field holds one of these values. */
 	showWhen?: { field: string; in: string[] };
+	/** Suggest rows of `/refs/<list>` while typing; `store: "hint"` keeps the code of the row. */
+	suggest?: { list: string; store?: "label" | "hint" };
 	/** For `weeks`: the field that holds how many weeks can be picked. */
 	countField?: string;
 	/** For `parts`: the parts that can be filled in. */
 	parts?: PartDef[];
+	/** What the amount is compared with; `by` names the fields that decide it. */
+	limit?: LimitOf;
 }
 
 export interface FieldOverride extends Partial<Omit<FieldDef, "name">> {}

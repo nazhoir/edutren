@@ -11,7 +11,8 @@ import {
 	lessonCount,
 	lessonOf,
 	lessonsOf,
-	nextDate,
+	lessonDates,
+	substituteBusy,
 	outsideGrid,
 	planFromSlots,
 	planProblem,
@@ -190,10 +191,29 @@ describe("sisa jam dan bentrok", () => {
 		).toBe("Sudah terisi Matematika");
 	});
 
-	test("tanggal terdekat untuk guru pengganti", () => {
-		const wednesday = new Date(2026, 11, 23);
-		expect(nextDate(3, wednesday)).toBe("2026-12-23");
-		expect(nextDate(1, wednesday)).toBe("2026-12-28");
+	test("tanggal pelajaran mengikuti semester, hari, dan pekannya", () => {
+		const period = { starts_on: "2026-07-01", ends_on: "2026-07-31" };
+		expect(lessonDates(entry({}), period)).toEqual(["2026-07-06", "2026-07-13", "2026-07-20", "2026-07-27"]);
+		const odd = entry({ schedule_mode: "CYCLE", cycle_length: 2, day_of_week: 3 });
+		expect(lessonDates(odd, period)).toEqual(["2026-07-01", "2026-07-15", "2026-07-29"]);
+		expect(lessonDates({ ...odd, active_weeks: [2] }, period)).toEqual(["2026-07-08", "2026-07-22"]);
+		expect(
+			lessonDates(entry({ schedule_mode: "CUSTOM_DATES", specific_dates: ["2026-08-01", "2026-07-09"] }), period),
+		).toEqual(["2026-07-09"]);
+		expect(lessonDates(entry({}), undefined)).toEqual([]);
+	});
+
+	test("guru pengganti hanya yang hadir dan tidak mengajar pada tanggal itu", () => {
+		const lesson = entry({});
+		const other = entry({ id: "lain", employee_id: "t2", group_name: "X B", schedule_mode: "CYCLE", cycle_length: 2 });
+		const state = board({
+			periods: [{ id: "p", name: "Ganjil", starts_on: "2026-07-01", ends_on: "2026-12-20", is_active: true }],
+			entries: [lesson, other],
+			teacher_days: { t3: [2] },
+		});
+		expect(substituteBusy(state, lesson, "t2", "2026-07-06")).toBe("mengajar di X B");
+		expect(substituteBusy(state, lesson, "t2", "2026-07-13")).toBeNull();
+		expect(substituteBusy(state, lesson, "t3", "2026-07-06")).toBe("tidak hadir hari Senin");
 	});
 
 	test("tukar tempat memeriksa kedua guru", () => {

@@ -10,7 +10,11 @@ use serde::{Deserialize, Serialize};
 use sqlx::Row;
 use uuid::Uuid;
 
-use crate::{registry::ScopeType, state::AppState};
+use crate::{
+    impersonation::{self, Impersonation},
+    registry::ScopeType,
+    state::AppState,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
@@ -40,6 +44,16 @@ pub struct JwtClaims {
     pub token_version: i64,
     pub exp: usize,
     pub iat: usize,
+}
+
+/// What an access token holds: the claims, and who is really behind them when an administrator
+/// works in someone else's account.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AccessToken {
+    #[serde(flatten)]
+    pub claims: JwtClaims,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acting: Option<Impersonation>,
 }
 
 #[derive(Debug, Clone)]
@@ -166,12 +180,20 @@ pub async fn tenant_scope(
     mut req: Request,
     next: Next,
 ) -> Result<Response, AppError> {
-    let claims = req
+    let token = req
         .headers()
         .get(axum::http::header::AUTHORIZATION)
         .and_then(|value| value.to_str().ok())
         .and_then(|value| value.strip_prefix("Bearer "))
-        .and_then(|token| decode_access_claims(&state.config, token));
+        .and_then(|token| decode_access_token(&state.config, token));
+    let acting = token.as_ref().and_then(|token| token.acting);
+    if let Some(visit) = acting {
+        impersonation::check_request(req.method(), req.uri().path())?;
+        if state.config.revalidate_sessions {
+            impersonation::check_open(&state.pool, visit).await?;
+        }
+    }
+    let claims = token.map(|token| token.claims);
     let mut tenant = claims
         .as_ref()
         .map(|claims| crate::tenant::TenantContext {
@@ -193,7 +215,7 @@ pub async fn tenant_scope(
         req.extensions_mut()
             .insert(crate::oversight::InstitutionView(institution));
     }
-    Ok(crate::tenant::scope(tenant, next.run(req)).await)
+    Ok(impersonation::scope(acting, crate::tenant::scope(tenant, next.run(req))).await)
 }
 
 /// Public routes without login (document verification, website, OAI) read cross-tenant
@@ -238,17 +260,17 @@ pub fn client_ip(
 
 /// Access token verification. The gateway uses `JWT_ACCESS_SECRET`; module processes
 /// (sidecars) only hold the gateway's public key, so they do not need the JWT secret.
-fn decode_access_claims(config: &crate::config::AppConfig, token: &str) -> Option<JwtClaims> {
+fn decode_access_token(config: &crate::config::AppConfig, token: &str) -> Option<AccessToken> {
     if let Some(public_hex) = config.module_identity_public_key.as_deref() {
         let der = hex::decode(public_hex).ok()?;
         let key = DecodingKey::from_ed_der(&der);
         let mut validation = Validation::new(Algorithm::EdDSA);
         validation.validate_exp = true;
-        return decode::<JwtClaims>(token, &key, &validation)
+        return decode::<AccessToken>(token, &key, &validation)
             .ok()
             .map(|decoded| decoded.claims);
     }
-    decode::<JwtClaims>(
+    decode::<AccessToken>(
         token,
         &DecodingKey::from_secret(config.jwt_access_secret.as_bytes()),
         &Validation::default(),
@@ -315,12 +337,21 @@ impl FromRequestParts<AppState> for AuthContext {
             });
         }
 
-        let claims = decode_access_claims(&state.config, token).ok_or_else(|| {
-            AppError::unauthorized(
-                "INVALID_OR_EXPIRED_TOKEN",
-                "Token akses tidak valid atau sudah kedaluwarsa.",
-            )
-        })?;
+        let AccessToken { claims, acting } =
+            decode_access_token(&state.config, token).ok_or_else(|| {
+                AppError::unauthorized(
+                    "INVALID_OR_EXPIRED_TOKEN",
+                    "Token akses tidak valid atau sudah kedaluwarsa.",
+                )
+            })?;
+        // `tenant_scope` checks the visit and names the administrator in the audit log; a route
+        // that was mounted without it must not accept the token.
+        if acting != impersonation::current() {
+            return Err(AppError::unauthorized(
+                "IMPERSONATION_ENDED",
+                "Waktu masuk sebagai pengguna lain sudah berakhir. Anda kembali ke akun sendiri.",
+            ));
+        }
 
         // Revocation: inactive accounts and old-version tokens die immediately without
         // waiting for the access TTL. `core_users` has no RLS, so it is safe without context.

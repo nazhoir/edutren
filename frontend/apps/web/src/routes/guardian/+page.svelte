@@ -81,7 +81,7 @@ const can = (href: string) => portalLinkAvailable(href, session.enabledModules);
 		<section class="rounded-lg border border-slate-200 bg-white p-4">
 			<div class="mb-3 flex items-center justify-between gap-2">
 				<h2 class="text-sm font-semibold text-slate-900">Notifikasi</h2>
-				<a href="/guardian/notifications" class="text-xs font-medium text-teal-800 hover:underline">Lihat semua</a>
+				<a href="/guardian/notifications" class="-my-2 inline-flex min-h-10 items-center text-xs font-medium text-teal-800 hover:underline">Lihat semua</a>
 			</div>
 			{#if notifications.length === 0}
 				<EmptyState icon="bell" title="Belum ada notifikasi" description="Info pembayaran, kehadiran, dan izin akan tampil di sini." />

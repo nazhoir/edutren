@@ -35,10 +35,11 @@ pub fn run_services(services: &[&'static str]) {
         .init();
 
     // Cross-module ports: `mod-invoicing` credit notes use wallet; `mod-letters` uses approvals;
-    // `mod-sign` reports signing outcomes to letters.
+    // `mod-sign` reports signing outcomes to letters; instalment plans ask invoicing about a bill.
     mod_wallet::register_ports();
     mod_approvals::register_ports();
     mod_letters::register_ports();
+    mod_invoicing::register_ports();
 
     let label = services.join(",");
     let runtime = match tokio::runtime::Builder::new_multi_thread()
@@ -214,6 +215,7 @@ fn router(prefix: &str, public: bool) -> Option<Router<AppState>> {
             "verify" => Some(mod_sign::public_router()),
             "id-cards" => Some(mod_id_cards::public_router()),
             "journals" => Some(mod_journal::public_router()),
+            "kiosk" => Some(mod_services::public_router()),
             _ => None,
         };
     }
@@ -285,6 +287,7 @@ fn portal_router(prefix: &str) -> Option<Router<AppState>> {
         "parent_shop" => mod_services::parent_shop_portal_router(),
         "counseling" => mod_counseling::portal_router(),
         "academic" => mod_academic::portal_router(),
+        "higher_ed" => mod_higher_ed::portal_router(),
         "boarding" => mod_boarding::portal_router(),
         "payroll" => mod_payroll::portal_router(),
         "courses" => mod_courses::portal_router(),

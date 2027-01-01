@@ -134,7 +134,7 @@ Pendaftar yang diterima menjadi siswa di `students`. Audit gateway mencatat seti
 | Prasyarat (informasi, tidak ditegakkan) | `students` |
 | Peran terkait | — |
 | UI web generik `/modules/admissions` | ya |
-| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/modules/education/screens/AdmissionPage.svelte` |
+| Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/modules/education/screens/AdmissionPage.svelte`, `frontend/apps/web/src/lib/modules/education/screens/AdvisorsScreen.svelte` |
 | Jumlah endpoint / tabel | 8 / 0 |
 
 ### A.2 Endpoint

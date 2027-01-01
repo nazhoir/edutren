@@ -18,7 +18,7 @@ pub use crate::module_runtime::{ModuleRuntime, ModuleTargets, RuntimeRoute, load
 
 use crate::{
     config::{AppConfig, ModulesMode},
-    middleware::{AuthContext, JwtClaims, RouteAudience},
+    middleware::{AccessToken, AuthContext, JwtClaims, RouteAudience},
     runner::{ProcessRunner, Runner, RunnerStatus, UnitSpec},
     state::AppState,
 };
@@ -90,7 +90,10 @@ pub fn sign_internal_token(config: &AppConfig, auth: &AuthContext) -> Option<Str
     };
     encode(
         &Header::new(Algorithm::EdDSA),
-        &claims,
+        &AccessToken {
+            claims,
+            acting: edutren_core::impersonation::current(),
+        },
         &EncodingKey::from_ed_der(&der),
     )
     .ok()

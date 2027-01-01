@@ -1,6 +1,7 @@
 //! Lesson schedules and teacher substitutions.
 
 use super::*;
+use edutren_core::people;
 
 /// Like [`scoped_exists`], and also finds basic data an institution inherits from its
 /// foundation (K-60: semesters, subjects).
@@ -520,7 +521,7 @@ pub async fn create_schedule(
         Err(err)
             if err
                 .as_database_error()
-                .is_some_and(|db| db.constraint() == Some(timetable::ROOM_CLASH)) =>
+                .is_some_and(timetable::names_the_clash) =>
         {
             return Err(timetable::clash_error(err));
         }
@@ -559,6 +560,15 @@ pub async fn create_schedule(
     .await?;
     tx.commit().await?;
     Ok(Json(ApiResponse::new(row)))
+}
+
+#[derive(sqlx::FromRow)]
+struct SubstitutedLesson {
+    employee_id: Option<Uuid>,
+    /// The lesson takes place on the asked date.
+    held: Option<bool>,
+    /// The class the substitute already teaches at that hour.
+    busy_in: Option<String>,
 }
 
 pub async fn create_substitution(
@@ -601,6 +611,62 @@ pub async fn create_substitution(
         ));
     }
 
+    // The lesson has to take place on that date, and the substitute has to be free.
+    let lesson: Option<SubstitutedLesson> = sqlx::query_as(
+        r#"
+        SELECT s.employee_id,
+               $2 BETWEEN p.starts_on AND p.ends_on AND edu_schedule_matches_date(
+                   $2, s.day_of_week, s.schedule_mode, s.cycle_length, s.active_weeks,
+                   s.cycle_anchor_date, s.specific_dates, p.starts_on) AS held,
+               (SELECT g.name
+                FROM m_academic.edu_schedules o
+                JOIN m_academic.edu_study_groups g ON g.id = o.study_group_id
+                JOIN m_academic.edu_academic_periods op ON op.id = o.period_id
+                LEFT JOIN m_academic.edu_schedule_substitutions sub
+                    ON sub.schedule_id = o.id AND sub.substitute_date = $2
+                WHERE o.id <> s.id
+                  AND COALESCE(sub.substitute_employee_id, o.employee_id) = $3
+                  AND o.starts_minute < s.ends_minute AND o.ends_minute > s.starts_minute
+                  AND $2 BETWEEN op.starts_on AND op.ends_on
+                  AND edu_schedule_matches_date(
+                      $2, o.day_of_week, o.schedule_mode, o.cycle_length, o.active_weeks,
+                      o.cycle_anchor_date, o.specific_dates, op.starts_on)
+                LIMIT 1) AS busy_in
+        FROM m_academic.edu_schedules s
+        JOIN m_academic.edu_academic_periods p ON p.id = s.period_id
+        WHERE s.id = $1 AND s.scope_type = $4 AND s.scope_id = $5
+        "#,
+    )
+    .bind(schedule_id)
+    .bind(substitute_date)
+    .bind(req.substitute_employee_id)
+    .bind(scope_type.as_str())
+    .bind(scope_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let absent = lesson.as_ref().and_then(|lesson| lesson.employee_id);
+    if let Some(lesson) = lesson {
+        if !lesson.held.unwrap_or(false) {
+            return Err(AppError::bad_request(
+                "ACADEMIC_SUBSTITUTION_DATE_INVALID",
+                "Pelajaran ini tidak berlangsung pada tanggal itu. Pilih tanggal sesuai hari, pekan, dan semester jadwalnya.",
+            ));
+        }
+        if lesson.employee_id == Some(req.substitute_employee_id) {
+            return Err(AppError::bad_request(
+                "ACADEMIC_SUBSTITUTION_SAME_TEACHER",
+                "Guru pengganti harus berbeda dari guru pengampunya.",
+            ));
+        }
+        if let Some(group) = lesson.busy_in {
+            return Err(AppError::conflict(
+                "ACADEMIC_SUBSTITUTION_BUSY",
+                None,
+                format!("Guru pengganti sedang mengajar di {group} pada jam itu."),
+            ));
+        }
+    }
+
     let id = Uuid::now_v7();
     let inserted = sqlx::query(
         r#"
@@ -630,6 +696,37 @@ pub async fn create_substitution(
             Some("FR-EDU-05"),
             "Guru pengganti untuk tanggal tersebut sudah ditetapkan.",
         ));
+    }
+
+    if let Some(teacher) = absent {
+        let needs =
+            people::open_substitute_needs(&mut *tx, scope_type, scope_id, teacher, substitute_date)
+                .await?;
+        for (need, from, to) in needs {
+            let uncovered: bool = sqlx::query_scalar(
+                r#"
+                SELECT EXISTS (
+                    SELECT 1 FROM generate_series($2::date, $3::date, interval '1 day') AS g(day)
+                    JOIN m_academic.edu_schedules s ON s.employee_id = $1
+                    JOIN m_academic.edu_academic_periods p ON p.id = s.period_id
+                        AND g.day::date BETWEEN p.starts_on AND p.ends_on
+                    WHERE edu_schedule_matches_date(
+                            g.day::date, s.day_of_week, s.schedule_mode, s.cycle_length,
+                            s.active_weeks, s.cycle_anchor_date, s.specific_dates, p.starts_on)
+                      AND NOT EXISTS (
+                            SELECT 1 FROM m_academic.edu_schedule_substitutions sub
+                            WHERE sub.schedule_id = s.id AND sub.substitute_date = g.day::date))
+                "#,
+            )
+            .bind(teacher)
+            .bind(from)
+            .bind(to)
+            .fetch_one(&mut *tx)
+            .await?;
+            if !uncovered {
+                people::substitute_need_met(&mut *tx, need).await?;
+            }
+        }
     }
 
     let row = sqlx::query_as::<_, SubstitutionRow>(

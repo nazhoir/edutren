@@ -69,7 +69,7 @@ efek ke modul asal lewat outbox.
 | `mod_approval_steps.category_id` → `mod_approval_categories` | 1 : n | langkah dibuat bersama kategori. |
 | `mod_approval_requests.category_id` → kategori | n : 1 | kosong = kategori bawaan modul. |
 | `requester_id`, `decided_by` → `core_users` | n : 1 | pelaku. |
-| `module_code` + `entity_id` → entitas modul asal | polimorfik | tanpa FK; modul asal menyimpan `approval_id`. |
+| `module_code` + `entity_id` → entitas modul asal | polimorfik | tanpa FK; server memeriksa datanya ada di ruang kerja saat diajukan (K-119); modul asal menyimpan `approval_id`. |
 | Masuk: `mod_expense_claims.approval_id`, `mod_leave_requests.approval_id`, `mod_invoice_adjustments.approval_id` | 1 : 1 | modul asal menunjuk permintaan. |
 
 ```mermaid
@@ -123,8 +123,8 @@ Ditulis lewat `/api/v1/rows/approvals/mod_approval_policies`.
 
 | Label | Field API | Input | Wajib | Validasi/aturan | Sumber/default | Status |
 |---|---|---|---|---|---|---|
-| Modul asal | `module_code` | pilihan modul aktif | ya | kode modul dikenal (`UNKNOWN_MODULE`) | modul aktif | Ada (UI: 4 opsi tetap) |
-| Entitas | `entity_id` | `EntityPicker` entitas modul asal | ya | UUID entitas di scope | — | Sebagian (UUID mentah) |
+| Modul asal | `module_code` | pilihan modul aktif | ya | kode modul dikenal (`UNKNOWN_MODULE`) dan punya data yang diajukan: pegawai (SK), klaim nota, tagihan (penyesuaian), surat, kasir (pembatalan), cuti (`APPROVAL_NOT_SUPPORTED`) | modul aktif | Ada (UI: 4 opsi tetap) |
+| Entitas | `entity_id` | `EntityPicker` entitas modul asal | ya | data itu ada di ruang kerja ini (`REFERENCE_NOT_FOUND`) dan belum menunggu keputusan (`APPROVAL_ALREADY_PENDING`) | — | Sebagian (UUID mentah) |
 | Tahap | `stage` | teks/pilihan | ya | tidak kosong (`STAGE_REQUIRED`) | nama kategori | Ada |
 | Kategori | `category_code` | pilihan kategori | tidak | ada (`CATEGORY_NOT_FOUND`) | kategori bawaan modul | Ada (API) / Belum (UI) |
 | Nominal | `amount_minor` | `MoneyInput` | tidak | ≥ 0 (`AMOUNT_INVALID`); ≥ minimum kategori (`CATEGORY_AMOUNT_BELOW_MINIMUM`) | — | Ada (API) / Belum (UI) |
@@ -403,10 +403,12 @@ Unik: `UNIQUE (category_id, step_order)`
 | Kode | Aturan | Pesan | Endpoint |
 |---|---|---|---|
 | `AMOUNT_INVALID` | — | Jumlah tidak boleh negatif. | POST /approvals |
+| `APPROVAL_ALREADY_PENDING` | — | Data ini sudah diajukan dan menunggu persetujuan. | POST /approvals |
 | `APPROVAL_NOT_CANCELLABLE` | — | Hanya pemohon dapat membatalkan permintaan yang masih berjalan. | POST /approvals/{id}/cancel |
 | `APPROVAL_NOT_FOUND` | — | Permintaan persetujuan tidak ditemukan pada ruang kerja ini. | GET /approvals/{id}; POST /approvals/{id}/resubmit |
 | `APPROVAL_NOT_IN_REVISION` | — | Permintaan tidak sedang menunggu revisi. | POST /approvals/{id}/resubmit |
 | `APPROVAL_NOT_PENDING` | — | Permintaan tidak ditemukan atau sudah diputuskan. | POST /approvals/{id}/decide |
+| `APPROVAL_NOT_SUPPORTED` | — | Modul ini tidak punya data yang diajukan untuk persetujuan. | POST /approvals |
 | `APPROVAL_RESUBMIT_FORBIDDEN` | BR-GOV-01 | Hanya pemohon yang dapat mengirim ulang permintaan. | POST /approvals/{id}/resubmit |
 | `APPROVAL_STEP_ORDER` | BR-GOV-01 | Bukan giliran peran Anda pada alur approval ini. | POST /approvals/{id}/decide |
 | `CATEGORY_AMOUNT_BELOW_MINIMUM` | — | Jumlah di bawah minimum kategori approval. | POST /approvals |
@@ -418,7 +420,7 @@ Unik: `UNIQUE (category_id, step_order)`
 | `INVALID_DECISION` | — | Keputusan harus APPROVED, REJECTED, atau REVISE. | POST /approvals/{id}/decide |
 | `SELF_APPROVAL_FORBIDDEN` | BR-GOV-01 | Pemohon tidak dapat menyetujui permintaannya sendiri. | POST /approvals/{id}/decide |
 | `STAGE_REQUIRED` | — | Tahap wajib diisi. | POST /approvals |
-| `UNKNOWN_MODULE` | — | Modul '{module_code}' tidak dikenali. | POST /approvals |
+| `UNKNOWN_MODULE` | — | Modul '{code}' tidak dikenali. | POST /approvals |
 
 ### A.8 Konfigurasi UI web generik
 

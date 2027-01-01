@@ -223,6 +223,10 @@
         "pii": "personal"
       },
       {
+        "name": "pt_prior_courses",
+        "pii": "personal"
+      },
+      {
         "name": "pt_student_semesters",
         "pii": "personal"
       },
@@ -520,7 +524,7 @@
         {
           "id": "nilai",
           "label": {
-            "id": "Nilai"
+            "id": "Daftar nilai"
           },
           "route": "/modules/academic/grades",
           "order": 26
@@ -599,20 +603,12 @@
           "order": 37
         },
         {
-          "id": "proses-kenaikan",
-          "label": {
-            "id": "Riwayat proses kenaikan"
-          },
-          "route": "/modules/academic/promotion-process",
-          "order": 38
-        },
-        {
           "id": "kitab",
           "label": {
             "id": "Daftar kitab"
           },
           "route": "/modules/academic/kitab",
-          "order": 40
+          "order": 39
         },
         {
           "id": "progres-kitab",
@@ -620,7 +616,7 @@
             "id": "Progres kitab & sorogan"
           },
           "route": "/modules/academic/kitab-progress",
-          "order": 41
+          "order": 40
         },
         {
           "id": "fakultas",
@@ -628,7 +624,7 @@
             "id": "Fakultas"
           },
           "route": "/modules/academic/faculties",
-          "order": 42
+          "order": 41
         },
         {
           "id": "prodi",
@@ -636,7 +632,7 @@
             "id": "Program studi"
           },
           "route": "/modules/academic/study-programs",
-          "order": 43
+          "order": 42
         },
         {
           "id": "mata-kuliah",
@@ -644,7 +640,7 @@
             "id": "Mata kuliah"
           },
           "route": "/modules/academic/courses",
-          "order": 45
+          "order": 44
         },
         {
           "id": "kelas-kuliah",
@@ -652,7 +648,7 @@
             "id": "Kelas kuliah"
           },
           "route": "/modules/academic/class-offerings",
-          "order": 46
+          "order": 45
         },
         {
           "id": "krs",
@@ -660,7 +656,7 @@
             "id": "KRS & perwalian"
           },
           "route": "/modules/academic/study-plans",
-          "order": 47
+          "order": 46
         },
         {
           "id": "nilai-mk",
@@ -668,6 +664,14 @@
             "id": "Nilai mata kuliah"
           },
           "route": "/modules/academic/course-grades",
+          "order": 48
+        },
+        {
+          "id": "mk-lulus",
+          "label": {
+            "id": "Mata kuliah yang sudah lulus"
+          },
+          "route": "/modules/academic/prior-courses",
           "order": 49
         },
         {
@@ -981,12 +985,6 @@
           "entity": "edu_promotion_batches"
         },
         {
-          "id": "proses-kenaikan",
-          "type": "list",
-          "route": "/modules/academic/promotion-process",
-          "entity": "edu_promotion_batches"
-        },
-        {
           "id": "keputusan-kenaikan",
           "type": "list",
           "route": "/modules/academic/promotion-decisions",
@@ -1049,6 +1047,12 @@
           "type": "list",
           "route": "/modules/academic/course-grades",
           "entity": "pt_grades"
+        },
+        {
+          "id": "mk-lulus",
+          "type": "list",
+          "route": "/modules/academic/prior-courses",
+          "entity": "pt_prior_courses"
         },
         {
           "id": "khs",

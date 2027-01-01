@@ -4,7 +4,9 @@ use axum::{
     Json,
     extract::{Path, Query, State},
 };
+use edutren_core::notifications::{NotifyEvent, publish};
 use edutren_core::permissions::{Permission, require_permission, require_read_permission};
+use edutren_core::refs::ensure_reference;
 use edutren_core::{middleware::AuthContext, state::AppState};
 use edutren_shared::{ApiResponse, AppError, PaginatedResponse};
 use serde::Deserialize;
@@ -52,6 +54,14 @@ pub async fn check_in_visitor(
     )?;
     let purpose = common::required(&req.purpose, "PURPOSE_REQUIRED", "Keperluan wajib diisi.")?;
     let (scope_type, scope_id) = common::scope(&auth)?;
+    ensure_reference(
+        &state.pool,
+        "persons",
+        "host_person_id",
+        &auth,
+        req.host_person_id,
+    )
+    .await?;
     let host_name = match (req.host_person_id, common::optional(&req.host_name)) {
         (_, Some(name)) => Some(name.to_string()),
         (Some(person_id), None) => edutren_core::people::lookup(&state.pool, person_id)
@@ -80,6 +90,34 @@ pub async fn check_in_visitor(
     .execute(&mut *tx)
     .await?;
     let row = common::one(&mut tx, VISITORS.table, id, scope_type, scope_id).await?;
+    // The host learns that someone is waiting at the front desk.
+    if let Some(person_id) = req.host_person_id
+        && let Some(user_id) = edutren_core::people::user_of_person(&mut *tx, person_id).await?
+    {
+        let from = common::optional(&req.organization)
+            .map(|organization| format!(" dari {organization}"))
+            .unwrap_or_default();
+        publish(
+            &state,
+            &mut tx,
+            NotifyEvent {
+                scope_type,
+                scope_id,
+                user_id: Some(user_id),
+                role_code: None,
+                audience: "admin",
+                kind: "INFO",
+                event_code: "front_office.visitor.arrived",
+                link: None,
+                dedupe_key: Some(&format!("visitor:{id}")),
+                vars: serde_json::Map::from_iter([
+                    ("visitor".to_string(), format!("{name}{from}").into()),
+                    ("purpose".to_string(), purpose.into()),
+                ]),
+            },
+        )
+        .await?;
+    }
     tx.commit().await?;
     Ok(Json(ApiResponse::new(row)))
 }

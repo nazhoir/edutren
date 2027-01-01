@@ -10,3 +10,4 @@ export { default as Progress } from "./Progress.svelte";
 export { default as StatCard } from "./StatCard.svelte";
 export { default as StatusBadge } from "./StatusBadge.svelte";
 export { default as Tabs } from "./Tabs.svelte";
+export { isBlank, stackTable } from "./stackTable";

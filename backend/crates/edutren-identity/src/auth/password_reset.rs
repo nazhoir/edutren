@@ -339,7 +339,7 @@ async fn report_failure(
             dedupe_key: Some(&format!(
                 "reset-email:{}:{}",
                 account.id,
-                Utc::now().date_naive()
+                edutren_core::input::today()
             )),
             vars: vars.as_object().cloned().unwrap_or_default(),
         },
@@ -447,6 +447,11 @@ pub async fn reset_password(
     )
     .await?;
     tx.commit().await?;
+    let scope = fetch_user_contexts(&state, user_id)
+        .await?
+        .first()
+        .and_then(default_scope_from_ctx);
+    devices::tell(&state, user_id, scope, "security.password_changed", &[]).await;
     // Too many wrong guesses is often why the password was reset; the new one must work at once.
     for identifier in [email, phone].into_iter().flatten() {
         clear_login_failures(&state, &identifier.to_lowercase()).await;

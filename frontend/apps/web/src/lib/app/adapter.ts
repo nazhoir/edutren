@@ -20,6 +20,7 @@ import {
 	GENERIC_WRITABLE_TABLES,
 	routeAllows,
 } from "./capabilities";
+import { readsRows } from "./data/writeAccess";
 import { signalApiError } from "./shell/moduleSignals";
 import { DEEP_ROWS, everyPage } from "./shell/pages";
 
@@ -69,7 +70,7 @@ export interface DataAdapter {
 	runAction(
 		view: ViewConfig,
 		row: Row,
-		action: Pick<RowAction, "key" | "request">,
+		action: Pick<RowAction, "key" | "request"> & Partial<Pick<RowAction, "table">>,
 		values: Record<string, unknown>,
 	): ActionResult | Promise<ActionResult>;
 }
@@ -189,6 +190,7 @@ const TABLE_ENDPOINT: Record<string, string> = {
 	pt_ceremonies: "/api/v1/higher_ed/ceremonies",
 	pt_student_semesters: "/api/v1/higher_ed/student-semesters",
 	pt_grades: "/api/v1/higher_ed/grades",
+	pt_prior_courses: "/api/v1/higher_ed/prior-courses",
 	pt_academic_leaves: "/api/v1/higher_ed/academic-leaves",
 	pt_tracer_studies: "/api/v1/higher_ed/tracer-studies",
 	// kursus (LKP)
@@ -218,6 +220,11 @@ const TABLE_ENDPOINT: Record<string, string> = {
 	mod_wallets: "/api/v1/wallet",
 	// Child/transaction tables: only have nested routes; list & detail go through the generic path.
 	cms_pages: "/api/v1/website/websites/{id}/pages",
+	lms_lessons: "/api/v1/elearning/courses/{id}/lessons",
+	lms_assignments: "/api/v1/elearning/courses/{id}/assignments",
+	lms_quizzes: "/api/v1/elearning/courses/{id}/quizzes",
+	lms_class_announcements: "/api/v1/elearning/courses/{id}/announcements",
+	saf_evote_candidates: "/api/v1/evote/elections/{id}/candidates",
 	cbt_questions: "/api/v1/cbt/banks/{id}/questions",
 	mod_employee_educations: "/api/v1/employees/{id}/educations",
 	qa_ptk_actions: "/api/v1/qa/findings/{id}/ptk",
@@ -358,6 +365,7 @@ export function referenceEndpointForTable(table: string): string | null {
  * with `*Read` that returns the same data; this map closes that gap.
  */
 const READ_ENDPOINT_OVERRIDE: Record<string, string> = {
+	mod_billing_items: "/api/v1/invoicing/billing-items",
 	edu_schedules: "/api/v1/academic/schedules",
 	grd_scores: "/api/v1/academic/scores",
 	rpt_cards: "/api/v1/academic/report-cards",
@@ -490,7 +498,7 @@ function rethrowApi<T>(run: () => Promise<T>): Promise<T> {
 	});
 }
 
-function httpJson<T>(
+export function httpJson<T>(
 	url: string,
 	init?: RequestInit,
 ): Promise<{ status: number; data: T }> {
@@ -639,7 +647,7 @@ export const httpApiAdapter: DataAdapter = {
 			!base?.startsWith(GENERIC_ROWS) ||
 			session.isSuperadmin ||
 			session.permissions.length === 0 ||
-			session.permissions.includes("MANAGE");
+			readsRows(session.permissions, table);
 		if (base && mayAsk) {
 			try {
 				const body = await rethrowApi(() =>
@@ -672,9 +680,12 @@ export const httpApiAdapter: DataAdapter = {
 	},
 	async createRow(view, values) {
 		const base = requireWriteEndpoint(view.table, view.module, "post");
+		// A new record has nothing to clear: a field left empty is not sent, so the server fills in
+		// its own value instead of refusing `null`.
+		const filled = Object.entries(values).filter(([, value]) => value !== null);
 		const { status, data } = await httpJson<WriteResult>(base, {
 			method: "POST",
-			body: JSON.stringify(values),
+			body: JSON.stringify(Object.fromEntries(filled)),
 		});
 		if (status === 202) return data as PendingChange;
 		return data;
@@ -716,7 +727,7 @@ export const httpApiAdapter: DataAdapter = {
 		const path =
 			action.request?.path.replace(/\{(\w+)\}/g, (_, name) =>
 				encodeURIComponent(String(params[name])),
-			) ?? `${requireEndpoint(view.table)}/${id}/${action.key}`;
+			) ?? `${requireEndpoint(action.table ?? view.table)}/${id}/${action.key}`;
 		const method = (action.request?.method ?? "post").toUpperCase();
 		const { status, data } = await httpJson<Row | PendingChange>(path, {
 			method,

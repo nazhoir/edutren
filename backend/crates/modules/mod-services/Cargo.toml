@@ -5,6 +5,10 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+mod-academic = { path = "../mod-academic" }
+mod-attendance = { path = "../mod-attendance" }
+mod-id-cards = { path = "../mod-id-cards" }
+mod-wallet = { path = "../mod-wallet" }
 axum.workspace = true
 chrono.workspace = true
 edutren-core.workspace = true

@@ -90,18 +90,26 @@ mod unix {
     const PREV_PATH: &str = "/usr/local/bin/edutren-server.prev";
     const HEALTH_URL: &str = "http://127.0.0.1:8080/health/live";
     const SUDOERS: &str = "/etc/sudoers.d/edutren-restart";
-    /// Stop order: web first, then the core, then the agent.
-    const SERVICES: [&str; 3] = ["edutren-web", "edutren", "edutren-agent"];
-    const UNIT_FILES: [&str; 4] = [
+    /// Stop order: no new update first, then web, then the core, then the agent.
+    const SERVICES: [&str; 4] = [
+        "edutren-update.path",
+        "edutren-web",
+        "edutren",
+        "edutren-agent",
+    ];
+    const UNIT_FILES: [&str; 6] = [
+        "edutren-update.path",
+        "edutren-update.service",
         "edutren.service",
         "edutren-web.service",
         "edutren-agent.service",
         "edutren-module@.service",
     ];
     /// Directories removed by `uninstall --purge`: env, data, modules, and web files.
-    const PURGE_DIRS: [&str; 4] = [
+    const PURGE_DIRS: [&str; 5] = [
         "/etc/edutren",
         "/var/lib/edutren",
+        "/var/lib/edutren-update",
         "/opt/edutren",
         "/usr/lib/edutren",
     ];
@@ -175,6 +183,11 @@ mod unix {
                 anyhow::bail!("upgrade dibatalkan; versi sebelumnya dipulihkan dan sehat");
             }
             anyhow::bail!("upgrade gagal dan tidak ada versi sebelumnya untuk dipulihkan");
+        }
+
+        // The new version already runs, so this must not turn a good upgrade into a failed one.
+        if let Err(err) = crate::updater::install_units() {
+            eprintln!("Pembaruan dari web belum aktif: {err}");
         }
 
         println!("Upgrade selesai dan sehat ({HEALTH_URL}).");

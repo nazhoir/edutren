@@ -37,6 +37,8 @@ def coolify(source: str) -> str:
     body = body.replace("${PUBLIC_APP_URL:?}", "${SERVICE_URL_WEB}")
     # Coolify hands its own .env to every service.
     body = re.sub(r"(?:    # Optional settings [^\n]*\n)?    env_file: [^\n]*\n", "", body)
+    # Coolify pulls by itself when it is asked for the latest version.
+    body = re.sub(r"(?:    # `always` lets [^\n]*\n)?    pull_policy: [^\n]*\n", "", body)
     if body.count(ORIGIN) != 1:
         raise SystemExit(f"{SRC.name}: expected exactly one {ORIGIN.strip()!r}")
     body = body.replace(

@@ -51,6 +51,7 @@ embedded = [
 [dependencies]
 anyhow.workspace = true
 axum.workspace = true
+chrono.workspace = true
 mimalloc.workspace = true
 rand.workspace = true
 mod-academic = { path = "../../crates/modules/mod-academic" , optional = true }
@@ -108,6 +109,9 @@ tracing-subscriber.workspace = true
 utoipa.workspace = true
 utoipa-swagger-ui.workspace = true
 uuid.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
 
 [dev-dependencies]
 tower.workspace = true

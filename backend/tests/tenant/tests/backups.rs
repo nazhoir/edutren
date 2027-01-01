@@ -58,6 +58,7 @@ const LEFT_OUT: &[&str] = &[
     "core_platform_config",
     "core_scheduled_jobs",
     "core_security_settings",
+    "core_update_runs",
     "core_version_state",
 ];
 

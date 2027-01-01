@@ -120,6 +120,8 @@ services:
 
   api:
     image: ghcr.io/nazhoir/edutren-api:${EDUTREN_VERSION:-latest}
+    # `always` lets a redeploy started from the web page fetch the new version (Dokploy).
+    pull_policy: ${EDUTREN_PULL_POLICY:-missing}
     # Optional settings (SMTP_HOST, EXPO_ACCESS_TOKEN, and so on) reach the server from here.
     env_file: [{ path: .env, required: false }, { path: stack.env, required: false }]
     environment:
@@ -153,6 +155,7 @@ services:
 
   web:
     image: ghcr.io/nazhoir/edutren-web:${EDUTREN_VERSION:-latest}
+    pull_policy: ${EDUTREN_PULL_POLICY:-missing}
     environment:
       ORIGIN: ${PUBLIC_APP_URL:?}
       PUBLIC_API_BASE_URL: /api/v1

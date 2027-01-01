@@ -5,6 +5,7 @@ import { session } from "#lib";
 import { dateTimeShortId } from "../../shared/core/format";
 import { Banner, Button, StatusBadge } from "../../shared/ui/index";
 import { controlClass } from "../../shared/ui/form/control";
+import UpdateRunPanel from "./UpdateRunPanel.svelte";
 
 interface VersionState {
 	current_version: string;
@@ -106,7 +107,7 @@ onMount(() => void load());
 		<div>
 			<h2 id="version-card-title" class="text-sm font-semibold text-slate-900">Versi aplikasi &amp; sinkronisasi skema</h2>
 			<p class="mt-1 text-xs text-slate-600">
-				Bandingkan versi yang terpasang dengan rilis terbaru dan atur kapan pemeriksaan otomatis berjalan.
+				Lihat versi terbaru, pasang dari sini, dan atur kapan pemeriksaan otomatis berjalan.
 			</p>
 		</div>
 		<div class="flex flex-wrap items-center gap-2">
@@ -159,6 +160,8 @@ onMount(() => void load());
 				<p class="mt-1 whitespace-pre-line">{info.release_notes}</p>
 			</div>
 		{/if}
+
+		<UpdateRunPanel current={info.current_version} latest={info.update_outdated ? info.latest_version : null} />
 
 		<form class="flex flex-wrap items-end gap-2 border-t border-slate-100 pt-3" onsubmit={saveCron}>
 			<label class="min-w-52 flex-1 text-xs sm:max-w-sm">

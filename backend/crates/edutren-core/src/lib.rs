@@ -68,6 +68,7 @@ pub mod sharing;
 pub mod state;
 pub mod status_steps;
 pub mod storage_bridge;
+pub mod system_update;
 pub mod system_version;
 pub mod tenant;
 pub mod wallet_owners;

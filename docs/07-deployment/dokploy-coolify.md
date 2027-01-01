@@ -141,6 +141,32 @@ Tempel berkas compose terbaru, lalu deploy ulang. **Jangan hapus environment lam
 
 ## 8. Memperbarui versi
 
+### Dari halaman Edutren
+
+Setelah disiapkan sekali, superadmin cukup menekan **Perbarui ke x.y.z** di **Server → Versi & pembaruan**. Edutren meminta panel menarik image terbaru dan menjalankan ulang layanan. Panel tidak mencadangkan database, jadi cadangkan dulu; Edutren meminta konfirmasinya.
+
+Tambahkan ke environment panel, lalu deploy ulang. Jangan mengisi `EDUTREN_VERSION`, karena versi yang dikunci tidak bisa berubah lewat deploy ulang.
+
+Coolify (buat token di **Keys & Tokens → API tokens**; UUID layanan ada di alamat halamannya):
+
+```dotenv
+EDUTREN_UPDATE_WEBHOOK_URL=https://coolify.contoh.id/api/v1/services/<uuid>/restart?latest=true
+EDUTREN_UPDATE_WEBHOOK_TOKEN=<token API>
+```
+
+Dokploy (buat token di **Settings → Profile → API/CLI**; `composeId` ada di alamat halaman compose):
+
+```dotenv
+EDUTREN_UPDATE_WEBHOOK_URL=https://dokploy.contoh.id/api/compose.deploy
+EDUTREN_UPDATE_WEBHOOK_TOKEN=<token API>
+EDUTREN_UPDATE_WEBHOOK_BODY={"composeId":"<composeId>"}
+EDUTREN_PULL_POLICY=always
+```
+
+Token itu bisa mengatur panel. Beri hak sekecil mungkin yang masih bisa men-deploy. Alamat panel harus dapat dijangkau dari container `api`. Token tidak pernah tampil di Edutren.
+
+### Dari panel
+
 1. Cadangkan database lebih dulu ([docker-compose.md §9](./docker-compose.md#9-cadangan-dan-pemulihan)). Nama volume di panel berawalan nama aplikasi (Dokploy) atau UUID (Coolify); lihat dengan `docker volume ls`.
 2. Bila versi dikunci, ganti `EDUTREN_VERSION`, lalu deploy ulang.
 3. Bila tidak dikunci, pastikan panel menarik image baru: di Coolify pilih **Pull latest and restart**; di Dokploy jalankan `docker pull` untuk kedua image di server sebelum deploy.

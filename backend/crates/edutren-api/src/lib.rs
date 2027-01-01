@@ -195,6 +195,7 @@ pub fn api_v1_router() -> Router<AppState> {
                 .merge(module_placement::router())
                 .merge(readiness::router())
                 .merge(system_version::router())
+                .merge(system_update::router())
                 .merge(storage_bridge::router())
                 .merge(email_bridge::system_router())
                 .merge(sso::system_router())

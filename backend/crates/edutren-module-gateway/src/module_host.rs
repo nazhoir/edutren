@@ -724,6 +724,7 @@ mod tests {
             license_installation_id: None,
             public_app_url: None,
             license_dashboard_url: None,
+            update: Default::default(),
         }
     }
 

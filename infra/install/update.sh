@@ -3,6 +3,8 @@
 #
 #   sudo bash /opt/edutren/releases/<version>/update.sh [options]
 #
+# The button in Server > Versi & pembaruan runs this same script.
+#
 # Steps: check that the server is ready, back up the database and the web app, download
 # the new release and verify its checksums, replace the web app, then run
 # `edutren-server upgrade`, which swaps the binary, restarts the services, waits for the
@@ -38,7 +40,12 @@ force=0
 assume_yes=0
 
 usage() {
-    sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'
+}
+
+# Progress for the web page that started this update (edutren-server apply-update).
+step() {
+    [ -z "${EDUTREN_STEP_FILE:-}" ] || echo "$1" > "$EDUTREN_STEP_FILE"
 }
 
 die() {
@@ -174,6 +181,7 @@ verify() {
     die "checksum $name tidak ditemukan di SHA256SUMS"
 }
 
+step CHECK
 arch="$(detect_arch)"
 preflight || exit 1
 
@@ -228,6 +236,7 @@ verify_sums_sig() {
         || die "tanda tangan Ed25519 untuk $(basename "$sums") tidak valid"
 }
 
+step DOWNLOAD
 fetch_sums
 for sums in "$work"/SHA256SUMS*; do
     [ -f "$sums" ] || continue
@@ -239,6 +248,7 @@ verify "$core_pkg"
 verify "$web_pkg"
 echo "Paket $version terunduh dan checksum cocok."
 
+step BACKUP
 stamp="$(date +%Y%m%d-%H%M%S)"
 install -d -m 700 "$BACKUP_DIR"
 if [ "$skip_backup" -eq 0 ]; then
@@ -256,6 +266,7 @@ if [ -d "$WEB_DIR" ]; then
     chmod 600 "$BACKUP_DIR/web-$stamp.tar.gz"
 fi
 
+step INSTALL
 release_dir="$RELEASES_DIR/$version"
 rm -rf "$release_dir"
 mkdir -p "$release_dir"

@@ -160,6 +160,8 @@ pub struct AppConfig {
     /// Edutren dashboard where applicants create tokens (`dashboard_url` in the
     /// configuration file, e.g. `https://dash.edutren.com`).
     pub license_dashboard_url: Option<String>,
+    /// Updating from the web (K-124).
+    pub update: crate::system_update::UpdateSettings,
 }
 
 impl AppConfig {
@@ -415,6 +417,7 @@ impl AppConfig {
             license_installation_id,
             public_app_url,
             license_dashboard_url,
+            update: crate::system_update::UpdateSettings::from_lookup(optional_env),
         })
     }
 }

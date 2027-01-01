@@ -42,6 +42,7 @@ LEGACY_TABLES = {
     'core_workspace_domains',
     # Platform-internal encrypted config and version state (superadmin routes only).
     'core_platform_config',
+    'core_update_runs',
     'core_version_state',
 }
 # K-78: columns that match a deny rule by name but hold a plan, price, or capacity someone types.

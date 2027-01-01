@@ -1304,6 +1304,16 @@ Prinsip pemilihan, berurutan:
   4. Di layar sempit, tabel tampil sebagai kartu (`stackTable`). Tombol yang belum bisa dipakai menyebut alasannya, juga saat diketuk.
 - **Rujukan**: `edutren-shared/src/numbering.rs`, `lib/app/data/{derive,fieldGuides,columnHints}.ts`, [1798754400](../tasks/1798754400_PERIKSA_LAYAR_DAN_MASUK_SEBAGAI.md).
 
+### K-124 — Pembaruan versi dapat dijalankan dari web
+
+- **Tanggal**: 2027-01-01 · **Status**: Diterima (permintaan pemilik)
+- **Keputusan**:
+  1. Superadmin memasang rilis terbaru dari **Server → Versi & pembaruan**. Hanya versi yang tampil di layar yang dapat dipasang, hanya satu pembaruan berjalan pada satu waktu, dan permintaannya masuk log audit.
+  2. Proses web tidak mendapat hak root. Di systemd, API menaruh berkas permintaan berisi nomor versi; `edutren-update.service` memeriksanya lagi, menolak versi yang tidak lebih baru, lalu menjalankan `update.sh` milik root. Hasilnya ditulis ke folder yang tidak dapat diubah API.
+  3. Di Dokploy dan Coolify, API memanggil alamat deploy yang diisi pengelola server di env. Alamat dan token tidak dapat diubah atau dilihat dari web.
+  4. Docker Compose tanpa panel hanya mendapat perintah siap salin. Memberi container akses ke soket Docker setara dengan hak root atas server, jadi tidak dilakukan tanpa keputusan pemilik.
+- **Rujukan**: `edutren-core/src/system_update.rs`, `bins/edutren-server/src/updater.rs`, `infra/install/update.sh`, [1798778400](../tasks/1798778400_PEMBARUAN_DARI_WEB.md).
+
 ## Riwayat konsolidasi
 
 ### 2026-12-19 — F0.03

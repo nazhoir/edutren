@@ -703,6 +703,7 @@ export const ROUTE_METHODS: Record<string, readonly string[]> = {
 	"/api/v1/system/storage": ["get","put"],
 	"/api/v1/system/storage/test": ["post"],
 	"/api/v1/system/storage/usage": ["get"],
+	"/api/v1/system/update": ["get","post"],
 	"/api/v1/system/version": ["get"],
 	"/api/v1/system/version/check": ["post"],
 	"/api/v1/system/version/schedule": ["put"],

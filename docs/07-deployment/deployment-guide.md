@@ -45,6 +45,14 @@ Dijalankan dari terminal, `install.sh` bertanya tindakan bila Edutren sudah terp
 
 `update.sh` memeriksa server, membandingkan versi terpasang (`/opt/edutren/VERSION`) dengan versi tujuan, mencadangkan database dengan `pg_dump` dan folder web ke `/var/backups/edutren` (lewati dengan `--skip-backup`), mengunduh dan mencocokkan paket, lalu menjalankan `edutren-server upgrade`. Bila upgrade gagal, folder web lama dipulihkan dan skrip keluar dengan galat.
 
+**Memperbarui dari web (K-124).** Superadmin membuka **Server → Versi & pembaruan** lalu menekan **Perbarui ke x.y.z**. Server menjalankan `update.sh` yang sama seperti di atas dan halaman menampilkan kemajuannya; riwayat dan sebab kegagalan ikut tampil. Edutren tidak bisa dibuka sebentar saat layanan dimulai ulang.
+
+- Tombol aktif setelah server sekali dipasang atau diperbarui dengan rilis yang sudah memuat fitur ini. Server dengan rilis yang lebih lama perlu satu kali `update.sh` lewat terminal.
+- Proses web tidak pernah mendapat hak root. API hanya menaruh nomor versi di `/var/lib/edutren/update-request.json`; `edutren-update.path` menjalankan `edutren-update.service` sebagai root, yang menolak versi yang tidak lebih baru dan hanya mengunduh dari repositori rilis di server. Hasil dan log ada di `/var/lib/edutren-update/`, yang hanya dapat ditulis root.
+- `EDUTREN_REPO`, `EDUTREN_BACKUP_DIR`, dan `EDUTREN_RELEASE_PUBKEY` untuk pembaruan dari web diisi di `/etc/edutren/update.env` (opsional, milik root).
+- Bila tombol tidak muncul: `sudo edutren-server enable-web-update`. Bila layanan tidak menanggapi: `sudo systemctl restart edutren-update.path`, lalu `journalctl -u edutren-update.service`.
+- Untuk mematikan fitur ini: `sudo systemctl disable --now edutren-update.path` dan `sudo rm /var/lib/edutren-update/ready`. Pembaruan berikutnya lewat `update.sh` mengaktifkannya lagi.
+
 **Berkas konfigurasi.** Alamat layanan lisensi dan ID instalasi ada di `/etc/edutren/edutren.toml`, bukan di `/etc/edutren/edutren.env`:
 
 ```toml
@@ -338,6 +346,10 @@ Daftar ini berisi **nama** variabel yang dibaca `backend/crates/edutren-core/src
 | `SMTP_FROM` | Alamat pengirim email | Edutren <no-reply@edutren.local> |
 | `EXPO_ACCESS_TOKEN` | Opsional; hanya bila proyek Expo mewajibkan token untuk mengirim push; rahasia | — |
 | `EDUTREN_AGENT_SOCKET` | Soket Unix `edutren-agent`; bila diisi, operasi sidecar lewat agen | — |
+| `EDUTREN_UPDATE_WEBHOOK_URL` | Alamat deploy panel (Dokploy/Coolify) yang dipanggil tombol pembaruan di web; rahasia bila memuat token | — |
+| `EDUTREN_UPDATE_WEBHOOK_TOKEN` | Token API panel, dikirim sebagai `Authorization: Bearer` dan `x-api-key`; rahasia | — |
+| `EDUTREN_UPDATE_WEBHOOK_BODY` | Isi JSON permintaan deploy, mis. `{"composeId":"..."}` untuk Dokploy | — |
+| `EDUTREN_PULL_POLICY` | Hanya compose: `always` agar setiap deploy menarik image terbaru | missing |
 | `EDUTREN_MODULES` | Mode modul pada instalasi (ditulis installer; biner dengan modul embedded tidak dipakai untuk sidecar) | — |
 | `EDUTREN_MODULES_DIR` | Direktori paket modul yang dipasang | /var/lib/edutren/modules |
 | `EDUTREN_MODULE_SOCKET_DIR` | Direktori soket Unix modul sidecar | — |

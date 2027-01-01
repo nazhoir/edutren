@@ -554,6 +554,10 @@ mod unix_install {
             systemctl(&["restart", "edutren-web"])?;
         }
 
+        if let Err(err) = crate::updater::install_units() {
+            println!("PERINGATAN: pembaruan dari web belum aktif: {err}");
+        }
+
         println!("\nEdutren terpasang.");
         println!("- API      : http://127.0.0.1:8080");
         if web_ready {

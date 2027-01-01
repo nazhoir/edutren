@@ -212,6 +212,8 @@ edc up -d
 edc logs api --tail 20               # migrasi berjalan otomatis saat start
 ```
 
+Halaman **Server → Versi & pembaruan** memberi tahu bila ada versi baru dan menampilkan perintahnya. Tombol pembaruan langsung dari halaman itu hanya tersedia bila server dikelola panel ([dokploy-coolify.md §8](./dokploy-coolify.md#8-memperbarui-versi)). Pada Docker Compose biasa, tombol itu akan membutuhkan akses ke soket Docker, yang setara dengan hak root atas seluruh server, sehingga tidak disediakan.
+
 Migrasi hanya menambah perubahan dan dijalankan oleh peran `edutren_migrator`. Bila API gagal start setelah pembaruan, kembalikan `EDUTREN_VERSION` ke versi sebelumnya dan pulihkan cadangan bila migrasi baru sudah berjalan.
 
 ### Dari folder `infra` (sebelum Desember 2026)

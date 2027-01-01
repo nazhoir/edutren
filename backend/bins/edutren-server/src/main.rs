@@ -34,6 +34,7 @@ mod notifications;
 #[cfg(feature = "embedded")]
 mod outbox;
 mod seed;
+mod updater;
 
 #[global_allocator]
 static GLOBAL: MiMalloc = MiMalloc;
@@ -336,6 +337,8 @@ async fn main() -> anyhow::Result<()> {
             println!("EDUTREN_SSO_SIGNING_KEY={key}\nEDUTREN_SSO_KEY_ID={kid}");
             return Ok(());
         }
+        Some("apply-update") => return updater::apply(),
+        Some("enable-web-update") => return updater::enable(),
         Some(command @ ("upgrade" | "rollback" | "uninstall")) => {
             return lifecycle::run(command);
         }

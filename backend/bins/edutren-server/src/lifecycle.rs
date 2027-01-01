@@ -89,6 +89,7 @@ mod unix {
     const BIN_PATH: &str = "/usr/local/bin/edutren-server";
     const PREV_PATH: &str = "/usr/local/bin/edutren-server.prev";
     const HEALTH_URL: &str = "http://127.0.0.1:8080/health/live";
+    /// Written by installers before 0.1.7; the service no longer needs it.
     const SUDOERS: &str = "/etc/sudoers.d/edutren-restart";
     /// Stop order: no new update first, then web, then the core, then the agent.
     const SERVICES: [&str; 4] = [
@@ -173,6 +174,7 @@ mod unix {
             anyhow::bail!("upgrade dibatalkan karena migrasi gagal: {err}");
         }
         restart_stack()?;
+        remove_file_if_exists(Path::new(SUDOERS))?;
 
         if let Err(err) = wait_healthy() {
             eprintln!("Upgrade tidak sehat: {err}. Mengembalikan versi sebelumnya.");

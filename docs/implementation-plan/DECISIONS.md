@@ -1314,6 +1314,15 @@ Prinsip pemilihan, berurutan:
   4. Docker Compose tanpa panel hanya mendapat perintah siap salin. Memberi container akses ke soket Docker setara dengan hak root atas server, jadi tidak dilakukan tanpa keputusan pemilik.
 - **Rujukan**: `edutren-core/src/system_update.rs`, `bins/edutren-server/src/updater.rs`, `infra/install/update.sh`, [1798778400](../tasks/1798778400_PEMBARUAN_DARI_WEB.md).
 
+### K-125 — Mulai ulang layanan dari web tanpa hak root
+
+- **Tanggal**: 2027-01-01 · **Status**: Diterima (permintaan pemilik)
+- **Keputusan**:
+  1. API memulai ulang dirinya dengan berhenti memakai kode keluar 75; systemd menyalakannya lagi (`Restart=on-failure`). Izin sudo `/etc/sudoers.d/edutren-restart` dihapus karena tidak pernah bisa dipakai: unitnya memakai `NoNewPrivileges=yes`.
+  2. Tombolnya ada tetap di **Server → Kesiapan**, hanya untuk superadmin dan hanya bila API dijalankan systemd. Di Docker, mulai ulang dilakukan dari panel atau terminal.
+  3. Pada mode sidecar, gateway memeriksa token pengguna dengan `JWT_ACCESS_SECRET` miliknya sendiri. Kunci publik identitas modul hanya dipakai proses modul.
+- **Rujukan**: `edutren-core/src/readiness.rs`, `edutren-core/src/middleware.rs`, `infra/install/test-web-restart.sh`, [1798803600](../tasks/1798803600_MULAI_ULANG_LAYANAN_DAN_RILIS_017.md).
+
 ## Riwayat konsolidasi
 
 ### 2026-12-19 — F0.03

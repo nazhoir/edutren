@@ -261,7 +261,13 @@ pub fn client_ip(
 /// Access token verification. The gateway uses `JWT_ACCESS_SECRET`; module processes
 /// (sidecars) only hold the gateway's public key, so they do not need the JWT secret.
 fn decode_access_token(config: &crate::config::AppConfig, token: &str) -> Option<AccessToken> {
-    if let Some(public_hex) = config.module_identity_public_key.as_deref() {
+    // The gateway of a sidecar installation holds the private key too, and issued this token itself.
+    let in_module = config.module_identity_private_key.is_none();
+    if let Some(public_hex) = config
+        .module_identity_public_key
+        .as_deref()
+        .filter(|_| in_module)
+    {
         let der = hex::decode(public_hex).ok()?;
         let key = DecodingKey::from_ed_der(&der);
         let mut validation = Validation::new(Algorithm::EdDSA);

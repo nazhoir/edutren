@@ -204,6 +204,9 @@ jobs:
       - name: Update started from the web, on a real systemd
         if: needs.detect-changes.outputs.backend_full == 'true' || needs.detect-changes.outputs.migrations_changed == 'true'
         run: sudo bash ../infra/install/test-web-update.sh target/debug/edutren-server
+      - name: Restart requested from the web, on a real systemd
+        if: needs.detect-changes.outputs.backend_full == 'true' || needs.detect-changes.outputs.migrations_changed == 'true'
+        run: sudo --preserve-env=DATABASE_URL,JWT_ACCESS_SECRET,JWT_REFRESH_SECRET bash ../infra/install/test-web-restart.sh target/debug/edutren-server
 
   # The tenant suite again with the roles of a real installation: edutren_app (subject to RLS)
   # runs the queries, edutren_migrator owns the schema. The superuser of the job above ignores

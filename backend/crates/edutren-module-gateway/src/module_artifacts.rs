@@ -1276,6 +1276,11 @@ fn set_executable(_path: &Path) -> Result<(), edutren_shared::AppError> {
     Ok(())
 }
 
+/// Ending with this code makes systemd start the service again: the unit has `Restart=on-failure`.
+/// It needs no rights at all, unlike `systemctl restart`, which the unit's `NoNewPrivileges`
+/// blocks even through sudo. `edutren.service` lists the code so it is not logged as a failure.
+pub const RESTART_EXIT_CODE: i32 = 75;
+
 #[utoipa::path(
     post,
     path = "/api/v1/system/restart",
@@ -1284,24 +1289,38 @@ fn set_executable(_path: &Path) -> Result<(), edutren_shared::AppError> {
     responses((status = 200, body = ApiResponse<RestartResponse>))
 )]
 pub async fn restart_server(
+    State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<RestartResponse>>, edutren_shared::AppError> {
     auth.require_superadmin()?;
-    if !Path::new("/run/systemd/system").exists() {
+    if !edutren_core::readiness::can_restart() {
         return Err(edutren_shared::AppError::bad_request(
             "RESTART_UNSUPPORTED",
-            "Restart layanan hanya tersedia pada pemasangan systemd.",
+            "Server ini tidak dijalankan oleh systemd, jadi tidak bisa dimulai ulang dari sini. Mulai ulang layanan API dari panel atau terminal server.",
         ));
     }
-    // Run in the background so the response can be sent before the
-    // core process (and all sidecars) stop.
-    tokio::process::Command::new("sh")
-        .arg("-c")
-        .arg("sleep 1; sudo -n systemctl restart edutren")
-        .spawn()
-        .map_err(|err| {
-            edutren_shared::AppError::Internal(format!("gagal menjadwalkan restart: {err}"))
-        })?;
+    let mut tx = crate::db::begin_system_tx(&state.pool).await?;
+    AuditRecorder::record(
+        &mut tx,
+        AuditEntry {
+            actor_user_id: Some(auth.user_id),
+            foundation_id: auth.foundation_id,
+            institution_id: auth.institution_id,
+            entity_table: "core_platform_config",
+            entity_id: Uuid::nil(),
+            action: "SYSTEM_RESTARTED",
+            before_state: None,
+            after_state: None,
+            ip_address: auth.client_ip.as_deref(),
+        },
+    )
+    .await?;
+    tx.commit().await?;
+    // Later, so the response is sent before this process (and with it every sidecar) stops.
+    tokio::spawn(async {
+        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+        std::process::exit(RESTART_EXIT_CODE);
+    });
     Ok(Json(ApiResponse::new(RestartResponse { restarting: true })))
 }
 

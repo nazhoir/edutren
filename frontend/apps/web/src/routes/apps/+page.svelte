@@ -27,6 +27,11 @@ import {
 	type RegisteredModule,
 } from "../../lib/modules/registry";
 import Banner from "../../lib/shared/ui/Banner.svelte";
+import {
+	RESTARTED,
+	RESTART_SLOW,
+	restartAndWait,
+} from "../../lib/app/settings/restartService";
 import Button from "../../lib/shared/ui/Button.svelte";
 import Dialog from "../../lib/shared/ui/Dialog.svelte";
 import EmptyState from "../../lib/shared/ui/EmptyState.svelte";
@@ -350,10 +355,12 @@ async function restartService() {
 	restartBusy = true;
 	errorMessage = null;
 	try {
-		await session.client.restartServer();
-		actionNotice =
-			"Layanan sedang dimulai ulang. Tunggu sekitar 5 detik lalu muat ulang halaman.";
+		const back = await restartAndWait(session.client);
 		restartNeeded = false;
+		if (back) {
+			await loadCatalog();
+			actionNotice = RESTARTED;
+		} else errorMessage = RESTART_SLOW;
 	} catch (err) {
 		errorMessage =
 			err instanceof EdutrenApiError
@@ -400,8 +407,8 @@ onMount(() => {
 
 {#if restartNeeded}
 	<div class="mb-4">
-		<Banner tone="warning" title="Perubahan berlaku setelah restart layanan (mode sidecar)">
-			<p>Binary modul sudah disiapkan. Mulai ulang layanan dari tombol di bawah atau jalankan <code>systemctl restart edutren</code> di server.</p>
+		<Banner tone="warning" title="Modul baru berjalan setelah layanan dimulai ulang">
+			<p>Berkas modul sudah disiapkan. Edutren tidak bisa dibuka sekitar 10 detik, lalu halaman ini tersambung kembali sendiri.</p>
 			{#if binaryErrors.length > 0}
 				<ul class="mt-1 list-disc pl-5 text-xs">
 					{#each binaryErrors as bErr (bErr)}
@@ -411,7 +418,7 @@ onMount(() => {
 			{/if}
 			<div class="mt-2">
 				<Button size="sm" variant="primary" loading={restartBusy} onclick={() => void restartService()}>
-					Restart sekarang
+					Mulai ulang layanan
 				</Button>
 			</div>
 		</Banner>

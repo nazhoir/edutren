@@ -115,6 +115,8 @@ export interface ReadinessDto {
 	production: boolean;
 	ready: boolean;
 	checks: ReadinessCheck[];
+	/** The server can be restarted from the web. */
+	restartable: boolean;
 }
 
 export interface ActivationToken {

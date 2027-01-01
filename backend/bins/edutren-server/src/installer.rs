@@ -534,7 +534,6 @@ mod unix_install {
         provision_database(&app_password, &migration_password)?;
 
         write_api_unit()?;
-        write_restart_sudoers()?;
         let web_ready = write_web_unit(&origin)?;
 
         systemctl(&["daemon-reload"])?;
@@ -1106,6 +1105,9 @@ EnvironmentFile={ENV_FILE}
 ExecStart={BIN_PATH}
 Restart=on-failure
 RestartSec=3
+# Kode keluar saat admin menekan Mulai ulang layanan di web: dinyalakan lagi, bukan galat.
+RestartForceExitStatus=75
+SuccessExitStatus=75
 # Sidecar modul ikut berhenti saat layanan inti di-restart.
 KillMode=control-group
 # Pengerasan baseline; batas cgroup/IP menunggu manifest runtime.
@@ -1136,17 +1138,6 @@ WantedBy=multi-user.target
 "
         );
         fs::write("/etc/systemd/system/edutren.service", unit)?;
-        Ok(())
-    }
-
-    /// Lets the service restart itself from the admin panel without a root shell.
-    fn write_restart_sudoers() -> anyhow::Result<()> {
-        let path = "/etc/sudoers.d/edutren-restart";
-        fs::write(
-            path,
-            "edutren ALL=(root) NOPASSWD: /usr/bin/systemctl restart edutren\n",
-        )?;
-        fs::set_permissions(path, fs::Permissions::from_mode(0o440))?;
         Ok(())
     }
 

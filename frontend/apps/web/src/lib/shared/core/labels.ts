@@ -992,6 +992,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
 	INSTALL: "Memasang modul",
 	UNINSTALL: "Mencopot modul",
 	SETUP: "Penyiapan instans",
+	SYSTEM_RESTARTED: "Memulai ulang layanan",
 	SYSTEM_UPDATE_STARTED: "Memperbarui versi aplikasi",
 	ENABLE: "Mengaktifkan",
 	DISABLE: "Menonaktifkan",

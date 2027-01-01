@@ -29,6 +29,22 @@ pub struct ReadinessDto {
     pub production: bool,
     pub ready: bool,
     pub checks: Vec<ReadinessCheck>,
+    /// `POST /system/restart` works here.
+    pub restartable: bool,
+}
+
+/// Whether this process is started again after it ends (`POST /system/restart`).
+pub fn can_restart() -> bool {
+    run_by_systemd(
+        std::env::var("SYSTEMD_EXEC_PID").ok().as_deref(),
+        std::process::id(),
+    )
+}
+
+/// systemd puts the PID it started in `SYSTEMD_EXEC_PID`. Anything started from a terminal may
+/// inherit the variable, but not the PID; such a process would stop and stay down.
+fn run_by_systemd(exec_pid: Option<&str>, own_pid: u32) -> bool {
+    exec_pid.and_then(|pid| pid.parse().ok()) == Some(own_pid)
 }
 
 /// Configuration facts being assessed; kept separate so the assessment can be tested without env.
@@ -146,12 +162,21 @@ pub async fn readiness(
         production: config.is_production(),
         ready,
         checks,
+        restartable: can_restart(),
     })))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_process_systemd_started_may_stop_itself() {
+        assert!(run_by_systemd(Some("42"), 42));
+        assert!(!run_by_systemd(Some("41"), 42));
+        assert!(!run_by_systemd(Some(""), 42));
+        assert!(!run_by_systemd(None, 42));
+    }
 
     #[test]
     fn url_lokal_belum_siap() {

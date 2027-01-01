@@ -15,7 +15,7 @@
 #
 # Intentionally NOT done here: the `edutren` system user, /etc/edutren, and
 # systemd units. That is the job of `sudo edutren-server install` from the release binary,
-# because their content (EnvironmentFile, MODULES_DIR, sudoers restart) is decided by code.
+# because their content (EnvironmentFile, MODULES_DIR, hardening) is decided by code.
 #
 # The old dev environment used Podman on port 5434; this host uses the system
 # PostgreSQL on port 5432. The port can be overridden through DB_PORT.

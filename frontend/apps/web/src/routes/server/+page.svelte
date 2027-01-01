@@ -6,6 +6,11 @@ import { session } from "#lib";
 import { goto } from "$app/navigation";
 import { gotoLogin } from "../../lib/app/shell/navigation";
 import EdutrenSsoSettingsCard from "../../lib/app/settings/EdutrenSsoSettingsCard.svelte";
+import {
+	RESTARTED,
+	RESTART_SLOW,
+	restartAndWait,
+} from "../../lib/app/settings/restartService";
 import SecuritySettingsCard from "../../lib/app/settings/SecuritySettingsCard.svelte";
 import StorageEmailSettingsCard from "../../lib/app/settings/StorageEmailSettingsCard.svelte";
 import VersionUpdateCard from "../../lib/app/settings/VersionUpdateCard.svelte";
@@ -13,6 +18,7 @@ import { controlClass, controlMonoClass } from "../../lib/shared/ui/form/control
 import {
 	Banner,
 	Button,
+	confirmDialog,
 	Icon,
 	PageHeader,
 	Tabs,
@@ -41,7 +47,6 @@ let placements = $state<PlacementRow[]>([]);
 let loading = $state(true);
 let saving = $state(false);
 let restartBusy = $state(false);
-let restartNeeded = $state(false);
 let errorMessage = $state<string | null>(null);
 let notice = $state<string | null>(null);
 // F-23: server readiness checklist (superadmin only).
@@ -108,13 +113,12 @@ async function handleSubmit(event: SubmitEvent) {
 	notice = null;
 	saving = true;
 	try {
-		const res = await session.client.updateModulePlacements({
+		await session.client.updateModulePlacements({
 			placements: placements.map((item) => ({
 				service: item.service,
 				base_url: item.base_url?.trim() || null,
 			})),
 		});
-		restartNeeded = res.restart_required;
 		notice = "Penempatan modul tersimpan.";
 	} catch (err) {
 		errorMessage =
@@ -127,18 +131,27 @@ async function handleSubmit(event: SubmitEvent) {
 }
 
 async function restartService() {
+	const sure = await confirmDialog({
+		title: "Mulai ulang layanan?",
+		message:
+			"Edutren tidak bisa dibuka sekitar 10 detik. Jangan lakukan saat ujian berlangsung atau kasir sedang melayani.",
+		confirmLabel: "Mulai ulang",
+	});
+	if (!sure) return;
+	notice = null;
 	restartBusy = true;
 	errorMessage = null;
 	try {
-		await session.client.restartServer();
-		restartNeeded = false;
-		notice =
-			"Layanan sedang di-restart. Muat ulang halaman ini beberapa detik lagi.";
+		const back = await restartAndWait(session.client);
+		if (back) {
+			await load();
+			notice = RESTARTED;
+		} else errorMessage = RESTART_SLOW;
 	} catch (err) {
 		errorMessage =
 			err instanceof EdutrenApiError
 				? err.message
-				: "Gagal me-restart layanan.";
+				: "Gagal memulai ulang layanan.";
 	} finally {
 		restartBusy = false;
 	}
@@ -166,15 +179,6 @@ onMount(() => {
 	{/if}
 
 	{#if notice}<Banner tone="success" onDismiss={() => (notice = null)}>{notice}</Banner>{/if}
-
-	{#if restartNeeded}
-		<Banner tone="warning" title="Penempatan baru berlaku setelah layanan dimulai ulang.">
-			Bila tombol ditolak, jalankan <code>systemctl restart edutren</code> di server.
-			{#snippet actions()}
-				<Button loading={restartBusy} icon="refresh" onclick={() => void restartService()}>Mulai ulang layanan</Button>
-			{/snippet}
-		</Banner>
-	{/if}
 
 	{#if readiness}<Tabs tabs={TABS} active={tab} onChange={(key) => (tab = key)} label="Bagian pengaturan server" />{/if}
 
@@ -227,6 +231,16 @@ onMount(() => {
 					</li>
 				{/each}
 			</ul>
+			{#if readiness.restartable}
+				<div class="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
+					<p class="min-w-0 flex-1 basis-60 text-sm text-slate-600">
+						{restartBusy
+							? "Layanan sedang dimulai ulang. Halaman ini tersambung kembali sendiri."
+							: "Pengaturan di berkas server baru terbaca setelah layanan dimulai ulang."}
+					</p>
+					<Button loading={restartBusy} icon="refresh" onclick={() => void restartService()}>Mulai ulang layanan</Button>
+				</div>
+			{/if}
 		</section>
 		<!-- Hidden instead of unmounted, so typed settings survive a look at another tab. -->
 		<div hidden={tab !== "version"}><VersionUpdateCard /></div>

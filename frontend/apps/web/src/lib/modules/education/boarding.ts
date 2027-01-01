@@ -179,6 +179,7 @@ export const boarding: ModuleUi = {
 				student_id: { kind: "person", ref: "mod_students" },
 				grade: {
 					kind: "radio",
+					label: "Nilai",
 					options: TAHFIDZ_GRADES,
 					hint: "A: lancar tanpa salah · B: 1–2 salah · C: 3–5 salah · D: ulang.",
 				},

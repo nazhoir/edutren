@@ -4,6 +4,7 @@
 import type {
 	ColumnDef,
 	ColumnKind,
+	DeriveFrom,
 	FieldOverride,
 	FilePurpose,
 	InputKind,
@@ -27,9 +28,11 @@ import {
 	GENERIC_STATUS_LOCKS,
 	GENERIC_WRITABLE_COLUMNS,
 } from "../capabilities";
+import { COLUMN_HINTS } from "./columnHints";
 import { FIELD_GUIDES } from "./fieldGuides";
 import { filledMeetings, meetingsProblem } from "../../shared/core/meetings";
 import { cleanParts, fromPairs } from "./structured";
+import { derivedFrom } from "./derive";
 
 /** Columns that are only meaningful for certain institution types. */
 const CATEGORY_ONLY: Record<string, string[]> = {
@@ -320,14 +323,26 @@ export function refIn(
 		: field.ref;
 }
 
-/** Form values after one changed; an id picked from a table that no longer applies is cleared. */
+/**
+ * Form values after one changed. An id picked from a table that no longer applies is cleared, and
+ * what the new value says about other fields is filled in there, unless the user filled them.
+ */
 export function withChange(
 	fields: TypedField[],
 	values: Record<string, unknown>,
 	name: string,
 	value: unknown,
+	isNew = false,
 ): Record<string, unknown> {
 	const next = { ...values, [name]: value };
+	const before = derivedFrom(fields, name, values[name], isNew);
+	const after = derivedFrom(fields, name, value, isNew);
+	for (const field of fields) {
+		if (!(field.name in after) || field.readonly) continue;
+		const current = values[field.name];
+		if (blank(current) || current === before[field.name])
+			next[field.name] = after[field.name];
+	}
 	for (const field of fields)
 		if (field.refBy?.field === name && values[name] !== value)
 			next[field.name] = null;
@@ -367,6 +382,7 @@ export interface TypedField {
 	parts?: PartDef[];
 	limit?: LimitOf;
 	initial?: unknown;
+	from?: DeriveFrom;
 }
 
 /**
@@ -453,6 +469,8 @@ export function acceptedFields(
 		if (
 			!editing ||
 			field.formOnly ||
+			// What the system fills in by itself is read on the record, not in its form.
+			!field.required ||
 			field.name === "status" ||
 			field.name === "stage"
 		)
@@ -516,7 +534,7 @@ export function typedField(view: ViewConfig, column: ColumnDef): TypedField {
 		notOwn: override.notOwn,
 		formOnly: override.formOnly,
 		placeholder: override.placeholder,
-		hint: override.hint,
+		hint: override.hint ?? COLUMN_HINTS[column.name],
 		min:
 			override.min ??
 			(["money", "number", "decimal"].includes(kind) ? 0 : undefined),
@@ -533,6 +551,7 @@ export function typedField(view: ViewConfig, column: ColumnDef): TypedField {
 		parts: override.parts,
 		limit: override.limit,
 		initial: override.initial,
+		from: override.from,
 		span:
 			override.span ??
 			(kind === "textarea" ||
@@ -762,6 +781,9 @@ function computedDefault(kind: ColumnKind, expression: string): string | null {
 	if (!/^\(*\s*(current_|now\s*\(|[a-z_]+\()/i.test(expression)) return null;
 	if (!/^\(*\s*(current_|now)/i.test(expression)) return "";
 	const now = Date.now();
+	// A month as it is typed: `2026-12`.
+	if (/current_month/i.test(expression))
+		return new Date(now + 7 * 3_600_000).toISOString().slice(0, 7);
 	if (kind === "date") {
 		const offset = /current_date\s*\+\s*(\d+)/i.exec(expression);
 		const days = offset ? Number(offset[1]) : 0;
@@ -884,6 +906,14 @@ export function initialValues(
 				} else {
 					out[field.name] = cleaned;
 				}
+			} else if (
+				!row &&
+				field.required &&
+				(field.kind === "select" || field.kind === "radio") &&
+				field.options.length === 1
+			) {
+				// Nothing to choose between.
+				out[field.name] = field.options[0]?.value;
 			} else out[field.name] = field.kind === "switch" ? false : "";
 		}
 	}

@@ -54,6 +54,14 @@ export interface MeResponse {
 	feature_grants?: FeatureGrant[];
 	/** Minutes without activity after which the workspace signs out; empty = never. */
 	idle_limit_minutes?: number | null;
+	/** Set while an administrator works in this account. */
+	impersonation?: Impersonation | null;
+}
+
+export interface Impersonation {
+	admin_name: string;
+	reason: string;
+	expires_at: string;
 }
 
 export interface FeatureGrant {

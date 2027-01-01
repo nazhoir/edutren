@@ -4,6 +4,20 @@
 export const ACCESS_COOKIE = "edutren_access_token";
 export const REFRESH_COOKIE = "edutren_refresh_token";
 
+/**
+ * Token of a visit to someone else's account. It lies next to the administrator's own cookies, so
+ * ending the visit is dropping this one. It outlives the token inside on purpose: a visit that
+ * ran out has to be refused, not quietly go on as the administrator.
+ */
+export const ACTING_COOKIE = "edutren_acting_token";
+
+/** The token a request is made with. */
+export function activeToken(cookies: {
+	get(name: string): string | undefined;
+}): string | undefined {
+	return cookies.get(ACTING_COOKIE) ?? cookies.get(ACCESS_COOKIE);
+}
+
 const apiBase = (
 	process.env.PUBLIC_API_BASE_URL_INTERNAL ??
 	process.env.PUBLIC_API_BASE_URL ??

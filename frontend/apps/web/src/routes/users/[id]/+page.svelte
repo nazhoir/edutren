@@ -19,6 +19,7 @@ import PersonDocumentsCard from "../../../lib/app/settings/PersonDocumentsCard.s
 import { maskNik } from "../../../lib/shared/core/format";
 import { roleByCode } from "../../../lib/shared/core/permissions";
 import { moduleByCode } from "../../../lib/modules/registry";
+import ActAsButton from "../../../lib/app/people/ActAsButton.svelte";
 import ProfilePhoto from "../../../lib/app/people/ProfilePhoto.svelte";
 import Avatar from "../../../lib/shared/ui/Avatar.svelte";
 import Banner from "../../../lib/shared/ui/Banner.svelte";
@@ -281,6 +282,7 @@ onMount(() => {
 		{#if user && !user.is_active}
 			<Button variant="primary" icon="send" onclick={() => void resendActivation()}>Kirim ulang undangan</Button>
 		{:else if user && user.user_id !== session.userId}
+			<ActAsButton accounts={memberships} name={user.full_name} />
 			<Button icon="key" onclick={() => (askingReset = true)}>Atur ulang kata sandi</Button>
 		{/if}
 	{/snippet}
@@ -384,7 +386,7 @@ onMount(() => {
 											class={controlClass}
 										>
 											{#each roles as r (r.code)}
-												<option value={r.code}>{r.label} ({r.code})</option>
+												<option value={r.code}>{r.label}</option>
 											{/each}
 										</select>
 									{/if}

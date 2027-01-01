@@ -18,6 +18,7 @@ import {
 	Progress,
 	StatusBadge,
 	Tabs,
+	stackTable,
 } from "../../shared/ui/index";
 import { controlClass, searchClass } from "../../shared/ui/form/control";
 import ReportDialog from "../../print/ReportDialog.svelte";
@@ -683,7 +684,7 @@ const relatedLinks = $derived(
 			{/if}
 
 			<div class="overflow-x-auto rounded-xl border border-slate-200 bg-white">
-				<table class="min-w-[600px] w-full divide-y divide-slate-200 text-left text-xs">
+				<table {@attach stackTable} class="min-w-[600px] w-full divide-y divide-slate-200 text-left text-xs">
 					<thead class="bg-slate-50 font-semibold text-slate-600 uppercase">
 						<tr>
 							{#each displayCols as col (col)}
@@ -710,7 +711,7 @@ const relatedLinks = $derived(
 								{#if twinView}
 									<td class="px-3 py-2.5 text-right">
 										{#if href}
-											<a {href} class="font-medium text-teal-800 hover:underline">Buka</a>
+											<a {href} class="-my-2 inline-flex min-h-10 items-center px-1 font-medium text-teal-800 hover:underline">Buka</a>
 										{/if}
 									</td>
 								{/if}

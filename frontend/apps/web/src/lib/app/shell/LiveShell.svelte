@@ -17,7 +17,7 @@ import { Icon } from "../../shared/ui/index";
 import OwnAvatar from "../people/OwnAvatar.svelte";
 import LicenseNotices from "./LicenseNotices.svelte";
 import LiveCommandPalette from "./LiveCommandPalette.svelte";
-import { buildLiveNav, flattenLiveSearchLinks } from "./liveNav";
+import { buildLiveNav, decides, flattenLiveSearchLinks } from "./liveNav";
 import { nextAllowedFor, redirectFor } from "./routes";
 import { sessionNavInput } from "./sessionNav";
 
@@ -126,7 +126,10 @@ async function loadCounts() {
 	} catch {
 		// leave it at 0 when offline
 	}
-	if (session.enabledModules.includes("approvals")) {
+	if (
+		session.enabledModules.includes("approvals") &&
+		decides(sessionNavInput({}))
+	) {
 		try {
 			const raw = (await session.client.listApprovals()) as
 				| { items?: { status?: string }[] }
@@ -236,6 +239,8 @@ $effect(() => {
 		<div class="flex h-16 shrink-0 items-center gap-2 border-b border-slate-200 px-4">
 			<a href={home} class="inline-flex shrink-0 items-center" aria-label="Edutren, beranda"><Logo class="h-7 w-auto" /></a>
 			<span class="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600">{areaLabel}</span>
+			<!-- On a phone the page header needs its width for the name of the workspace. -->
+			<ThemeToggle class="ml-auto sm:hidden" />
 		</div>
 		<nav data-menu class="min-h-0 flex-1 overflow-y-auto px-2 py-3" aria-label="Navigasi {areaLabel}">
 			{#each nav as section, si}
@@ -334,7 +339,7 @@ $effect(() => {
 	>
 		Lewati ke konten
 	</a>
-	<aside class="sticky top-0 hidden h-svh border-r border-slate-200 bg-white lg:block print:hidden">
+	<aside class="sticky top-(--visit-bar,0px) hidden h-[calc(100svh-var(--visit-bar,0px))] border-r border-slate-200 bg-white lg:block print:hidden">
 		{@render sidebar()}
 	</aside>
 	{#if drawer}
@@ -352,7 +357,7 @@ $effect(() => {
 	{/if}
 	<div class="flex min-h-svh min-w-0 flex-col print:block">
 		<header
-			class="sticky top-0 z-30 flex h-16 shrink-0 items-center gap-2 border-b border-slate-200 bg-white/95 px-4 backdrop-blur sm:px-6 print:hidden"
+			class="sticky top-(--visit-bar,0px) z-30 flex h-16 shrink-0 items-center gap-2 border-b border-slate-200 bg-white/95 px-4 backdrop-blur sm:px-6 print:hidden"
 		>
 			<button
 				type="button"
@@ -391,7 +396,7 @@ $effect(() => {
 			>
 				<Icon name="search" />
 			</button>
-			<ThemeToggle />
+			<ThemeToggle class="max-sm:hidden" />
 			<a
 				href={notificationsHref}
 				class="relative grid size-10 place-items-center rounded-md hover:bg-slate-100"

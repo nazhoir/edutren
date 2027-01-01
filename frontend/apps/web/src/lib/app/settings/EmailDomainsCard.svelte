@@ -2,7 +2,13 @@
 // Custom sender email domain manager per active workspace (Foundation OR Institution).
 import { onMount } from "svelte";
 import { session } from "#lib";
-import { Banner, Button, Icon, StatusBadge } from "../../shared/ui/index";
+import {
+	Banner,
+	Button,
+	Icon,
+	StatusBadge,
+	stackTable,
+} from "../../shared/ui/index";
 import { controlClass, controlMonoClass } from "../../shared/ui/form/control";
 
 interface DnsRec {
@@ -179,7 +185,7 @@ onMount(() => void load());
 					{/if}
 					{#if item.dns_records?.length}
 						<div class="overflow-x-auto rounded border border-slate-200">
-							<table class="min-w-[540px] w-full text-left text-xs">
+							<table {@attach stackTable} class="min-w-[540px] w-full text-left text-xs">
 								<thead class="bg-slate-50 text-slate-600">
 									<tr>
 										<th class="px-2.5 py-1.5">Tipe</th>

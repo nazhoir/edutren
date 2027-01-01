@@ -10,6 +10,7 @@ import Banner from "../../lib/shared/ui/Banner.svelte";
 import Button from "../../lib/shared/ui/Button.svelte";
 import EmptyState from "../../lib/shared/ui/EmptyState.svelte";
 import PageHeader from "../../lib/shared/ui/PageHeader.svelte";
+import { stackTable } from "../../lib/shared/ui/stackTable";
 
 type Policy = {
 	id: string;
@@ -252,7 +253,7 @@ onMount(() => {
 		</div>
 	{:else}
 		<div class="mt-4 overflow-x-auto rounded-lg border border-slate-200">
-			<table class="w-full min-w-[720px] text-sm">
+			<table {@attach stackTable} class="w-full min-w-[720px] text-sm">
 				<thead class="bg-slate-50 text-left text-xs font-semibold text-slate-600 uppercase">
 					<tr>
 						<th class="px-3 py-2">Fitur</th>
@@ -337,7 +338,7 @@ onMount(() => {
 
 	{#if channels.length > 0}
 		<div class="mt-4 overflow-x-auto rounded-lg border border-slate-200">
-			<table class="w-full min-w-[640px] text-sm">
+			<table {@attach stackTable} class="w-full min-w-[640px] text-sm">
 				<thead class="bg-slate-50 text-left text-xs font-semibold text-slate-600 uppercase">
 					<tr>
 						<th class="px-3 py-2">Merek</th>

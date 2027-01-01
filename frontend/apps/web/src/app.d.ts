@@ -14,6 +14,12 @@ declare global {
     // interface PageState {}
     // interface Platform {}
   }
+  interface Window {
+    /** The page answers its own events; set by the root layout, read by `app.html`. */
+    edutrenReady?: boolean;
+    /** A form sent before that moment, waiting to be sent. */
+    edutrenEarlyForm?: HTMLFormElement;
+  }
 }
 
 export {};

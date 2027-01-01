@@ -269,14 +269,15 @@ onMount(async () => {
 		</label>
 		<label class="block text-sm">
 			<span class="mb-1 block font-medium text-slate-800">Cara berbagi</span>
-			<select
-				bind:value={mode}
-			 class={controlClass}
-			>
-				{#each selected?.modes ?? ["READ"] as item (item)}
-					<option value={item}>{sharingModeLabel(item)}</option>
-				{/each}
-			</select>
+			{#if (selected?.modes ?? ["READ"]).length > 1}
+				<select bind:value={mode} class={controlClass}>
+					{#each selected?.modes ?? [] as item (item)}
+						<option value={item}>{sharingModeLabel(item)}</option>
+					{/each}
+				</select>
+			{:else}
+				<span class="block py-2 text-slate-700">{sharingModeLabel(mode)}</span>
+			{/if}
 		</label>
 		{#if isFoundation && partners.length > 0}
 			<label class="block text-sm">
@@ -312,6 +313,6 @@ onMount(async () => {
 	</form>
 	{#snippet footer()}
 		<Button onclick={() => (formOpen = false)}>Batal</Button>
-		<Button variant="primary" loading={busy} disabled={!datasetId} onclick={() => (document.getElementById("sharing-form") as HTMLFormElement | null)?.requestSubmit()}>Kirim usulan</Button>
+		<Button variant="primary" loading={busy} reason={datasetId ? null : "Pilih data yang dibagikan dulu"} onclick={() => (document.getElementById("sharing-form") as HTMLFormElement | null)?.requestSubmit()}>Kirim usulan</Button>
 	{/snippet}
 </Dialog>

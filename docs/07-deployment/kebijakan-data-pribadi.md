@@ -34,6 +34,9 @@ Aturan bersama (`edutren-shared/src/pii.rs`):
 
 - **Tampilan penuh satu rekaman** (detail siswa/pegawai oleh pemegang izin tulis) dicatat di `core_audit_logs`
   dengan aksi `PII_VIEWED` beserta daftar kolom yang dibuka. Log audit dibaca ADMIN lewat `GET /api/v1/audit-logs`.
+- **Masuk sebagai pengguna lain** (K-122): admin dapat membuka akun pegawai, siswa, atau wali di ruang kerjanya, paling
+  lama 60 menit dan dengan alasan. Pemilik akun diberi tahu, setiap perubahan dicatat dengan kedua nama, catatan
+  konseling tidak bisa dibuka, dan transaksi dompet serta pengaturan keamanan akun hanya bisa dilakukan pemiliknya.
 
 ## 3. Log aplikasi
 

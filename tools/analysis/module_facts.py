@@ -201,7 +201,7 @@ def parse_structs(src: str):
         fields = []
         for attrs, fname, ftype in FIELD_RE.findall(body):
             doc = " ".join(d.strip()[3:].strip() for d in attrs.splitlines() if d.strip().startswith("///"))
-            optional = ftype.strip().startswith("Option<") or "serde(default" in attrs
+            optional = bool(ftype.strip().startswith("Option<") or re.search(r"serde\([^]]*\bdefault\b", attrs))
             fields.append({"name": fname, "type": ftype.strip(), "optional": optional, "doc": doc})
         structs[name] = {"derive": derive, "fields": fields}
     return structs

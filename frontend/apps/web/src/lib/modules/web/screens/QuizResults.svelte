@@ -5,7 +5,7 @@ import { onMount } from "svelte";
 import { session } from "#lib";
 import type { ActionPanelProps } from "../../../app/actions";
 import { dateTimeShortId, num } from "../../../shared/core/format";
-import { Button, Dialog } from "../../../shared/ui/index";
+import { Button, Dialog, stackTable } from "../../../shared/ui/index";
 
 const { row, onClose }: ActionPanelProps = $props();
 
@@ -39,7 +39,9 @@ async function load() {
 }
 onMount(() => void load());
 
-const graded = $derived(results?.rows.filter(({ status }) => status === "GRADED") ?? []);
+const graded = $derived(
+	results?.rows.filter(({ status }) => status === "GRADED") ?? [],
+);
 const passed = $derived(graded.filter((one) => one.passed).length);
 </script>
 
@@ -53,7 +55,7 @@ const passed = $derived(graded.filter((one) => one.passed).length);
 	{:else}
 		<p class="mb-3 text-sm text-slate-700">{graded.length} dari {results.rows.length} siswa sudah dinilai, {passed} tuntas dengan batas nilai {results.kktp}.</p>
 		<div class="overflow-x-auto rounded-lg border border-slate-200">
-			<table class="min-w-full divide-y divide-slate-200 text-sm">
+			<table {@attach stackTable} class="min-w-full divide-y divide-slate-200 text-sm">
 				<thead class="bg-slate-50 text-left text-xs font-semibold text-slate-600">
 					<tr><th class="px-3 py-2">Siswa</th><th class="px-3 py-2">Dikumpulkan</th><th class="px-3 py-2 text-right">Nilai</th><th class="px-3 py-2">Keterangan</th></tr>
 				</thead>

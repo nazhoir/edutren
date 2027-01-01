@@ -632,7 +632,7 @@ const categoryLabel = (value?: string) =>
 			<Button size="sm" icon="rotate-cw" onclick={redo} disabled={!canWrite || !redoStack.length}>Ulangi</Button>
 			<Button size="sm" href={`${viewHref(code, "cetak-massal")}${templateId ? `?desain=${encodeURIComponent(templateId)}` : ""}`} icon="printer">Terbit &amp; cetak massal</Button>
 			{#if canWrite}
-				<Button size="sm" variant="primary" icon="check" onclick={save} loading={saving} reason={templateId && !name.trim() ? "Isi nama templat dulu" : null} disabled={!dirty}>Simpan desain</Button>
+				<Button size="sm" variant="primary" icon="check" onclick={save} loading={saving} reason={!dirty ? "Belum ada perubahan" : templateId && !name.trim() ? "Isi nama templat dulu" : null}>Simpan desain</Button>
 			{/if}
 		{/snippet}
 	</PageHeader>
@@ -764,9 +764,9 @@ const categoryLabel = (value?: string) =>
 						<div class="flex flex-wrap items-center gap-2 text-xs text-slate-700">
 							<label class="flex items-center gap-1"><input type="checkbox" class="accent-teal-800" bind:checked={showGrid} /> Garis kisi</label>
 							<label class="flex items-center gap-1"><input type="checkbox" class="accent-teal-800" bind:checked={snapToGrid} /> Tempel ke kisi</label>
-							<button type="button" class="rounded px-2 py-1 hover:bg-slate-100" aria-label="Perkecil" onclick={() => (zoom = Math.max(0.5, round(zoom - 0.1)))}>-</button>
+							<button type="button" class="grid size-10 place-items-center rounded text-base hover:bg-slate-100 sm:size-8" aria-label="Perkecil" onclick={() => (zoom = Math.max(0.5, round(zoom - 0.1)))}>-</button>
 							<span>{Math.round(zoom * 100)}%</span>
-							<button type="button" class="rounded px-2 py-1 hover:bg-slate-100" aria-label="Perbesar" onclick={() => (zoom = Math.min(1.6, round(zoom + 0.1)))}>+</button>
+							<button type="button" class="grid size-10 place-items-center rounded text-base hover:bg-slate-100 sm:size-8" aria-label="Perbesar" onclick={() => (zoom = Math.min(1.6, round(zoom + 0.1)))}>+</button>
 							<Button size="sm" variant="ghost" disabled={!canWrite} onclick={resetSide}>Pakai desain contoh</Button>
 						</div>
 					</div>

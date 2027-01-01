@@ -7,6 +7,7 @@ use chrono::Datelike;
 use edutren_core::input::{field_error, one_of, required_text, today};
 use edutren_core::permissions::{Permission, require_any_permission, require_read_permission};
 use edutren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
+use edutren_shared::numbering::{CodeList, next_code};
 use edutren_shared::{
     ApiResponse, AppError, AuditEntry, AuditRecorder, KeysetQuery, PaginatedResponse,
 };
@@ -16,6 +17,11 @@ use uuid::Uuid;
 
 #[derive(Debug, Deserialize)]
 pub struct CreateRequest {
+    /// Left empty, the next code of the workspace is used.
+    #[serde(
+        default,
+        deserialize_with = "edutren_shared::http_helpers::text_or_empty"
+    )]
     pub asset_code: String,
     pub name: String,
     pub purchase_minor: i64,
@@ -44,6 +50,13 @@ pub struct AssetRow {
     pub acquired_at: chrono::NaiveDate,
     pub status: String,
 }
+
+const ASSET_CODES: CodeList = CodeList {
+    table: "m_assets.mod_assets",
+    column: "asset_code",
+    prefix: "AST",
+    digits: 4,
+};
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -130,14 +143,10 @@ pub async fn create_asset(
     Json(req): Json<CreateRequest>,
 ) -> Result<Json<ApiResponse<AssetRow>>, AppError> {
     require_any_permission(&auth, &[Permission::FinanceWrite, Permission::AssetManage])?;
-    if req.asset_code.trim().is_empty()
-        || req.name.trim().is_empty()
-        || req.purchase_minor < 0
-        || req.useful_life_months <= 0
-    {
+    if req.name.trim().is_empty() || req.purchase_minor < 0 || req.useful_life_months <= 0 {
         return Err(AppError::bad_request(
             "ASSET_INCOMPLETE",
-            "Kode, nama, nilai, dan umur pakai aset wajib valid.",
+            "Nama, nilai, dan umur pakai aset wajib valid.",
         ));
     }
     let acquired = chrono::NaiveDate::parse_from_str(req.acquired_at.trim(), "%Y-%m-%d")
@@ -145,6 +154,10 @@ pub async fn create_asset(
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let id = Uuid::now_v7();
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let asset_code = match req.asset_code.trim() {
+        "" => next_code(&mut tx, &ASSET_CODES, scope_type.as_str(), scope_id).await?,
+        typed => typed.to_uppercase(),
+    };
     let result = sqlx::query(
         r#"
         INSERT INTO m_assets.mod_assets
@@ -156,7 +169,7 @@ pub async fn create_asset(
     .bind(id)
     .bind(scope_type.as_str())
     .bind(scope_id)
-    .bind(req.asset_code.trim().to_uppercase())
+    .bind(&asset_code)
     .bind(req.name.trim())
     .bind(req.purchase_minor)
     .bind(req.useful_life_months)
@@ -176,7 +189,7 @@ pub async fn create_asset(
         "mod_assets",
         id,
         "ASSET_REGISTERED",
-        serde_json::json!({ "asset_code": req.asset_code.trim(), "name": req.name.trim() }),
+        serde_json::json!({ "asset_code": asset_code, "name": req.name.trim() }),
     )
     .await?;
     tx.commit().await?;

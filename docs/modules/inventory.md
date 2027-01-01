@@ -198,7 +198,7 @@ Target: peran gudang khusus (`WAREHOUSE_KEEPER`).
 | Field | Tipe Rust | Wajib | Keterangan |
 |---|---|---|---|
 | `warehouse_id` | `Uuid` | ya | — |
-| `sku` | `String` | ya | — |
+| `sku` | `String` | tidak | Left empty, the next code of the workspace is used. |
 | `name` | `String` | ya | — |
 | `unit` | `Option<String>` | tidak | — |
 | `price_minor` | `i64` | tidak | — |
@@ -272,7 +272,7 @@ Unik: `UNIQUE (scope_id, code)`
 |---|---|---|---|
 | `INVALID_PRICE` | — | Harga barang tidak boleh negatif. | PATCH /inventory/items/{id}/price; POST /inventory/items |
 | `INVALID_QUANTITY` | — | Jumlah potong stok harus positif. | POST /inventory/items/{id}/adjust |
-| `ITEM_INCOMPLETE` | — | SKU dan nama barang wajib diisi. | POST /inventory/items |
+| `ITEM_INCOMPLETE` | — | Nama barang wajib diisi. | POST /inventory/items |
 | `ITEM_NOT_FOUND` | — | Barang tidak ditemukan. | PATCH /inventory/items/{id}/price; POST /inventory/items/{id}/adjust |
 | `NO_CHANGE` | — | Perubahan stok tidak boleh nol. | POST /inventory/items/{id}/adjust |
 | `SKU_EXISTS` | — | SKU sudah ada. | POST /inventory/items |

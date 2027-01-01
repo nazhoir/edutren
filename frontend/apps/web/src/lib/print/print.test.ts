@@ -9,7 +9,12 @@ import {
 	profileProblem,
 	resolveLayout,
 } from "./profile";
-import { fillMergeFields, fillMergeText, sanitizeLetterHtml } from "./sanitize";
+import {
+	fillMergeFields,
+	fillMergeText,
+	sanitizeLetterHtml,
+	textOfHtml,
+} from "./sanitize";
 
 describe("print profile", () => {
 	test("unknown or broken values fall back to defaults", () => {
@@ -75,6 +80,12 @@ describe("letter sanitizer", () => {
 
 	test("closes open tags and escapes stray brackets", () => {
 		expect(sanitizeLetterHtml("<p>1 < 2 & <i>miring")).toBe("<p>1 &lt; 2 &amp; <i>miring</i></p>");
+	});
+
+	test("a formatted text reads as plain lines in a list", () => {
+		expect(textOfHtml("<p>Dengan <b>hormat</b>,</p><p>A &amp; B</p>")).toBe(
+			"Dengan hormat,\nA & B",
+		);
 	});
 
 	test("plain text becomes paragraphs", () => {

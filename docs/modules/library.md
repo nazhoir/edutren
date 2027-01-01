@@ -84,7 +84,7 @@ pinjam atau kembali; saat kembali menampilkan keterlambatan dan denda usulan; to
 | Form | Endpoint | Field (Input; Wajib) | Validasi | Status |
 |---|---|---|---|---|
 | FM-01 Buku | `POST /library/books` | Judul (ya, ≤200), Pengarang, Penerbit, Tahun (1400–2200), ISBN, DDC | `LIB_TITLE_INVALID`, `LIB_YEAR_INVALID`, `LIB_ISBN_DUPLICATE` (FR-EDU-12) | Ada (API) |
-| FM-02 Eksemplar | `POST /library/books/{id}/copies` | Barcode (ya, ≤40; dari pemindai) | `LIB_BARCODE_INVALID`, `LIB_BOOK_NOT_FOUND`, `LIB_BARCODE_DUPLICATE` | Ada (API) |
+| FM-02 Eksemplar | `POST /library/books/{id}/copies` | Barcode (tidak wajib, ≤40; dari pemindai; kosong = `BK-0001` dan seterusnya) | `LIB_BARCODE_INVALID`, `LIB_BOOK_NOT_FOUND`, `LIB_BARCODE_DUPLICATE` | Ada (API) |
 | FM-03 Pinjam | `POST /library/circulations` | Eksemplar (`copy_id`, pindai barcode; ya), Siswa (picker/kartu; ya), Tenggat (ya; default +7 hari) | `LIB_STUDENT_NOT_FOUND`, `LIB_COPY_NOT_AVAILABLE` | Ada (API) |
 | FM-04 Kembali | `POST /library/circulations/{id}/return` | Tanggal kembali (default hari ini), Denda (`fine_amount_minor`, `MoneyInput`) | `LIB_LOAN_NOT_ACTIVE`, `LIB_FINE_INVALID` | Ada (API) |
 | FM-05 E-book | `POST /library/ebooks` | Judul (ya), Format (PDF/EPUB; ya), Berkas (`file_key`, `FileUploader`; ya), Buku katalog | `LIB_TITLE_INVALID`, `LIB_FILE_KEY_INVALID`, `LIB_FORMAT_INVALID`, `LIB_BOOK_NOT_FOUND` | Ada (API) |
@@ -217,7 +217,7 @@ Notifikasi (target): siswa/wali — tenggat & keterlambatan.
 
 | Field | Tipe Rust | Wajib | Keterangan |
 |---|---|---|---|
-| `barcode` | `String` | ya | — |
+| `barcode` | `String` | tidak | Left empty, the next code of the workspace is used. |
 
 **`BorrowRequest`** — dipakai `POST /library/circulations`
 
@@ -348,7 +348,7 @@ Unik: `UNIQUE (scope_id, barcode)`
 | Kode | Aturan | Pesan | Endpoint |
 |---|---|---|---|
 | `LIB_BARCODE_DUPLICATE` | FR-EDU-12 | Barcode eksemplar sudah dipakai. | POST /library/books/{id}/copies |
-| `LIB_BARCODE_INVALID` | FR-EDU-12 | Barcode wajib diisi, maksimal 40 karakter. | POST /library/books/{id}/copies |
+| `LIB_BARCODE_INVALID` | FR-EDU-12 | Barcode maksimal 40 karakter. | POST /library/books/{id}/copies |
 | `LIB_BOOK_NOT_FOUND` | — | Buku tidak ditemukan pada ruang kerja ini. | POST /library/books/{id}/copies; POST /library/ebooks |
 | `LIB_COPY_NOT_AVAILABLE` | FR-EDU-12 | Eksemplar tidak ditemukan atau sedang tidak tersedia. | POST /library/circulations |
 | `LIB_DUE_PAST` | FR-EDU-12 | Tanggal harus kembali tidak boleh sebelum hari ini. | POST /library/circulations |

@@ -1,5 +1,11 @@
 import { safeClientAddress } from "../../../lib/server/client-address";
 import { isNativeApp } from "../../../lib/server/native-client";
+import {
+	ACCESS_COOKIE,
+	ACTING_COOKIE,
+	activeToken,
+	REFRESH_COOKIE,
+} from "../../../lib/server/session";
 import type { RequestHandler } from "./$types";
 
 // Proxy /api/v1/* to the internal API so the browser can just use the same origin
@@ -14,15 +20,13 @@ const apiRoot = apiBase.endsWith("/api/v1")
 	? apiBase.slice(0, -"/api/v1".length)
 	: apiBase;
 
-// Tokens only live in the HttpOnly cookie; JavaScript never receives them.
-const ACCESS_COOKIE = "edutren_access_token";
-const REFRESH_COOKIE = "edutren_refresh_token";
 // The workspace that is open. A renewed session has to stay in it: otherwise the next save of
 // someone with two institutions would land in the other one.
 const WORKSPACE_COOKIE = "edutren_workspace";
 // The browser's own id, so a sign-in from a device the account never used is recognised.
 const DEVICE_COOKIE = "edutren_device";
 const DEVICE_DAYS = 400;
+const ACTING_HOURS = 12;
 
 const skipRequest = new Set([
 	"host",
@@ -73,10 +77,19 @@ export const fallback: RequestHandler = async ({
 		"v1/public/sso/upstreams/redeem",
 		// MFA verification also issues a session.
 		"v1/auth/mfa/verify",
+		"v1/auth/impersonations",
 	].includes(path);
 	const native = isNativeApp(request.headers);
 	const isRefresh = path === "v1/auth/refresh" && !native;
 	const isLogout = path === "v1/auth/logout" && !native;
+	// An administrator works in someone else's account; their own cookies wait untouched.
+	const acting = !native && Boolean(cookies.get(ACTING_COOKIE));
+	const startsVisit = path === "v1/auth/impersonations";
+	const leaveVisit = async () =>
+		cookies.delete(ACTING_COOKIE, {
+			path: "/",
+			domain: await cookieDomain(url.hostname),
+		});
 
 	// Session cookies are sent automatically; cross-origin requests must be rejected (CSRF).
 	if (request.method !== "GET" && request.method !== "HEAD") {
@@ -94,6 +107,22 @@ export const fallback: RequestHandler = async ({
 		}
 	}
 
+	if (isRefresh && acting) {
+		// A visit is never renewed. Renewing here would bring back the administrator's own session,
+		// and the request that failed would be sent again in their name.
+		await leaveVisit();
+		return new Response(
+			JSON.stringify({
+				error: {
+					code: "IMPERSONATION_ENDED",
+					message:
+						"Waktu masuk sebagai pengguna lain sudah berakhir. Anda kembali ke akun sendiri.",
+				},
+			}),
+			{ status: 401, headers: { "content-type": "application/json" } },
+		);
+	}
+
 	const headers = new Headers();
 	request.headers.forEach((value, name) => {
 		if (!skipRequest.has(name)) headers.set(name, value);
@@ -102,7 +131,7 @@ export const fallback: RequestHandler = async ({
 		// The app proves itself with its own token, never with a cookie its HTTP client kept.
 		headers.delete("cookie");
 	} else if (!headers.has("authorization")) {
-		const access = cookies.get(ACCESS_COOKIE);
+		const access = activeToken(cookies);
 		if (access) headers.set("authorization", `Bearer ${access}`);
 	}
 	// The real IP from the proxy socket; do not trust values sent by the browser.
@@ -129,9 +158,11 @@ export const fallback: RequestHandler = async ({
 
 	if (!native) {
 		headers.delete("x-device-id");
-		if (issuesToken) {
+		if (issuesToken && !startsVisit) {
 			const known = cookies.get(DEVICE_COOKIE) ?? "";
-			const device = /^[0-9a-f-]{36}$/i.test(known) ? known : crypto.randomUUID();
+			const device = /^[0-9a-f-]{36}$/i.test(known)
+				? known
+				: crypto.randomUUID();
 			cookies.set(DEVICE_COOKIE, device, {
 				path: "/",
 				httpOnly: true,
@@ -157,6 +188,15 @@ export const fallback: RequestHandler = async ({
 	response.headers.forEach((value, name) => {
 		if (!skipResponse.has(name)) out.set(name, value);
 	});
+
+	if (path === "v1/auth/impersonations/stop" || (isLogout && acting)) {
+		// Left even when the server refuses: the visit may have ended by itself.
+		await leaveVisit();
+		return new Response(response.body, {
+			status: response.status,
+			headers: out,
+		});
+	}
 
 	if (isLogout) {
 		// The cookie is still deleted even when logout is rejected (e.g. the access token already expired),
@@ -188,19 +228,32 @@ export const fallback: RequestHandler = async ({
 			};
 		};
 		const data = payload.data;
-		if (data?.access_token) {
+		const inVisit =
+			startsVisit || (acting && path === "v1/auth/switch-context");
+		if (inVisit) {
+			if (data?.access_token) {
+				cookies.set(ACTING_COOKIE, data.access_token, {
+					...scope,
+					maxAge: ACTING_HOURS * 60 * 60,
+				});
+			}
+		} else if (acting) {
+			// Someone signed in anew: that session counts, not the visit.
+			cookies.delete(ACTING_COOKIE, { path: "/", domain });
+		}
+		if (data?.access_token && !inVisit) {
 			cookies.set(ACCESS_COOKIE, data.access_token, {
 				...scope,
 				maxAge: 15 * 60,
 			});
 		}
-		if (data?.refresh_token) {
+		if (data?.refresh_token && !inVisit) {
 			cookies.set(REFRESH_COOKIE, data.refresh_token, {
 				...scope,
 				maxAge: 30 * 24 * 60 * 60,
 			});
 		}
-		if (data?.access_token && data.active_context?.id) {
+		if (data?.access_token && !inVisit && data.active_context?.id) {
 			cookies.set(WORKSPACE_COOKIE, data.active_context.id, {
 				...scope,
 				maxAge: 30 * 24 * 60 * 60,

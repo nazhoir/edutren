@@ -30,6 +30,8 @@ import {
 	EmptyState,
 	Icon,
 	PageHeader,
+	stackTable,
+	isBlank,
 } from "../../shared/ui/index";
 import ActionDialog from "./ActionDialog.svelte";
 import EntityPicker from "./EntityPicker.svelte";
@@ -83,6 +85,7 @@ import {
 import {
 	invalidateRelationLabels,
 	relationLabel,
+	withNames,
 } from "./relationLabels.svelte";
 import { rowMatches } from "./cellText";
 import {
@@ -1158,7 +1161,8 @@ async function handleDelete(row: Row) {
 			"Data dasar akademik ini dikelola Yayasan; hapus dari ruang kerja Yayasan.";
 		return;
 	}
-	const name = titleOf(activeView.table, row, relationLabel);
+	const { table: source } = activeView;
+	const name = await withNames(() => titleOf(source, row, relationLabel));
 	const deleteBlocked =
 		activeView.deleteBlocked?.(row) ?? deleteLock(activeView.table, row);
 	if (deleteBlocked) {
@@ -1441,7 +1445,7 @@ $effect(() => {
 			</EmptyState>
 		{:else}
 			<div class="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-				<table class="min-w-full divide-y divide-slate-200 text-sm">
+				<table {@attach stackTable} class="min-w-full divide-y divide-slate-200 text-sm">
 					<thead class="bg-slate-50 text-left text-xs font-semibold text-slate-600">
 						<tr>
 							{#each tableColumns as column (column.name)}
@@ -1457,7 +1461,7 @@ $effect(() => {
 							{@const href = rowLink(row)}
 							<tr class="hover:bg-slate-50/70">
 								{#each tableColumns as column, columnIndex (column.name)}
-									<td class="px-4 py-2.5 text-slate-800">
+									<td data-empty={columnIndex > 0 && isBlank(row[column.name])} class="px-4 py-2.5 text-slate-800">
 										<TypedCell field={column} {row} />
 										{#if columnIndex === 0 && isInherited(row) && !oversees}
 											<span
@@ -1573,8 +1577,11 @@ $effect(() => {
 								values={formValues}
 								value={formValues[field.name]}
 								error={fieldErrors[field.name]}
-								onChange={(value) => {
-									formValues = withChange(allFields, formValues, field.name, value);
+								isNew={!editingId}
+								onChange={(value, auto) => {
+									const untouched = formSnapshot() === pristine;
+									formValues = withChange(allFields, formValues, field.name, value, !editingId);
+									if (auto && untouched) pristine = formSnapshot();
 									if (fieldErrors[field.name]) {
 										const { [field.name]: _, ...rest } = fieldErrors;
 										fieldErrors = rest;

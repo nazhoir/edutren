@@ -14,6 +14,7 @@ import {
 } from "../../shared/core/index";
 import { moduleByCode } from "../../modules/index";
 import { asMeetings, meetingText } from "../../shared/core/meetings";
+import { textOfHtml } from "../../print/sanitize";
 import { StatusBadge } from "../../shared/ui/index";
 import FileLink from "./FileLink.svelte";
 import { refIn, type TypedField } from "./form";
@@ -118,6 +119,8 @@ const columnKind = $derived<ColumnDef["kind"]>(
 	<span class="text-slate-800">{formatGradingScaleSummary(value)}</span>
 {:else if field.kind === "meetings"}
 	{#each asMeetings(value) as one, index (index)}<span class="block">{meetingText(one)}</span>{/each}
+{:else if /^\s*<[a-z]/i.test(String(value))}
+	<span class="line-clamp-6 break-words whitespace-pre-line">{textOfHtml(String(value))}</span>
 {:else if typeof value === "object"}
 	<ObjectView {value} parts={field.parts} />
 {:else}

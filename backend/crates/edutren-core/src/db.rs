@@ -30,13 +30,19 @@ async fn apply_connection_gucs(
             set_config('app.current_institution_id', $2, false),
             set_config('app.bypass_rls', $3, false),
             set_config('search_path', $4, false),
-            set_config('TimeZone', $5, false)",
+            set_config('TimeZone', $5, false),
+            set_config('app.impersonator_id', $6, false)",
     )
     .bind(foundation)
     .bind(institution)
     .bind(if ctx.bypass { "on" } else { "off" })
     .bind(MODULE_SCHEMAS)
     .bind(time_zone)
+    .bind(
+        crate::impersonation::current()
+            .map(|visit| visit.admin_id.to_string())
+            .unwrap_or_default(),
+    )
     .execute(&mut *conn)
     .await?;
     Ok(())

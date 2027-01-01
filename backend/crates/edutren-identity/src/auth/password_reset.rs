@@ -451,7 +451,7 @@ pub async fn reset_password(
         .await?
         .first()
         .and_then(default_scope_from_ctx);
-    devices::tell(&state, user_id, scope, "security.password_changed", None).await;
+    devices::tell(&state, user_id, scope, "security.password_changed", &[]).await;
     // Too many wrong guesses is often why the password was reset; the new one must work at once.
     for identifier in [email, phone].into_iter().flatten() {
         clear_login_failures(&state, &identifier.to_lowercase()).await;

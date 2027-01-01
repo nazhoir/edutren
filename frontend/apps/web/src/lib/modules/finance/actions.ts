@@ -86,14 +86,14 @@ export const FINANCE_ACTIONS: Record<string, RowAction[]> = {
 			tone: "danger",
 			from: ["UNPAID", "PARTIAL"],
 			confirm:
-				"Tagihan dibatalkan dan tidak dapat ditagih lagi. Tagihan yang sudah dibayar harus dikoreksi lewat credit note.",
+				"Tagihan dibatalkan dan tidak dapat ditagih lagi. Tagihan yang sudah dibayar harus dikurangi lewat Koreksi tagihan.",
 			statusColumn: "status",
 			fields: [reason("Alasan pembatalan")],
 		},
 		{
 			table: "mod_invoices",
 			key: "credit-notes",
-			label: "Koreksi (credit note)",
+			label: "Koreksi tagihan",
 			statusAction: false,
 			tone: "neutral",
 			from: ["PAID", "PARTIAL"],

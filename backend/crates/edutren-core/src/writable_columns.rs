@@ -230,6 +230,7 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
             "entity_id",
             "entity_table",
             "foundation_id",
+            "impersonator_user_id",
             "institution_id",
             "ip_address",
         ],
@@ -315,6 +316,17 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
             "response_body",
             "response_status",
             "user_id",
+        ],
+    ),
+    (
+        "core_impersonations",
+        &[
+            "admin_user_id",
+            "ends",
+            "membership_id",
+            "or",
+            "reason",
+            "target_user_id",
         ],
     ),
     (

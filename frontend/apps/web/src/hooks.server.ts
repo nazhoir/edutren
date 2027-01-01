@@ -7,7 +7,7 @@ import {
 	loginHref,
 	routeAccess,
 } from "./lib/app/shell/routes";
-import { ACCESS_COOKIE, fetchMe, REFRESH_COOKIE } from "./lib/server/session";
+import { activeToken, fetchMe, REFRESH_COOKIE } from "./lib/server/session";
 import { applySecurityHeaders } from "./lib/server/security-headers";
 
 // Server-side page guard (before HTML is sent) so guests do not see the
@@ -22,7 +22,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 		redirect(308, "/");
 	}
 	const access = routeAccess(path);
-	const accessToken = cookies.get(ACCESS_COOKIE);
+	const accessToken = activeToken(cookies);
 	const hasCookie = Boolean(accessToken || cookies.get(REFRESH_COOKIE));
 	event.locals.sessionHint = hasCookie;
 
@@ -34,7 +34,11 @@ export const handle: Handle = async ({ event, resolve }) => {
 	// Signed-in users do not need guest pages; portals (student/guardian/teacher/
 	// applicant) do not use the admin home. Verified against the API, not just the
 	// presence of a cookie, so a stale cookie does not trigger a redirect loop.
-	if (accessToken && (access === "guest" || path === "/") && !bypassGuestRedirect(url)) {
+	if (
+		accessToken &&
+		(access === "guest" || path === "/") &&
+		!bypassGuestRedirect(url)
+	) {
 		const me = await fetchMe(accessToken);
 		if (me) {
 			const active = me.active_context
@@ -48,7 +52,8 @@ export const handle: Handle = async ({ event, resolve }) => {
 							availableCount: me.available_contexts?.length,
 						})
 					: homeFor(active);
-			if (target !== path && target !== `${path}${url.search}`) redirect(303, target);
+			if (target !== path && target !== `${path}${url.search}`)
+				redirect(303, target);
 		}
 	}
 

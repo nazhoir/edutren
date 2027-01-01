@@ -10,6 +10,7 @@ import Button from "../../../shared/ui/Button.svelte";
 import { controlClass, controlMonoClass } from "../../../shared/ui/form/control";
 import Icon from "../../../shared/ui/Icon.svelte";
 import StatusBadge from "../../../shared/ui/StatusBadge.svelte";
+import { stackTable } from "../../../shared/ui/stackTable";
 
 interface WebsiteItem {
 	id: string;
@@ -431,7 +432,7 @@ onMount(() => {
 
 					{#if dns.records.length > 0}
 						<div class="mt-4 overflow-x-auto rounded-lg border border-slate-200">
-							<table class="w-full min-w-[520px] text-left text-xs">
+							<table {@attach stackTable} class="w-full min-w-[520px] text-left text-xs">
 								<thead class="bg-slate-50 text-slate-600">
 									<tr>
 										<th class="px-3 py-2 font-medium">Tipe</th>

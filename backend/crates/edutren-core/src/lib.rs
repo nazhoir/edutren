@@ -21,6 +21,7 @@ pub mod foundation_basic;
 pub mod foundation_policy;
 pub mod generic_crud;
 pub mod idempotency;
+pub mod impersonation;
 pub mod input;
 pub mod license;
 /// Console (`api.edutren.com`) license tokens, activation, and heartbeat.

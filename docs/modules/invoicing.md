@@ -622,7 +622,7 @@ Judul: **Tagihan** — layar `/invoicing/<key>` dirender `DynamicModuleView`.
 | `tagihan` | Tagihan | `mod_invoices` | ya |
 | `tagihan-massal` | Item tagihan | `mod_invoices` | ya |
 | `pembayaran` | Pembayaran | `mod_invoice_payments` | ya |
-| `penyesuaian` | Void & credit note | `mod_invoice_adjustments` | ya |
+| `penyesuaian` | Pembatalan & koreksi | `mod_invoice_adjustments` | ya |
 | `rincian` | Rincian tagihan | `mod_invoice_ledgers` | tidak (tab anak/tautan) |
 
 <!-- AUTO:END -->

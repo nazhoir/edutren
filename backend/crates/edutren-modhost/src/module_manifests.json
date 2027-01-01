@@ -6942,7 +6942,7 @@
           {
             "id": "penyesuaian",
             "label": {
-              "id": "Void & credit note"
+              "id": "Pembatalan & koreksi"
             },
             "route": "/modules/invoicing/adjustments",
             "order": 4,
@@ -12739,7 +12739,7 @@
     "manifest_version": 1,
     "id": "files",
     "name": {
-      "id": "Files"
+      "id": "Penyimpanan berkas"
     },
     "summary": {
       "id": "Penyimpanan berkas (lokal/S3) untuk lampiran nota, materi, dan repository"
@@ -12809,7 +12809,7 @@
     "manifest_version": 1,
     "id": "notifications",
     "name": {
-      "id": "Notifications"
+      "id": "Notifikasi"
     },
     "summary": {
       "id": "Notifikasi in-app, email, dan push ke pengguna"
@@ -12879,7 +12879,7 @@
     "manifest_version": 1,
     "id": "payments_gateway",
     "name": {
-      "id": "Payment Gateway"
+      "id": "Gerbang pembayaran"
     },
     "summary": {
       "id": "Adaptor penyedia VA/QRIS: pembuatan tagihan, callback bertanda tangan, rekonsiliasi"
@@ -12949,7 +12949,7 @@
     "manifest_version": 1,
     "id": "webhooks",
     "name": {
-      "id": "Webhooks"
+      "id": "Webhook"
     },
     "summary": {
       "id": "Integrasi keluar/masuk bertanda tangan untuk pihak ketiga"

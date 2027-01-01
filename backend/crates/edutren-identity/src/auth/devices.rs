@@ -92,12 +92,12 @@ pub(super) async fn tell(
     user_id: Uuid,
     scope: Option<(ScopeType, Uuid)>,
     event_code: &str,
-    device: Option<&str>,
+    details: &[(&str, &str)],
 ) {
     let at = (chrono::Utc::now() + chrono::Duration::hours(7)).format("%d-%m-%Y %H.%M WIB");
     let mut vars = Map::from_iter([("at".to_string(), Value::from(at.to_string()))]);
-    if let Some(device) = device {
-        vars.insert("device".into(), Value::from(device));
+    for (name, value) in details {
+        vars.insert((*name).to_string(), Value::from(*value));
     }
     if let Err(error) =
         notifications::security_notice(state, user_id, scope, event_code, vars).await

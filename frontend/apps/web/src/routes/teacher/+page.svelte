@@ -112,7 +112,7 @@ const can = (href: string) => portalLinkAvailable(href, session.enabledModules);
 		<section class="rounded-lg border border-slate-200 bg-white p-4">
 			<div class="mb-3 flex items-center justify-between gap-2">
 				<h2 class="text-sm font-semibold text-slate-900">Periode rapor aktif</h2>
-				<a href="/teacher/report-cards" class="text-xs font-medium text-teal-800 hover:underline">Lihat semua</a>
+				<a href="/teacher/report-cards" class="-my-2 inline-flex min-h-10 items-center text-xs font-medium text-teal-800 hover:underline">Lihat semua</a>
 			</div>
 			{#if periods.length === 0}
 				<EmptyState icon="file-text" title="Belum ada periode rapor" description="Admin dapat membuat periode rapor dari menu Periode rapor." />
@@ -135,7 +135,7 @@ const can = (href: string) => portalLinkAvailable(href, session.enabledModules);
 		<section class="rounded-lg border border-slate-200 bg-white p-4">
 			<div class="mb-3 flex items-center justify-between gap-2">
 				<h2 class="text-sm font-semibold text-slate-900">Notifikasi terbaru</h2>
-				<a href="/teacher/notifications" class="text-xs font-medium text-teal-800 hover:underline">Lihat semua</a>
+				<a href="/teacher/notifications" class="-my-2 inline-flex min-h-10 items-center text-xs font-medium text-teal-800 hover:underline">Lihat semua</a>
 			</div>
 			{#if notifications.length === 0}
 				<EmptyState icon="bell" title="Tidak ada notifikasi" description="Semua pemberitahuan akan muncul di sini." />

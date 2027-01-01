@@ -202,7 +202,7 @@ onMount(() => {
 						{#if !n.read_at}
 							<button
 								type="button"
-								class="self-start rounded px-2 py-1 text-xs font-medium text-teal-800 hover:bg-teal-50"
+								class="-my-1 min-h-10 self-start rounded px-2 py-1 text-xs font-medium text-teal-800 hover:bg-teal-50"
 								onclick={() => void markOne(n.id)}
 							>
 								Tandai dibaca

@@ -255,7 +255,7 @@ const today = new Date();
 	{#snippet actions()}
 		{#if canManage}
 			<Button icon="rotate" onclick={resetToDefault} disabled={loading || saving}>Kembalikan bawaan</Button>
-			<Button variant="primary" icon="check" onclick={save} loading={saving} disabled={loading || !dirty}>
+			<Button variant="primary" icon="check" onclick={save} loading={saving} disabled={loading} reason={!loading && !dirty ? "Belum ada perubahan" : null}>
 				Simpan
 			</Button>
 		{/if}
@@ -495,9 +495,9 @@ const today = new Date();
 					<p class="text-sm text-slate-600">Simpan beberapa versi kop (mis. Yayasan, Sekolah, Panitia) untuk dipilih langsung di Studio Surat.</p>
 				</div>
 				<div class="flex flex-wrap gap-2">
-					<input class="{controlClass} flex-1" placeholder="Nama kop baru (mis. Kop SMA)" bind:value={newLhName} />
+					<input class="{controlClass} min-w-52 flex-1" aria-label="Nama kop baru" placeholder="Nama kop baru, misalnya Kop SMA" bind:value={newLhName} />
 					<Button size="sm" icon="plus" onclick={() => saveLetterheadPreset(false)}>Simpan kop</Button>
-					<Button size="sm" variant="primary" onclick={() => saveLetterheadPreset(true)}>Simpan &amp; Default</Button>
+					<Button size="sm" variant="primary" onclick={() => saveLetterheadPreset(true)}>Simpan dan pakai</Button>
 				</div>
 				<ul class="space-y-2">
 					{#each letterheads as lh (lh.id)}

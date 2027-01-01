@@ -25,6 +25,7 @@ import Dialog from "../../lib/shared/ui/Dialog.svelte";
 import EmptyState from "../../lib/shared/ui/EmptyState.svelte";
 import PageHeader from "../../lib/shared/ui/PageHeader.svelte";
 import StatCard from "../../lib/shared/ui/StatCard.svelte";
+import { stackTable } from "../../lib/shared/ui/stackTable";
 
 let items = $state<NumberFormat[]>([]);
 let loading = $state(true);
@@ -197,14 +198,14 @@ onMount(() => {
 		hint={session.activeContext?.workspace_name ?? "Ruang kerja aktif"}
 	/>
 	<StatCard
-		label="Reset tahunan"
+		label="Mulai lagi tiap tahun"
 		value={String(items.filter((i) => i.reset_period === "YEARLY").length)}
 		icon="calendar"
 		tone="info"
 		hint="Nomor urut kembali ke 1 tiap tahun"
 	/>
 	<StatCard
-		label="Subjek didukung"
+		label="Jenis nomor"
 		value={String(NUMBER_SUBJECTS.length)}
 		icon="layers"
 		tone="neutral"
@@ -224,7 +225,7 @@ onMount(() => {
 		</EmptyState>
 	{:else}
 		<div class="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-			<table class="w-full min-w-[680px] text-sm">
+			<table {@attach stackTable} class="w-full min-w-[680px] text-sm">
 				<thead class="bg-slate-50 text-left text-xs font-semibold text-slate-600 uppercase">
 					<tr>
 						<th class="px-3 py-2.5">Untuk</th>
@@ -305,7 +306,7 @@ onMount(() => {
 		</div>
 
 		<label class="block text-sm">
-			<span class="mb-1 block font-medium text-slate-800">Pola bertoken</span>
+			<span class="mb-1 block font-medium text-slate-800">Pola nomor</span>
 			<span class="flex gap-2">
 				<input
 					type="text"
@@ -319,7 +320,7 @@ onMount(() => {
 
 		<div class="grid gap-3 sm:grid-cols-2">
 			<label class="block text-sm">
-				<span class="mb-1 block font-medium text-slate-800">Panjang digit ({`{SEQ}`})</span>
+				<span class="mb-1 block font-medium text-slate-800">Jumlah angka nomor urut</span>
 				<input type="number" min="1" max="10" bind:value={padding} class={controlClass} />
 			</label>
 			<label class="block text-sm">
@@ -330,11 +331,11 @@ onMount(() => {
 
 		<div class="grid gap-3 sm:grid-cols-2">
 			<label class="block text-sm">
-				<span class="mb-1 block font-medium text-slate-800">Uji kode unit ({`{kode_unit}`})</span>
+				<span class="mb-1 block font-medium text-slate-800">Contoh kode unit</span>
 				<input type="text" bind:value={previewUnitCode} placeholder="HUMAS" class={controlClass} />
 			</label>
 			<label class="block text-sm">
-				<span class="mb-1 block font-medium text-slate-800">Uji kode surat ({`{kode_surat}`})</span>
+				<span class="mb-1 block font-medium text-slate-800">Contoh kode surat</span>
 				<input type="text" bind:value={previewClassification} placeholder="UND" class={controlClass} />
 			</label>
 		</div>
@@ -344,22 +345,22 @@ onMount(() => {
 		</div>
 
 		<div class="flex flex-wrap gap-1.5 text-xs">
-			<span class="py-1 font-medium text-slate-600">Preset surat:</span>
-			<button type="button" class="rounded border border-slate-300 bg-white px-2 py-1 hover:border-teal-700" onclick={() => (pattern = "{nomor}/{kode_unit}/{kode_surat}/{bulan_romawi}/{tahun}")}>Standar Indonesia</button>
-			<button type="button" class="rounded border border-slate-300 bg-white px-2 py-1 hover:border-teal-700" onclick={() => (pattern = "{kode_surat}/{nomor}/{bulan}/{tahun}")}>Ringkas Bulanan</button>
+			<span class="py-1 font-medium text-slate-600">Contoh pola surat:</span>
+			<button type="button" class="min-h-10 rounded border border-slate-300 bg-white px-2.5 py-1 hover:border-teal-700 sm:min-h-8" onclick={() => (pattern = "{nomor}/{kode_unit}/{kode_surat}/{bulan_romawi}/{tahun}")}>Standar Indonesia</button>
+			<button type="button" class="min-h-10 rounded border border-slate-300 bg-white px-2.5 py-1 hover:border-teal-700 sm:min-h-8" onclick={() => (pattern = "{kode_surat}/{nomor}/{bulan}/{tahun}")}>Ringkas Bulanan</button>
 		</div>
 
 		<div class="rounded-lg border border-slate-200 bg-slate-50 p-3">
-			<p class="mb-1.5 text-xs font-semibold text-slate-700">Token yang tersedia (klik untuk menyisipkan):</p>
+			<p class="mb-1.5 text-xs font-semibold text-slate-700">Bagian yang bisa disisipkan. Ketuk untuk menambahkannya ke pola.</p>
 			<div class="flex flex-wrap gap-1.5">
 				{#each NUMBER_TOKENS as [tok, desc] (tok)}
 					<button
 						type="button"
-						title={desc}
 						onclick={() => (pattern = `${pattern}${tok}`)}
-						class="rounded border border-slate-300 bg-white px-2 py-1 font-mono text-xs text-slate-800 hover:border-teal-600"
+						class="min-h-10 rounded border border-slate-300 bg-white px-2.5 py-1 text-left text-xs text-slate-800 hover:border-teal-600"
 					>
-						{tok}
+						<span class="block font-mono">{tok}</span>
+						<span class="block text-slate-500">{desc}</span>
 					</button>
 				{/each}
 			</div>

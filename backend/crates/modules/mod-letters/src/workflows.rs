@@ -5,7 +5,7 @@ use axum::{
     extract::{Path, Query, State},
     routing::{get, post},
 };
-use chrono::NaiveDate;
+use chrono::{Datelike, NaiveDate};
 use edutren_core::refs::ensure_reference;
 use edutren_core::{
     db::begin_tenant_tx,
@@ -14,10 +14,11 @@ use edutren_core::{
     permissions::{Permission, auth_grants, require_any_permission},
     state::AppState,
 };
+use edutren_shared::numbering::ROMAN;
 use edutren_shared::{ApiResponse, AppError, AuditEntry, AuditRecorder};
 use edutren_shared::{KeysetQuery, PaginatedResponse};
 use serde::{Deserialize, Serialize};
-use sqlx::FromRow;
+use sqlx::{FromRow, PgConnection};
 use uuid::Uuid;
 
 #[derive(Debug, Serialize, FromRow)]
@@ -524,6 +525,34 @@ fn normalize_instruction(raw: &str) -> Result<String, AppError> {
     Ok(val)
 }
 
+/// The next place in the agenda of incoming letters: `012/SM/XII/2026`, counted per year.
+async fn next_agenda_number(
+    conn: &mut PgConnection,
+    scope_type: &str,
+    scope_id: Uuid,
+    received_on: NaiveDate,
+) -> Result<String, AppError> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(format!("agenda:{scope_id}"))
+        .execute(&mut *conn)
+        .await?;
+    let last: i64 = sqlx::query_scalar(
+        "SELECT COALESCE(MAX(substring(agenda_number FROM $1)::bigint), 0)
+         FROM m_letters.ltr_incoming WHERE scope_type = $2 AND scope_id = $3",
+    )
+    .bind(format!("^([0-9]{{1,9}})/SM/[IVX]+/{}$", received_on.year()))
+    .bind(scope_type)
+    .bind(scope_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    Ok(format!(
+        "{:03}/SM/{}/{}",
+        last + 1,
+        ROMAN[received_on.month0() as usize],
+        received_on.year()
+    ))
+}
+
 async fn create_incoming(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -552,6 +581,12 @@ async fn create_incoming(
         "NEW"
     };
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let agenda_number = match req.agenda_number.as_deref().map(str::trim) {
+        None | Some("") => {
+            next_agenda_number(&mut tx, scope_type.as_str(), scope_id, req.received_on).await?
+        }
+        Some(typed) => typed.to_string(),
+    };
     let row = sqlx::query_as::<_, IncomingRow>(
         "INSERT INTO m_letters.ltr_incoming
             (id, scope_type, scope_id, agenda_number, received_on, letter_number,
@@ -563,12 +598,7 @@ async fn create_incoming(
     .bind(id)
     .bind(scope_type.as_str())
     .bind(scope_id)
-    .bind(
-        req.agenda_number
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty()),
-    )
+    .bind(agenda_number)
     .bind(req.received_on)
     .bind(req.letter_number.trim())
     .bind(req.letter_date)

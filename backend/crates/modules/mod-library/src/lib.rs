@@ -7,10 +7,18 @@ use chrono::{DateTime, NaiveDate, Utc};
 use edutren_core::permissions::{Permission, require_permission, require_read_permission};
 use edutren_core::{db::begin_tenant_tx, middleware::AuthContext, state::AppState};
 use edutren_shared::http_helpers::{clean_text, in_scope, invalid, parse_date};
+use edutren_shared::numbering::{CodeList, next_code};
 use edutren_shared::{ApiResponse, AppError, KeysetQuery, PaginatedResponse};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, Row};
 use uuid::Uuid;
+
+const COPY_BARCODES: CodeList = CodeList {
+    table: "m_library.lib_book_copies",
+    column: "barcode",
+    prefix: "BK",
+    digits: 4,
+};
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -222,6 +230,11 @@ pub async fn create_book(
 
 #[derive(Debug, Deserialize)]
 pub struct CreateCopyRequest {
+    /// Left empty, the next code of the workspace is used.
+    #[serde(
+        default,
+        deserialize_with = "edutren_shared::http_helpers::text_or_empty"
+    )]
     pub barcode: String,
 }
 
@@ -272,15 +285,15 @@ pub async fn create_copy(
     Json(req): Json<CreateCopyRequest>,
 ) -> Result<Json<ApiResponse<CopyRow>>, AppError> {
     require_permission(&auth, Permission::AcademicWrite)?;
-    let barcode = clean_text(&req.barcode, 40).ok_or_else(|| {
-        invalid(
+    if req.barcode.trim().chars().count() > 40 {
+        return Err(invalid(
             "barcode",
             "LIB_BARCODE_INVALID",
             Some("FR-EDU-12"),
-            "Barcode wajib diisi, maksimal 40 karakter.",
+            "Barcode maksimal 40 karakter.",
             &req.barcode,
-        )
-    })?;
+        ));
+    }
     let (scope_type, scope_id) = auth.active_module_scope()?;
     if !in_scope(
         &state.pool,
@@ -297,6 +310,11 @@ pub async fn create_copy(
         ));
     }
     let id = Uuid::now_v7();
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let barcode = match req.barcode.trim() {
+        "" => next_code(&mut tx, &COPY_BARCODES, scope_type.as_str(), scope_id).await?,
+        typed => typed.to_string(),
+    };
     let inserted = sqlx::query(
         r#"
         INSERT INTO m_library.lib_book_copies (id, scope_type, scope_id, book_id, barcode)
@@ -309,7 +327,7 @@ pub async fn create_copy(
     .bind(scope_id)
     .bind(book_id)
     .bind(&barcode)
-    .execute(&state.pool)
+    .execute(&mut *tx)
     .await?;
     if inserted.rows_affected() == 0 {
         return Err(AppError::conflict(
@@ -324,8 +342,9 @@ pub async fn create_copy(
     .bind(id)
     .bind(scope_type.as_str())
     .bind(scope_id)
-    .fetch_one(&state.pool)
+    .fetch_one(&mut *tx)
     .await?;
+    tx.commit().await?;
     Ok(Json(ApiResponse::new(row)))
 }
 

@@ -1281,6 +1281,29 @@ Prinsip pemilihan, berurutan:
   9. "Hari ini" adalah hari di Indonesia (WIB): sesi database memakai `Asia/Jakarta`, kode memakai `input::today()`, dan nomor dokumen memakai `numbering::indonesian_now()`. Partisi audit tetap dipotong tengah malam UTC.
 - **Rujukan**: [1798750800](../tasks/1798750800_YANG_TAMPIL_HARUS_BERFUNGSI.md), migrasi `20261231000168`.
 
+### K-122 — Admin dapat masuk sebagai pengguna lain
+
+- **Tanggal**: 2027-01-01 · **Status**: Diterima (permintaan pemilik; batasannya dipilih pelaksana)
+- **Konteks**: Admin perlu melihat persis apa yang dilihat pegawai, siswa, atau wali saat membantu, tanpa meminta kata sandi mereka.
+- **Keputusan**:
+  1. Hanya admin ruang kerja yang aktif, hanya ke akun yang punya peran di ruang kerja itu. Tidak bisa ke diri sendiri, admin lain, superadmin, atau akun yang belum diaktifkan. Alasan wajib diisi.
+  2. Satu kunjungan per admin, paling lama 60 menit, tanpa token penyegar. Kunjungan berakhir bila ditutup, habis waktunya, atau admin keluar dari semua perangkat.
+  3. Setiap perubahan dan baris audit membawa dua nama: pemilik akun dan adminnya (`core_audit_logs.impersonator_user_id`, diisi basis data dari `app.impersonator_id`).
+  4. Pemilik akun menerima pemberitahuan berisi nama admin dan alasannya.
+  5. Yang hanya boleh dilakukan pemiliknya ditolak dengan `OWNER_ONLY`: kata sandi, perangkat, SSO, MFA, tanda tangan, persetujuan, presensi sendiri, ujian, pengumpulan tugas, pemungutan suara, dompet, pembayaran, dan pesanan toko. Konseling tertutup seluruhnya, juga untuk dibaca.
+- **Alasan**: Admin sudah dapat mengelola data ini lewat layarnya sendiri. Yang tidak boleh dipalsukan adalah keputusan dan pengakuan seseorang.
+- **Rujukan**: `edutren-core/src/impersonation.rs`, `edutren-identity/src/auth/impersonate.rs`, migrasi `20270101000169`, [1798754400](../tasks/1798754400_PERIKSA_LAYAR_DAN_MASUK_SEBAGAI.md).
+
+### K-123 — Kode terbit sendiri bila dikosongkan, dan isian yang jelas jawabannya terisi
+
+- **Tanggal**: 2027-01-01 · **Status**: Diterima (melanjutkan pilihan pemilik "otomatis bila kosong")
+- **Keputusan**:
+  1. Kode aset, nomor anggota koperasi, barcode eksemplar, SKU barang dan produk, nomor sertifikat kursus, dan nomor agenda surat masuk boleh dikosongkan. Server memberi nomor berikutnya di ruang kerja itu (`numbering::next_code`, `next_number`). Nomor yang diketik tidak pernah diganti.
+  2. Layar mengisi sendiri yang jawabannya sudah pasti: semester berjalan, satu-satunya pilihan yang ada, kode dan alamat halaman dari nama, tanggal lahir dan jenis kelamin dari NIK, serta tanggal hari ini. Semuanya bisa diganti, dan berhenti mengikuti setelah diubah pengguna.
+  3. Setiap tindakan punya penjelasan satu atau dua kalimat di dialognya (`actionGuides.ts`); uji menolak tindakan tanpa penjelasan.
+  4. Di layar sempit, tabel tampil sebagai kartu (`stackTable`). Tombol yang belum bisa dipakai menyebut alasannya, juga saat diketuk.
+- **Rujukan**: `edutren-shared/src/numbering.rs`, `lib/app/data/{derive,fieldGuides,columnHints}.ts`, [1798754400](../tasks/1798754400_PERIKSA_LAYAR_DAN_MASUK_SEBAGAI.md).
+
 ## Riwayat konsolidasi
 
 ### 2026-12-19 — F0.03

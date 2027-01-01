@@ -2,6 +2,7 @@ import {
 	type ContextMembership,
 	EdutrenApiError,
 	EdutrenClient,
+	type Impersonation,
 	type MeResponse,
 	type ModuleUi,
 } from "@edutren/api-client";
@@ -21,6 +22,9 @@ import {
 	type FeatureGrant,
 	featureAllows,
 } from "../shared/core/permissions";
+
+/** Where the administrator was when they opened someone's account. */
+const VISIT_FROM = "edutren_visit_from";
 
 // Tokens are stored in an HttpOnly cookie by the SvelteKit proxy; JavaScript never
 // reads or writes them. All API calls just rely on the cookie.
@@ -42,6 +46,8 @@ class SessionStore {
 	idleLimitMinutes = $state<number | null>(null);
 	/** The session ended by itself, so the sign-in page can say so. */
 	ended = $state(false);
+	/** An administrator works in this account; null in one's own. */
+	impersonation = $state<Impersonation | null>(null);
 	// Web menus of active modules from the server manifest (`/apps/ui`). Used for modules
 	// that have no local screen configuration (`.pmod` packages); empty = not loaded yet.
 	moduleUi = $state<ModuleUi[]>([]);
@@ -72,7 +78,18 @@ class SessionStore {
 		},
 	);
 
+	/** The account changed for every tab, because they share one cookie. */
+	private readonly accountChanged =
+		typeof BroadcastChannel === "undefined"
+			? null
+			: new BroadcastChannel("edutren_account");
+	/** The page is being replaced; what still fails on it must not sign anyone out. */
+	private leaving = false;
+
 	constructor() {
+		if (this.accountChanged) {
+			this.accountChanged.onmessage = () => this.leaveTo("/", false);
+		}
 		// Relative default: the browser calls /api/v1 on the same origin (proxied by the server).
 		const apiBase = (import.meta.env?.PUBLIC_API_BASE_URL || "/api/v1").replace(
 			/\/$/,
@@ -106,7 +123,14 @@ class SessionStore {
 			this.availableContexts = res.available_contexts;
 			this.authenticated = true;
 			return true;
-		} catch {
+		} catch (err) {
+			if (
+				err instanceof EdutrenApiError &&
+				err.body.code === "IMPERSONATION_ENDED"
+			) {
+				this.leaveTo(this.visitedFrom());
+				return false;
+			}
 			this.ended = this.authenticated;
 			this.logout();
 			return false;
@@ -127,6 +151,7 @@ class SessionStore {
 			(me.terminology as Partial<TerminologyDictionary> | undefined) ?? null;
 		this.isSuperadmin = me.is_superadmin;
 		this.idleLimitMinutes = me.idle_limit_minutes ?? null;
+		this.impersonation = me.impersonation ?? null;
 		this.ended = false;
 		this.authenticated = true;
 		void this.loadModuleUi(me);
@@ -225,7 +250,10 @@ class SessionStore {
 			return false;
 		}
 		if (this.isSuperadmin) return true;
-		if (action !== "view" && timetableReadOnly(this.activeContext?.role_code, table))
+		if (
+			action !== "view" &&
+			timetableReadOnly(this.activeContext?.role_code, table)
+		)
 			return false;
 		return featureAllows(this.featureGrants, module, table, action);
 	}
@@ -240,7 +268,10 @@ class SessionStore {
 	}
 
 	/** May the active role add, edit, or delete rows of this table? */
-	mayWriteTable(module: string | undefined, table: string | undefined): boolean {
+	mayWriteTable(
+		module: string | undefined,
+		table: string | undefined,
+	): boolean {
 		return mayWriteTable(this.activeContext, module, table);
 	}
 
@@ -252,17 +283,65 @@ class SessionStore {
 	async switchContext(membershipId: string) {
 		// The proxy issues new cookies from the switch-context response.
 		await this.client.switchContext(membershipId);
-		const { invalidateRelationLabels } = await import("../app/data/relationLabels.svelte");
+		const { invalidateRelationLabels } = await import(
+			"../app/data/relationLabels.svelte"
+		);
 		invalidateRelationLabels();
 		await this.hydrate();
 	}
 
+	/** A full page load: nothing of the previous account may stay on the screen. */
+	private leaveTo(href: string, tell = true) {
+		if (this.leaving) return;
+		this.leaving = true;
+		if (tell) this.accountChanged?.postMessage("changed");
+		location.assign(href);
+	}
+
+	private visitedFrom(): string {
+		const from = sessionStorage.getItem(VISIT_FROM);
+		sessionStorage.removeItem(VISIT_FROM);
+		return from?.startsWith("/") && !from.startsWith("//") ? from : "/users";
+	}
+
+	/** Work in someone else's account until `stopImpersonation`, an hour at most. */
+	async impersonate(membershipId: string, reason: string) {
+		await this.client.startImpersonation(membershipId, reason);
+		sessionStorage.setItem(VISIT_FROM, location.pathname + location.search);
+		this.leaveTo("/");
+	}
+
+	async stopImpersonation() {
+		// The proxy drops the cookie whatever the server answers.
+		await this.client.stopImpersonation().catch(() => undefined);
+		this.leaveTo(this.visitedFrom());
+	}
+
+	/** Nobody was at the screen: an administrator in someone's account is signed out as well. */
+	async endIdle() {
+		if (this.impersonation) {
+			await this.client.stopImpersonation().catch(() => undefined);
+			this.impersonation = null;
+		}
+		this.ended = true;
+		await this.logout();
+	}
+
 	logout(): Promise<void> {
+		if (this.leaving) return new Promise(() => {});
+		// Signing out of a visit leads back to one's own account; the page is replaced, so whoever
+		// waits for this to open `/login` never gets there.
+		if (this.impersonation) {
+			void this.stopImpersonation();
+			return new Promise(() => {});
+		}
 		// Revoke the refresh token on the server and delete the cookie through the proxy. Only when
 		// there really is a session; prevents repeated calls when the session is already dead.
 		// Wait for this promise before moving to `/login`: the server guard redirects
 		// users whose cookie is still valid.
-		void import("../app/data/relationLabels.svelte").then((m) => m.invalidateRelationLabels());
+		void import("../app/data/relationLabels.svelte").then((m) =>
+			m.invalidateRelationLabels(),
+		);
 		this.hydrateToken += 1;
 		const hadSession = this.authenticated;
 		this.authenticated = false;

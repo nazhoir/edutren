@@ -123,6 +123,10 @@ async fn read_visible(
     auth: &AuthContext,
     only: Option<Uuid>,
 ) -> Result<(), AppError> {
+    // An administrator looking around must not make the owner miss a message.
+    if crate::impersonation::current().is_some() {
+        return Ok(());
+    }
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     sqlx::query(

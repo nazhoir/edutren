@@ -31,7 +31,9 @@ export const assets: ModuleUi = {
 				},
 			],
 			fields: {
-				asset_code: { hint: "Format AST-0000; dicetak pada label QR." },
+				asset_code: {
+					hint: "Dicetak pada label QR. Kosongkan agar nomor berikutnya dipakai.",
+				},
 			},
 			read: ["ASSET_MANAGE", "FINANCE_READ"],
 			write: "ASSET_MANAGE",

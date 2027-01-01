@@ -17,10 +17,11 @@ use edutren_core::{
     permissions::{Permission, require_permission},
     state::AppState,
 };
+use edutren_shared::numbering::{PatternContext, next_number};
 use edutren_shared::{ApiResponse, AppError};
 use edutren_shared::{KeysetQuery, PaginatedResponse};
 use serde::{Deserialize, Serialize};
-use sqlx::{FromRow, Row};
+use sqlx::{FromRow, Postgres, Row, Transaction};
 use uuid::Uuid;
 
 #[derive(Debug, Serialize, FromRow)]
@@ -93,6 +94,11 @@ pub struct CertificateRow {
 #[derive(Debug, Deserialize)]
 pub struct IssueCertificateRequest {
     pub enrollment_id: Uuid,
+    /// Left empty, the next number in the certificate format of the workspace is used.
+    #[serde(
+        default,
+        deserialize_with = "edutren_shared::http_helpers::text_or_empty"
+    )]
     pub certificate_number: String,
     pub issued_on: NaiveDate,
 }
@@ -599,6 +605,35 @@ async fn list_certificates(
     })))
 }
 
+/// The next certificate number that nobody typed by hand before.
+async fn free_certificate_number(
+    tx: &mut Transaction<'_, Postgres>,
+    scope_id: Uuid,
+    foundation_id: Option<Uuid>,
+) -> Result<String, AppError> {
+    loop {
+        let number = next_number(
+            tx,
+            scope_id,
+            foundation_id,
+            "CERTIFICATE",
+            &PatternContext::default(),
+        )
+        .await?;
+        let taken: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM m_courses.crs_certificates
+             WHERE scope_id = $1 AND certificate_number = $2)",
+        )
+        .bind(scope_id)
+        .bind(&number)
+        .fetch_one(&mut **tx)
+        .await?;
+        if !taken {
+            return Ok(number);
+        }
+    }
+}
+
 async fn issue_certificate(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -626,6 +661,10 @@ async fn issue_certificate(
         "Peserta ini sudah berhenti, jadi sertifikat tidak bisa diterbitkan.",
     )
     .await?;
+    let certificate_number = match req.certificate_number.trim() {
+        "" => free_certificate_number(&mut tx, scope_id, auth.foundation_id).await?,
+        typed => typed.to_string(),
+    };
     let row = sqlx::query_as::<_, CertificateRow>(
         "INSERT INTO m_courses.crs_certificates
             (id, scope_type, scope_id, enrollment_id, certificate_number, issued_on, qr_token)
@@ -636,7 +675,7 @@ async fn issue_certificate(
     .bind(scope_type.as_str())
     .bind(scope_id)
     .bind(req.enrollment_id)
-    .bind(req.certificate_number.trim())
+    .bind(&certificate_number)
     .bind(req.issued_on)
     .bind(&qr_token)
     .fetch_one(&mut *tx)

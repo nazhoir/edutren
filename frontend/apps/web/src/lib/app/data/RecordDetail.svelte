@@ -19,6 +19,8 @@ import {
 	Icon,
 	PageHeader,
 	Tabs,
+	stackTable,
+	isBlank,
 } from "../../shared/ui/index";
 import ActionDialog from "./ActionDialog.svelte";
 import { actionsFor, actionsForRow, type RowAction } from "../actions";
@@ -35,6 +37,7 @@ import {
 } from "../adapter";
 import { approverRoles, pendingApprovalNotice } from "./approvalNotice";
 import { routeAllows } from "../capabilities";
+import ActAsButton from "../people/ActAsButton.svelte";
 import ProfilePhoto from "../people/ProfilePhoto.svelte";
 import AddRowDialog from "./AddRowDialog.svelte";
 import { childEndpoint, childForm, childView } from "./childForm";
@@ -43,7 +46,7 @@ import { detailColumns, liveColumns, typedField, visibleFields } from "./form";
 import { liveViewLabel, viewAllowedInContext } from "../shell/liveNav";
 import { everyPage } from "../shell/pages";
 import { panelField } from "../panels/panelSpecs";
-import { relationLabel } from "./relationLabels.svelte";
+import { relationLabel, withNames } from "./relationLabels.svelte";
 import { slotsForTable } from "./slots";
 import TypedCell from "./TypedCell.svelte";
 import { viewHref } from "../viewSlugs";
@@ -282,10 +285,13 @@ function afterChild(child: ChildConfig, message: string) {
 
 async function removeChild(child: ChildConfig, target: Row) {
 	const described = childView(child, view?.module);
+	const name = await withNames(() =>
+		titleOf(child.table, target, relationLabel),
+	);
 	if (
 		!(await confirmDialog({
 			title: `Hapus ${childName.toLowerCase()}?`,
-			message: `"${titleOf(child.table, target, relationLabel)}" akan dihapus.`,
+			message: `"${name}" akan dihapus.`,
 		}))
 	)
 		return;
@@ -539,6 +545,9 @@ $effect(() => {
 		<PageHeader title={title} description={`${view.singular}${supervised ? ` milik ${row?.institution_name ?? "lembaga"}, hanya dapat dibaca di sini` : inherited ? " milik yayasan, hanya dapat dibaca di sini" : ""}`} icon={view.icon ?? mod.icon} crumbs={crumbList}>
 			{#snippet actions()}
 				<Button href={listHref} icon="arrow-left">Kembali</Button>
+				{#if PHOTO_TABLES.has(view.table) && typeof record.person_id === "string" && !supervised}
+					<ActAsButton personId={record.person_id} name={String(record.full_name ?? "")} />
+				{/if}
 				{#each availableActions as action (action.key)}
 					<Button
 						variant={action.tone === "danger" ? "danger" : action.tone === "primary" ? "primary" : "secondary"}
@@ -599,7 +608,7 @@ $effect(() => {
 				/>
 			{:else}
 				<div class="overflow-x-auto rounded-xl border border-slate-200 bg-white">
-					<table class="min-w-full divide-y divide-slate-200 text-sm">
+					<table {@attach stackTable} class="min-w-full divide-y divide-slate-200 text-sm">
 						<caption class="sr-only">Riwayat perubahan data ini</caption>
 						<thead class="bg-slate-50 text-left text-xs font-semibold tracking-wide text-slate-600 uppercase">
 							<tr>
@@ -650,7 +659,7 @@ $effect(() => {
 					/>
 				{:else}
 					<div class="overflow-x-auto rounded-xl border border-slate-200 bg-white">
-						<table class="min-w-full divide-y divide-slate-200 text-sm">
+						<table {@attach stackTable} class="min-w-full divide-y divide-slate-200 text-sm">
 							<thead class="bg-slate-50 text-left text-xs font-semibold tracking-wide text-slate-600 uppercase">
 								<tr>
 									{#each fieldsOfChild as field (field.name)}
@@ -662,8 +671,8 @@ $effect(() => {
 							<tbody class="divide-y divide-slate-100">
 								{#each rows as childRow, index (childRow.id ?? index)}
 									<tr class="hover:bg-slate-50/70">
-										{#each fieldsOfChild as field (field.name)}
-											<td class="px-4 py-2.5 text-slate-800"><TypedCell field={field} row={childRow} /></td>
+										{#each fieldsOfChild as field, at (field.name)}
+											<td data-empty={at > 0 && isBlank(childRow[field.name])} class="px-4 py-2.5 text-slate-800"><TypedCell field={field} row={childRow} /></td>
 										{/each}
 										{#if childActions.length || childPage || editForm || canRemove}
 											<td class="px-4 py-1.5">

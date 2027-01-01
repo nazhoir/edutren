@@ -20,8 +20,8 @@ use uuid::Uuid;
 use crate::{
     db::begin_system_tx,
     middleware::{
-        ADMIN_ROLES, AuthContext, ClientPlatform, ContextScopeType, JwtClaims, load_brand_slug,
-        require_roles,
+        ADMIN_ROLES, AccessToken, AuthContext, ClientPlatform, ContextScopeType, JwtClaims,
+        load_brand_slug, require_roles,
     },
     registry::ScopeType,
     state::AppState,
@@ -31,6 +31,7 @@ use edutren_shared::{AuditEntry, AuditRecorder};
 pub use edutren_auth::password::{hash_password, verify_password};
 
 mod devices;
+pub mod impersonate;
 pub mod password_reset;
 pub mod person_link;
 
@@ -170,6 +171,9 @@ pub struct MeResponse {
     pub feature_grants: Vec<crate::rbac::FeatureGrantDto>,
     /// Minutes without activity after which the web signs an administrator out; `None` = no limit.
     pub idle_limit_minutes: Option<i64>,
+    /// Set while an administrator works in this account.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub impersonation: Option<impersonate::VisitDto>,
 }
 
 /// Roles that can be granted in the active workspace: core roles matching the workspace
@@ -294,6 +298,7 @@ pub fn router() -> Router<AppState> {
             axum::routing::patch(update_membership_role).delete(remove_membership),
         )
         .route("/me", get(me))
+        .merge(impersonate::router())
         .merge(password_reset::router())
         .merge(crate::mfa::router())
 }
@@ -647,6 +652,8 @@ const LINKED_PERSON: &str =
 pub struct ListUsersQuery {
     /// Also list parent and student accounts of the institution.
     pub portal: bool,
+    /// Only the accounts of this person and, for a student, of their guardians.
+    pub person_id: Option<Uuid>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -860,6 +867,9 @@ pub async fn list_users(
                OR ($4 AND $3::uuid IS NOT NULL AND m.scope_type IN ('GUARDIAN', 'STUDENT')))
           AND ($2::uuid IS NULL OR m.foundation_id = $2)
           AND ($3::uuid IS NULL OR m.institution_id = $3)
+          AND ($5::uuid IS NULL OR u.person_id = $5
+               OR (m.scope_type = 'GUARDIAN' AND u.person_id IN (
+                   SELECT guardian_person_id FROM core_guardianships WHERE student_person_id = $5)))
         ORDER BY u.full_name ASC, m.created_at ASC, m.id ASC
         "#
     ))
@@ -867,6 +877,7 @@ pub async fn list_users(
     .bind(foundation_id)
     .bind(institution_id)
     .bind(query.portal)
+    .bind(query.person_id)
     .fetch_all(&state.pool)
     .await?;
 
@@ -967,7 +978,7 @@ pub async fn change_password(
         auth.user_id,
         changed_scope,
         "security.password_changed",
-        None,
+        &[],
     )
     .await;
     Ok(Json(ApiResponse::new(serde_json::json!({
@@ -1748,7 +1759,14 @@ pub async fn issue_session(
         .await?;
     if let Some(device) = devices::remember(state, headers, user_id).await? {
         let scope = active.as_ref().and_then(default_scope_from_ctx);
-        devices::tell(state, user_id, scope, "security.new_device", Some(&device)).await;
+        devices::tell(
+            state,
+            user_id,
+            scope,
+            "security.new_device",
+            &[("device", &device)],
+        )
+        .await;
     }
 
     let access_token = sign_access_token(
@@ -1778,7 +1796,10 @@ async fn idle_too_long(
     token: &sqlx::postgres::PgRow,
     membership_id: Option<Uuid>,
 ) -> Result<bool, AppError> {
-    let issued: chrono::DateTime<Utc> = token.get("created_at");
+    // Time spent in someone else's account renews nothing here, yet the administrator was at work.
+    let issued = token
+        .get::<chrono::DateTime<Utc>, _>("created_at")
+        .max(token.get::<Option<_>, _>("last_visit").unwrap_or_default());
     let quiet = Utc::now() - issued - Duration::seconds(state.config.jwt_access_ttl_secs);
     // No workspace allows less than the smallest limit, so most renewals stop here.
     if quiet < Duration::minutes(5) {
@@ -1820,7 +1841,9 @@ pub async fn refresh_token(
     let row = sqlx::query(
         r#"
         SELECT t.id, t.user_id, t.expires_at, t.revoked_at, t.created_at,
-               u.is_superadmin, u.is_active, u.token_version
+               u.is_superadmin, u.is_active, u.token_version,
+               (SELECT MAX(LEAST(i.ended_at, i.expires_at, NOW())) FROM core_impersonations i
+                WHERE i.admin_user_id = t.user_id) AS last_visit
         FROM core_refresh_tokens t
         JOIN core_users u ON u.id = t.user_id
         WHERE t.token_hash = $1
@@ -1942,7 +1965,7 @@ pub async fn switch_context(
     headers: HeaderMap,
     Json(req): Json<SwitchContextRequest>,
 ) -> Result<Json<ApiResponse<AuthTokenResponse>>, AppError> {
-    let contexts = fetch_user_contexts(&state, auth.user_id).await?;
+    let contexts = impersonate::visible_contexts(&state, &auth).await?;
     let target = contexts
         .iter()
         .find(|c| c.id == req.membership_id)
@@ -2014,7 +2037,7 @@ pub async fn me(
         .await?
         .ok_or_else(|| AppError::not_found("USER_NOT_FOUND", "Pengguna tidak ditemukan."))?;
 
-    let contexts = fetch_user_contexts(&state, auth.user_id).await?;
+    let contexts = impersonate::visible_contexts(&state, &auth).await?;
     let active_context = auth
         .ctx_id
         .and_then(|cid| contexts.iter().find(|c| c.id == cid).cloned())
@@ -2053,13 +2076,18 @@ pub async fn me(
         terminology_for(None, &serde_json::Value::Null)
     };
 
+    let impersonation = impersonate::visit_of_request(&state).await?;
     let idle_limit_minutes = match auth.active_module_scope() {
         Ok((scope_type, scope_id)) => {
             edutren_core::settings::idle_limit_minutes(
                 &state,
                 scope_type,
                 scope_id,
-                auth.role_code.as_deref(),
+                // Whoever the account belongs to, an administrator is at the keyboard.
+                match impersonation {
+                    Some(_) => Some("ADMIN"),
+                    None => auth.role_code.as_deref(),
+                },
             )
             .await?
         }
@@ -2067,6 +2095,7 @@ pub async fn me(
     };
     Ok(Json(ApiResponse::new(MeResponse {
         idle_limit_minutes,
+        impersonation,
         user_id: auth.user_id,
         full_name: user_row.get("full_name"),
         email: user_row.get("email"),
@@ -2216,6 +2245,11 @@ pub async fn logout(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<bool>>, AppError> {
+    // An administrator who signs out leaves the account; its owner stays signed in.
+    if let Some(visit) = edutren_core::impersonation::current() {
+        impersonate::end(&state, &auth, visit).await?;
+        return Ok(Json(ApiResponse::new(true)));
+    }
     sqlx::query(
         "UPDATE core_refresh_tokens SET revoked_at = NOW()
          WHERE user_id = $1 AND revoked_at IS NULL",
@@ -2400,9 +2434,33 @@ pub async fn sign_access_token(
     is_superadmin: bool,
     token_version: i64,
 ) -> Result<String, AppError> {
-    let now = Utc::now().timestamp() as usize;
-    let exp = now + state.config.jwt_access_ttl_secs as usize;
+    let exp = Utc::now().timestamp() + state.config.jwt_access_ttl_secs;
+    // A visit keeps its own end when the administrator changes role or workspace.
+    let (acting, exp) = match edutren_core::impersonation::current() {
+        Some(visit) => (Some(visit), impersonate::expires_at(state, visit).await?),
+        None => (None, exp),
+    };
+    encode_access_token(
+        state,
+        user_id,
+        ctx,
+        is_superadmin,
+        token_version,
+        acting,
+        exp,
+    )
+    .await
+}
 
+async fn encode_access_token(
+    state: &AppState,
+    user_id: Uuid,
+    ctx: Option<&ContextMembershipDto>,
+    is_superadmin: bool,
+    token_version: i64,
+    acting: Option<edutren_core::impersonation::Impersonation>,
+    exp: i64,
+) -> Result<String, AppError> {
     let ctx_type = ctx.and_then(|c| match c.scope_type.as_str() {
         "FOUNDATION" => Some(ContextScopeType::Foundation),
         "INSTITUTION" => Some(ContextScopeType::Institution),
@@ -2426,13 +2484,13 @@ pub async fn sign_access_token(
         permissions,
         is_superadmin,
         token_version,
-        exp,
-        iat: now,
+        exp: exp as usize,
+        iat: Utc::now().timestamp() as usize,
     };
 
     encode(
         &Header::default(),
-        &claims,
+        &AccessToken { claims, acting },
         &EncodingKey::from_secret(state.config.jwt_access_secret.as_bytes()),
     )
     .map_err(|e| AppError::Internal(format!("JWT encode failed: {e}")))

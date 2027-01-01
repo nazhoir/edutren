@@ -21,6 +21,7 @@ const LEFT_OUT: &[&str] = &[
     // Credentials, sessions, and one-time codes.
     "core_activation_tokens",
     "core_api_keys",
+    "core_impersonations",
     "core_mfa_recovery_codes",
     "core_password_resets",
     "core_push_tokens",

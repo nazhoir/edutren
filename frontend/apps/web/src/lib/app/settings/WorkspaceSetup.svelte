@@ -628,7 +628,7 @@ async function handleSubmit(event: SubmitEvent) {
 	</label>
 
 	<fieldset class="block text-sm sm:col-span-2">
-		<legend class="mb-1 font-medium text-slate-800">Kapabilitas lembaga (opsional)</legend>
+		<legend class="mb-1 font-medium text-slate-800">Layanan yang dijalankan lembaga (boleh dikosongkan)</legend>
 		<div class="grid gap-2 sm:grid-cols-2">
 			{#each CAPABILITY_OPTIONS as c (c.value)}
 				<label class="flex items-center gap-2">

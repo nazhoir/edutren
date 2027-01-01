@@ -10,6 +10,7 @@ import { session } from "#lib";
 import OneTimeLink from "../../lib/app/data/OneTimeLink.svelte";
 import { maskNik } from "../../lib/shared/core/format";
 import { roleByCode } from "../../lib/shared/core/permissions";
+import ActAsButton from "../../lib/app/people/ActAsButton.svelte";
 import PersonAvatar from "../../lib/app/people/PersonAvatar.svelte";
 import Banner from "../../lib/shared/ui/Banner.svelte";
 import Button from "../../lib/shared/ui/Button.svelte";
@@ -152,7 +153,8 @@ async function load() {
 		}
 		roles = mergedRoles;
 		if (!roleCode || !roles.some((role) => role.code === roleCode)) {
-			roleCode = roles[0]?.code ?? "";
+			// The first role is the administrator: that is a choice, never a default.
+			roleCode = roles.length === 1 ? (roles[0]?.code ?? "") : "";
 		}
 		users = uList;
 	} catch (err) {
@@ -304,9 +306,8 @@ async function handleResend(person: PersonRow) {
 </div>
 
 <p class="mb-3 text-xs text-slate-500">
-	Satu baris per orang; seluruh peran yang dipegang ditampilkan. Peran inti dan peran
-	kustom diatur dari halaman ini, sedangkan peran milik modul (mis. Guru, Staf Tata Usaha)
-	ditugaskan dari layar modulnya agar hak aksesnya tetap selaras.
+	Satu baris per orang dengan semua perannya. Peran seperti Guru atau Staf Tata Usaha
+	diberikan dari layar modulnya; peran lain diatur di sini.
 </p>
 
 {#if loading}
@@ -343,6 +344,8 @@ async function handleResend(person: PersonRow) {
 				<StatusBadge value={person.is_active ? "ACTIVE" : "INVITED"} />
 				{#if !person.is_active}
 					<Button size="sm" variant="subtle" onclick={() => void handleResend(person)}>Kirim ulang</Button>
+				{:else}
+					<ActAsButton size="sm" accounts={person.memberships} name={person.full_name} />
 				{/if}
 			</li>
 		{/each}
@@ -395,15 +398,18 @@ async function handleResend(person: PersonRow) {
 		<label class="block text-sm">
 			<span class="mb-1 block font-medium text-slate-800">Peran <span class="text-rose-600">*</span></span>
 			<select bind:value={roleCode} required class={controlClass}>
+				<option value="" disabled>Pilih peran</option>
 				{#each roles as r (r.code)}
 					<option value={r.code}>{r.label}</option>
 				{/each}
 			</select>
+			{#if roleCode && roleByCode(roleCode).description}
+				<span class="mt-1 block text-xs text-slate-500">{roleByCode(roleCode).description}</span>
+			{/if}
 		</label>
 
 		<Banner tone="info">
-			{roles.length} peran inti &amp; kustom tersedia pada ruang kerja ini. Peran milik modul
-			(mis. Guru, Staf Tata Usaha) ditugaskan dari layar modulnya.
+			Peran seperti Guru atau Staf Tata Usaha diberikan dari layar modulnya, bukan dari sini.
 		</Banner>
 	</form>
 	{#snippet footer()}

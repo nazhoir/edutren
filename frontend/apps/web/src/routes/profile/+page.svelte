@@ -105,13 +105,19 @@ async function handleLogout() {
 			Perubahan nomor HP dikelola oleh admin ruang kerja agar data kontak tetap sinkron lintas modul.
 		</p>
 
+		{#if session.impersonation}
+			<p class="mt-6 border-t border-slate-100 pt-4 text-sm text-slate-600">
+				Kata sandi dan perangkat hanya bisa diatur pemilik akun.
+			</p>
+		{:else}
 		<div class="mt-6 border-t border-slate-100 pt-4"><ChangePasswordCard /></div>
 
-		<h2 class="mt-6 text-sm font-semibold text-slate-900">Sesi perangkat</h2>
-		<p class="mt-1 text-sm text-slate-600">Token sesi disimpan aman pada cookie HttpOnly.</p>
+		<h2 class="mt-6 text-sm font-semibold text-slate-900">Perangkat ini</h2>
+		<p class="mt-1 text-sm text-slate-600">Keluar bila perangkat ini dipakai bersama orang lain.</p>
 		<div class="mt-3 flex flex-wrap gap-2">
 			<Button variant="danger" icon="logout" onclick={handleLogout}>Keluar dari perangkat ini</Button>
 		</div>
+		{/if}
 	</section>
 
 	<section class="rounded-lg border border-slate-200 bg-white p-4">

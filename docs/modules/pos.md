@@ -408,7 +408,7 @@ diajukan salah satu dari ketiganya dan disetujui `INSTITUTION_ADMIN`.
 | Field | Tipe Rust | Wajib | Keterangan |
 |---|---|---|---|
 | `outlet_id` | `Uuid` | ya | — |
-| `sku` | `String` | ya | — |
+| `sku` | `String` | tidak | Left empty, the next code of the workspace is used. |
 | `name` | `String` | ya | — |
 | `cost_minor` | `Option<i64>` | tidak | — |
 | `price_minor` | `i64` | ya | — |

@@ -7,6 +7,7 @@
 import { onMount } from "svelte";
 import { session } from "#lib";
 import { page } from "$app/state";
+import ActAsButton from "../../../lib/app/people/ActAsButton.svelte";
 import ProfilePhoto from "../../../lib/app/people/ProfilePhoto.svelte";
 import FunctionalRoleSelect from "../../../lib/app/data/FunctionalRoleSelect.svelte";
 import EducationPanel from "../../../lib/modules/hr/panels/EducationPanel.svelte";
@@ -929,6 +930,9 @@ const issuedAssignments = $derived(
 >
 	{#snippet actions()}
 		<Button variant="secondary" href="/modules/employees/employees" icon="arrow-left">Daftar</Button>
+		{#if employee?.person_id}
+			<ActAsButton personId={employee.person_id} name={employee.full_name} />
+		{/if}
 		{#if canWrite && employee}
 			<Button variant="secondary" icon="refresh" onclick={openStatusForm}>Ubah status</Button>
 		{/if}

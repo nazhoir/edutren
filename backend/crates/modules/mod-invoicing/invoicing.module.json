@@ -217,7 +217,7 @@
         {
           "id": "penyesuaian",
           "label": {
-            "id": "Void & credit note"
+            "id": "Pembatalan & koreksi"
           },
           "route": "/modules/invoicing/adjustments",
           "order": 4,

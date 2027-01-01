@@ -3,7 +3,7 @@
   "manifest_version": 1,
   "id": "notifications",
   "name": {
-    "id": "Notifications"
+    "id": "Notifikasi"
   },
   "summary": {
     "id": "Notifikasi in-app, email, dan push ke pengguna"

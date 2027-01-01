@@ -1401,3 +1401,53 @@ async fn a_module_that_is_not_ready_cannot_be_installed() {
         .await;
     }
 }
+
+/// A code left empty is the next one of the workspace; one typed by hand in another form stays.
+#[tokio::test]
+async fn a_code_left_empty_is_given_out() {
+    let Some(w) = world().await else { return };
+    let asset = |code: Option<&str>| {
+        let mut body = json!({ "name": "Proyektor", "purchase_minor": 5_000_000,
+            "useful_life_months": 48, "acquired_at": "2026-01-10" });
+        // A form sends a field left empty as `null`.
+        body["asset_code"] = json!(code);
+        body
+    };
+    let mut codes = Vec::new();
+    for code in [None, Some("AST-0041"), Some("PRJ-900"), Some("  "), None] {
+        let row = w.ok(&w.office, "POST", "/assets", asset(code)).await;
+        codes.push(row["asset_code"].as_str().unwrap().to_string());
+    }
+    assert_eq!(
+        codes,
+        ["AST-0001", "AST-0041", "PRJ-900", "AST-0042", "AST-0043"]
+    );
+
+    let book = id(&w
+        .ok(
+            &w.librarian,
+            "POST",
+            "/library/books",
+            json!({ "title": "Bumi" }),
+        )
+        .await);
+    let copies = format!("/library/books/{book}/copies");
+    for expected in ["BK-0001", "BK-0002"] {
+        let copy = w
+            .ok(&w.librarian, "POST", &copies, json!({ "barcode": null }))
+            .await;
+        assert_eq!(copy["barcode"], expected);
+    }
+
+    let mut agenda = Vec::new();
+    for received_on in ["2026-12-30", "2026-12-31", "2027-01-02"] {
+        let letter = json!({ "received_on": received_on, "letter_number": "045/DISDIK",
+            "sender": "Dinas Pendidikan", "subject": "Undangan" });
+        let row = w.ok(&w.office, "POST", "/letters/incoming", letter).await;
+        agenda.push(row["agenda_number"].as_str().unwrap().to_string());
+    }
+    assert_eq!(
+        agenda,
+        ["001/SM/XII/2026", "002/SM/XII/2026", "001/SM/I/2027"]
+    );
+}

@@ -3,7 +3,7 @@
   "manifest_version": 1,
   "id": "payments_gateway",
   "name": {
-    "id": "Payment Gateway"
+    "id": "Gerbang pembayaran"
   },
   "summary": {
     "id": "Adaptor penyedia VA/QRIS: pembuatan tagihan, callback bertanda tangan, rekonsiliasi"

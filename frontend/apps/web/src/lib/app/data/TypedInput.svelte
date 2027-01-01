@@ -25,7 +25,10 @@ interface Props {
 	field: TypedField;
 	value: unknown;
 	error?: string;
-	onChange: (value: unknown) => void;
+	/** `auto`: filled in by the form itself, not by the user. */
+	onChange: (value: unknown, auto?: boolean) => void;
+	/** The record is being made, so an obvious choice may be filled in. */
+	isNew?: boolean;
 	idPrefix?: string;
 	/** All form values, for fields whose choices depend on another field. */
 	values?: Record<string, unknown>;
@@ -36,6 +39,7 @@ const {
 	value,
 	error,
 	onChange,
+	isNew = false,
 	idPrefix = "f",
 	values = {},
 }: Props = $props();
@@ -343,7 +347,8 @@ const typedCode = (text: string) =>
 				emptyText={field.emptyText}
 				exclude={field.notOwn ? session.activeContext?.institution_id : null}
 				{value}
-				onChange={(v) => onChange(v)}
+				onChange={(v, auto) => onChange(v, auto)}
+				autoPick={isNew && field.required && !field.readonly}
 				disabled={field.readonly || !ref}
 				invalid={Boolean(error)}
 				{describedBy}

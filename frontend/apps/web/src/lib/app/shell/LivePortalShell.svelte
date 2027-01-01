@@ -59,7 +59,7 @@ $effect(() => {
 
 <div class="flex min-h-svh flex-col bg-slate-50 pb-14 text-slate-900 md:pb-0">
 	<a href="#konten" class="sr-only z-50 rounded bg-white px-3 py-2 focus:not-sr-only focus:fixed focus:top-2 focus:left-2">Lewati ke konten</a>
-	<header class="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur print:hidden">
+	<header class="sticky top-(--visit-bar,0px) z-30 border-b border-slate-200 bg-white/95 backdrop-blur print:hidden">
 		<div class="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4 sm:px-6">
 			<a href={home} class="inline-flex shrink-0 items-center" aria-label="Edutren, beranda"><Logo class="h-7 w-auto" /></a>
 			<span class="hidden rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap text-slate-600 sm:inline">{areaLabel}</span>
@@ -89,7 +89,7 @@ $effect(() => {
 	{#if sheet}
 		<div class="fixed inset-0 z-30 md:hidden" role="dialog" aria-modal="true" aria-label="Menu lainnya">
 			<button type="button" class="absolute inset-0 bg-[#0b1611]/50" aria-label="Tutup menu" onclick={() => (sheet = false)}></button>
-			<div id="more-sheet" class="absolute inset-x-0 bottom-14 rounded-t-xl bg-white p-4 shadow-xl">
+			<div id="more-sheet" class="absolute inset-x-0 bottom-14 max-h-[70svh] overflow-y-auto overscroll-contain rounded-t-xl bg-white p-4 shadow-xl">
 				<ul class="grid grid-cols-4 gap-2">
 					{#each [...primary.slice(4), ...more] as item (item.href)}
 						<li><a href={item.href} class="flex flex-col items-center gap-1 rounded-lg p-2 text-center text-[11px] {active(item) ? 'bg-teal-50 text-teal-800' : 'text-slate-700'}"><span class="grid size-10 place-items-center rounded-full bg-slate-100"><Icon name={item.icon} size={18} /></span>{item.label}</a></li>

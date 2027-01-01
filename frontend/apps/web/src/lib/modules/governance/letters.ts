@@ -60,6 +60,10 @@ export const letters: ModuleUi = {
 				},
 				template_id: { label: "Templat" },
 				approval_request_id: { hidden: true },
+				// The preview below shows these as the letter itself.
+				design_json: { hidden: true },
+				signers_json: { hidden: true },
+				qr_config_json: { hidden: true },
 			},
 			editBlocked: (r) =>
 				r.status === "SIGNED" || r.status === "REVOKED"
@@ -139,6 +143,9 @@ export const letters: ModuleUi = {
 					label: "Perlu persetujuan",
 					hint: "Aktifkan bila ajuan wajib disetujui pejabat sebelum diterbitkan.",
 				},
+				design_json: { hidden: true },
+				signers_json: { hidden: true },
+				qr_config_json: { hidden: true },
 				status: {
 					hint: "Hanya templat Aktif yang muncul di Studio Surat dan Ajuan surat.",
 				},

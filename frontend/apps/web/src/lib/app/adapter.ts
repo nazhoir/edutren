@@ -680,9 +680,12 @@ export const httpApiAdapter: DataAdapter = {
 	},
 	async createRow(view, values) {
 		const base = requireWriteEndpoint(view.table, view.module, "post");
+		// A new record has nothing to clear: a field left empty is not sent, so the server fills in
+		// its own value instead of refusing `null`.
+		const filled = Object.entries(values).filter(([, value]) => value !== null);
 		const { status, data } = await httpJson<WriteResult>(base, {
 			method: "POST",
-			body: JSON.stringify(values),
+			body: JSON.stringify(Object.fromEntries(filled)),
 		});
 		if (status === 202) return data as PendingChange;
 		return data;

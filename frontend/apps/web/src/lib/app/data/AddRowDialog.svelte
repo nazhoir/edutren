@@ -46,7 +46,7 @@ const FORM_ID = "add-row-form";
 // svelte-ignore state_referenced_locally
 let values = $state(initialValues([{ fields: form.fields }], row));
 // svelte-ignore state_referenced_locally
-const pristine = JSON.stringify(values);
+let pristine = JSON.stringify(values);
 let errors = $state<Record<string, string>>({});
 let failure = $state<string | null>(null);
 let saving = $state(false);
@@ -123,8 +123,11 @@ async function save(event: SubmitEvent) {
 					value={values[field.name]}
 					values={{ ...values, ...fixed }}
 					error={errors[field.name]}
-					onChange={(value) => {
-						values = withChange(form.fields, values, field.name, value);
+					isNew={!row}
+					onChange={(value, auto) => {
+						const untouched = JSON.stringify(values) === pristine;
+						values = withChange(form.fields, values, field.name, value, !row);
+						if (auto && untouched) pristine = JSON.stringify(values);
 						const { [field.name]: _, ...rest } = errors;
 						errors = rest;
 					}}

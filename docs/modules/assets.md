@@ -199,7 +199,7 @@ Target: laporan kerusakan oleh semua staf (`SelfService`), penanganan oleh sarpr
 
 | Field | Tipe Rust | Wajib | Keterangan |
 |---|---|---|---|
-| `asset_code` | `String` | ya | — |
+| `asset_code` | `String` | tidak | Left empty, the next code of the workspace is used. |
 | `name` | `String` | ya | — |
 | `purchase_minor` | `i64` | ya | — |
 | `useful_life_months` | `i32` | ya | — |
@@ -301,7 +301,7 @@ Unik: `UNIQUE (scope_id, asset_code)`
 | `ASSET_CODE_EXISTS` | — | Kode aset sudah ada. | POST /assets |
 | `ASSET_DAMAGED` | — | Aset ini masih rusak. Tutup tiket kerusakannya sebelum dipinjamkan. | POST /assets/{id}/loans |
 | `ASSET_DISPOSED` | — | Aset ini sudah dihapuskan dari daftar. | POST /assets/tickets/{id}/status; POST /assets/{id}/dispose; POST /assets/{id}/loans; POST /assets/{id}/tickets |
-| `ASSET_INCOMPLETE` | — | Kode, nama, nilai, dan umur pakai aset wajib valid. | POST /assets |
+| `ASSET_INCOMPLETE` | — | Nama, nilai, dan umur pakai aset wajib valid. | POST /assets |
 | `ASSET_LOAN_DUE_PAST` | — | Jatuh tempo kembali tidak boleh sebelum hari ini. | POST /assets/{id}/loans |
 | `ASSET_NOT_FOUND` | — | Aset tidak ditemukan. | GET /assets/{id}/depreciation; POST /assets; POST /assets/tickets/{id}/status; POST /assets/{id}/dispose; POST /assets/{id}/loans; POST /assets/{id}/tickets |
 | `ASSET_ON_LOAN` | — | Aset ini masih dipinjam {holder}. Catat pengembaliannya dulu. | POST /assets/{id}/dispose; POST /assets/{id}/loans |

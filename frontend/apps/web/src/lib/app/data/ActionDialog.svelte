@@ -5,6 +5,7 @@
 import { tick } from "svelte";
 import type { LimitOf, Row } from "../../shared/core/index";
 import { Button, Dialog, Icon } from "../../shared/ui/index";
+import { ACTION_GUIDES } from "../actionGuides";
 import { actionBody, missingFields, type RowAction } from "../actions";
 import { type TypedField } from "./form";
 import { limitProblems } from "./moneyLimit";
@@ -103,11 +104,18 @@ $effect(() => {
 	if (!action || !row) return;
 	const initial: Record<string, unknown> = {};
 	for (const field of action.fields) {
+		const choices =
+			field.required && ["radio", "select"].includes(field.kind)
+				? toTypedField(field).options
+				: [];
 		initial[field.name] = field.initial
 			? field.initial(row)
 			: field.kind === "switch"
 				? false
-				: "";
+				: // Nothing to choose between.
+					choices.length === 1
+					? choices[0]?.value
+					: "";
 	}
 	values = initial;
 });
@@ -124,6 +132,9 @@ $effect(() => {
 	void action;
 	missing = {};
 });
+const guide = $derived(
+	action ? ACTION_GUIDES[`${action.table}.${action.key}`] : undefined,
+);
 const problems = $derived({ ...fieldErrors, ...missing });
 
 async function submit(event: SubmitEvent) {
@@ -158,7 +169,7 @@ async function submit(event: SubmitEvent) {
 <Dialog
 	open={Boolean(action) && !action?.dialog}
 	title={action?.label ?? ""}
-	description={action ? `${title} · ${action.label.toLowerCase()}` : undefined}
+	description={title || undefined}
 	onClose={onClose}
 >
 	<form id="live-action-form" onsubmit={submit} novalidate class="space-y-4">
@@ -173,7 +184,7 @@ async function submit(event: SubmitEvent) {
 				{#if action.detailLink && row}
 					<a
 						href={action.detailLink.href(row)}
-						class="mt-2 inline-flex items-center gap-1 font-semibold text-teal-800 underline hover:text-teal-950 focus-visible:outline-2 focus-visible:outline-teal-700"
+						class="mt-2 inline-flex min-h-10 items-center gap-1 font-semibold text-teal-800 underline hover:text-teal-950 focus-visible:outline-2 focus-visible:outline-teal-700"
 					>
 						<span>{action.detailLink.label}</span>
 						<Icon name="external-link" size={12} />
@@ -181,6 +192,8 @@ async function submit(event: SubmitEvent) {
 				{/if}
 			</div>
 		{/if}
+
+		{#if guide}<p class="text-sm text-slate-700">{guide}</p>{/if}
 
 		{#if action?.confirm}
 			<div
@@ -219,15 +232,16 @@ async function submit(event: SubmitEvent) {
 						{values}
 						value={values[field.name]}
 						error={edited.includes(field.name) ? undefined : problems[field.name]}
-						onChange={(value) => {
+						isNew
+						onChange={(value, auto) => {
 							values = { ...values, [field.name]: value };
-							edited = [...edited, field.name];
+							if (!auto) edited = [...edited, field.name];
 						}}
 						idPrefix="act"
 					/>
 				{/each}
 			</div>
-		{:else if !action?.confirm}
+		{:else if !action?.confirm && !guide}
 			<p class="text-sm text-slate-700">
 				Lanjutkan aksi <strong>{action?.label}</strong> untuk data ini?
 			</p>

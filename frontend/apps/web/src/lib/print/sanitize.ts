@@ -132,6 +132,23 @@ export function looksLikeHtml(text: string): boolean {
 	return /<(p|div|br|b|strong|i|em|u|ul|ol|li|table|h3|h4|span)\b/i.test(text);
 }
 
+/** What a formatted text says, a line per block, for lists and details that show no layout. */
+export function textOfHtml(html: string): string {
+	return html
+		.replace(/<!--[\s\S]*?-->/g, "")
+		.replaceAll("[PAGE_BREAK]", "\n")
+		.replace(/<br\s*\/?>|<\/(?:p|div|li|tr|h[1-6])>/gi, "\n")
+		.replace(/<[^>]*>/g, "")
+		.replace(/&nbsp;/g, " ")
+		.replace(/&lt;/g, "<")
+		.replace(/&gt;/g, ">")
+		.replace(/&quot;/g, '"')
+		.replace(/&#39;/g, "'")
+		.replace(/&amp;/g, "&")
+		.replace(/\n{2,}/g, "\n")
+		.trim();
+}
+
 export function plainTextToHtml(text: string): string {
 	return text
 		.split(/\n{2,}/)

@@ -538,6 +538,6 @@ const chipTone = (on: boolean) =>
 			{:else if problem}<p class="text-slate-600">{problem}</p>{/if}
 		</div>
 		<Button onclick={onClose}>Batal</Button>
-		<Button variant="primary" loading={saving} disabled={!!problem} onclick={() => void save()}>Simpan item</Button>
+		<Button variant="primary" loading={saving} reason={problem} onclick={() => void save()}>Simpan item</Button>
 	{/snippet}
 </Dialog>

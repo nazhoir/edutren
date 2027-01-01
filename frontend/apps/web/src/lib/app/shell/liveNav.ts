@@ -331,10 +331,14 @@ export function menuHrefs(sections: readonly NavSection[]): Set<string> {
 	);
 }
 
+/** Whether this role decides on requests; only then is the approval queue its to read. */
+export const decides = (input: LiveNavInput): boolean =>
+	Boolean(input.isSuperadmin) || roleOf(input).role.grants.includes("APPROVE");
+
 export function buildLiveNav(input: LiveNavInput): NavSection[] {
 	const active = new Set(input.enabledModules);
 	const { role, canManage } = roleOf(input);
-	const canApprove = input.isSuperadmin || role.grants.includes("APPROVE");
+	const canApprove = decides(input);
 
 	const topLinks: NavLink[] = [
 		{ label: "Beranda", href: "/", icon: "home", exact: true },

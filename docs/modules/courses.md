@@ -305,7 +305,7 @@ Notifikasi (target): peserta saat angkatan dibuka, sertifikat terbit.
 | Field | Tipe Rust | Wajib | Keterangan |
 |---|---|---|---|
 | `enrollment_id` | `Uuid` | ya | — |
-| `certificate_number` | `String` | ya | — |
+| `certificate_number` | `String` | tidak | Left empty, the next number in the certificate format of the workspace is used. |
 | `issued_on` | `NaiveDate` | ya | — |
 
 **`RecordAssessmentRequest`** — dipakai `POST /courses/assessments`

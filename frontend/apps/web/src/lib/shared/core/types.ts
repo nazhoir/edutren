@@ -73,12 +73,7 @@ export interface ModuleMeta {
 export type Row = Record<string, unknown> & { id: string };
 
 export type Tone =
-	| "neutral"
-	| "info"
-	| "success"
-	| "warning"
-	| "danger"
-	| "accent";
+	"neutral" | "info" | "success" | "warning" | "danger" | "accent";
 
 /** Decides who may upload and open a stored file (`edutren-core/src/files.rs`). */
 export type FilePurpose =
@@ -153,6 +148,17 @@ export interface LimitOf {
 	) => MoneyLimit | null | Promise<MoneyLimit | null>;
 }
 
+/** How a field follows another one, see `FieldOverride.from`. */
+export interface DeriveFrom {
+	/** The field it follows; with several, whichever the form has. */
+	field: string | string[];
+	/**
+	 * `code`: short code of a name. `slug`: address of a title. `same`: the value itself.
+	 * `workday`: whether a calendar event of this kind is a day with lessons.
+	 */
+	as: "code" | "slug" | "same" | "workday";
+}
+
 export interface FieldDef {
 	name: string;
 	label: string;
@@ -187,6 +193,8 @@ export interface FieldDef {
 	span?: 1 | 2;
 	/** Initial value for a new form, written like a column default (`CURRENT_DATE` = today). */
 	initial?: unknown;
+	/** In a new form: filled in from another field until the user changes it. */
+	from?: DeriveFrom;
 	/** Show (and send) this field only while another field holds one of these values. */
 	showWhen?: { field: string; in: string[] };
 	/** Suggest rows of `/refs/<list>` while typing; `store: "hint"` keeps the code of the row. */

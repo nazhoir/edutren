@@ -6,7 +6,6 @@ import { onMount } from "svelte";
 import { session } from "#lib";
 import { auditSubject } from "../../lib/app/data/auditSubject";
 import { gotoLogin } from "../../lib/app/shell/navigation";
-import { relationLabel } from "../../lib/app/data/relationLabels.svelte";
 import { dateTimeId } from "../../lib/shared/core/format";
 import { auditActionLabel } from "../../lib/shared/core/labels";
 import { MODULES } from "../../lib/modules/registry";
@@ -16,10 +15,15 @@ import Dialog from "../../lib/shared/ui/Dialog.svelte";
 import EmptyState from "../../lib/shared/ui/EmptyState.svelte";
 import Icon from "../../lib/shared/ui/Icon.svelte";
 import PageHeader from "../../lib/shared/ui/PageHeader.svelte";
+import { stackTable } from "../../lib/shared/ui/stackTable";
 
 type AuditLog = {
 	id: string;
 	actor_user_id?: string | null;
+	/** The administrator who did it from the actor's account. */
+	actor_name?: string | null;
+	impersonator_user_id?: string | null;
+	impersonator_name?: string | null;
 	action: string;
 	entity_table?: string | null;
 	entity_id?: string | null;
@@ -39,7 +43,10 @@ let selected = $state<AuditLog | null>(null);
 
 function actorOf(log: AuditLog): string {
 	if (!log.actor_user_id) return "Sistem";
-	return relationLabel("core_users", log.actor_user_id) ?? "Pengguna lain";
+	const actor = log.actor_name ?? "Pengguna yang sudah dihapus";
+	if (!log.impersonator_user_id) return actor;
+	const admin = log.impersonator_name ?? "Admin yang sudah dihapus";
+	return `${admin} (masuk sebagai ${actor})`;
 }
 
 const filtered = $derived.by(() => {
@@ -140,7 +147,7 @@ onMount(() => {
 	<EmptyState icon="history" title="Tidak ada log audit" description="Perubahan data pada ruang kerja ini akan tercatat otomatis." />
 {:else}
 	<div class="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-		<table class="w-full min-w-[700px] text-sm">
+		<table {@attach stackTable} class="w-full min-w-[700px] text-sm">
 			<caption class="sr-only">Log audit</caption>
 			<thead class="bg-slate-50 text-left text-xs font-semibold text-slate-600 uppercase">
 				<tr>
@@ -197,20 +204,11 @@ onMount(() => {
 				<dt class="text-xs text-slate-500">Modul</dt>
 				<dd>{auditSubject(selected.entity_table).moduleLabel}</dd>
 			</div>
-			<div>
-				<dt class="text-xs text-slate-500">Kode aksi</dt>
-				<dd class="font-mono text-xs">{selected.action}</dd>
-			</div>
-			<div>
-				<dt class="text-xs text-slate-500">Tabel dan ID</dt>
-				<dd class="font-mono text-xs">{selected.entity_table ?? "-"} {selected.entity_id ? `· ${selected.entity_id}` : ""}</dd>
-			</div>
 			{#if selected.actor_user_id}
 				<div>
 					<dt class="text-xs text-slate-500">Pelaku</dt>
 					<dd>
 						{actorOf(selected)}
-						<span class="block font-mono text-xs break-all text-slate-600">{`ID ${selected.actor_user_id}`}</span>
 					</dd>
 				</div>
 			{/if}
@@ -221,5 +219,12 @@ onMount(() => {
 				</div>
 			{/if}
 		</dl>
+		<details class="mt-4 text-xs text-slate-600">
+			<summary class="flex min-h-10 cursor-pointer items-center font-medium text-slate-700">Rincian untuk tim teknis</summary>
+			<dl class="space-y-1 font-mono break-all">
+				<div>Aksi: {selected.action}</div>
+				<div>Tabel: {selected.entity_table ?? "-"}</div>
+			</dl>
+		</details>
 	{/if}
 </Dialog>

@@ -7,7 +7,7 @@ export const journal: ModuleUi = {
 	label: "Publikasi Ilmiah",
 	icon: "book",
 	description:
-		"Jurnal kampus gaya OJS: terbitan, naskah, telaah double-blind, keputusan editor, dan publikasi.",
+		"Jurnal kampus gaya OJS: terbitan, naskah, penilaian tanpa nama, keputusan editor, dan publikasi.",
 	units: ["HIGHER_ED"],
 	views: [
 		{

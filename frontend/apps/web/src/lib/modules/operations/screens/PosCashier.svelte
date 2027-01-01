@@ -511,7 +511,7 @@ onMount(() => void load());
 						<input class={controlMonoClass} type="password" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="Isi bila kartu memakai PIN" bind:value={pin} />
 					</label>
 				{/if}
-				<Button variant="primary" full loading={busy} disabled={cart.length === 0} reason={blocked} onclick={() => void checkout()}>
+				<Button variant="primary" full loading={busy} reason={cart.length === 0 ? "Pilih barangnya dulu" : blocked} onclick={() => void checkout()}>
 					Proses pembayaran
 				</Button>
 			</div>

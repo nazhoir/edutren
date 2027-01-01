@@ -21,6 +21,7 @@ import {
 	Icon,
 	PageHeader,
 	Tabs,
+	stackTable,
 } from "../../lib/shared/ui/index";
 
 type Status = "DRAFT" | "ACTIVE" | "COMPLETED";
@@ -423,7 +424,7 @@ onMount(() => {
 			</EmptyState>
 		{:else}
 		<div class="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-			<table class="w-full min-w-[860px] text-left text-sm">
+			<table {@attach stackTable} class="w-full min-w-[860px] text-left text-sm">
 				<caption class="sr-only">Daftar periode rapor</caption>
 				<thead class="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
 					<tr>

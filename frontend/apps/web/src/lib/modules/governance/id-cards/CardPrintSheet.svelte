@@ -390,7 +390,8 @@ async function importRfidUids() {
 		uidDialog = uidProblems.length > 0;
 		await loadCards(false);
 	} catch (e) {
-		uidError = e instanceof Error ? e.message : "Gagal mengimpor UID kartu.";
+		uidError =
+			e instanceof Error ? e.message : "Nomor chip kartu gagal diimpor.";
 	} finally {
 		uidBusy = false;
 	}
@@ -496,7 +497,7 @@ const dateText = (value: string) => new Intl.DateTimeFormat("id-ID", { dateStyle
 					</div>
 					<div class="flex items-center justify-between text-xs">
 						<label class="flex items-center gap-2"><input type="checkbox" class="accent-teal-800" bind:checked={onlyActive} onchange={() => reload(() => loadCards())} /> Hanya kartu aktif</label>
-						<button type="button" class="font-medium text-teal-800 hover:underline" onclick={toggleAllCards}>
+						<button type="button" class="min-h-10 px-2 font-medium text-teal-800 hover:underline sm:min-h-8" onclick={toggleAllCards}>
 							{cards.length && cards.every((c) => selectedCards.has(c.id)) ? "Batalkan semua" : "Pilih semua"}
 						</button>
 					</div>
@@ -517,7 +518,7 @@ const dateText = (value: string) => new Intl.DateTimeFormat("id-ID", { dateStyle
 					</ul>
 					{#if cursor}<Button size="sm" onclick={() => reload(() => loadCards(true))}>Muat lainnya</Button>{/if}
 					<p class="text-xs text-slate-600">{selectedCards.size} dipilih (maksimal {MAX}) · {perPage === 1 ? "satu kartu per lembar" : `${cols} × ${rows} = ${perPage} kartu per lembar`}.</p>
-					<Button variant="primary" icon="eye" full onclick={() => prepare([...selectedCards])} loading={preparing} disabled={!selectedCards.size}>Tampilkan pratinjau</Button>
+					<Button variant="primary" icon="eye" full onclick={() => prepare([...selectedCards])} loading={preparing} reason={selectedCards.size ? null : "Pilih kartunya dulu"}>Tampilkan pratinjau</Button>
 				{:else}
 					<div class="grid grid-cols-2 gap-2">
 						<select class="{controlClass} h-9 text-xs" bind:value={roleFilter} onchange={() => reload(loadCandidates)} aria-label="Filter peran">
@@ -535,7 +536,7 @@ const dateText = (value: string) => new Intl.DateTimeFormat("id-ID", { dateStyle
 					</label>
 					<div class="flex items-center justify-between text-xs">
 						<span class="text-slate-600">{candidates.length >= MEMBER_PAGE ? `${MEMBER_PAGE} anggota pertama; persempit dengan pencarian` : `${candidates.length} anggota`} · {selectedMembers.size} dipilih</span>
-						<button type="button" class="font-medium text-teal-800 hover:underline" onclick={toggleAllMembers}>
+						<button type="button" class="min-h-10 px-2 font-medium text-teal-800 hover:underline sm:min-h-8" onclick={toggleAllMembers}>
 							{candidates.length && candidates.every((c) => selectedMembers.has(c.person_id)) ? "Batalkan semua" : "Pilih semua"}
 						</button>
 					</div>

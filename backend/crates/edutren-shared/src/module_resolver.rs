@@ -91,7 +91,7 @@ impl ResolveProblem {
                 format!("Modul '{module}' membutuhkan '{requires}' yang tidak ada di katalog.")
             }
             Self::MissingCapability { module, capability } => format!(
-                "Modul '{module}' membutuhkan kapabilitas '{capability}', tetapi belum ada modul penyedianya."
+                "Modul '{module}' membutuhkan layanan '{capability}', tetapi belum ada modul yang menyediakannya."
             ),
             Self::VersionMismatch {
                 module,
@@ -99,7 +99,7 @@ impl ResolveProblem {
                 actual,
             } => format!("Versi modul '{module}' {actual} tidak memenuhi kebutuhan '{required}'."),
             Self::DependentActive { module, requires } => format!(
-                "Modul '{requires}' masih dibutuhkan '{module}' yang aktif. Copot dependen itu lebih dulu."
+                "Modul '{requires}' masih dibutuhkan '{module}' yang aktif. Copot '{module}' lebih dulu."
             ),
         }
     }

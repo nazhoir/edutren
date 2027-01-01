@@ -1,4 +1,5 @@
 <script lang="ts">
+import { onMount, tick } from "svelte";
 import { goto } from "$app/navigation";
 import { page } from "$app/state";
 import "../app.css";
@@ -6,6 +7,7 @@ import { session } from "#lib";
 import BrandedPage from "../lib/app/shell/BrandedPage.svelte";
 import { watchIdle } from "../lib/app/shell/idle";
 import MaintenanceBanner from "../lib/app/shell/MaintenanceBanner.svelte";
+import VisitBar from "../lib/app/shell/VisitBar.svelte";
 import LiveShell from "../lib/app/shell/LiveShell.svelte";
 import { buildStoreNav } from "../lib/app/shell/liveNav";
 import { MODULE_NOT_ENABLED_EVENT } from "../lib/app/shell/moduleSignals";
@@ -32,6 +34,12 @@ import Logo from "../lib/shared/ui/Logo.svelte";
 import ConfirmHost from "../lib/shared/ui/ConfirmHost.svelte";
 
 const { children, data } = $props();
+
+onMount(() => {
+	window.edutrenReady = true;
+	const early = window.edutrenEarlyForm;
+	if (early) void tick().then(() => early.isConnected && early.requestSubmit());
+});
 
 const path = $derived(page.url.pathname);
 // Before hydration: whether a session cookie exists (from the server) so guests do not see
@@ -91,10 +99,7 @@ $effect(() => {
 $effect(() => {
 	const minutes = session.idleLimitMinutes;
 	if (!session.authenticated || !minutes) return;
-	return watchIdle(minutes, () => {
-		session.ended = true;
-		void session.logout();
-	});
+	return watchIdle(minutes, () => void session.endIdle());
 });
 
 $effect(() => {
@@ -136,6 +141,7 @@ $effect(() => {
 });
 </script>
 
+<VisitBar />
 <MaintenanceBanner />
 {#if useAdminShell}
 	<LiveShell {...frame}>

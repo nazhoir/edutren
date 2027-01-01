@@ -842,7 +842,7 @@ export const WORKFLOWS: Workflow[] = [
 			},
 			{
 				title: "Koreksi bila salah",
-				text: "Tekan Batalkan tagihan bila belum dibayar, atau Koreksi (credit note) bila sudah. Keduanya berlaku setelah disetujui.",
+				text: "Tekan Batalkan tagihan bila belum dibayar, atau Koreksi tagihan bila sudah. Keduanya berlaku setelah disetujui.",
 				view: "invoicing/tagihan",
 				also: ["invoicing/penyesuaian"],
 			},

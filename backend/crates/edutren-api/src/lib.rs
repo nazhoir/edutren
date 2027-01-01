@@ -49,6 +49,8 @@ impl Modify for BearerSecurityAddon {
         auth::setup,
         auth::activate,
         auth::change_password,
+        auth::impersonate::start,
+        auth::impersonate::stop,
         auth::password_reset::forgot_password,
         auth::password_reset::check_reset_token,
         auth::password_reset::reset_password,

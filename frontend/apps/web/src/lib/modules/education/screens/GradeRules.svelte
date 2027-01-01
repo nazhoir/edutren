@@ -12,6 +12,7 @@ import {
 	Banner,
 	Button,
 	PageHeader,
+	stackTable,
 } from "../../../shared/ui/index";
 
 const {}: { code: string; viewKey: string } = $props();
@@ -43,9 +44,13 @@ let error = $state<string | null>(null);
 let failed = $state<string | null>(null);
 let notice = $state<string | null>(null);
 
-const canSave = $derived(holds(session, "MANAGE") && !session.viewOnly("academic"));
+const canSave = $derived(
+	holds(session, "MANAGE") && !session.viewOnly("academic"),
+);
 const own = $derived(
-	session.activeContext?.scope_type === "FOUNDATION" ? "FOUNDATION" : "INSTITUTION",
+	session.activeContext?.scope_type === "FOUNDATION"
+		? "FOUNDATION"
+		: "INSTITUTION",
 );
 const sourceLabel = (source: string) =>
 	source === own ? SOURCES.INSTITUTION : (SOURCES[source] ?? source);
@@ -79,7 +84,8 @@ async function save(event: SubmitEvent) {
 				})),
 			}),
 		});
-		notice = "Aturan disimpan dan dipakai untuk penilaian yang dibuat setelah ini.";
+		notice =
+			"Aturan disimpan dan dipakai untuk penilaian yang dibuat setelah ini.";
 	} catch (e) {
 		failed = e instanceof Error ? e.message : "Aturan gagal disimpan.";
 	} finally {
@@ -106,7 +112,7 @@ onMount(load);
 	{:else}
 		<form class="space-y-4" onsubmit={save}>
 			<div class="overflow-x-auto rounded-xl border border-slate-200 bg-white">
-				<table class="w-full min-w-2xl text-sm">
+				<table {@attach stackTable} class="w-full min-w-2xl text-sm">
 					<thead class="bg-slate-50 text-left text-slate-600">
 						<tr>
 							<th class="px-4 py-3 font-medium">Jenis penilaian</th>

@@ -10,6 +10,7 @@ import {
 	PageHeader,
 	StatusBadge,
 	Tabs,
+	stackTable,
 } from "../../../shared/ui/index";
 import { controlClass } from "../../../shared/ui/form/control";
 import EntityPicker from "../../../app/data/EntityPicker.svelte";
@@ -167,7 +168,7 @@ onMount(() => void load());
 			<label class="mb-1.5 block text-sm font-medium text-slate-800" for="loan-due">Kembali paling lambat</label>
 			<input id="loan-due" class={controlClass} type="date" required bind:value={dueOn} />
 		</div>
-		<Button type="submit" variant="primary" loading={busy} disabled={!copyId || !studentId || !dueOn}>Catat pinjam</Button>
+		<Button type="submit" variant="primary" loading={busy} reason={!copyId ? "Pilih bukunya dulu" : !studentId ? "Pilih peminjamnya dulu" : !dueOn ? "Isi tanggal kembali" : null}>Catat pinjam</Button>
 	</form>
 
 	<Tabs
@@ -186,7 +187,7 @@ onMount(() => void load());
 		<EmptyState icon="book-open" title="Belum ada transaksi" description="Catat peminjaman pertama menggunakan formulir di atas." />
 	{:else}
 		<div class="overflow-x-auto rounded-xl border border-slate-200 bg-white">
-			<table class="w-full min-w-[580px] text-left text-sm">
+			<table {@attach stackTable} class="w-full min-w-[580px] text-left text-sm">
 				<thead class="bg-slate-50 text-xs text-slate-600">
 					<tr>
 						<th class="px-3 py-2">Buku</th>

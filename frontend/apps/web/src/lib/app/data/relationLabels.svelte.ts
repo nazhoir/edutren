@@ -30,6 +30,7 @@ const settled = new SvelteSet<string>();
 const listed = new Set<string>();
 let timer: ReturnType<typeof setTimeout> | undefined;
 let generation = 0;
+let loading = 0;
 
 type ListBody = {
 	data?: Row[] | { items?: Row[] };
@@ -103,14 +104,29 @@ function flush() {
 	const current = generation;
 	for (const [table, ids] of wanted) {
 		// Optional relation: when it cannot be read, the cell shows its short id.
+		loading += 1;
 		void load(table, [...ids])
 			.catch(() => undefined)
 			.then(() => {
+				loading -= 1;
 				if (current !== generation) return;
 				for (const id of ids) settled.add(`${table}:${id}`);
 			});
 	}
 	wanted.clear();
+}
+
+/**
+ * A text with names in it, once those names are read: a question to the user must not show
+ * ids. Waits a moment at most, as some names may not be readable by this role.
+ */
+export async function withNames(text: () => string): Promise<string> {
+	let said = text();
+	for (let wait = 0; wait < 30 && (timer || loading); wait += 1) {
+		await new Promise((done) => setTimeout(done, 50));
+		said = text();
+	}
+	return said;
 }
 
 /** Name of a row in the table; `null` until it is loaded, which asking for it starts. */

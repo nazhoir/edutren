@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use crate::AppError;
 
-const ROMAN: [&str; 12] = [
+pub const ROMAN: [&str; 12] = [
     "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII",
 ];
 
@@ -155,6 +155,7 @@ pub fn default_pattern(subject: &str) -> &'static str {
         "POS_CONSIGNMENT_PAYOUT" => "BT/{TAHUN}/{BULAN}/{SEQ:5}",
         "INVOICE" => "INV/{TAHUN}/{BULAN}/{SEQ:5}",
         "RECEIPT" => "KW/{TAHUN}/{BULAN}/{SEQ:5}",
+        "CERTIFICATE" => "SERT/{TAHUN}/{BULAN}/{SEQ:5}",
         "LETTER" => "SURAT/{TAHUN}/{BULAN}/{SEQ:5}",
         _ => "{SEQ:5}",
     }
@@ -167,6 +168,45 @@ pub fn default_reset(subject: &str) -> &'static str {
         "STUDENT" | "EMPLOYEE" => "NEVER",
         _ => "MONTHLY",
     }
+}
+
+/// Where the short codes of one list live, e.g. `AST-0007` in `m_assets.mod_assets.asset_code`.
+pub struct CodeList {
+    pub table: &'static str,
+    pub column: &'static str,
+    /// Letters before the dash.
+    pub prefix: &'static str,
+    pub digits: usize,
+}
+
+/// The code after the highest one of this workspace, for a record saved without one. Codes typed
+/// by hand in another form are left out of the count; two saves at once wait for each other.
+pub async fn next_code(
+    conn: &mut PgConnection,
+    list: &CodeList,
+    scope_type: &str,
+    scope_id: Uuid,
+) -> Result<String, AppError> {
+    let CodeList {
+        table,
+        column,
+        prefix,
+        digits,
+    } = list;
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(format!("code:{table}:{scope_id}"))
+        .execute(&mut *conn)
+        .await?;
+    let last: i64 = sqlx::query_scalar(&format!(
+        "SELECT COALESCE(MAX(substring({column} FROM $1)::bigint), 0)
+         FROM {table} WHERE scope_type = $2 AND scope_id = $3"
+    ))
+    .bind(format!("^{prefix}-([0-9]{{1,9}})$"))
+    .bind(scope_type)
+    .bind(scope_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    Ok(format!("{prefix}-{:0digits$}", last + 1))
 }
 
 /// Format that applies to `(subject, kind)` in one transaction: the kind-specific

@@ -1000,9 +1000,28 @@ export class EdutrenClient {
 	}
 
 	/** `portal`: also list parent and student accounts of the institution. */
-	listUsers(options: { portal?: boolean } = {}) {
+	listUsers(options: { portal?: boolean; personId?: string } = {}) {
+		const query = new URLSearchParams();
+		if (options.portal) query.set("portal", "true");
+		if (options.personId) query.set("person_id", options.personId);
 		return this.request<ManagedUser[]>(
-			`/auth/users${options.portal ? "?portal=true" : ""}`,
+			`/auth/users${query.size ? `?${query}` : ""}`,
+		);
+	}
+
+	/** Open someone's account as an administrator; the reason is shown to its owner. */
+	startImpersonation(membershipId: string, reason: string) {
+		return this.request<AuthTokenResponse>("/auth/impersonations", {
+			method: "POST",
+			body: JSON.stringify({ membership_id: membershipId, reason }),
+		});
+	}
+
+	stopImpersonation() {
+		return this.request<boolean>(
+			"/auth/impersonations/stop",
+			{ method: "POST" },
+			{ refresh: false },
 		);
 	}
 

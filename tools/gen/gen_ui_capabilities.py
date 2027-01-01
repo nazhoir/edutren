@@ -174,7 +174,8 @@ def struct_fields(name, files, home):
     out, attrs = [], ''
     for line in brace(src, m.end() - 1).split('\n'):
         line = line.strip()
-        if line.startswith('#'):
+        # An attribute may run over several lines.
+        if line.startswith('#') or attrs.count('[') > attrs.count(']'):
             attrs += line
             continue
         fm = re.match(r'(?:pub(?:\([a-z]+\))?\s+)?(\w+):\s*(.+?),?$', line)

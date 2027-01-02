@@ -342,7 +342,7 @@ PERSONAL_COLUMNS = {
 }
 LEDGER_HINTS = ("journal", "payment", "payslip", "wallet", "savings")
 #: Sealed credentials stay on the server: never in a module archive, never removed by an import.
-CREDENTIAL_TABLES = {"gws_connections", "gws_domains"}
+CREDENTIAL_TABLES = {"gws_connections", "gws_domains", "mod_payment_gateways"}
 AUDIT_HINTS = ("audit", "log", "_logs")
 
 

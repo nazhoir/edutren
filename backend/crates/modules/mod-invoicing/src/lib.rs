@@ -6,14 +6,14 @@ mod portal_pay;
 mod ports;
 pub mod receipts;
 pub mod transfers;
-pub use gateway::public_router;
+pub use gateway::{charges::job, public_router};
 pub use ports::register_ports;
 
 use axum::{
     Json, Router,
     extract::{DefaultBodyLimit, Path, Query, State},
     http::HeaderMap,
-    routing::{get, patch, post},
+    routing::{get, patch, post, put},
 };
 use edutren_core::permissions::{Permission, require_permission, require_read_permission};
 use edutren_core::{
@@ -29,6 +29,8 @@ use edutren_shared::{KeysetQuery, PaginatedResponse};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
+
+use gateway::{charges, connections};
 
 #[derive(Debug, Deserialize)]
 pub struct InvoiceItem {
@@ -123,22 +125,25 @@ pub fn router() -> Router<AppState> {
         .route("/{id}/wallet", get(invoice_wallet))
         .route("/{id}/void", post(void_invoice))
         .route("/{id}/credit-notes", post(credit_note))
-        .route("/{id}/gateway-charge", post(create_gateway_charge))
+        .route("/gateways", get(connections::settings))
+        .route("/gateways/{provider}", put(connections::connect))
+        .route("/gateways/{provider}/check", post(connections::check))
+        .route(
+            "/gateways/{provider}/disconnect",
+            post(connections::disconnect),
+        )
+        .route(
+            "/online-channels",
+            get(connections::list_offered).put(connections::save_channels),
+        )
+        .route("/{id}/gateway-charge", post(charges::create_for_staff))
+        .route(
+            "/online-payments/{id}/check",
+            post(charges::check_for_staff),
+        )
         .route("/parent-invoices", post(create_parent_invoice))
         .route("/parent-invoices/{id}/pay", post(pay_parent_invoice))
         .merge(billing::router())
-}
-
-async fn create_gateway_charge(
-    state: State<AppState>,
-    auth: AuthContext,
-    id: Path<Uuid>,
-    req: Json<gateway::ChargeRequest>,
-) -> Result<Json<ApiResponse<gateway::ChargeRow>>, AppError> {
-    require_permission(&auth, Permission::FinanceWrite)?;
-    // The scope is taken from the token (not the body) before the tenant transaction opens (F1.02).
-    auth.active_module_scope()?;
-    gateway::create_gateway_charge(state, auth, id, req).await
 }
 
 async fn create_parent_invoice(
@@ -168,27 +173,17 @@ async fn pay_parent_invoice(
 #[derive(Debug, Serialize)]
 pub struct PaymentChannelsDto {
     pub channels: Vec<&'static str>,
-    /// Channels that need a `payments.gateway` provider; empty in the UI, not an error.
-    pub unavailable: Vec<&'static str>,
 }
 
-/// Ways to pay at the counter. Virtual accounts and QRIS follow the module that provides the
-/// `payments.gateway` capability; paying from the pupil's wallet needs the wallet module.
-pub fn payment_channels(has_gateway: bool, has_wallet: bool) -> PaymentChannelsDto {
+/// Ways to pay that staff write down themselves. Virtual accounts, QRIS, and the other online ways
+/// are left out: the provider reports those, and writing them down too would count them twice.
+/// Paying from the pupil's wallet needs the wallet module.
+pub fn payment_channels(has_wallet: bool) -> PaymentChannelsDto {
     let mut channels = vec!["CASH", "TRANSFER"];
-    let mut unavailable = Vec::new();
-    if has_gateway {
-        channels.extend(["VA", "QRIS"]);
-    } else {
-        unavailable.extend(["VA", "QRIS"]);
-    }
     if has_wallet {
         channels.push("WALLET");
     }
-    PaymentChannelsDto {
-        channels,
-        unavailable,
-    }
+    PaymentChannelsDto { channels }
 }
 
 pub async fn payment_channels_handler(
@@ -196,24 +191,14 @@ pub async fn payment_channels_handler(
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<PaymentChannelsDto>>, AppError> {
     require_read_permission(&auth, &[Permission::FinanceRead])?;
-    Ok(Json(ApiResponse::new(
-        offered_channels(&state, &auth).await?,
-    )))
-}
-
-async fn offered_channels(
-    state: &AppState,
-    auth: &AuthContext,
-) -> Result<PaymentChannelsDto, AppError> {
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let enabled = state.modules.enabled_ids(scope_type, scope_id).await?;
-    Ok(payment_channels(
-        edutren_core::module_catalog::has_capability(&enabled, "payments.gateway"),
+    Ok(Json(ApiResponse::new(payment_channels(
         enabled.contains("wallet"),
-    ))
+    ))))
 }
 
-/// Refuses a channel this workspace does not offer, and a transfer without its proof. Returns the
+/// Refuses a channel nobody writes down by hand, and a transfer without its proof. Returns the
 /// proof to keep with the payment.
 pub async fn check_way(
     state: &AppState,
@@ -225,16 +210,15 @@ pub async fn check_way(
     if channel == "TRANSFER" {
         return accounts::ensure_proof(state, auth, proof).await.map(Some);
     }
-    if offered_channels(state, auth)
-        .await?
-        .unavailable
-        .contains(&channel.as_str())
-    {
+    if matches!(
+        channel.as_str(),
+        "VA" | "QRIS" | "EWALLET" | "RETAIL" | "CARD"
+    ) {
         return Err(edutren_core::input::field_error(
             "channel",
             "CHANNEL_UNAVAILABLE",
-            "Virtual account dan QRIS baru bisa dipakai setelah payment gateway terhubung. \
-             Untuk saat ini pilih tunai atau transfer bank.",
+            "Pembayaran online tercatat sendiri setelah uangnya masuk, jadi tidak dicatat manual. \
+             Buat tautan pembayarannya, atau pilih tunai atau transfer bank.",
         ));
     }
     Ok(None)
@@ -314,6 +298,12 @@ pub fn portal_router() -> Router<AppState> {
             post(transfers::portal_upload).layer(DefaultBodyLimit::max(files::UPLOAD_BODY_LIMIT)),
         )
         .route("/{id}/transfers", post(transfers::portal_submit))
+        .route("/online-channels", get(charges::portal_channels))
+        .route("/{id}/gateway-charge", post(charges::create_for_portal))
+        .route(
+            "/{id}/gateway-charge/check",
+            post(charges::check_for_portal),
+        )
         .route("/{id}/wallet", get(portal_pay::portal_bill_wallet))
         .route("/{id}/pay", post(portal_pay::portal_pay_bill))
         .route("/{id}/receipts", get(receipts::portal_payments))
@@ -361,6 +351,7 @@ pub async fn portal_list(
     Query(page): Query<KeysetQuery>,
 ) -> Result<Json<PaginatedResponse<serde_json::Value>>, AppError> {
     let actor = edutren_core::portal_self::actor(&state, &auth).await?;
+    let online_ready = connections::offered_to_families(&state, &auth).await?;
     edutren_core::portal_self::rows_paged(
         &state,
         &actor,
@@ -372,11 +363,16 @@ pub async fn portal_list(
                        'total_minor', i.total_minor, 'paid_minor', i.paid_minor,
                        'status', i.status, 'channel', i.channel, 'created_at', i.created_at,
                        'title', i.title, 'due_on', i.due_on,
-                       'transfer_status', c.status, 'transfer_note', c.review_note) AS row
+                       'transfer_status', c.status, 'transfer_note', c.review_note,
+                       'online_status', p.status, 'online_ready', {online_ready}) AS row
             FROM m_invoicing.mod_invoices i
             LEFT JOIN LATERAL (
                 SELECT status, review_note FROM m_invoicing.mod_payment_confirmations
                 WHERE invoice_id = i.id ORDER BY created_at DESC, id DESC LIMIT 1) c ON TRUE
+            LEFT JOIN LATERAL (
+                SELECT status FROM m_invoicing.mod_invoice_payment_charges
+                WHERE invoice_id = i.id AND gateway_id IS NOT NULL
+                ORDER BY created_at DESC, id DESC LIMIT 1) p ON TRUE
             WHERE i.scope_type = $1 AND i.scope_id = $2 AND {}
             AND ($4::uuid IS NULL OR (i.created_at, i.id) < (SELECT created_at, id FROM m_invoicing.mod_invoices WHERE id = $4))
             ORDER BY i.created_at DESC, i.id DESC LIMIT $5
@@ -751,11 +747,11 @@ pub async fn record_payment_in_tx(
     let channel = channel.trim().to_uppercase();
     if !matches!(
         channel.as_str(),
-        "CASH" | "TRANSFER" | "VA" | "QRIS" | "WALLET"
+        "CASH" | "TRANSFER" | "WALLET" | "VA" | "QRIS" | "EWALLET" | "RETAIL" | "CARD"
     ) {
         return Err(AppError::bad_request(
             "INVALID_CHANNEL",
-            "Kanal harus CASH, TRANSFER, VA, QRIS, atau WALLET.",
+            "Kanal pembayaran tidak dikenal.",
         ));
     }
     let idempotency_key = idempotency_key.trim();
@@ -1371,15 +1367,11 @@ mod tests {
     }
 
     #[test]
-    fn gateway_capability_controls_va_and_qris() {
-        let without = payment_channels(false, false);
-        assert_eq!(without.channels, vec!["CASH", "TRANSFER"]);
-        assert_eq!(without.unavailable, vec!["VA", "QRIS"]);
-        let with = payment_channels(true, true);
+    fn only_ways_nobody_else_reports_are_written_down() {
+        assert_eq!(payment_channels(false).channels, ["CASH", "TRANSFER"]);
         assert_eq!(
-            with.channels,
-            vec!["CASH", "TRANSFER", "VA", "QRIS", "WALLET"]
+            payment_channels(true).channels,
+            ["CASH", "TRANSFER", "WALLET"]
         );
-        assert!(with.unavailable.is_empty());
     }
 }

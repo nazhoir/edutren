@@ -6,7 +6,7 @@ export const invoicing: ModuleUi = {
 	label: "Tagihan",
 	icon: "receipt",
 	description:
-		"Tagihan SPP/syahriah/UKT, pembayaran tunai, transfer, atau dompet (VA dan QRIS bila payment gateway terhubung), serta pembatalan dan koreksi yang perlu disetujui.",
+		"Tagihan SPP/syahriah/UKT, pembayaran tunai, transfer, dompet, atau online lewat payment gateway, serta pembatalan dan koreksi yang perlu disetujui.",
 	views: [
 		{
 			key: "tagihan",

@@ -350,7 +350,8 @@ pub async fn invoicing_reconcile(state: &AppState, now: DateTime<Utc>) -> Result
     .await
 }
 
-/// Gateway bills still PENDING for more than 24 hours expire.
+/// Online payments left PENDING a day past their end expire. `invoicing.online_payments` asks the
+/// provider before that; this also closes the ones whose connection is gone.
 pub async fn invoicing_gateway_reconcile(
     state: &AppState,
     now: DateTime<Utc>,
@@ -359,7 +360,7 @@ pub async fn invoicing_gateway_reconcile(
     tenant::scope(bypass(), async {
         let result = sqlx::query(
             "UPDATE m_invoicing.mod_invoice_payment_charges SET status = 'EXPIRED'
-             WHERE status = 'PENDING' AND created_at < $1",
+             WHERE status = 'PENDING' AND COALESCE(expires_at, created_at) < $1",
         )
         .bind(cutoff)
         .execute(&state.pool)

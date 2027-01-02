@@ -37,7 +37,7 @@ const {
 	onClose,
 }: Props = $props();
 
-/** Ways to pay that work without a payment gateway; the rest once it says so. */
+/** Ways to pay that are always taken; the rest once the server says so. */
 let channels = $state(["CASH", "TRANSFER"]);
 $effect(() => {
 	if (!action?.fields.some(({ name }) => name === "channel")) return;

@@ -301,7 +301,7 @@ pub async fn review(
 }
 
 /// Title and pupil of a bill, for messages about it.
-async fn names_of(
+pub(crate) async fn names_of(
     state: &AppState,
     tx: &mut Transaction<'_, Postgres>,
     auth: &AuthContext,
@@ -394,7 +394,7 @@ fn sentence(text: &str) -> String {
     }
 }
 
-fn vars<const N: usize>(pairs: [(&str, String); N]) -> Map<String, Value> {
+pub(crate) fn vars<const N: usize>(pairs: [(&str, String); N]) -> Map<String, Value> {
     pairs
         .into_iter()
         .map(|(key, value)| (key.to_string(), Value::from(value)))
@@ -427,7 +427,7 @@ async fn audit(
 }
 
 /// The bill is the caller's own or a child's, and still has something to pay.
-async fn ensure_own_open_bill(
+pub(crate) async fn ensure_own_open_bill(
     state: &AppState,
     auth: &AuthContext,
     invoice_id: Uuid,

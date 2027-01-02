@@ -128,6 +128,9 @@ pub const FACETS: &[Facet] = &[
         routes: &[
             ("invoicing", "payment-channels"),
             ("invoicing", "gateway-charge"),
+            ("invoicing", "gateways"),
+            ("invoicing", "online-channels"),
+            ("invoicing", "online-payments"),
             ("invoicing", "payment-accounts"),
             ("invoicing", "transfers"),
             ("invoicing", "transfer-proof"),
@@ -135,7 +138,9 @@ pub const FACETS: &[Facet] = &[
         tables: &[
             "mod_invoice_payment_charges",
             "mod_payment_accounts",
+            "mod_payment_channels",
             "mod_payment_confirmations",
+            "mod_payment_gateways",
         ],
     },
     Facet {

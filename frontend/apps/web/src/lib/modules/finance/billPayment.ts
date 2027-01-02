@@ -12,15 +12,13 @@ export interface BillWallet {
 	mandate_left_minor: number | null;
 }
 
-export type Channel = "CASH" | "TRANSFER" | "VA" | "QRIS";
+export type Channel = "CASH" | "TRANSFER";
 /** `WALLET_AND` takes part from the wallet and the rest through another channel. */
 export type Way = Channel | "WALLET" | "WALLET_AND";
 
 export const CHANNEL_LABEL: Record<Channel, string> = {
 	CASH: "Tunai",
 	TRANSFER: "Transfer bank",
-	VA: "Virtual account",
-	QRIS: "QRIS",
 };
 
 export interface Payment {

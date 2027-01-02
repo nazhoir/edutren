@@ -120,12 +120,21 @@
           "permission": "payments.read"
         },
         {
+          "id": "gateway",
+          "label": {
+            "id": "Payment gateway"
+          },
+          "route": "/modules/payments/gateway",
+          "order": 3,
+          "permission": "payments.read"
+        },
+        {
           "id": "tagihan-gateway",
           "label": {
-            "id": "Tagihan gateway"
+            "id": "Pembayaran online"
           },
-          "route": "/modules/payments/gateway-charges",
-          "order": 3,
+          "route": "/modules/payments/online-payments",
+          "order": 4,
           "permission": "payments.read"
         }
       ],
@@ -143,9 +152,15 @@
           "permission": "payments.read"
         },
         {
+          "id": "gateway",
+          "type": "list",
+          "route": "/modules/payments/gateway",
+          "permission": "payments.read"
+        },
+        {
           "id": "tagihan-gateway",
           "type": "list",
-          "route": "/modules/payments/gateway-charges",
+          "route": "/modules/payments/online-payments",
           "permission": "payments.read"
         }
       ]

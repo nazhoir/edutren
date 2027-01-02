@@ -46,7 +46,7 @@ Urutan: Modul Inti lalu Plugin, per kategori (sama dengan katalog aplikasi).
 
 | # | Modul | Kode | Tier | Kategori | Endpoint | Tabel | UI web generik | Spesifikasi |
 |--:|---|---|---|---|--:|--:|---|---|
-| 1 | Tagihan | `invoicing` | Inti | Keuangan | 28 | 10 | ya | [invoicing.md](./invoicing.md) |
+| 1 | Tagihan | `invoicing` | Inti | Keuangan | 28 | 12 | ya | [invoicing.md](./invoicing.md) |
 | 2 | GTK | `employees` | Inti | SDM | 33 | 9 | ya | [employees.md](./employees.md) |
 | 3 | Persetujuan | `approvals` | Inti | Tata Kelola | 8 | 4 | ya | [approvals.md](./approvals.md) |
 | 4 | Data Siswa | `students` | Inti | Pendidikan | 24 | 4 | ya | [students.md](./students.md) |
@@ -55,7 +55,7 @@ Urutan: Modul Inti lalu Plugin, per kategori (sama dengan katalog aplikasi).
 | 7 | Cicilan & Tunggakan | `installments` | Plugin | Keuangan | 6 | 2 | ya | [installments.md](./installments.md) |
 | 8 | Kartu Non-Tunai & Uang Saku | `cashless_card` | Plugin | Keuangan | 2 | 0 | ya | [cashless_card.md](./cashless_card.md) |
 | 9 | Koperasi & Unit Usaha | `cooperative` | Plugin | Keuangan | 8 | 3 | ya | [cooperative.md](./cooperative.md) |
-| 10 | Pembayaran Online | `payments` | Plugin | Keuangan | 12 | 0 | ya | [payments.md](./payments.md) |
+| 10 | Pembayaran Online | `payments` | Plugin | Keuangan | 22 | 0 | ya | [payments.md](./payments.md) |
 | 11 | Pengeluaran | `expenses` | Plugin | Keuangan | 4 | 1 | ya | [expenses.md](./expenses.md) |
 | 12 | Tabungan | `wallet` | Plugin | Keuangan | 20 | 5 | ya | [wallet.md](./wallet.md) |
 | 13 | ZISWAF & Donasi | `ziswaf` | Plugin | Keuangan | 8 | 3 | ya | [ziswaf.md](./ziswaf.md) |

@@ -34,6 +34,8 @@ DENY_NAMES = {
     'catalog_key', 'shown_in', 'grade_hours',
     # Webhook signing secret; only set by its own endpoints.
     'secret_sealed',
+    # Sealed keys of a connected service; only set by connecting it.
+    'credentials_ciphertext',
     # Account behind an application and the student it became; only set by the admission endpoints.
     'applicant_user_id', 'enrolled_student_id',
     # Which billing item and period a bill came from; only set when bills are issued.

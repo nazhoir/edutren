@@ -54,7 +54,7 @@ pub struct PayRequest {
     pub proof_file_key: Option<String>,
 }
 
-const CHANNELS: [&str; 4] = ["CASH", "TRANSFER", "VA", "QRIS"];
+const CHANNELS: [&str; 2] = ["CASH", "TRANSFER"];
 
 /// Due date of installment number `index` (0 = first), once a month.
 pub fn due_date(first: NaiveDate, index: u32) -> NaiveDate {
@@ -289,7 +289,7 @@ pub async fn pay_installment(
     if !CHANNELS.contains(&channel.as_str()) {
         return Err(AppError::bad_request(
             "INVALID_CHANNEL",
-            "Kanal harus CASH, TRANSFER, VA, atau QRIS. Untuk membayar dari dompet, buka tagihannya.",
+            "Kanal harus CASH atau TRANSFER. Untuk membayar dari dompet atau secara online, buka tagihannya.",
         ));
     }
     let proof = bill_port()?

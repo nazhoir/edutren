@@ -58,7 +58,7 @@ Relasi: `ins_plans.payer_person_id` → `core_persons`; `ins_schedules.plan_id` 
 |---|---|---|---|---|
 | FM-01 create_installment_plan | `POST /installments` | `title` (wajib), `total_minor` (wajib), `installment_count` (wajib), `first_due_on` (wajib), `invoice_ref` (tagihan di ruang kerja ini; total paling banyak sisa tagihannya), `payer_person_id` (kosong = orang yang ditagih) | `INVALID_INSTALLMENT_COUNT`, `INVALID_AMOUNT`, `INVOICE_NOT_FOUND`, `INVOICE_NOT_PAYABLE`, `PLAN_EXISTS`, `PLAN_ABOVE_INVOICE`, `REFERENCE_NOT_FOUND` | Ada |
 | FM-02 set_installment_plan_status | `POST /installments/{id}/status` | `status` (wajib) | `INVALID_STATUS`, `ROW_NOT_FOUND`; saat diaktifkan lagi juga galat tagihan di FM-01 | Ada (API) |
-| FM-03 pay_installment | `POST /installments/schedules/{id}/pay` | `amount_minor` (wajib), `channel` (`CASH`, `TRANSFER`, `VA`, `QRIS`; kosong = tunai), `reference` | `INVALID_CHANNEL`, `OVERPAYMENT`, `SCHEDULE_NOT_FOUND`, `PLAN_NOT_ACTIVE`, `ROW_NOT_FOUND` | Ada |
+| FM-03 pay_installment | `POST /installments/schedules/{id}/pay` | `amount_minor` (wajib), `channel` (`CASH` atau `TRANSFER`; kosong = tunai), `reference` | `INVALID_CHANNEL`, `OVERPAYMENT`, `SCHEDULE_NOT_FOUND`, `PLAN_NOT_ACTIVE`, `ROW_NOT_FOUND` | Ada |
 
 ## 7. Tombol dan Aksi
 
@@ -238,7 +238,7 @@ Unik: `UNIQUE (plan_id, seq)`
 | Kode | Aturan | Pesan | Endpoint |
 |---|---|---|---|
 | `INVALID_AMOUNT` | — | Total terlalu kecil untuk dibagi ke semua angsuran. | POST /installments |
-| `INVALID_CHANNEL` | — | Kanal harus CASH, TRANSFER, VA, atau QRIS. Untuk membayar dari dompet, buka tagihannya. | POST /installments/schedules/{id}/pay |
+| `INVALID_CHANNEL` | — | Kanal harus CASH atau TRANSFER. Untuk membayar dari dompet atau secara online, buka tagihannya. | POST /installments/schedules/{id}/pay |
 | `INVALID_INSTALLMENT_COUNT` | — | Jumlah angsuran harus 1 sampai 60. | POST /installments |
 | `INVALID_STATUS` | — | Status tidak dikenal. Pilihan: {}. | POST /installments/{id}/status |
 | `INVOICE_NOT_FOUND` | — | Tagihan ini tidak ditemukan. | POST /installments; POST /installments/{id}/status |

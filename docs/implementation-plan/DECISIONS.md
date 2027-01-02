@@ -110,7 +110,7 @@ Prinsip pemilihan, berurutan:
 | K-64 | GTK/Siswa: detail baris, satu NIK satu orang per Yayasan, pesan SK | DITERAPKAN | F4.06 |
 | K-65 | Ubah/status GTK-Siswa lewat rute modul; notifikasi approval tertahan | DITERAPKAN | F4.06 |
 | K-66 | Kepegawaian: klasifikasi, registri SK, penugasan, unit kerja, portal, impor | DITERAPKAN | F4.06 |
-| K-10 | Port gateway pembayaran netral penyedia | DITERAPKAN (delegasi); penyedia nyata belum | F4.07 |
+| K-10 | Port gateway pembayaran netral penyedia | DIGANTIKAN oleh K-127 | F4.07 |
 | K-20 | Denda sebagai `BIGINT *_minor` | DITERAPKAN (delegasi) | F4.07 |
 | K-21 | Tarif BPJS/PPh 21 sebagai data berlaku-tanggal | DITERAPKAN (delegasi); nilai tarif belum diverifikasi | F4.06, F4.07 |
 | K-41 | Keuangan: jurnal otomatis, tagihan induk, gateway sandbox, POS harga master | DITERAPKAN | F4.07 |
@@ -695,12 +695,7 @@ Prinsip pemilihan, berurutan:
   Semuanya ditutup F4.06 dan F4.11.
 
 ### K-10 — Gateway pembayaran
-- **Status**: DITERAPKAN (delegasi) untuk port dan adapter sandbox. Penyedia nyata belum dipilih.
-- **Isi**:
-  1. Port netral `PaymentGateway` di `mod-invoicing` (buat tagihan VA/QRIS, verifikasi callback bertanda tangan, rekonsiliasi). Adapter `HmacSandboxGateway` (HMAC-SHA256 atas body mentah; env `EDUTREN_PAYMENT_GATEWAY_PROVIDER`, `EDUTREN_PAYMENT_GATEWAY_SECRET`; tanpa secret callback ditolak).
-  2. `mod_invoice_payment_charges` idempoten per `(scope_id, idempotency_key)` dan `(provider, provider_ref)`. `POST /invoicing/{id}/gateway-charge` wajib kapabilitas `payments.gateway`. Webhook publik `POST /api/v1/public/payments/webhook` mencatat pembayaran + audit. Job harian `invoicing.gateway_reconcile`.
-  3. Penyedia yang memenuhi syarat: berizin Bank Indonesia sebagai PJP dan mendukung VA + QRIS (mis. Midtrans, Xendit, DOKU). Kredensial per ruang kerja disimpan terenkripsi.
-- **Celah yang diterima**: adapter penyedia nyata dan uji sandbox penyedia (F4.07); pemilihan penyedia adalah keputusan bisnis pemilik.
+- **Status**: DIGANTIKAN oleh K-127. Adapter sandbox HMAC, kedua env-nya, dan webhook `/public/payments/webhook` sudah dihapus.
 
 ### K-20 — Representasi denda
 - **Status**: DITERAPKAN (delegasi).
@@ -1333,6 +1328,21 @@ Prinsip pemilihan, berurutan:
   4. Biaya formulir SPMB dibayar dengan cara yang sama dari halaman status pendaftar, dan panitia yang memeriksanya. Biaya program kursus menjadi tagihan saat peserta didaftarkan.
   5. Jurnal PKL divalidasi pembimbing sekolah dengan satu tombol. Sebelumnya server meminta token yang tidak pernah dikirim ke siapa pun. Kolom tokennya tetap ada untuk tautan publik pembimbing industri, yang belum dibuat.
 - **Rujukan**: `mod-invoicing/src/{accounts,transfers}.rs`, `mod-students/src/form_fee.rs`, [1798891200](../tasks/1798891200_TRANSFER_DENGAN_BUKTI.md).
+
+### K-127 — Payment gateway milik sekolah: Midtrans, Xendit, dan DOKU, dengan kanal yang dipilih sendiri
+
+- **Tanggal**: 2027-01-02 · **Status**: Diterima (permintaan pemilik); menggantikan K-10 dan K-126 butir 3
+- **Keputusan**:
+  1. Sekolah menghubungkan akun merchant miliknya sendiri. Midtrans, Xendit, dan DOKU didukung dan boleh dipakai bersamaan. Uang masuk ke rekening sekolah di penyedia; Edutren tidak pernah memegangnya.
+  2. Sekolah menyalakan kanal satu per satu (QRIS, virtual account per bank, e-wallet, minimarket, kartu) dan memilih penyedia untuk setiap kanal. Kanal yang tidak dinyalakan tidak tampil dan ditolak server.
+  3. Lembaga tanpa penyedia sendiri memakai milik Yayasannya. Begitu lembaga menghubungkan satu penyedia, hanya kanal miliknya yang berlaku.
+  4. Kunci dicoba ke penyedia sebelum disimpan, disegel (`secret_box`), tidak pernah ditampilkan lagi, dan tidak ikut arsip modul.
+  5. Kunci uji coba tidak ditawarkan ke wali. Hanya petugas yang dapat membuat tautan uji, karena pembayarannya tetap tercatat.
+  6. Notifikasi saja tidak melunasi tagihan: tanda tangannya diperiksa, lalu statusnya ditanyakan ulang ke penyedia (Midtrans, Xendit) atau dibaca dari isi yang ditandatangani (DOKU). Bila notifikasi tidak sampai, job `invoicing.online_payments` memeriksa setiap 10 menit.
+  7. Uang yang masuk tetapi tidak cocok (nominal berbeda, tagihan sudah lunas) berstatus `UNAPPLIED` dan bendahara dikabari. Pengembalian uang dilakukan di dashboard penyedia.
+  8. VA, QRIS, dan kanal online lain tidak dapat dicatat manual di loket atau cicilan, supaya tidak tercatat dua kali.
+- **Celah yang diterima**: belum dicoba dengan akun penyedia asli, hanya dengan server tiruan; biaya penyedia tidak dijurnal; Xendit memakai Invoice API yang oleh Xendit disebut versi lama; tagihan induk Yayasan, biaya formulir SPMB, dan isi saldo dompet belum bisa dibayar online.
+- **Rujukan**: `mod-invoicing/src/gateway/`, `modules/finance/screens/online/`, [1798901082](../tasks/1798901082_PAYMENT_GATEWAY.md).
 
 ## Riwayat konsolidasi
 

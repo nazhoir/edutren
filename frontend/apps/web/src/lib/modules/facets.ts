@@ -3,6 +3,7 @@
 // parent's screen configuration as is; data is still read/written through the parent module
 // (`dataModule`), while menus and installation follow the facet code.
 import { EDUCATION_MODULES } from "./education/views";
+import { METHOD_OPTIONS, PROVIDER_OPTIONS } from "./finance/online";
 import { FINANCE_MODULES } from "./finance/views";
 import { HIGHER_MODULES } from "./higher/views";
 import type { ModuleUi, ViewConfig } from "./types";
@@ -72,7 +73,9 @@ export const FACET_TABLES: Record<string, { host: string; tables: string[] }> =
 			tables: [
 				"mod_invoice_payment_charges",
 				"mod_payment_accounts",
+				"mod_payment_channels",
 				"mod_payment_confirmations",
+				"mod_payment_gateways",
 			],
 		},
 		question_bank: {
@@ -329,7 +332,7 @@ export const FACET_MODULES: ModuleUi[] = [
 		label: "Pembayaran Online",
 		icon: "credit-card",
 		description:
-			"Rekening sekolah untuk transfer, pemeriksaan bukti transfer dari wali, dan tagihan lewat payment gateway bila sudah terhubung.",
+			"Payment gateway (Midtrans, Xendit, DOKU) beserta kanal yang dipakai, rekening sekolah untuk transfer, dan pemeriksaan bukti transfer dari wali.",
 		views: [
 			{
 				key: "konfirmasi",
@@ -422,20 +425,43 @@ export const FACET_MODULES: ModuleUi[] = [
 				dataModule: "invoicing",
 			},
 			{
+				key: "gateway",
+				table: "mod_payment_gateways",
+				label: "Payment gateway",
+				singular: "Payment gateway",
+				icon: "settings",
+				custom: "payments/gateway",
+				read: "FINANCE_READ",
+				write: "FINANCE_WRITE",
+				dataModule: "invoicing",
+			},
+			{
 				key: "tagihan-gateway",
 				table: "mod_invoice_payment_charges",
-				label: "Tagihan gateway",
-				singular: "Tagihan gateway",
+				label: "Pembayaran online",
+				singular: "Pembayaran online",
 				icon: "credit-card",
 				columns: [
+					"created_at",
 					"invoice_id",
+					"method",
 					"provider",
 					"amount_minor",
 					"status",
-					"created_at",
+					"note",
 				],
+				fields: {
+					created_at: { label: "Dibuat" },
+					method: { label: "Cara bayar", options: METHOD_OPTIONS },
+					provider: { label: "Penyedia", options: PROVIDER_OPTIONS },
+					note: { label: "Catatan" },
+				},
+				filters: ["status", "provider"],
+				sort: { field: "created_at", dir: "desc" },
+				description:
+					"Setiap pembayaran yang dibuka lewat payment gateway. Yang lunas sudah tercatat di tagihannya; yang berstatus Perlu dicocokkan uangnya masuk tetapi belum tercatat.",
 				emptyHint:
-					"Hanya terisi setelah payment gateway terhubung. Selama belum, wali membayar lewat transfer ke rekening sekolah.",
+					"Terisi setelah wali menekan \"Bayar online\" atau Anda membuat tautan bayar dari sebuah tagihan. Hubungkan penyedianya dulu di Payment gateway.",
 				readonly: true,
 				read: "FINANCE_READ",
 				dataModule: "invoicing",

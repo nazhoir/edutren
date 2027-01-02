@@ -6,6 +6,7 @@ yang diperbaiki.
 
 Pengelola instalasi (Yayasan atau lembaga mandiri) adalah pengendali data. Edutren adalah perangkat lunak yang
 dipasang sendiri; tidak ada data yang dikirim ke pengembang selain status lisensi (lihat `deployment-guide.md`).
+Data yang dikirim ke penyedia pilihan sekolah disebut di §1.
 
 ## 1. Data yang dilindungi
 
@@ -15,6 +16,10 @@ dipasang sendiri; tidak ada data yang dikirim ke pengembang selain status lisens
 | Kontak | telepon, email, alamat | tabel yang sama |
 | Dokumen | KTP, KK, akta kelahiran, ijazah, SK, nota pengeluaran, lampiran pelamar | berkas privat (§4) |
 | Spesifik | catatan BK/konseling, kesehatan | `m_counseling.*` (akses per kasus, `bk_case_access`) |
+
+Bila sekolah menghubungkan payment gateway (K-127), setiap pembayaran online mengirim nominal, judul dan nomor tagihan,
+serta nama akun pembayar ke penyedia yang dipilih sekolah (Midtrans, Xendit, atau DOKU). DOKU juga menerima email dan id
+akunnya. NIK, kelas, dan alamat tidak dikirim. Kunci penyedia disegel dan tidak ikut arsip modul.
 
 ## 2. Masker dan akses penuh
 

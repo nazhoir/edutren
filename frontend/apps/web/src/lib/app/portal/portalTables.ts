@@ -353,6 +353,25 @@ export const PORTAL_TABLES: Record<string, PortalTable> = {
 		],
 		open: [
 			{
+				label: "Bayar online",
+				icon: "credit-card",
+				primary: true,
+				homes: ["/guardian", "/student"],
+				needs: "payments",
+				shown: (row) =>
+					owes(row) && row.online_ready === true && row.online_status !== "PENDING",
+				dialog: () => import("../../modules/finance/screens/online/PayOnline.svelte"),
+			},
+			{
+				label: "Lanjutkan bayar online",
+				icon: "credit-card",
+				primary: true,
+				homes: ["/guardian", "/student"],
+				needs: "payments",
+				shown: (row) => owes(row) && row.online_status === "PENDING",
+				dialog: () => import("../../modules/finance/screens/online/PayOnline.svelte"),
+			},
+			{
 				label: "Bayar lewat transfer",
 				icon: "banknote",
 				primary: true,

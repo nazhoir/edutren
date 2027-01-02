@@ -122,7 +122,17 @@
         "ledger": true
       },
       {
+        "name": "mod_payment_channels",
+        "pii": "none",
+        "ledger": true
+      },
+      {
         "name": "mod_payment_confirmations",
+        "pii": "none",
+        "ledger": true
+      },
+      {
+        "name": "mod_payment_gateways",
         "pii": "none",
         "ledger": true
       }
@@ -139,7 +149,9 @@
         "mod_invoice_payment_charges",
         "mod_invoice_payments",
         "mod_payment_accounts",
-        "mod_payment_confirmations"
+        "mod_payment_channels",
+        "mod_payment_confirmations",
+        "mod_payment_gateways"
       ]
     },
     "legacy_prefix": "mod_"

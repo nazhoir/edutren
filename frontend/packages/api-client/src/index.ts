@@ -1247,9 +1247,9 @@ export class EdutrenClient {
 		return this.request<ModuleUi[]>("/apps/ui");
 	}
 
-	// Payment channels follow the module that provides `payments.gateway`.
+	/** Ways to pay that staff write down themselves; online payments record themselves. */
 	getPaymentChannels() {
-		return this.request<{ channels: string[]; unavailable: string[] }>(
+		return this.request<{ channels: string[] }>(
 			"/invoicing/payment-channels",
 		);
 	}

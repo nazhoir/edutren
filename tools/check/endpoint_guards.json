@@ -1275,6 +1275,18 @@
     "role": "ROLE",
     "audit": true
   },
+  "POST /invoicing/gateways/{provider}/check": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /invoicing/gateways/{provider}/disconnect": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /invoicing/online-payments/{id}/check": {
+    "role": "ROLE",
+    "audit": true
+  },
   "POST /invoicing/parent-invoices": {
     "role": "ROLE",
     "audit": true
@@ -1604,6 +1616,14 @@
     "audit": true
   },
   "POST /portal/higher_ed/krs/{id}/status": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /portal/invoicing/{id}/gateway-charge": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /portal/invoicing/{id}/gateway-charge/check": {
     "role": "ROLE",
     "audit": true
   },
@@ -2068,6 +2088,14 @@
     "audit": true
   },
   "PUT /invoicing/billing-items/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "PUT /invoicing/gateways/{provider}": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "PUT /invoicing/online-channels": {
     "role": "ROLE",
     "audit": true
   },

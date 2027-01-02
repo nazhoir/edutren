@@ -67,8 +67,9 @@ const TITLES: Record<string, Title> = {
 		`${s(r.bank_name)} ${s(r.account_number)}`,
 	mod_payment_confirmations: (r) =>
 		`Transfer ${rupiah(r.amount_minor)} dari ${s(r.sender_name)}`,
+	mod_payment_gateways: (r) => enumLabel(r.provider),
 	mod_invoice_payment_charges: (r) =>
-		`${enumLabel(r.channel)} ${rupiah(r.amount_minor)}`,
+		`${enumLabel(r.method ?? r.channel)} ${rupiah(r.amount_minor)}`,
 	pt_bap_logs: (r) => `BAP ${dateId(r.held_on)} · ${s(r.topic)}`,
 	pt_yudisium_graduations: (r, name) =>
 		`Yudisium ${name("mod_students", r.student_id)}`,

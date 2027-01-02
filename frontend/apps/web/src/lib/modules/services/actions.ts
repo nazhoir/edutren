@@ -85,7 +85,7 @@ export const SERVICES_ACTIONS: Record<string, RowAction[]> = {
 					kind: "text",
 					required: false,
 					placeholder: "misalnya: nomor transfer",
-					showWhen: { field: "channel", in: ["TRANSFER", "VA", "QRIS"] },
+					showWhen: { field: "channel", in: ["TRANSFER"] },
 				},
 			],
 		},

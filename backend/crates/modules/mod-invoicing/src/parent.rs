@@ -281,10 +281,10 @@ pub async fn pay_parent_invoice(
             "Tagihan induk Yayasan belum bisa dibayar dari dompet. Pilih kanal lain.",
         ));
     }
-    if !matches!(channel.as_str(), "CASH" | "TRANSFER" | "VA" | "QRIS") {
+    if !matches!(channel.as_str(), "CASH" | "TRANSFER") {
         return Err(AppError::bad_request(
             "INVALID_CHANNEL",
-            "Kanal harus CASH, TRANSFER, VA, atau QRIS.",
+            "Kanal harus CASH atau TRANSFER.",
         ));
     }
     let proof = super::check_way(&state, &auth, &channel, req.proof_file_key.as_deref()).await?;

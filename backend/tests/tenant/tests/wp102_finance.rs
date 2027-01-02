@@ -6,10 +6,9 @@
 mod common;
 
 use axum::{
-    Json, Router,
-    body::Body,
+    Json,
     extract::{Path, State},
-    http::{HeaderMap, Request, StatusCode},
+    http::HeaderMap,
 };
 use edutren_core::config::AppConfig;
 use edutren_core::db::create_pg_pool;
@@ -18,9 +17,7 @@ use edutren_core::scheduler::jobs;
 use edutren_core::state::AppState;
 use edutren_core::tenant::{self, TenantContext};
 use edutren_shared::AppError;
-use ring::hmac;
 use sqlx::PgPool;
-use tower::ServiceExt;
 use uuid::Uuid;
 
 fn auth_for(scope_id: Uuid, user_id: Uuid, role: &str) -> AuthContext {
@@ -570,25 +567,15 @@ async fn tagihan_induk_terpecah_dan_idempoten() {
     let _ = (tenant_institution_a, tenant_institution_b);
 }
 
-fn sign(secret: &[u8], body: &[u8]) -> String {
-    let key = hmac::Key::new(hmac::HMAC_SHA256, secret);
-    hex::encode(hmac::sign(&key, body).as_ref())
-}
-
-/// A wrong signature is rejected, a valid callback records once, a repeated
-/// callback is marked duplicate, and the reconciliation job expires old charges.
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn webhook_gateway_verifikasi_idempoten_dan_rekonsiliasi() {
+/// Online payments nobody finished are closed a day after their end, also without a connection
+/// that could still be asked.
+#[tokio::test]
+async fn old_online_payments_expire() {
     let Some((state, pool)) = setup().await else {
         return;
     };
     let scope = Uuid::now_v7();
     let user = insert_user(&pool).await;
-    let secret = b"rahasia-uji-wp102";
-    unsafe {
-        std::env::set_var("EDUTREN_PAYMENT_GATEWAY_SECRET", "rahasia-uji-wp102");
-        std::env::set_var("EDUTREN_PAYMENT_GATEWAY_PROVIDER", "uji");
-    }
     let invoice = tenant::scope(bypass(), async {
         let student = insert_student(&pool, scope).await;
         seed_accounts(
@@ -601,108 +588,6 @@ async fn webhook_gateway_verifikasi_idempoten_dan_rekonsiliasi() {
         insert_invoice(&pool, scope, student, 100_000).await
     })
     .await;
-    let charge_ref = format!("uji-ref-{}", Uuid::now_v7().simple());
-    tenant::scope(bypass(), async {
-        sqlx::query(
-            "INSERT INTO mod_invoice_payment_charges
-                (id, scope_type, scope_id, invoice_id, provider, provider_ref, channel,
-                 amount_minor, idempotency_key, created_by_user_id)
-             VALUES ($1, 'INSTITUTION', $2, $3, 'uji', $4, 'VA', 100000, $5, $6)",
-        )
-        .bind(Uuid::now_v7())
-        .bind(scope)
-        .bind(invoice)
-        .bind(&charge_ref)
-        .bind(format!("idem-{}", Uuid::now_v7()))
-        .bind(user)
-        .execute(&pool)
-        .await
-        .expect("charge uji");
-    })
-    .await;
-
-    let app = Router::new()
-        .nest("/public", mod_invoicing::public_router())
-        .with_state(state.clone());
-    let body = serde_json::json!({
-        "provider": "uji",
-        "provider_ref": charge_ref,
-        "status": "PAID",
-    })
-    .to_string();
-    let send = |signature: &str| {
-        let app = app.clone();
-        let body = body.clone();
-        let signature = signature.to_string();
-        async move {
-            let request = Request::builder()
-                .method("POST")
-                .uri("/public/payments/webhook")
-                .header("content-type", "application/json")
-                .header("x-payment-signature", signature)
-                .body(Body::from(body))
-                .expect("request webhook");
-            let response = app.oneshot(request).await.expect("router webhook");
-            let status = response.status();
-            let bytes = axum::body::to_bytes(response.into_body(), 1 << 20)
-                .await
-                .expect("body webhook");
-            (
-                status,
-                serde_json::from_slice::<serde_json::Value>(&bytes).unwrap_or_default(),
-            )
-        }
-    };
-
-    let (status, rejected) = send("deadbeef").await;
-    assert_eq!(
-        status,
-        StatusCode::UNAUTHORIZED,
-        "tanda tangan salah: {rejected}"
-    );
-    assert_eq!(rejected["error"]["code"], "INVALID_SIGNATURE");
-
-    let signature = sign(secret, body.as_bytes());
-    let (status, first) = send(&signature).await;
-    assert_eq!(status, StatusCode::OK, "callback sah: {first}");
-    assert_eq!(first["data"]["duplicate"], false);
-    let (status, second) = send(&signature).await;
-    assert_eq!(status, StatusCode::OK, "callback ulang: {second}");
-    assert_eq!(second["data"]["duplicate"], true);
-
-    let (paid, status): (i64, String) = tenant::scope(
-        tenant_for(scope),
-        sqlx::query_as("SELECT paid_minor, status FROM mod_invoices WHERE id = $1")
-            .bind(invoice)
-            .fetch_one(&pool),
-    )
-    .await
-    .expect("tagihan setelah webhook");
-    assert_eq!(paid, 100_000);
-    assert_eq!(status, "PAID");
-    let payments: i64 = tenant::scope(
-        tenant_for(scope),
-        sqlx::query_scalar("SELECT count(*) FROM mod_invoice_payments WHERE invoice_id = $1")
-            .bind(invoice)
-            .fetch_one(&pool),
-    )
-    .await
-    .expect("pembayaran webhook");
-    assert_eq!(payments, 1, "webhook ulang tidak menggandakan pembayaran");
-    let journals: i64 = tenant::scope(
-        tenant_for(scope),
-        sqlx::query_scalar(
-            "SELECT count(*) FROM mod_journal_sources
-             WHERE scope_type = 'INSTITUTION' AND scope_id = $1
-               AND source_type = 'invoice_payment'",
-        )
-        .bind(scope)
-        .fetch_one(&pool),
-    )
-    .await
-    .expect("jurnal webhook");
-    assert_eq!(journals, 1);
-
     // Daily reconciliation: PENDING charges > 24 hours expire, new ones stay.
     let old_id = Uuid::now_v7();
     let fresh_id = Uuid::now_v7();
@@ -750,87 +635,6 @@ async fn webhook_gateway_verifikasi_idempoten_dan_rekonsiliasi() {
     .expect("status charge baru");
     assert_eq!(old_status, "EXPIRED");
     assert_eq!(fresh_status, "PENDING");
-    unsafe {
-        std::env::remove_var("EDUTREN_PAYMENT_GATEWAY_SECRET");
-        std::env::remove_var("EDUTREN_PAYMENT_GATEWAY_PROVIDER");
-    }
-}
-
-/// Endpoint charge VA/QRIS mensyaratkan kapabilitas `payments.gateway`.
-#[tokio::test]
-async fn gateway_charge_wajib_kapabilitas() {
-    let Some((state, pool)) = setup().await else {
-        return;
-    };
-    let user = insert_user(&pool).await;
-    let scope_enabled = Uuid::now_v7();
-    let scope_disabled = Uuid::now_v7();
-    let (invoice_enabled, invoice_disabled) = tenant::scope(bypass(), async {
-        let enabled = insert_invoice(
-            &pool,
-            scope_enabled,
-            insert_student(&pool, scope_enabled).await,
-            80_000,
-        )
-        .await;
-        let disabled = insert_invoice(
-            &pool,
-            scope_disabled,
-            insert_student(&pool, scope_disabled).await,
-            80_000,
-        )
-        .await;
-        for module in ["invoicing", "payments_gateway"] {
-            sqlx::query(
-                "INSERT INTO core_workspace_modules (id, scope_type, scope_id, module_code)
-                 VALUES ($1, 'INSTITUTION', $2, $3)",
-            )
-            .bind(Uuid::now_v7())
-            .bind(scope_enabled)
-            .bind(module)
-            .execute(&pool)
-            .await
-            .expect("modul aktif");
-        }
-        (enabled, disabled)
-    })
-    .await;
-
-    let charge = tenant::scope(
-        tenant_for(scope_enabled),
-        mod_invoicing::gateway::create_gateway_charge(
-            State(state.clone()),
-            auth_for(scope_enabled, user, "INSTITUTION_ADMIN"),
-            Path(invoice_enabled),
-            Json(mod_invoicing::gateway::ChargeRequest {
-                channel: "QRIS".into(),
-                amount_minor: None,
-            }),
-        ),
-    )
-    .await
-    .expect("charge gateway");
-    assert_eq!(charge.0.data.channel, "QRIS");
-    assert_eq!(charge.0.data.amount_minor, 80_000);
-    assert!(!charge.0.data.provider_ref.is_empty());
-
-    let blocked = tenant::scope(
-        tenant_for(scope_disabled),
-        mod_invoicing::gateway::create_gateway_charge(
-            State(state.clone()),
-            auth_for(scope_disabled, user, "INSTITUTION_ADMIN"),
-            Path(invoice_disabled),
-            Json(mod_invoicing::gateway::ChargeRequest {
-                channel: "VA".into(),
-                amount_minor: None,
-            }),
-        ),
-    )
-    .await;
-    assert!(
-        matches!(&blocked, Err(AppError::Conflict { code, .. }) if *code == "GATEWAY_UNAVAILABLE"),
-        "tanpa modul penyedia harus GATEWAY_UNAVAILABLE, dapat {blocked:?}"
-    );
 }
 
 /// POS prices from the master, overrides only with `StoreManage`, and a void through

@@ -149,19 +149,7 @@ fn sidecar_env(
             crate::secret_box::module_key(config, service),
         ));
     }
-    // Only the invoicing process verifies payment provider callbacks.
-    let gateway_keys: &[&str] = if service == "mod-invoicing" {
-        &[
-            "EDUTREN_PAYMENT_GATEWAY_PROVIDER",
-            "EDUTREN_PAYMENT_GATEWAY_SECRET",
-        ]
-    } else {
-        &[]
-    };
-    for key in ["RUST_LOG", "PUBLIC_APP_URL", "LOCAL_STORAGE_DIR"]
-        .iter()
-        .chain(gateway_keys)
-    {
+    for key in ["RUST_LOG", "PUBLIC_APP_URL", "LOCAL_STORAGE_DIR"] {
         if let Ok(value) = std::env::var(key) {
             env.push((key.to_string(), value));
         }
@@ -717,6 +705,7 @@ mod tests {
             sso_edutren_client_secret: None,
             sso_upstream_base_url: None,
             google_api_base_url: None,
+            payment_api_base_url: None,
             module_secret_key: None,
             license_public_key: None,
             license_issuer: None,

@@ -341,6 +341,51 @@ async fn announce(
     Ok(())
 }
 
+/// Tells everyone who holds `role` in the workspace, or the admins where nobody does.
+#[allow(clippy::too_many_arguments)]
+pub async fn tell_role(
+    state: &AppState,
+    conn: &mut PgConnection,
+    scope_type: ScopeType,
+    scope_id: Uuid,
+    role: &str,
+    event_code: &str,
+    link: &str,
+    vars: serde_json::Map<String, Value>,
+) -> Result<(), AppError> {
+    let held: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM core_context_memberships
+         WHERE is_active AND COALESCE(institution_id, foundation_id) = $1 AND role_code = $2)",
+    )
+    .bind(scope_id)
+    .bind(role)
+    .fetch_one(&mut *conn)
+    .await?;
+    let admin = if scope_type == ScopeType::Foundation {
+        "FOUNDATION_ADMIN"
+    } else {
+        "INSTITUTION_ADMIN"
+    };
+    publish(
+        state,
+        conn,
+        NotifyEvent {
+            scope_type,
+            scope_id,
+            user_id: None,
+            role_code: Some(if held { role } else { admin }),
+            audience: "admin",
+            kind: "INFO",
+            event_code,
+            link: Some(link),
+            dedupe_key: None,
+            vars,
+        },
+    )
+    .await?;
+    Ok(())
+}
+
 async fn delete_announcement(
     State(state): State<AppState>,
     auth: AuthContext,

@@ -3,10 +3,11 @@
 // Fields use the same typed inputs as the add form so the look is consistent.
 
 import { tick } from "svelte";
+import { session } from "#lib";
 import type { LimitOf, Row } from "../../shared/core/index";
 import { Button, Dialog, Icon } from "../../shared/ui/index";
 import { ACTION_GUIDES } from "../actionGuides";
-import { actionBody, missingFields, type RowAction } from "../actions";
+import { actionBody, askedFields, missingFields, type RowAction } from "../actions";
 import { type TypedField } from "./form";
 import { limitProblems } from "./moneyLimit";
 import TypedInput from "./TypedInput.svelte";
@@ -18,8 +19,6 @@ interface Props {
 	busy?: boolean;
 	error?: string | null;
 	fieldErrors?: Record<string, string>;
-	/** Available payment channels; null = show all default options. */
-	channels?: string[] | null;
 	onSubmit: (values: Record<string, unknown>) => void;
 	/** An action with its own dialog saved its changes itself. */
 	onDone?: (message: string) => void;
@@ -33,11 +32,20 @@ const {
 	busy = false,
 	error = null,
 	fieldErrors = {},
-	channels = null,
 	onSubmit,
 	onDone,
 	onClose,
 }: Props = $props();
+
+/** Ways to pay that are always taken; the rest once the server says so. */
+let channels = $state(["CASH", "TRANSFER"]);
+$effect(() => {
+	if (!action?.fields.some(({ name }) => name === "channel")) return;
+	void session.client
+		.getPaymentChannels()
+		.then((found) => (channels = found.channels))
+		.catch(() => {});
+});
 
 function limitOf({ limit }: RowAction["fields"][number]): LimitOf | undefined {
 	const target = row;
@@ -52,7 +60,7 @@ function limitOf({ limit }: RowAction["fields"][number]): LimitOf | undefined {
 function toTypedField(field: RowAction["fields"][number]): TypedField {
 	const allowed = row ? field.allowed?.(row) : undefined;
 	const options = (
-		field.name === "channel" && channels
+		field.name === "channel"
 			? (field.options ?? []).filter((option) =>
 					channels.includes(option.value),
 				)
@@ -94,6 +102,7 @@ function toTypedField(field: RowAction["fields"][number]): TypedField {
 		placeholder: field.placeholder,
 		emptyText: field.emptyText,
 		accept: field.accept,
+		purpose: field.purpose,
 		span: ["textarea", "answers"].includes(field.kind) ? 2 : 1,
 	};
 }
@@ -135,11 +144,11 @@ $effect(() => {
 const guide = $derived(
 	action ? ACTION_GUIDES[`${action.table}.${action.key}`] : undefined,
 );
+const fields = $derived(askedFields(action?.fields ?? [], values));
 const problems = $derived({ ...fieldErrors, ...missing });
 
 async function submit(event: SubmitEvent) {
 	event.preventDefault();
-	const fields = action?.fields ?? [];
 	const empty = missingFields(fields, values);
 	missing = {
 		...(await limitProblems(
@@ -226,7 +235,7 @@ async function submit(event: SubmitEvent) {
 
 		{#if action?.fields.length}
 			<div class="grid gap-4 sm:grid-cols-2">
-				{#each action.fields as field (field.name)}
+				{#each fields as field (field.name)}
 					<TypedInput
 						field={toTypedField(field)}
 						{values}

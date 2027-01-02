@@ -139,6 +139,8 @@ pub struct AppConfig {
     pub sso_upstream_base_url: Option<String>,
     /// Redirect Google Admin SDK calls to a test server (CI without internet).
     pub google_api_base_url: Option<String>,
+    /// Replaces the addresses of Midtrans, Xendit, and DOKU in tests. Refused in production.
+    pub payment_api_base_url: Option<String>,
     /// Seals secrets that modules store. Only set in a module process: the gateway passes a key
     /// of that module there, because modules never receive `JWT_*` (see `secret_box`).
     pub module_secret_key: Option<String>,
@@ -336,6 +338,7 @@ impl AppConfig {
         let sso_edutren_client_secret = optional_env("EDUTREN_SSO_EDUTREN_CLIENT_SECRET");
         let sso_upstream_base_url = optional_env("EDUTREN_SSO_UPSTREAM_BASE_URL");
         let google_api_base_url = optional_env("EDUTREN_GOOGLE_API_BASE_URL");
+        let payment_api_base_url = optional_env("EDUTREN_PAYMENT_API_BASE_URL");
         let module_secret_key = optional_env(crate::secret_box::KEY_ENV);
         let license_public_key = optional_env("EDUTREN_LICENSE_PUBLIC_KEY");
         let license_issuer = optional_env("EDUTREN_LICENSE_ISSUER");
@@ -410,6 +413,7 @@ impl AppConfig {
             sso_edutren_client_secret,
             sso_upstream_base_url,
             google_api_base_url,
+            payment_api_base_url,
             module_secret_key,
             license_public_key,
             license_issuer,
@@ -495,12 +499,16 @@ pub fn production_config_issues(get: impl Fn(&str) -> Option<String>) -> Vec<Str
         );
     }
 
-    // A test address would receive the tokens signed with the schools' Google keys.
-    if get("EDUTREN_GOOGLE_API_BASE_URL").is_some() {
-        issues.push(
-            "EDUTREN_GOOGLE_API_BASE_URL hanya untuk pengujian; hapus pada APP_ENV=production."
-                .to_string(),
-        );
+    // A test address would receive what is signed with the schools' Google and payment keys.
+    for name in [
+        "EDUTREN_GOOGLE_API_BASE_URL",
+        "EDUTREN_PAYMENT_API_BASE_URL",
+    ] {
+        if get(name).is_some() {
+            issues.push(format!(
+                "{name} hanya untuk pengujian; hapus pada APP_ENV=production."
+            ));
+        }
     }
 
     match get("DATABASE_URL") {
@@ -652,12 +660,17 @@ mod tests {
     }
 
     #[test]
-    fn production_rejects_a_test_google_address() {
-        let mut env = good_env();
-        env.push(("EDUTREN_GOOGLE_API_BASE_URL", "http://127.0.0.1:1".into()));
-        let issues = production_config_issues(env_from(&env));
-        assert_eq!(issues.len(), 1);
-        assert!(issues[0].contains("EDUTREN_GOOGLE_API_BASE_URL"));
+    fn production_rejects_test_addresses() {
+        for name in [
+            "EDUTREN_GOOGLE_API_BASE_URL",
+            "EDUTREN_PAYMENT_API_BASE_URL",
+        ] {
+            let mut env = good_env();
+            env.push((name, "http://127.0.0.1:1".into()));
+            let issues = production_config_issues(env_from(&env));
+            assert_eq!(issues.len(), 1);
+            assert!(issues[0].contains(name));
+        }
     }
 
     #[test]

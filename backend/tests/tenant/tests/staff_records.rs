@@ -82,6 +82,7 @@ async fn world() -> Option<World> {
         .nest("/boarding", mod_boarding::router())
         .nest("/counseling", mod_counseling::router())
         .nest("/courses", mod_courses::router())
+        .nest("/industry", mod_industry::router())
         .nest("/higher_ed", mod_higher_ed::router())
         .nest("/pos", mod_pos::router())
         .nest("/student_affairs", mod_student_affairs::router())
@@ -943,6 +944,35 @@ async fn a_course_session_records_who_came() {
         )
         .await;
     }
+    // A program with a fee bills whoever joins through the form.
+    mod_invoicing::register_ports();
+    w.run(&format!(
+        "INSERT INTO core_workspace_modules (id, scope_type, scope_id, module_code, is_enabled)
+         VALUES (gen_random_uuid(), 'INSTITUTION', '{}', 'invoicing', TRUE)",
+        w.scope
+    ))
+    .await;
+    w.run(&format!(
+        "UPDATE m_courses.crs_programs SET fee_minor = 750000 WHERE id = '{program}'"
+    ))
+    .await;
+    let joined = json!({ "batch_id": batch, "student_id": outside });
+    w.ok(&w.teacher, "POST", "/courses/enrollments", joined.clone())
+        .await;
+    let billed = {
+        format!(
+            "SELECT COUNT(*) FROM m_invoicing.mod_invoices
+             WHERE student_id = '{}' AND total_minor = 750000
+               AND title = 'Biaya kursus Desain Web (Angkatan 1)'",
+            outside
+        )
+    };
+    assert_eq!(w.scalar::<i64>(&billed).await, 1);
+    w.run(&format!(
+        "DELETE FROM m_courses.crs_enrollments WHERE student_id = '{}'",
+        outside
+    ))
+    .await;
     let session =
         |topic: &str| json!({ "batch_id": batch, "held_on": "2026-01-10", "topic": topic });
     let path = "/courses/sessions";
@@ -1250,4 +1280,47 @@ async fn office_staff_neither_read_nor_write_marks() {
     }
     w.ok(&w.office, "GET", "/academic/report-cards", Value::Null)
         .await;
+}
+
+#[tokio::test]
+async fn the_supervisor_validates_an_internship_journal_once() {
+    let Some(w) = world().await else { return };
+    let partner = w
+        .seed("m_industry.ind_partners_dudi", "name", "'PT Uji'")
+        .await;
+    let placement = w
+        .seed(
+            "m_industry.ind_pkl_placements",
+            "partner_id, student_id, starts_on, ends_on, mentor_name",
+            &format!(
+                "'{partner}', '{}', '2026-01-01', '2026-03-01', 'Pak Uji'",
+                w.pupils[0]
+            ),
+        )
+        .await;
+    let journal = w
+        .ok(
+            &w.office,
+            "POST",
+            &format!("/industry/placements/{placement}/journals"),
+            json!({ "journal_date": "2026-01-05", "activity": "Merakit komputer" }),
+        )
+        .await;
+    assert_eq!(journal["validated_at"], Value::Null);
+    let id = journal["id"].as_str().unwrap();
+    let path = format!("/industry/journals/{id}/validate");
+    let seen = w.ok(&w.office, "POST", &path, Value::Null).await;
+    assert!(seen["validated_at"].is_string());
+    let status: String = w
+        .scalar(&format!(
+            "SELECT status FROM m_industry.ind_pkl_daily_journals WHERE id = '{id}'"
+        ))
+        .await;
+    assert_eq!(status, "VALIDATED");
+    for token in [&w.office, &w.stranger] {
+        assert_eq!(
+            w.refused(token, "POST", &path, Value::Null).await,
+            "IND_JOURNAL_VALIDATION_REJECTED"
+        );
+    }
 }

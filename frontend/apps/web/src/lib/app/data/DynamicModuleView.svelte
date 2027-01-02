@@ -614,8 +614,6 @@ let actionDialog = $state<{ action: RowAction; row: Row } | null>(null);
 let actionBusy = $state(false);
 let actionError = $state<string | null>(null);
 let actionFieldErrors = $state<Record<string, string>>({});
-/** Payment channels from the `payments.gateway` capability; null = not loaded yet. */
-let paymentChannels = $state<string[] | null>(null);
 
 const SKIP_COLS = new Set([
 	"id",
@@ -1197,17 +1195,6 @@ function openAction(action: RowAction, row: Row) {
 	actionDialog = { action, row };
 	actionError = null;
 	actionFieldErrors = {};
-	// Payment channel options follow the provider module; a failure does not
-	// block the dialog (the default options are used).
-	if (
-		action.fields.some((field) => field.name === "channel") &&
-		!paymentChannels
-	) {
-		void session.client
-			.getPaymentChannels()
-			.then((result) => (paymentChannels = result.channels))
-			.catch(() => (paymentChannels = null));
-	}
 }
 
 async function submitAction(values: Record<string, unknown>) {
@@ -1790,7 +1777,6 @@ $effect(() => {
 	busy={actionBusy}
 	error={actionError}
 	fieldErrors={actionFieldErrors}
-	channels={paymentChannels}
 	onSubmit={(values) => void submitAction(values)}
 	onDone={(message) => {
 		actionDialog = null;

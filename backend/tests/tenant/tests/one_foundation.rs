@@ -50,6 +50,7 @@ impl World {
         let mut config = AppConfig::from_env().expect("konfigurasi uji");
         config.module_identity_public_key = None;
         config.revalidate_sessions = false;
+        config.private_storage_dir = common::private_dir();
         mod_wallet::register_ports();
         let state = AppState::new(pool, config);
         let app = Router::new()
@@ -606,8 +607,28 @@ async fn a_bill_is_paid_partly_from_the_wallet_and_partly_in_cash() {
         .ok(&cashier, "POST", &pay, from_wallet(30_000, "246810"))
         .await;
     assert_eq!(part["status"], "PARTIAL");
-    let rest = json!({ "channel": "TRANSFER", "amount_minor": 10_000, "reference": "TRF-1" });
+    // A transfer needs its proof, and a virtual account needs a payment provider.
+    let mut rest = json!({ "channel": "TRANSFER", "amount_minor": 10_000, "reference": "TRF-1" });
+    assert_eq!(refused(&pay, rest.clone()).await, "TRANSFER_PROOF_REQUIRED");
+    rest["proof_file_key"] = json!("foto.png");
+    assert_eq!(refused(&pay, rest.clone()).await, "TRANSFER_PROOF_REQUIRED");
+    assert_eq!(
+        refused(&pay, json!({ "channel": "VA", "amount_minor": 10_000 })).await,
+        "CHANNEL_UNAVAILABLE"
+    );
+    let file = w
+        .ok(&cashier, "POST", "/files", common::proof("PAYMENT_PROOF"))
+        .await;
+    rest["proof_file_key"] = json!(common::file_ref(&file));
     assert_eq!(w.ok(&cashier, "POST", &pay, rest).await["status"], "PAID");
+    let kept = w
+        .one(&format!(
+            "SELECT proof_file_key FROM m_invoicing.mod_invoice_payments
+             WHERE invoice_id = '{}' AND channel = 'TRANSFER'",
+            third.trim_start_matches("/invoicing/")
+        ))
+        .await;
+    assert_eq!(kept, Some(common::file_ref(&file)));
     let seen = format!("{third}/wallet");
     let shown = w.ok(&cashier, "GET", &seen, Value::Null).await;
     assert_eq!(shown["balance_minor"], 0);
@@ -617,6 +638,237 @@ async fn a_bill_is_paid_partly_from_the_wallet_and_partly_in_cash() {
         refused(&format!("{theirs}/pay"), from_wallet(10_000, "246810")).await,
         "WALLET_NOT_FOUND"
     );
+}
+
+#[tokio::test]
+async fn a_family_pays_by_transfer_and_the_treasurer_checks_the_proof() {
+    let Some(w) = World::new().await else { return };
+    let (pupil, student) = w
+        .person("m_students.mod_students", 0, &w.nik(1, 1), "Siti")
+        .await;
+    let (mother, _) = w.person("", 0, &w.nik(1, 2), "Ibu Siti").await;
+    let (stranger, _) = w.person("", 0, &w.nik(1, 3), "Wali Lain").await;
+    w.run(&format!(
+        "INSERT INTO core_guardianships (guardian_person_id, student_person_id)
+         VALUES ('{mother}', '{pupil}')"
+    ))
+    .await;
+    let treasurer = w.account(0, "TREASURER", &w.nik(2, 1)).await;
+    let cashier = w.token(treasurer, Some(0), "TREASURER");
+    let parent = w.account(0, "GUARDIAN", &w.nik(1, 2)).await;
+    let other = w.account(0, "GUARDIAN", &w.nik(1, 3)).await;
+    for (user, person) in [(parent, mother), (other, stranger)] {
+        w.run(&format!(
+            "UPDATE core_users SET person_id = '{person}' WHERE id = '{user}'"
+        ))
+        .await;
+    }
+    let family = w.token(parent, Some(0), "GUARDIAN");
+    let other = w.token(other, Some(0), "GUARDIAN");
+    let office = w.account(0, "FOUNDATION_ADMIN", &w.nik(2, 2)).await;
+    let office = w.token(office, None, "FOUNDATION_ADMIN");
+
+    // The school shows the account of its Foundation until it has one of its own.
+    let accounts = "/invoicing/payment-accounts";
+    let shown = "/portal/invoicing/payment-accounts";
+    let account = |number: &str| json!({ "bank_name": "BSI", "account_number": number, "account_holder": "Bendahara" });
+    assert_eq!(
+        w.ok(&family, "GET", shown, Value::Null).await,
+        json!([]),
+        "belum ada rekening"
+    );
+    assert_eq!(
+        w.refused(&cashier, "POST", accounts, account("12-AB"))
+            .await,
+        "INVALID_ACCOUNT_NUMBER"
+    );
+    w.ok(&office, "POST", accounts, account("999-888-777"))
+        .await;
+    let seen = w.ok(&family, "GET", shown, Value::Null).await;
+    assert_eq!(seen[0]["account_number"], "999888777");
+    assert_eq!(seen[0]["from_foundation"], true);
+    let own = w
+        .ok(&cashier, "POST", accounts, account("111 222 333"))
+        .await;
+    assert_eq!(
+        w.refused(&cashier, "POST", accounts, account("111222333"))
+            .await,
+        "ACCOUNT_EXISTS"
+    );
+    let seen = w.ok(&family, "GET", shown, Value::Null).await;
+    assert_eq!(seen.as_array().map(Vec::len), Some(1), "{seen}");
+    assert_eq!(seen[0]["id"], own["id"]);
+
+    // Hiding an account keeps its number, and the Foundation's stands in again.
+    let one = format!("{accounts}/{}", own["id"].as_str().unwrap());
+    let hidden = w
+        .ok(&cashier, "PATCH", &one, json!({ "is_active": false }))
+        .await;
+    assert_eq!(hidden["account_number"], "111222333");
+    let seen = w.ok(&family, "GET", shown, Value::Null).await;
+    assert_eq!(seen[0]["from_foundation"], true);
+    w.ok(&cashier, "PATCH", &one, json!({ "is_active": true }))
+        .await;
+
+    let bill = w
+        .ok(
+            &cashier,
+            "POST",
+            "/invoicing",
+            json!({ "student_id": student, "title": "SPP Januari",
+                    "items": [{ "label": "SPP", "amount_minor": 50_000 }] }),
+        )
+        .await["id"]
+        .as_str()
+        .expect("tagihan")
+        .to_string();
+    let upload = format!("/portal/invoicing/{bill}/transfer-proof");
+    let send = format!("/portal/invoicing/{bill}/transfers");
+    assert_eq!(
+        w.refused(&other, "POST", &upload, common::proof("")).await,
+        "INVOICE_NOT_FOUND",
+        "bukan anaknya"
+    );
+    let file = w.ok(&family, "POST", &upload, common::proof("")).await;
+    let report = |amount: i64, day: &str| {
+        json!({ "account_id": own["id"], "amount_minor": amount, "paid_on": day,
+                "sender_name": "Ibu Siti", "proof_file_key": common::file_ref(&file) })
+    };
+    assert_eq!(
+        w.refused(&family, "POST", &send, report(50_001, "2026-01-02"))
+            .await,
+        "INVALID_PAYMENT"
+    );
+    assert_eq!(
+        w.refused(&family, "POST", &send, report(50_000, "2099-01-02"))
+            .await,
+        "DATE_IN_FUTURE"
+    );
+    let mut bare = report(50_000, "2026-01-02");
+    bare["proof_file_key"] = json!("");
+    assert_eq!(
+        w.refused(&family, "POST", &send, bare).await,
+        "TRANSFER_PROOF_REQUIRED"
+    );
+    w.ok(&family, "POST", &send, report(50_000, "2026-01-02"))
+        .await;
+    assert_eq!(
+        w.refused(&family, "POST", &send, report(50_000, "2026-01-02"))
+            .await,
+        "TRANSFER_PENDING"
+    );
+    let status = async || {
+        w.ok(&family, "GET", "/portal/invoicing", Value::Null).await[0]["transfer_status"].clone()
+    };
+    assert_eq!(status().await, "PENDING");
+
+    // Nothing is paid until the treasurer says so; a rejection tells why.
+    let list = w
+        .ok(&cashier, "GET", "/invoicing/transfers", Value::Null)
+        .await;
+    assert_eq!(list[0]["student_name"], "Siti");
+    assert_eq!(list[0]["open_minor"], 50_000);
+    assert_eq!(list[0]["account_label"], "BSI 111222333 a.n. Bendahara");
+    let row = format!("/invoicing/transfers/{}", list[0]["id"].as_str().unwrap());
+    let review = format!("{row}/review");
+    let link = w
+        .ok(&cashier, "GET", &format!("{row}/proof"), Value::Null)
+        .await;
+    assert_eq!(link["mime_type"], "image/png");
+    assert_eq!(
+        w.refused(&family, "POST", &review, json!({ "decision": "APPROVED" }))
+            .await,
+        "PERMISSION_DENIED"
+    );
+    assert_eq!(
+        w.refused(
+            &cashier,
+            "POST",
+            &format!("/invoicing/{bill}/void"),
+            json!({ "reason": "salah" })
+        )
+        .await,
+        "TRANSFER_PENDING"
+    );
+    assert_eq!(
+        w.refused(&cashier, "POST", &review, json!({ "decision": "REJECTED" }))
+            .await,
+        "REASON_REQUIRED"
+    );
+    let no = json!({ "decision": "REJECTED", "reason": "Nominal tidak cocok" });
+    w.ok(&cashier, "POST", &review, no.clone()).await;
+    assert_eq!(
+        w.refused(&cashier, "POST", &review, no).await,
+        "TRANSFER_REVIEWED"
+    );
+    assert_eq!(status().await, "REJECTED");
+    let told = async || {
+        w.one(&format!(
+            "SELECT title || ' | ' || body || ' | ' || link FROM core_notifications
+             WHERE user_id = '{parent}' ORDER BY created_at DESC, id DESC LIMIT 1"
+        ))
+        .await
+        .unwrap_or_default()
+    };
+    let message = told().await;
+    assert!(
+        message.contains("Alasan: Nominal tidak cocok. Buka")
+            && message.ends_with("/guardian/invoices"),
+        "{message}"
+    );
+
+    // Sent again and accepted for what really came in: a receipt, and the rest stays open.
+    w.ok(&family, "POST", &send, report(50_000, "2026-01-02"))
+        .await;
+    let list = w
+        .ok(&cashier, "GET", "/invoicing/transfers", Value::Null)
+        .await;
+    assert_eq!(list[0]["same_proof"], 0, "yang ditolak tidak dihitung");
+    let review = format!(
+        "/invoicing/transfers/{}/review",
+        list[0]["id"].as_str().unwrap()
+    );
+    let yes = json!({ "decision": "APPROVED", "amount_minor": 30_000 });
+    let done = w.ok(&cashier, "POST", &review, yes).await;
+    assert_eq!(done["open_minor"], 20_000);
+    assert_eq!(done["amount_minor"], 30_000);
+    let payment = w
+        .one(&format!(
+            "SELECT channel || ' ' || amount_minor || ' ' || reference || ' '
+                    || (receipt_number IS NOT NULL AND proof_file_key IS NOT NULL
+                        AND account_id IS NOT NULL)
+             FROM m_invoicing.mod_invoice_payments WHERE invoice_id = '{bill}'"
+        ))
+        .await;
+    assert_eq!(
+        payment.as_deref(),
+        Some("TRANSFER 30000 a.n. Ibu Siti true")
+    );
+    for list in [
+        "/invoicing/payments",
+        &format!("/invoicing/{bill}/receipts"),
+    ] {
+        let listed = w.ok(&cashier, "GET", list, Value::Null).await;
+        assert!(
+            listed[0]["proof_file_key"]
+                .as_str()
+                .is_some_and(|key| key.starts_with("file:")),
+            "{list}: {listed}"
+        );
+    }
+    assert!(told().await.contains("Kuitansinya"));
+
+    // An account that received money stays; hiding it brings the Foundation's back.
+    let one = format!("{accounts}/{}", own["id"].as_str().unwrap());
+    assert_eq!(
+        w.refused(&cashier, "DELETE", &one, Value::Null).await,
+        "ACCOUNT_IN_USE"
+    );
+    let mut off = account("111222333");
+    off["is_active"] = json!(false);
+    w.ok(&cashier, "PATCH", &one, off).await;
+    let seen = w.ok(&family, "GET", shown, Value::Null).await;
+    assert_eq!(seen[0]["from_foundation"], true);
 }
 
 #[tokio::test]

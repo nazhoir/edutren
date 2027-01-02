@@ -892,6 +892,7 @@ dependencies = [
  "mod-google-workspace",
  "mod-higher-ed",
  "mod-id-cards",
+ "mod-industry",
  "mod-inventory",
  "mod-invoicing",
  "mod-journal",
@@ -2060,15 +2061,18 @@ name = "mod-invoicing"
 version = "0.1.7"
 dependencies = [
  "axum",
+ "base64 0.22.1",
  "chrono",
  "edutren-core",
  "edutren-shared",
  "hex",
  "mod-approvals",
+ "reqwest",
  "ring",
  "serde",
  "serde_json",
  "sqlx",
+ "tracing",
  "uuid",
 ]
 

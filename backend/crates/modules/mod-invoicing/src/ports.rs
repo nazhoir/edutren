@@ -3,7 +3,8 @@
 use std::sync::Arc;
 
 use edutren_core::middleware::AuthContext;
-use edutren_core::ports::{BillPayment, BillPort, OpenBill, PortFuture};
+use edutren_core::ports::{BillPayment, BillPort, NewBill, OpenBill, PayToAccount, PortFuture};
+use edutren_core::state::AppState;
 use sqlx::{PgConnection, Postgres, Transaction};
 use uuid::Uuid;
 
@@ -73,7 +74,54 @@ impl BillPort for Bills {
                 payment.reference,
             )
             .await?;
-            Ok(())
+            crate::keep_proof(tx, invoice_id, payment.key, None, payment.proof).await
+        })
+    }
+
+    fn check_way<'a>(
+        &'a self,
+        state: &'a AppState,
+        auth: &'a AuthContext,
+        channel: &'a str,
+        proof: Option<&'a str>,
+    ) -> PortFuture<'a, Option<String>> {
+        Box::pin(crate::check_way(state, auth, channel, proof))
+    }
+
+    fn pay_to_accounts<'a>(
+        &'a self,
+        conn: &'a mut PgConnection,
+        scope_type: &'a str,
+        scope_id: Uuid,
+        foundation_id: Option<Uuid>,
+    ) -> PortFuture<'a, Vec<PayToAccount>> {
+        Box::pin(crate::accounts::usable(
+            conn,
+            scope_type,
+            scope_id,
+            foundation_id,
+        ))
+    }
+
+    fn issue_bill<'a, 'b: 'a>(
+        &'a self,
+        tx: &'a mut Transaction<'b, Postgres>,
+        auth: &'a AuthContext,
+        bill: NewBill<'a>,
+    ) -> PortFuture<'a, Uuid> {
+        Box::pin(async move {
+            crate::create_in_tx(
+                tx,
+                auth,
+                bill.student_id,
+                Some(bill.title),
+                None,
+                &[crate::InvoiceItem {
+                    label: bill.title.to_string(),
+                    amount_minor: bill.amount_minor,
+                }],
+            )
+            .await
         })
     }
 }

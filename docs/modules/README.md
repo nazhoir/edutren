@@ -46,7 +46,7 @@ Urutan: Modul Inti lalu Plugin, per kategori (sama dengan katalog aplikasi).
 
 | # | Modul | Kode | Tier | Kategori | Endpoint | Tabel | UI web generik | Spesifikasi |
 |--:|---|---|---|---|--:|--:|---|---|
-| 1 | Tagihan | `invoicing` | Inti | Keuangan | 28 | 8 | ya | [invoicing.md](./invoicing.md) |
+| 1 | Tagihan | `invoicing` | Inti | Keuangan | 28 | 12 | ya | [invoicing.md](./invoicing.md) |
 | 2 | GTK | `employees` | Inti | SDM | 33 | 9 | ya | [employees.md](./employees.md) |
 | 3 | Persetujuan | `approvals` | Inti | Tata Kelola | 8 | 4 | ya | [approvals.md](./approvals.md) |
 | 4 | Data Siswa | `students` | Inti | Pendidikan | 24 | 4 | ya | [students.md](./students.md) |
@@ -55,7 +55,7 @@ Urutan: Modul Inti lalu Plugin, per kategori (sama dengan katalog aplikasi).
 | 7 | Cicilan & Tunggakan | `installments` | Plugin | Keuangan | 6 | 2 | ya | [installments.md](./installments.md) |
 | 8 | Kartu Non-Tunai & Uang Saku | `cashless_card` | Plugin | Keuangan | 2 | 0 | ya | [cashless_card.md](./cashless_card.md) |
 | 9 | Koperasi & Unit Usaha | `cooperative` | Plugin | Keuangan | 8 | 3 | ya | [cooperative.md](./cooperative.md) |
-| 10 | Pembayaran Online | `payments` | Plugin | Keuangan | 2 | 0 | ya | [payments.md](./payments.md) |
+| 10 | Pembayaran Online | `payments` | Plugin | Keuangan | 22 | 0 | ya | [payments.md](./payments.md) |
 | 11 | Pengeluaran | `expenses` | Plugin | Keuangan | 4 | 1 | ya | [expenses.md](./expenses.md) |
 | 12 | Tabungan | `wallet` | Plugin | Keuangan | 20 | 5 | ya | [wallet.md](./wallet.md) |
 | 13 | ZISWAF & Donasi | `ziswaf` | Plugin | Keuangan | 8 | 3 | ya | [ziswaf.md](./ziswaf.md) |
@@ -90,7 +90,7 @@ Urutan: Modul Inti lalu Plugin, per kategori (sama dengan katalog aplikasi).
 | 42 | Kesiswaan | `student_affairs` | Plugin | Pendidikan | 7 | 3 | ya | [student_affairs.md](./student_affairs.md) |
 | 43 | Kursus/LKP | `courses` | Plugin | Pendidikan | 24 | 10 | ya | [courses.md](./courses.md) |
 | 44 | Modul Ajar | `teaching_modules` | Plugin | Pendidikan | 7 | 1 | ya | [teaching_modules.md](./teaching_modules.md) |
-| 45 | PPDB & PMB Online | `admissions` | Plugin | Pendidikan | 8 | 0 | ya | [admissions.md](./admissions.md) |
+| 45 | PPDB & PMB Online | `admissions` | Plugin | Pendidikan | 10 | 0 | ya | [admissions.md](./admissions.md) |
 | 46 | Perizinan & Kunjungan | `permits` | Plugin | Pendidikan | 7 | 0 | ya | [permits.md](./permits.md) |
 | 47 | Poin Pelanggaran & Pengasuhan | `discipline` | Plugin | Pendidikan | 7 | 2 | ya | [discipline.md](./discipline.md) |
 | 48 | Presensi | `attendance` | Plugin | Pendidikan | 7 | 1 | ya | [attendance.md](./attendance.md) |

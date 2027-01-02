@@ -1096,13 +1096,7 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
     ),
     (
         "gws_connections",
-        &[
-            "admin_email",
-            "client_email",
-            "credentials_ciphertext",
-            "customer_id",
-            "last_error",
-        ],
+        &["admin_email", "client_email", "customer_id", "last_error"],
     ),
     ("gws_domains", &["connection_id", "domain"]),
     (
@@ -1781,8 +1775,13 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
         "mod_invoice_payment_charges",
         &[
             "channel",
+            "external_id",
+            "gateway_id",
             "idempotency_key",
             "invoice_id",
+            "method",
+            "note",
+            "payment_url",
             "provider",
             "provider_ref",
         ],
@@ -1790,6 +1789,7 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
     (
         "mod_invoice_payments",
         &[
+            "account_id",
             "channel",
             "idempotency_key",
             "invoice_id",
@@ -1868,6 +1868,28 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
             "title",
             "version_no",
         ],
+    ),
+    (
+        "mod_payment_accounts",
+        &["account_holder", "account_number", "bank_name", "note"],
+    ),
+    ("mod_payment_channels", &["gateway_id", "method"]),
+    (
+        "mod_payment_confirmations",
+        &[
+            "account_id",
+            "invoice_id",
+            "note",
+            "paid_on",
+            "payment_id",
+            "review_note",
+            "sender_name",
+            "so",
+        ],
+    ),
+    (
+        "mod_payment_gateways",
+        &["key_hint", "last_error", "mode", "provider"],
     ),
     (
         "mod_payroll_rate_configs",

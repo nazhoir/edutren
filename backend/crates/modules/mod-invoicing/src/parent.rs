@@ -281,12 +281,13 @@ pub async fn pay_parent_invoice(
             "Tagihan induk Yayasan belum bisa dibayar dari dompet. Pilih kanal lain.",
         ));
     }
-    if !matches!(channel.as_str(), "CASH" | "TRANSFER" | "VA" | "QRIS") {
+    if !matches!(channel.as_str(), "CASH" | "TRANSFER") {
         return Err(AppError::bad_request(
             "INVALID_CHANNEL",
-            "Kanal harus CASH, TRANSFER, VA, atau QRIS.",
+            "Kanal harus CASH atau TRANSFER.",
         ));
     }
+    let proof = super::check_way(&state, &auth, &channel, req.proof_file_key.as_deref()).await?;
     let key = headers
         .get("idempotency-key")
         .and_then(|value| value.to_str().ok())
@@ -362,8 +363,8 @@ pub async fn pay_parent_invoice(
         r#"
         INSERT INTO m_invoicing.mod_invoice_payments
             (id, invoice_id, amount_minor, channel, reference, idempotency_key, paid_by_user_id,
-             receipt_number)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+             receipt_number, proof_file_key)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
         "#,
     )
     .bind(payment_id)
@@ -374,6 +375,7 @@ pub async fn pay_parent_invoice(
     .bind(&key)
     .bind(auth.user_id)
     .bind(&receipt_number)
+    .bind(&proof)
     .execute(&mut *tx)
     .await?;
     let new_paid = invoice.paid_minor + req.amount_minor;

@@ -515,6 +515,14 @@ Unik: `UNIQUE (scope_id, nik)`
 | `updated_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
 | `applicant_user_id` | `UUID` | tidak | — | — | `core_users` |
 | `enrolled_student_id` | `UUID` | tidak | — | — | `mod_students` |
+| `fee_status` | `VARCHAR(20)` | ya | 'UNPAID' | — | — |
+| `fee_minor` | `BIGINT` | tidak | — | — | — |
+| `fee_channel` | `VARCHAR(16)` | tidak | — | — | — |
+| `fee_paid_on` | `DATE` | tidak | — | — | — |
+| `fee_account_label` | `VARCHAR(240)` | tidak | — | — | — |
+| `fee_sender_name` | `VARCHAR(120)` | tidak | — | — | — |
+| `fee_proof_key` | `VARCHAR(120)` | tidak | — | — | — |
+| `fee_reason` | `VARCHAR(300)` | tidak | — | — | — |
 
 Unik: `UNIQUE (scope_id, registration_number)`
 
@@ -645,6 +653,7 @@ Unik: `UNIQUE (scope_id, registration_number)`
 | `NAME_REQUIRED` | BR-STU-01 | Nama wajib diisi bila NIK belum terdaftar sebagai pengguna. | PATCH /students/guardians/{id}; PATCH /students/transfers/{id}; PATCH /students/{id}; POST /students; POST /students/guardians; POST /students/import; POST /students/transfers; POST /students/{id}/guardians |
 | `NIK_ALREADY_USED` | — | NIK sudah terdaftar pada ruang kerja ini. | POST /students; POST /students/guardians; POST /students/transfers; POST /students/{id}/guardians |
 | `NIK_IMMUTABLE` | BR-STU-01 | NIK tidak dapat diubah; koreksi identitas lewat data orang. | PATCH /students/guardians/{id}; PATCH /students/transfers/{id}; PATCH /students/{id} |
+| `NOT_FOUND` | — | Pendaftaran PPDB tidak ditemukan. | DELETE /students/guardians/{id}; DELETE /students/{id}/guardians; GET /students/advisors/{employee_id}/students; GET /students/guardians/{id}; GET /students/transfers/{id}/letter; GET /students/{id}; PATCH /students/advisors/{employee_id}/students; PATCH /students/guardians/{id}; PATCH /students/transfers/{id}; PATCH /students/{id}; POST /students/transfers/{id}/status; POST /students/{id}/status |
 | `REASON_REQUIRED` | BR-STU-01 | Mutasi keluar atau keluar wajib menyertakan alasan. | POST /students/{id}/status |
 | `STUDENT_NOT_FOUND` | — | Peserta didik tidak ditemukan. | DELETE /students/guardians/{id}; DELETE /students/{id}/guardians; GET /students/advisors; GET /students/guardians/{id}; GET /students/{id}; PATCH /students/guardians/{id}; PATCH /students/transfers/{id}; PATCH /students/{id}; POST /students/{id}/status |
 | `STUDENT_REFERENCE_UNKNOWN` | — | Data rujukan tidak ditemukan pada ruang kerja ini. | PATCH /students/guardians/{id}; PATCH /students/transfers/{id}; PATCH /students/{id}; POST /students; POST /students/guardians; POST /students/transfers |

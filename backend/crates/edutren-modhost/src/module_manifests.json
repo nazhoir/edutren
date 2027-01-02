@@ -6840,6 +6840,26 @@
         {
           "name": "mod_invoices",
           "pii": "personal"
+        },
+        {
+          "name": "mod_payment_accounts",
+          "pii": "sensitive",
+          "ledger": true
+        },
+        {
+          "name": "mod_payment_channels",
+          "pii": "none",
+          "ledger": true
+        },
+        {
+          "name": "mod_payment_confirmations",
+          "pii": "none",
+          "ledger": true
+        },
+        {
+          "name": "mod_payment_gateways",
+          "pii": "none",
+          "ledger": true
         }
       ],
       "public_tables": [],
@@ -6852,7 +6872,11 @@
         "allow_purge": true,
         "protected_tables": [
           "mod_invoice_payment_charges",
-          "mod_invoice_payments"
+          "mod_invoice_payments",
+          "mod_payment_accounts",
+          "mod_payment_channels",
+          "mod_payment_confirmations",
+          "mod_payment_gateways"
         ]
       },
       "legacy_prefix": "mod_"
@@ -8663,6 +8687,11 @@
     },
     "permissions": [
       {
+        "key": "payments.portal",
+        "description": "Membaca data milik sendiri dari portal wali/siswa.",
+        "portal": true
+      },
+      {
         "key": "payments.read",
         "description": "Membaca data keuangan modul."
       },
@@ -8684,20 +8713,65 @@
             "icon": "credit-card"
           },
           {
+            "id": "konfirmasi",
+            "label": {
+              "id": "Konfirmasi transfer"
+            },
+            "route": "/modules/payments/transfers",
+            "order": 1,
+            "permission": "payments.read"
+          },
+          {
+            "id": "rekening",
+            "label": {
+              "id": "Rekening tujuan"
+            },
+            "route": "/modules/payments/accounts",
+            "order": 2,
+            "permission": "payments.read"
+          },
+          {
+            "id": "gateway",
+            "label": {
+              "id": "Payment gateway"
+            },
+            "route": "/modules/payments/gateway",
+            "order": 3,
+            "permission": "payments.read"
+          },
+          {
             "id": "tagihan-gateway",
             "label": {
-              "id": "Tagihan gateway"
+              "id": "Pembayaran online"
             },
-            "route": "/modules/payments/gateway-charges",
-            "order": 1,
+            "route": "/modules/payments/online-payments",
+            "order": 4,
             "permission": "payments.read"
           }
         ],
         "pages": [
           {
+            "id": "konfirmasi",
+            "type": "list",
+            "route": "/modules/payments/transfers",
+            "permission": "payments.read"
+          },
+          {
+            "id": "rekening",
+            "type": "list",
+            "route": "/modules/payments/accounts",
+            "permission": "payments.read"
+          },
+          {
+            "id": "gateway",
+            "type": "list",
+            "route": "/modules/payments/gateway",
+            "permission": "payments.read"
+          },
+          {
             "id": "tagihan-gateway",
             "type": "list",
-            "route": "/modules/payments/gateway-charges",
+            "route": "/modules/payments/online-payments",
             "permission": "payments.read"
           }
         ]

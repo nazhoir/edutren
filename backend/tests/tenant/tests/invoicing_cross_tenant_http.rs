@@ -230,7 +230,7 @@ async fn tagihan_yayasan_lain_tidak_dapat_ditagihkan_ke_gateway() {
     let app = app(&state);
     let token = role_token(&state, fx.user, fx.foundation_a, "TREASURER");
     let uri = format!("/api/v1/invoicing/{}/gateway-charge", fx.invoice_b);
-    let (status, body) = post_json(&app, &token, &uri, json!({ "channel": "VA" })).await;
+    let (status, body) = post_json(&app, &token, &uri, json!({ "method": "VA_BCA" })).await;
 
     assert_eq!(status, StatusCode::NOT_FOUND, "respons: {body}");
     assert!(body.contains("INVOICE_NOT_FOUND"), "respons: {body}");

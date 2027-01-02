@@ -16,12 +16,12 @@
 | Rute web | `/modules/industry` (UI generik, ada); jurnal siswa `/student/industry` (target, belum ada di kode) |
 | Menu | Plugin › Pendidikan › Hubungan Industri |
 | Prasyarat (informasi) | `students` |
-| Status implementasi | Backend: mitra DU/DI + MoU, penempatan PKL, jurnal harian (foto, lokasi, token validasi), validasi jurnal oleh pembimbing, lowongan BKK. UI web: **belum ada**. |
+| Status implementasi | Backend: mitra DU/DI + MoU, penempatan PKL, jurnal harian (foto, lokasi), validasi jurnal oleh pembimbing, lowongan BKK. UI web: **belum ada**. |
 
 ## 2. Tujuan dan Ruang Lingkup
 
 **Tujuan.** Kemitraan dunia usaha/industri (SMK), penempatan Praktik Kerja Lapangan, jurnal harian
-siswa yang divalidasi pembimbing industri, dan Bursa Kerja Khusus (BKK).
+siswa yang divalidasi pembimbing sekolah, dan Bursa Kerja Khusus (BKK).
 
 **Termasuk.** Mitra + MoU, penempatan PKL, jurnal harian, validasi, penilaian PKL (target), lowongan BKK,
 lamaran alumni (target).
@@ -32,8 +32,8 @@ lamaran alumni (target).
 |---|---|---|---|---|
 | F-01 | Mitra DU/DI | Nama unik, sektor, nomor & tanggal MoU, dokumen MoU. | Ada | FR-EDU-11 |
 | F-02 | Penempatan PKL | Mitra, siswa, mulai–selesai, nama pembimbing industri; satu penempatan per siswa per tanggal mulai. | Ada | FR-EDU-11 |
-| F-03 | Jurnal harian | Tanggal, kegiatan, foto, koordinat; satu per hari per penempatan; token validasi dibuat server. | Ada | FR-EDU-11 |
-| F-04 | Validasi jurnal | Pembimbing memvalidasi dengan token; sekali. | Sebagian (rute staf; pembimbing eksternal tidak punya akun) | FR-EDU-11 |
+| F-03 | Jurnal harian | Tanggal, kegiatan, foto, koordinat; satu per hari per penempatan. | Ada | FR-EDU-11 |
+| F-04 | Validasi jurnal | Pembimbing sekolah menekan Validasi setelah membaca jurnalnya; sekali. | Ada | FR-EDU-11 |
 | F-05 | Lowongan BKK | Judul, perusahaan, deskripsi, tutup; OPEN/CLOSED. | Ada | FR-EDU-11 |
 | F-06 | Status penempatan | PLANNED → ACTIVE → COMPLETED. | Belum (status ada, endpoint tidak) | — |
 | F-07 | Penilaian PKL | Nilai dari pembimbing industri & guru, ke rapor. | Belum | — |
@@ -88,7 +88,7 @@ Semua **Belum**.
 | A-01 | Mitra: lihat/tambah | login / `AcademicWrite` | `GET /industry/partners`, `POST /industry/partners` | Ada (API) |
 | A-02 | Penempatan: lihat/tambah | login / `AcademicWrite` | `GET /industry/placements`, `POST /industry/placements` | Ada (API) |
 | A-03 | Jurnal: lihat/isi | login / `AcademicWrite` | `GET /industry/placements/{id}/journals`, `POST /industry/placements/{id}/journals` | Ada (API) |
-| A-04 | Validasi jurnal | `AcademicWrite` + token | `POST /industry/journals/{id}/validate` | Ada (API) |
+| A-04 | Validasi jurnal | `AcademicWrite` | `POST /industry/journals/{id}/validate` | Ada |
 | A-05 | BKK: lihat/tambah | login / `AcademicWrite` | `GET /industry/bkk-jobs`, `POST /industry/bkk-jobs` | Ada (API) |
 | A-06 | Mulai/selesaikan PKL | `AcademicWrite` | target `POST /industry/placements/{id}/status` | Belum |
 | A-07 | Tutup lowongan | `AcademicWrite` | target, belum ada di kode: `POST /industry/bkk-jobs/{id}/close` | Belum |
@@ -122,7 +122,7 @@ Lowongan `OPEN → CLOSED` (Belum).
 |---|---|---|---|
 | R-01 | Mitra unik per nama. | `IND_PARTNER_DUPLICATE` | Ada |
 | R-02 | Satu penempatan per siswa per tanggal mulai; satu jurnal per hari. | `IND_PLACEMENT_DUPLICATE`, `IND_JOURNAL_DUPLICATE` | Ada |
-| R-03 | Validasi hanya dengan token benar, sekali. | `IND_JOURNAL_VALIDATION_REJECTED` | Ada |
+| R-03 | Jurnal divalidasi sekali. | `IND_JOURNAL_VALIDATION_REJECTED` | Ada |
 | R-04 | Jurnal hanya dalam periode penempatan. | target | Belum |
 
 ## 12. Hak Akses
@@ -176,7 +176,7 @@ Notifikasi (target): pembimbing — jurnal menunggu validasi; siswa — jurnal d
 | POST | `/industry/placements` | `create_placement` | staff | AcademicWrite | CreatePlacementRequest | `PlacementRow` | gateway | — |
 | GET | `/industry/placements/{id}/journals` | `list_journals` | staff | AcademicRead | KeysetQuery | halaman `JournalRow` | — | — |
 | POST | `/industry/placements/{id}/journals` | `create_journal` | staff | AcademicWrite | CreateJournalRequest | `JournalRow` | gateway | — |
-| POST | `/industry/journals/{id}/validate` | `validate_journal` | staff | AcademicWrite | ValidateJournalRequest | `JournalRow` | gateway | — |
+| POST | `/industry/journals/{id}/validate` | `validate_journal` | staff | AcademicWrite | path:Uuid | `JournalRow` | gateway | — |
 | GET | `/industry/bkk-jobs` | `list_jobs` | staff | AcademicRead | KeysetQuery | halaman `JobRow` | — | — |
 | POST | `/industry/bkk-jobs` | `create_job` | staff | AcademicWrite | CreateJobRequest | `JobRow` | gateway | — |
 | GET | `/portal/industry/placements` | `portal_placements` | portal | terautentikasi (tanpa izin khusus) | — | Response | — | — |
@@ -219,12 +219,6 @@ Notifikasi (target): pembimbing — jurnal menunggu validasi; siswa — jurnal d
 | `photo_key` | `Option<String>` | tidak | — |
 | `latitude` | `Option<f64>` | tidak | — |
 | `longitude` | `Option<f64>` | tidak | — |
-
-**`ValidateJournalRequest`** — dipakai `POST /industry/journals/{id}/validate`
-
-| Field | Tipe Rust | Wajib | Keterangan |
-|---|---|---|---|
-| `validation_token` | `String` | ya | — |
 
 **`CreateJobRequest`** — dipakai `POST /industry/bkk-jobs`
 
@@ -325,9 +319,9 @@ Unik: `UNIQUE (student_id, starts_on)`
 
 | Kode | Aturan | Pesan | Endpoint |
 |---|---|---|---|
-| `IND_INVALID` | FR-EDU-11 | Nama mitra wajib diisi, maksimal 120 karakter. | POST /industry/bkk-jobs; POST /industry/journals/{id}/validate; POST /industry/partners; POST /industry/placements; POST /industry/placements/{id}/journals |
+| `IND_INVALID` | FR-EDU-11 | Nama mitra wajib diisi, maksimal 120 karakter. | POST /industry/bkk-jobs; POST /industry/partners; POST /industry/placements; POST /industry/placements/{id}/journals |
 | `IND_JOURNAL_DUPLICATE` | FR-EDU-11 | Jurnal untuk tanggal itu sudah ada. | POST /industry/placements/{id}/journals |
-| `IND_JOURNAL_VALIDATION_REJECTED` | FR-EDU-11 | Token salah, jurnal tidak ditemukan, atau sudah divalidasi. | POST /industry/journals/{id}/validate |
+| `IND_JOURNAL_VALIDATION_REJECTED` | FR-EDU-11 | Jurnal tidak ditemukan atau sudah divalidasi. | POST /industry/journals/{id}/validate |
 | `IND_PARTNER_DUPLICATE` | FR-EDU-11 | Nama mitra DU/DI sudah ada pada ruang kerja ini. | POST /industry/partners |
 | `IND_PARTNER_NOT_FOUND` | — | Data tidak ditemukan pada ruang kerja ini. | POST /industry/placements |
 | `IND_PLACEMENT_DUPLICATE` | FR-EDU-11 | Siswa sudah punya penempatan PKL pada tanggal mulai itu. | POST /industry/placements |

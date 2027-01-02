@@ -48,6 +48,7 @@ impl World {
         let mut config = AppConfig::from_env().expect("konfigurasi uji");
         config.module_identity_public_key = None;
         config.revalidate_sessions = false;
+        config.private_storage_dir = common::private_dir();
         let state = AppState::new(pool, config);
         let app = Router::new()
             .merge(edutren_api::api_v1_router())
@@ -433,6 +434,139 @@ async fn an_online_applicant_becomes_a_student() {
 }
 
 #[tokio::test]
+async fn an_applicant_pays_the_form_fee_with_a_proof() {
+    let Some(world) = World::new().await else {
+        return;
+    };
+    for module in ["payments", "accounting"] {
+        world
+            .run(&format!(
+                "INSERT INTO core_workspace_modules (id, scope_type, scope_id, module_code, is_enabled)
+                 VALUES (gen_random_uuid(), 'INSTITUTION', '{}', '{module}', TRUE)",
+                world.school
+            ))
+            .await;
+    }
+    let [year, wave] = [(); 2].map(|()| Uuid::now_v7());
+    world
+        .run(&format!(
+            "INSERT INTO m_academic.edu_academic_years
+                 (id, scope_type, scope_id, name, starts_on, ends_on)
+             VALUES ('{year}', 'INSTITUTION', '{}', '2098/2099', '2098-07-01', '2099-06-30')",
+            world.school
+        ))
+        .await;
+    world
+        .run(&format!(
+            "INSERT INTO m_students.ppdb_waves
+                 (id, scope_type, scope_id, name, track, opens_on, closes_on, quota,
+                  form_fee_minor, status, academic_year_id)
+             VALUES ('{wave}', 'INSTITUTION', '{}', 'Gelombang 1', 'REGULER', '2020-01-01',
+                     '2099-12-31', 10, 15000000, 'OPEN', '{year}')",
+            world.school
+        ))
+        .await;
+    for (key, kind) in [("CASH", "ASSET"), ("REVENUE", "REVENUE")] {
+        let account = Uuid::now_v7();
+        world
+            .run(&format!(
+                "INSERT INTO m_accounting.mod_accounts (id, scope_type, scope_id, code, name, category)
+                 VALUES ('{account}', 'INSTITUTION', '{}', '{key}', '{key}', '{kind}')",
+                world.school
+            ))
+            .await;
+        world
+            .run(&format!(
+                "INSERT INTO m_accounting.mod_journal_account_mappings
+                     (id, scope_type, scope_id, mapping_key, account_id)
+                 VALUES (gen_random_uuid(), 'INSTITUTION', '{}', '{key}', '{account}')",
+                world.school
+            ))
+            .await;
+    }
+    let own = "/public/ppdb/application";
+    let upload = "/public/ppdb/application/fee-proof";
+    let send = "/public/ppdb/application/fee";
+    let (_, early) = world.as_user(2, "POST", upload, common::proof("")).await;
+    assert_eq!(code(&early), "APPLICATION_NOT_SENT", "{early}");
+    let form = json!({ "wave_id": wave, "birth_date": "2011-02-03", "gender": "P",
+                       "guardian_name": "Ibu", "guardian_phone": "08123456789" });
+    let (status, sent) = world.as_user(2, "PUT", own, form).await;
+    assert_eq!(status, StatusCode::OK, "{sent}");
+    assert_eq!(sent["data"]["fee_status"], "UNPAID");
+    assert_eq!(sent["data"]["pay_to"], json!([]));
+    let (status, account) = world
+        .as_user(
+            0,
+            "POST",
+            "/invoicing/payment-accounts",
+            json!({ "bank_name": "BRI", "account_number": "123456", "account_holder": "Panitia" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{account}");
+    let (_, seen) = world.as_user(2, "GET", own, Value::Null).await;
+    assert_eq!(seen["data"]["pay_to"][0]["account_number"], "123456");
+
+    let (status, file) = world.as_user(2, "POST", upload, common::proof("")).await;
+    assert_eq!(status, StatusCode::OK, "{file}");
+    let mut transfer = json!({ "account_id": account["data"]["id"], "paid_on": "2026-01-02",
+                               "sender_name": "Ibu", "proof_file_key": "" });
+    let (_, bare) = world.as_user(2, "POST", send, transfer.clone()).await;
+    assert_eq!(code(&bare), "TRANSFER_PROOF_REQUIRED");
+    transfer["proof_file_key"] = json!(common::file_ref(&file["data"]));
+    let (status, body) = world.as_user(2, "POST", send, transfer.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["data"]["fee_status"], "PENDING");
+    let (_, twice) = world.as_user(2, "POST", send, transfer.clone()).await;
+    assert_eq!(code(&twice), "TRANSFER_PENDING");
+
+    let row = format!(
+        "/students/ppdb-applications/{}",
+        sent["data"]["id"].as_str().unwrap()
+    );
+    let settle = format!("{row}/fee");
+    let (status, link) = world
+        .as_user(0, "GET", &format!("{row}/fee-proof"), Value::Null)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{link}");
+    let (status, _) = world
+        .as_user(2, "POST", &settle, json!({ "decision": "PAID" }))
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::FORBIDDEN,
+        "pendaftar tidak memutuskan sendiri"
+    );
+    let no = json!({ "decision": "REJECTED", "reason": "Gambar buram" });
+    let (status, body) = world.as_user(0, "POST", &settle, no).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (_, seen) = world.as_user(2, "GET", own, Value::Null).await;
+    assert_eq!(seen["data"]["fee_status"], "REJECTED");
+    assert_eq!(seen["data"]["fee_reason"], "Gambar buram");
+
+    let (status, body) = world.as_user(2, "POST", send, transfer).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, body) = world
+        .as_user(0, "POST", &settle, json!({ "decision": "PAID" }))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["data"]["fee_status"], "PAID");
+    assert_eq!(body["data"]["fee_channel"], "TRANSFER");
+    let (_, again) = world
+        .as_user(0, "POST", &settle, json!({ "decision": "PAID" }))
+        .await;
+    assert_eq!(code(&again), "FORM_FEE_SETTLED");
+    let booked = world
+        .one(&format!(
+            "SELECT COUNT(*)::text FROM m_accounting.mod_journals
+             WHERE scope_id = '{}' AND description LIKE 'Biaya formulir %'",
+            world.school
+        ))
+        .await;
+    assert_eq!(booked.as_deref(), Some("1"));
+}
+
+#[tokio::test]
 async fn approvals_say_what_is_asked_only_to_who_may_know() {
     let Some(world) = World::new().await else {
         return;
@@ -613,15 +747,16 @@ async fn an_instalment_plan_and_its_bill_stay_in_step() {
         )
         .await;
     assert_eq!(code(&wallet), "INVALID_CHANNEL", "{wallet}");
-    // The chosen instalment is paid, not the first one, and the bill gets a numbered receipt.
-    let (status, body) = world
-        .as_user(
-            0,
-            "POST",
-            &pay,
-            json!({ "amount_minor": 30_000, "channel": "TRANSFER", "reference": "TRX-9" }),
-        )
+    let mut transfer =
+        json!({ "amount_minor": 30_000, "channel": "TRANSFER", "reference": "TRX-9" });
+    let (_, bare) = world.as_user(0, "POST", &pay, transfer.clone()).await;
+    assert_eq!(code(&bare), "TRANSFER_PROOF_REQUIRED", "{bare}");
+    let (_, file) = world
+        .as_user(0, "POST", "/files", common::proof("PAYMENT_PROOF"))
         .await;
+    transfer["proof_file_key"] = json!(common::file_ref(&file["data"]));
+    // The chosen instalment is paid, not the first one, and the bill gets a numbered receipt.
+    let (status, body) = world.as_user(0, "POST", &pay, transfer).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(state().await, "ACTIVE 0,30000,0 PARTIAL 30000");
     let receipt = world

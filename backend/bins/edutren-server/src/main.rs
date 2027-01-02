@@ -463,6 +463,8 @@ async fn main() -> anyhow::Result<()> {
         .jobs
         .register(mod_google_workspace::departures::job())
         .await;
+    #[cfg(feature = "embedded")]
+    state.jobs.register(mod_invoicing::job()).await;
 
     // Scheduled job runner; claims take a DB lock, so it is safe across many
     // instances (SaaS profile).

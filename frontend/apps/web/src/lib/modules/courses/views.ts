@@ -40,7 +40,7 @@ export const COURSE_MODULES: ModuleUi[] = [
 					{
 						title: "Beban & biaya",
 						description:
-							"Durasi dalam jam pelajaran (JP 60 menit); biaya sudah termasuk modul dan uji kompetensi.",
+							"Durasi dalam jam pelajaran (JP 60 menit). Biaya menjadi tagihan peserta saat ia didaftarkan ke angkatan; kosongkan bila gratis.",
 						fields: ["duration_hours", "fee_minor"],
 					},
 				],

@@ -481,6 +481,15 @@ describe("layar hanya menyebut kolom yang ada di basis data", () => {
 // Regression: a module endpoint drops a field it does not read without an error, so what the
 // user typed was lost on 71 forms; other forms never asked for what the endpoint requires.
 describe("form jalur modul cocok dengan isian yang dibaca endpoint", () => {
+	const FORM_FEE = [
+		"form_fee_minor",
+		"fee_status",
+		"fee_channel",
+		"fee_paid_on",
+		"fee_account_label",
+		"fee_sender_name",
+		"fee_reason",
+	];
 	/** Filled by the server or a later step, so the add form leaves them out. */
 	const LEFT_OUT = new Set([
 		// The code numbers a new objective; its place in the list is changed afterwards.
@@ -513,6 +522,10 @@ describe("form jalur modul cocok dengan isian yang dibaca endpoint", () => {
 		"pos/shift.voided_total_minor",
 		"time_off/saldo.used_days",
 		"academic/yudisium.thesis_id",
+		// Set where the fee of the form is settled.
+		...["students", "admissions"].flatMap((code) =>
+			FORM_FEE.map((column) => `${code}/ppdb-pendaftar.${column}`),
+		),
 		"journal/naskah.submitted_at",
 		"thesis/yudisium.thesis_id",
 	]);

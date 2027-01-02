@@ -127,6 +127,10 @@
     "role": "ROLE",
     "audit": true
   },
+  "DELETE /invoicing/payment-accounts/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
   "DELETE /letters/assets/{id}": {
     "role": "ROLE",
     "audit": true
@@ -320,6 +324,10 @@
     "audit": true
   },
   "PATCH /inventory/items/{id}/price": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "PATCH /invoicing/payment-accounts/{id}": {
     "role": "ROLE",
     "audit": true
   },
@@ -1267,11 +1275,31 @@
     "role": "ROLE",
     "audit": true
   },
+  "POST /invoicing/gateways/{provider}/check": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /invoicing/gateways/{provider}/disconnect": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /invoicing/online-payments/{id}/check": {
+    "role": "ROLE",
+    "audit": true
+  },
   "POST /invoicing/parent-invoices": {
     "role": "ROLE",
     "audit": true
   },
   "POST /invoicing/parent-invoices/{id}/pay": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /invoicing/payment-accounts": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /invoicing/transfers/{id}/review": {
     "role": "ROLE",
     "audit": true
   },
@@ -1591,7 +1619,19 @@
     "role": "ROLE",
     "audit": true
   },
+  "POST /portal/invoicing/{id}/gateway-charge": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /portal/invoicing/{id}/gateway-charge/check": {
+    "role": "ROLE",
+    "audit": true
+  },
   "POST /portal/invoicing/{id}/pay": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /portal/invoicing/{id}/transfers": {
     "role": "ROLE",
     "audit": true
   },
@@ -1808,6 +1848,10 @@
     "audit": true
   },
   "POST /students/ppdb-applications/{id}/enroll": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /students/ppdb-applications/{id}/fee": {
     "role": "ROLE",
     "audit": true
   },
@@ -2044,6 +2088,14 @@
     "audit": true
   },
   "PUT /invoicing/billing-items/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "PUT /invoicing/gateways/{provider}": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "PUT /invoicing/online-channels": {
     "role": "ROLE",
     "audit": true
   },

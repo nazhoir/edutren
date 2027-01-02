@@ -3197,6 +3197,66 @@
       ]
      }
     },
+    "/api/v1/students/ppdb-applications/{id}/fee": {
+     "post": {
+      "operationId": "post_admissions_settle",
+      "summary": "settle",
+      "tags": [
+       "admissions"
+      ],
+      "x-edutren-module": "admissions",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "admissions.write",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     }
+    },
+    "/api/v1/students/ppdb-applications/{id}/fee-proof": {
+     "get": {
+      "operationId": "get_admissions_proof",
+      "summary": "proof",
+      "tags": [
+       "admissions"
+      ],
+      "x-edutren-module": "admissions",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "admissions.write",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     }
+    },
     "/api/v1/students/ppdb-waves": {
      "get": {
       "operationId": "get_admissions_list_waves",
@@ -17914,6 +17974,360 @@
   "payments": {
    "prefix": "invoicing",
    "paths": {
+    "/api/v1/invoicing/gateways": {
+     "get": {
+      "operationId": "get_payments_settings",
+      "summary": "settings",
+      "tags": [
+       "payments"
+      ],
+      "x-edutren-module": "payments",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "payments.read",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     }
+    },
+    "/api/v1/invoicing/gateways/{provider}": {
+     "put": {
+      "operationId": "put_payments_connect",
+      "summary": "connect",
+      "tags": [
+       "payments"
+      ],
+      "x-edutren-module": "payments",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "payments.write",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     }
+    },
+    "/api/v1/invoicing/gateways/{provider}/check": {
+     "post": {
+      "operationId": "post_payments_check",
+      "summary": "check",
+      "tags": [
+       "payments"
+      ],
+      "x-edutren-module": "payments",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "payments.write",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     }
+    },
+    "/api/v1/invoicing/gateways/{provider}/disconnect": {
+     "post": {
+      "operationId": "post_payments_disconnect",
+      "summary": "disconnect",
+      "tags": [
+       "payments"
+      ],
+      "x-edutren-module": "payments",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "payments.write",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     }
+    },
+    "/api/v1/invoicing/online-channels": {
+     "get": {
+      "operationId": "get_payments_list_offered",
+      "summary": "list offered",
+      "tags": [
+       "payments"
+      ],
+      "x-edutren-module": "payments",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "payments.read",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     },
+     "put": {
+      "operationId": "put_payments_save_channels",
+      "summary": "save channels",
+      "tags": [
+       "payments"
+      ],
+      "x-edutren-module": "payments",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "payments.write",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     }
+    },
+    "/api/v1/invoicing/online-payments/{id}/check": {
+     "post": {
+      "operationId": "post_payments_check_for_staff",
+      "summary": "check for staff",
+      "tags": [
+       "payments"
+      ],
+      "x-edutren-module": "payments",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "payments.write",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     }
+    },
+    "/api/v1/invoicing/payment-accounts": {
+     "get": {
+      "operationId": "get_payments_list",
+      "summary": "list",
+      "tags": [
+       "payments"
+      ],
+      "x-edutren-module": "payments",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "payments.read",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     },
+     "post": {
+      "operationId": "post_payments_create",
+      "summary": "create",
+      "tags": [
+       "payments"
+      ],
+      "x-edutren-module": "payments",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "payments.write",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     }
+    },
+    "/api/v1/invoicing/payment-accounts/usable": {
+     "get": {
+      "operationId": "get_payments_list_usable",
+      "summary": "list usable",
+      "tags": [
+       "payments"
+      ],
+      "x-edutren-module": "payments",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "payments.read",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     }
+    },
+    "/api/v1/invoicing/payment-accounts/{id}": {
+     "patch": {
+      "operationId": "patch_payments_update",
+      "summary": "update",
+      "tags": [
+       "payments"
+      ],
+      "x-edutren-module": "payments",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "payments.write",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     },
+     "delete": {
+      "operationId": "delete_payments_remove",
+      "summary": "remove",
+      "tags": [
+       "payments"
+      ],
+      "x-edutren-module": "payments",
+      "responses": {
+       "204": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "payments.write",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     }
+    },
     "/api/v1/invoicing/payment-channels": {
      "get": {
       "operationId": "get_payments_payment_channels_handler",
@@ -17944,10 +18358,250 @@
       ]
      }
     },
+    "/api/v1/invoicing/transfers": {
+     "get": {
+      "operationId": "get_payments_list",
+      "summary": "list",
+      "tags": [
+       "payments"
+      ],
+      "x-edutren-module": "payments",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "payments.read",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     }
+    },
+    "/api/v1/invoicing/transfers/{id}/proof": {
+     "get": {
+      "operationId": "get_payments_proof",
+      "summary": "proof",
+      "tags": [
+       "payments"
+      ],
+      "x-edutren-module": "payments",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "payments.read",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     }
+    },
+    "/api/v1/invoicing/transfers/{id}/review": {
+     "post": {
+      "operationId": "post_payments_review",
+      "summary": "review",
+      "tags": [
+       "payments"
+      ],
+      "x-edutren-module": "payments",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "payments.write",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     }
+    },
     "/api/v1/invoicing/{id}/gateway-charge": {
      "post": {
-      "operationId": "post_payments_create_gateway_charge",
-      "summary": "create gateway charge",
+      "operationId": "post_payments_create_for_staff",
+      "summary": "create for staff",
+      "tags": [
+       "payments"
+      ],
+      "x-edutren-module": "payments",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "payments.write",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     }
+    },
+    "/api/v1/portal/invoicing/online-channels": {
+     "get": {
+      "operationId": "get_payments_portal_channels",
+      "summary": "portal channels",
+      "tags": [
+       "payments"
+      ],
+      "x-edutren-module": "payments",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "payments.portal",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     }
+    },
+    "/api/v1/portal/invoicing/payment-accounts": {
+     "get": {
+      "operationId": "get_payments_portal_accounts",
+      "summary": "portal accounts",
+      "tags": [
+       "payments"
+      ],
+      "x-edutren-module": "payments",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "payments.portal",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     }
+    },
+    "/api/v1/portal/invoicing/{id}/gateway-charge": {
+     "post": {
+      "operationId": "post_payments_create_for_portal",
+      "summary": "create for portal",
+      "tags": [
+       "payments"
+      ],
+      "x-edutren-module": "payments",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "payments.write",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     }
+    },
+    "/api/v1/portal/invoicing/{id}/gateway-charge/check": {
+     "post": {
+      "operationId": "post_payments_check_for_portal",
+      "summary": "check for portal",
+      "tags": [
+       "payments"
+      ],
+      "x-edutren-module": "payments",
+      "responses": {
+       "200": {
+        "description": "OK"
+       },
+       "400": {
+        "description": "Permintaan tidak sah (MODUL_ALASAN)."
+       },
+       "401": {
+        "description": "Token tidak ada/kedaluwarsa."
+       },
+       "403": {
+        "description": "Izin atau modul tidak aktif (MODUL_ALASAN)."
+       }
+      },
+      "x-edutren-permission": "payments.portal",
+      "security": [
+       {
+        "bearer_auth": []
+       }
+      ]
+     }
+    },
+    "/api/v1/portal/invoicing/{id}/transfers": {
+     "post": {
+      "operationId": "post_payments_portal_submit",
+      "summary": "portal submit",
       "tags": [
        "payments"
       ],

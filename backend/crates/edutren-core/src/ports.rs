@@ -204,6 +204,38 @@ pub struct BillPayment<'a> {
     pub amount_minor: i64,
     pub reference: Option<&'a str>,
     pub key: &'a str,
+    /// Proof of a bank transfer, already checked with [`BillPort::check_way`].
+    pub proof: Option<&'a str>,
+}
+
+/// A bank account payers transfer to.
+#[derive(Debug, Clone, serde::Serialize, sqlx::FromRow)]
+pub struct PayToAccount {
+    pub id: Uuid,
+    pub bank_name: String,
+    pub account_number: String,
+    pub account_holder: String,
+    pub note: Option<String>,
+    /// The Foundation's account stands in because the institution has none of its own.
+    pub from_foundation: bool,
+}
+
+impl PayToAccount {
+    /// One line that still names the account after it was changed or deleted.
+    pub fn label(&self) -> String {
+        format!(
+            "{} {} a.n. {}",
+            self.bank_name, self.account_number, self.account_holder
+        )
+    }
+}
+
+/// A bill that follows from a record of another module, such as a course enrolment.
+#[derive(Debug, Clone, Copy)]
+pub struct NewBill<'a> {
+    pub student_id: Uuid,
+    pub title: &'a str,
+    pub amount_minor: i64,
 }
 
 /// Lets a module that arranges how a bill is paid (`mod-services` instalment plans) work with the
@@ -235,6 +267,34 @@ pub trait BillPort: Send + Sync {
         invoice_id: Uuid,
         payment: BillPayment<'a>,
     ) -> PortFuture<'a, ()>;
+
+    /// Refuses a way to pay this workspace does not offer, and a transfer without its proof.
+    /// Returns the proof to keep with the payment.
+    fn check_way<'a>(
+        &'a self,
+        state: &'a crate::state::AppState,
+        auth: &'a crate::middleware::AuthContext,
+        channel: &'a str,
+        proof: Option<&'a str>,
+    ) -> PortFuture<'a, Option<String>>;
+
+    /// Accounts a payer of the workspace may transfer to. The connection must see both the
+    /// workspace and its Foundation.
+    fn pay_to_accounts<'a>(
+        &'a self,
+        conn: &'a mut PgConnection,
+        scope_type: &'a str,
+        scope_id: Uuid,
+        foundation_id: Option<Uuid>,
+    ) -> PortFuture<'a, Vec<PayToAccount>>;
+
+    /// Bills a pupil in the caller's transaction; due 30 days from today.
+    fn issue_bill<'a, 'b: 'a>(
+        &'a self,
+        tx: &'a mut Transaction<'b, Postgres>,
+        auth: &'a crate::middleware::AuthContext,
+        bill: NewBill<'a>,
+    ) -> PortFuture<'a, Uuid>;
 }
 
 static BILL_PORT: OnceLock<Arc<dyn BillPort>> = OnceLock::new();

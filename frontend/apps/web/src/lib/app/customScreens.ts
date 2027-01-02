@@ -59,6 +59,8 @@ export const CUSTOM_SCREENS: Record<
 	"cbt/shared-banks": () => import("../modules/web/screens/SharedBanks.svelte"),
 	"library/circulation": () => import("../modules/web/screens/LibraryCirculation.svelte"),
 	"invoicing/billing-items": () => import("../modules/finance/screens/BillingItems.svelte"),
+	"payments/gateway": () =>
+		import("../modules/finance/screens/online/GatewayScreen.svelte"),
 	"accounting/mappings": () =>
 		import("../modules/finance/screens/journal/JournalAccounts.svelte"),
 
@@ -152,6 +154,8 @@ export const DETAIL_PANELS: Record<
 export const INTROS: Record<string, Loader<{ rows: Row[] }>> = {
 	"students/admission-page": () =>
 		import("../modules/education/screens/AdmissionPage.svelte"),
+	"payments/gateway-status": () =>
+		import("../modules/finance/screens/transfers/GatewayStatus.svelte"),
 };
 
 export interface SheetProps {

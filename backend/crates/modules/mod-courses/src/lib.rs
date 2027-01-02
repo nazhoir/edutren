@@ -15,6 +15,7 @@ use edutren_core::{
     db::begin_tenant_tx,
     middleware::AuthContext,
     permissions::{Permission, require_permission},
+    ports::{NewBill, bill_port},
     state::AppState,
 };
 use edutren_shared::numbering::{PatternContext, next_number};
@@ -442,9 +443,10 @@ async fn create_enrollment(
     )
     .await?;
     // Lock the batch so two registrations cannot take the last seat together.
-    let quota: i64 = sqlx::query_scalar(
-        "SELECT quota::bigint FROM m_courses.crs_batches
-         WHERE id = $1 AND scope_type = $2 AND scope_id = $3 FOR UPDATE",
+    let (quota, course, fee_minor): (i64, String, i64) = sqlx::query_as(
+        "SELECT b.quota::bigint, p.name || ' (' || b.name || ')', p.fee_minor
+         FROM m_courses.crs_batches b JOIN m_courses.crs_programs p ON p.id = b.program_id
+         WHERE b.id = $1 AND b.scope_type = $2 AND b.scope_id = $3 FOR UPDATE OF b",
     )
     .bind(req.batch_id)
     .bind(scope_type.as_str())
@@ -488,6 +490,27 @@ async fn create_enrollment(
     .bind(req.enrolled_on)
     .fetch_one(&mut *tx)
     .await?;
+    // The fee of the program becomes a bill of the participant.
+    if fee_minor > 0
+        && state
+            .modules
+            .enabled_ids(scope_type, scope_id)
+            .await?
+            .contains("invoicing")
+    {
+        let title: String = format!("Biaya kursus {course}").chars().take(160).collect();
+        bill_port()?
+            .issue_bill(
+                &mut tx,
+                &auth,
+                NewBill {
+                    student_id: req.student_id,
+                    title: &title,
+                    amount_minor: fee_minor,
+                },
+            )
+            .await?;
+    }
     tx.commit().await?;
     Ok(Json(ApiResponse::new(row)))
 }

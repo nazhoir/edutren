@@ -115,6 +115,26 @@
       {
         "name": "mod_invoices",
         "pii": "personal"
+      },
+      {
+        "name": "mod_payment_accounts",
+        "pii": "sensitive",
+        "ledger": true
+      },
+      {
+        "name": "mod_payment_channels",
+        "pii": "none",
+        "ledger": true
+      },
+      {
+        "name": "mod_payment_confirmations",
+        "pii": "none",
+        "ledger": true
+      },
+      {
+        "name": "mod_payment_gateways",
+        "pii": "none",
+        "ledger": true
       }
     ],
     "public_tables": [],
@@ -127,7 +147,11 @@
       "allow_purge": true,
       "protected_tables": [
         "mod_invoice_payment_charges",
-        "mod_invoice_payments"
+        "mod_invoice_payments",
+        "mod_payment_accounts",
+        "mod_payment_channels",
+        "mod_payment_confirmations",
+        "mod_payment_gateways"
       ]
     },
     "legacy_prefix": "mod_"

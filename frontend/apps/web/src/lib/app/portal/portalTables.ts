@@ -71,6 +71,11 @@ const name = (column: string, label: string): PortalColumn => ({
 	label,
 });
 
+/** A bill with something left to pay. */
+const owes = (row: Row) =>
+	(row.status === "UNPAID" || row.status === "PARTIAL") &&
+	Number(row.total_minor) > Number(row.paid_minor);
+
 const LETTER_KIND = { template_id: { label: "Jenis surat" } };
 const NO_LETTERS =
 	"Sekolah belum menyiapkan jenis surat yang bisa diajukan dari sini. Hubungi tata usaha sekolah.";
@@ -344,17 +349,44 @@ export const PORTAL_TABLES: Record<string, PortalTable> = {
 			"total_minor",
 			"paid_minor",
 			"status",
+			name("transfer_status", "Bukti transfer"),
 		],
 		open: [
+			{
+				label: "Bayar online",
+				icon: "credit-card",
+				primary: true,
+				homes: ["/guardian", "/student"],
+				needs: "payments",
+				shown: (row) =>
+					owes(row) && row.online_ready === true && row.online_status !== "PENDING",
+				dialog: () => import("../../modules/finance/screens/online/PayOnline.svelte"),
+			},
+			{
+				label: "Lanjutkan bayar online",
+				icon: "credit-card",
+				primary: true,
+				homes: ["/guardian", "/student"],
+				needs: "payments",
+				shown: (row) => owes(row) && row.online_status === "PENDING",
+				dialog: () => import("../../modules/finance/screens/online/PayOnline.svelte"),
+			},
+			{
+				label: "Bayar lewat transfer",
+				icon: "banknote",
+				primary: true,
+				homes: ["/guardian", "/student"],
+				needs: "payments",
+				shown: (row) => owes(row) && row.transfer_status !== "PENDING",
+				dialog: () => import("../../modules/finance/screens/transfers/PayByTransfer.svelte"),
+			},
 			{
 				label: "Bayar dari dompet",
 				icon: "wallet",
 				primary: true,
 				homes: ["/guardian"],
 				needs: "wallet",
-				shown: (row) =>
-					(row.status === "UNPAID" || row.status === "PARTIAL") &&
-					Number(row.total_minor) > Number(row.paid_minor),
+				shown: owes,
 				dialog: () => import("../../modules/finance/screens/billing/PayFromWallet.svelte"),
 			},
 			{
@@ -481,7 +513,12 @@ export function portalFields(endpoint: string, home: string): TypedField[] {
 			: [];
 	return [...child, ...spec.columns].flatMap((column) => {
 		if (typeof column !== "string") {
-			const kind = column.name === "has_voted" ? "bool" : "text";
+			const kind =
+				column.name === "has_voted"
+					? "bool"
+					: column.name === "transfer_status"
+						? "enum"
+						: "text";
 			return typedField(
 				{ ...view, fields: { [column.name]: { label: column.label } } },
 				{ name: column.name, kind, required: false } as ColumnDef,

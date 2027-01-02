@@ -25,7 +25,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
 
-use crate::{StudentInput, some_or_null};
+use crate::{StudentInput, form_fee, some_or_null};
 
 #[derive(Debug, Serialize, FromRow)]
 pub struct PpdbWaveRow {
@@ -74,6 +74,15 @@ pub struct PpdbApplicationRow {
     pub status: String,
     /// Set once the applicant was turned into a student.
     pub enrolled_student_id: Option<Uuid>,
+    /// `FREE` when the wave asks no fee.
+    pub fee_status: String,
+    /// What the wave asks for the form.
+    pub form_fee_minor: i64,
+    pub fee_channel: Option<String>,
+    pub fee_paid_on: Option<NaiveDate>,
+    pub fee_account_label: Option<String>,
+    pub fee_sender_name: Option<String>,
+    pub fee_reason: Option<String>,
 }
 
 pub(crate) const APPLICATION_STATUSES: &[&str] = &[
@@ -85,9 +94,13 @@ pub(crate) const APPLICATION_STATUSES: &[&str] = &[
     "ENROLLED",
 ];
 
-const APPLICATION_COLUMNS: &str = "id, wave_id, registration_number, nik, full_name, birth_date, \
+pub(crate) const APPLICATION_COLUMNS: &str = "id, wave_id, registration_number, nik, full_name, birth_date, \
      gender, origin_school, guardian_name, guardian_phone, study_program_id, \
-     test_score::float8 AS test_score, note, status, enrolled_student_id";
+     test_score::float8 AS test_score, note, status, enrolled_student_id, \
+     fee_channel, fee_paid_on, fee_account_label, fee_sender_name, fee_reason, \
+     (SELECT w.form_fee_minor FROM m_students.ppdb_waves w WHERE w.id = wave_id) AS form_fee_minor, \
+     CASE WHEN fee_status = 'UNPAID' AND (SELECT w.form_fee_minor FROM m_students.ppdb_waves w \
+     WHERE w.id = wave_id) = 0 THEN 'FREE' ELSE fee_status END AS fee_status";
 
 #[derive(Debug, Deserialize)]
 pub struct CreateApplicationRequest {
@@ -143,6 +156,8 @@ pub fn router() -> Router<AppState> {
         .route("/ppdb-applications", get(list_apps).post(create_app))
         .route("/ppdb-applications/{id}", patch(update_app))
         .route("/ppdb-applications/{id}/enroll", post(enroll_app))
+        .route("/ppdb-applications/{id}/fee", post(form_fee::settle))
+        .route("/ppdb-applications/{id}/fee-proof", get(form_fee::proof))
 }
 
 async fn list_waves(

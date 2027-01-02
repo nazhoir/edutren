@@ -188,6 +188,8 @@ const NOT_CREATABLE: &[(&str, &str)] = &[
     ("elearning", "lms_quizzes"),
     // `POST /evote/elections/{id}/candidates` numbers them and stops once voting has begun.
     ("evote", "saf_evote_candidates"),
+    // `POST /courses/enrollments` keeps the quota of the batch and bills the fee of the program.
+    ("courses", "crs_enrollments"),
 ];
 
 /// Columns that become final: (table, columns, SQL condition on `t`, message once it is false).
@@ -638,6 +640,10 @@ const READ_ONLY_TABLES: &[(&str, &str)] = &[
     ("invoicing", "mod_invoice_ledgers"),
     ("invoicing", "mod_invoice_payments"),
     ("invoicing", "mod_invoice_payment_charges"),
+    // `/invoicing/payment-accounts` keeps the numbers clean and refuses to delete a used account;
+    // confirmations come from the portal and are decided by the treasurer.
+    ("invoicing", "mod_payment_accounts"),
+    ("invoicing", "mod_payment_confirmations"),
     ("accounting", "mod_journal_lines"),
     ("pos", "mod_pos_sale_items"),
     ("time_off", "mod_substitute_triggers"),

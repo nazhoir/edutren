@@ -59,3 +59,24 @@ pub async fn insert_school(pool: &sqlx::PgPool, id: uuid::Uuid) {
     .await
     .expect("lembaga uji");
 }
+
+/// A folder of its own for the private files of one test run.
+#[allow(dead_code)]
+pub fn private_dir() -> std::path::PathBuf {
+    std::env::temp_dir().join(format!("edutren-uji-{}", uuid::Uuid::now_v7().simple()))
+}
+
+/// Upload body of the smallest picture that passes the content check.
+#[allow(dead_code)]
+pub fn proof(purpose: &str) -> serde_json::Value {
+    serde_json::json!({
+        "purpose": purpose, "file_name": "bukti.png", "mime_type": "image/png",
+        "content_base64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+    })
+}
+
+/// What a record keeps of an uploaded file.
+#[allow(dead_code)]
+pub fn file_ref(uploaded: &serde_json::Value) -> String {
+    format!("file:{}", uploaded["id"].as_str().expect("id berkas"))
+}

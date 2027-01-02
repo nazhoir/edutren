@@ -80,6 +80,8 @@ pub enum FilePurpose {
     LetterAttachment,
     /// Work a student hands in for an e-learning assignment.
     StudentWork,
+    /// Picture or receipt of a bank transfer.
+    PaymentProof,
 }
 
 impl FilePurpose {
@@ -93,6 +95,7 @@ impl FilePurpose {
             "ACADEMIC_ATTACHMENT" => Some(Self::AcademicAttachment),
             "LETTER_ATTACHMENT" => Some(Self::LetterAttachment),
             "STUDENT_WORK" => Some(Self::StudentWork),
+            "PAYMENT_PROOF" => Some(Self::PaymentProof),
             _ => None,
         }
     }
@@ -107,6 +110,7 @@ impl FilePurpose {
             Self::AcademicAttachment => "ACADEMIC_ATTACHMENT",
             Self::LetterAttachment => "LETTER_ATTACHMENT",
             Self::StudentWork => "STUDENT_WORK",
+            Self::PaymentProof => "PAYMENT_PROOF",
         }
     }
 
@@ -135,6 +139,13 @@ impl FilePurpose {
             Self::LetterAttachment => &[Permission::Manage, Permission::LetterProcess],
             // Students upload through the portal route of the assignment.
             Self::StudentWork => &[Permission::Manage, Permission::TeachingWrite],
+            // Families upload through the portal route of the bill, applicants through theirs; the
+            // admission committee records form fees.
+            Self::PaymentProof => &[
+                Permission::Manage,
+                Permission::FinanceWrite,
+                Permission::AcademicWrite,
+            ],
             // Employees upload their own claim receipts through self-service.
             Self::ExpenseReceipt => &[
                 Permission::Manage,
@@ -181,6 +192,7 @@ impl FilePurpose {
                 Permission::Approve,
             ],
             Self::StudentWork => &[Permission::Manage, Permission::TeachingRead],
+            Self::PaymentProof => &[Permission::Manage, Permission::FinanceRead],
         }
     }
 }
@@ -679,7 +691,7 @@ pub async fn issue_link_for(
     Ok(link)
 }
 
-/// A link to a file of a lesson or question, with the type so the page knows how to show it.
+/// A link to a private file, with the type so the page knows how to show it.
 #[derive(Debug, Serialize)]
 pub struct MediaLinkDto {
     pub url: String,
@@ -695,8 +707,17 @@ pub async fn link_teaching_media(
     auth: &AuthContext,
     id: Uuid,
 ) -> Result<MediaLinkDto, AppError> {
+    link_checked(state, auth, id, FilePurpose::AcademicAttachment).await
+}
+
+/// A link to a file kept for `purpose`, for a caller that already checked who may see it.
+pub async fn link_checked(
+    state: &AppState,
+    auth: &AuthContext,
+    id: Uuid,
+    purpose: FilePurpose,
+) -> Result<MediaLinkDto, AppError> {
     let (scope_type, scope_id) = auth.active_module_scope()?;
-    let purpose = FilePurpose::AcademicAttachment;
     let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let mime_type: String = sqlx::query_scalar(
         "SELECT mime_type FROM core_private_files

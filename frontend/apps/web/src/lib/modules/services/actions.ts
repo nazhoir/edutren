@@ -3,6 +3,7 @@ import { money, statusFieldOf } from "../../app/actionFields";
 import type { RowAction } from "../../app/actions";
 import type { Row } from "../../shared/core/types";
 import { CHANNEL_LABEL } from "../finance/billPayment";
+import { PROOF_ACCEPT } from "../finance/transfers";
 
 /** What is still to be paid of the amount in `column`. */
 const left = (label: string, column: string) => ({
@@ -49,6 +50,7 @@ export const SERVICES_ACTIONS: Record<string, RowAction[]> = {
 			table: "ins_schedules",
 			key: "pay",
 			label: "Catat bayar angsuran",
+			successMessage: "Pembayaran angsuran tercatat.",
 			statusAction: false,
 			tone: "primary",
 			statusColumn: "status",
@@ -69,11 +71,21 @@ export const SERVICES_ACTIONS: Record<string, RowAction[]> = {
 					hint: "Angsuran sebuah tagihan ikut tercatat di tagihannya, lengkap dengan kuitansi. Untuk membayar dari dompet, buka tagihannya.",
 				},
 				{
+					name: "proof_file_key",
+					label: "Bukti transfer",
+					kind: "file",
+					required: true,
+					accept: PROOF_ACCEPT,
+					purpose: "PAYMENT_PROOF",
+					showWhen: { field: "channel", in: ["TRANSFER"] },
+				},
+				{
 					name: "reference",
 					label: "Nomor referensi",
 					kind: "text",
 					required: false,
 					placeholder: "misalnya: nomor transfer",
+					showWhen: { field: "channel", in: ["TRANSFER"] },
 				},
 			],
 		},

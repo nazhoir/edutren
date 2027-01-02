@@ -15,7 +15,7 @@ import { OPERATIONS_ACTIONS } from "../modules/operations/actions";
 import { SERVICES_ACTIONS } from "../modules/services/actions";
 import { WEB_ACTIONS } from "../modules/web/actions";
 import { type ActiveRole, mayWrite } from "../shared/core/foundationPolicy";
-import type { InputKind, MoneyLimit, Permission, Row } from "../shared/core/index";
+import type { FilePurpose, InputKind, MoneyLimit, Permission, Row } from "../shared/core/index";
 import { NOT_SCHEDULERS } from "../shared/core/timetableRoles";
 import type { ViewConfig } from "../modules/index";
 import { isBlank, statusField, statusFieldOf } from "./actionFields";
@@ -44,6 +44,10 @@ export interface ActionField {
 	/** For a short list of its own: said when it is empty; a single choice is picked by itself. */
 	emptyText?: string;
 	accept?: string;
+	/** Who may open the file of a `file` field. */
+	purpose?: FilePurpose;
+	/** Only asked, and then required as marked, while another field has one of these values. */
+	showWhen?: { field: string; in: string[] };
 	initial?: (row: Row) => unknown;
 	/** What the amount is compared with; `by` names the fields that decide it. */
 	limit?: {
@@ -110,6 +114,16 @@ export interface RowAction {
 	module?: string;
 }
 
+/** Fields asked for the values chosen so far. */
+export const askedFields = (
+	fields: ActionField[],
+	values: Record<string, unknown>,
+): ActionField[] =>
+	fields.filter(
+		({ showWhen }) =>
+			!showWhen || showWhen.in.includes(String(values[showWhen.field] ?? "")),
+	);
+
 const TYPED_TEXT = new Set(["text", "textarea", "richtext", "password"]);
 
 /** Message per required field that is still empty. */
@@ -133,7 +147,9 @@ export function actionBody(
 		fields.filter(({ kind }) => TYPED_TEXT.has(kind)).map(({ name }) => name),
 	);
 	return Object.fromEntries(
-		Object.entries(values).map(([name, value]) => [
+		Object.entries(values)
+			.filter(([name]) => fields.some((field) => field.name === name))
+			.map(([name, value]) => [
 			name,
 			value === "" && !typed.has(name) ? null : value,
 		]),

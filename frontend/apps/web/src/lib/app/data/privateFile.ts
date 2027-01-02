@@ -28,6 +28,13 @@ export function readDataUrl(file: File): Promise<string> {
 	});
 }
 
+/** What an upload route reads. */
+export const fileBody = async (file: File) => ({
+	file_name: file.name,
+	mime_type: mimeOf(file),
+	content_base64: await readDataUrl(file),
+});
+
 /** Store a file and return the reference to keep in the row. */
 export async function uploadFile(
 	file: File,
@@ -35,9 +42,7 @@ export async function uploadFile(
 ): Promise<string> {
 	const stored = await session.client.uploadPrivateFile({
 		purpose,
-		file_name: file.name,
-		mime_type: mimeOf(file),
-		content_base64: await readDataUrl(file),
+		...(await fileBody(file)),
 	});
 	return `${PREFIX}${stored.id}`;
 }

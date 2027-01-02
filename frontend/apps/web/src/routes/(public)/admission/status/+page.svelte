@@ -5,6 +5,7 @@ import type { AdmissionWave, OwnApplication } from "@edutren/api-client";
 import { session } from "#lib";
 import { goto } from "$app/navigation";
 import AdmissionForm from "../../../../lib/modules/education/AdmissionForm.svelte";
+import FormFeeCard from "../../../../lib/modules/education/FormFeeCard.svelte";
 import { dateId } from "../../../../lib/shared/core/format";
 import Icon from "../../../../lib/shared/ui/Icon.svelte";
 
@@ -133,6 +134,9 @@ async function logout() {
 					</li>
 				{/each}
 			</ol>
+		{/if}
+		{#if application.form_fee_minor > 0 && application.status !== "REJECTED"}
+			<FormFeeCard {application} onSaved={saved} />
 		{/if}
 		<dl class="mt-4 grid gap-4 rounded-xl border border-slate-200 bg-white p-5 text-sm sm:grid-cols-2">
 			{#each [

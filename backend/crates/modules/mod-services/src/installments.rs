@@ -50,6 +50,8 @@ pub struct PayRequest {
     /// How it was paid; cash when left out.
     pub channel: Option<String>,
     pub reference: Option<String>,
+    /// Required for a transfer: `file:<id>` of its picture or receipt.
+    pub proof_file_key: Option<String>,
 }
 
 const CHANNELS: [&str; 4] = ["CASH", "TRANSFER", "VA", "QRIS"];
@@ -290,6 +292,9 @@ pub async fn pay_installment(
             "Kanal harus CASH, TRANSFER, VA, atau QRIS. Untuk membayar dari dompet, buka tagihannya.",
         ));
     }
+    let proof = bill_port()?
+        .check_way(&state, &auth, &channel, req.proof_file_key.as_deref())
+        .await?;
     let reference = optional_text(req.reference.as_deref(), "reference", 120)?;
     let key = headers
         .get("idempotency-key")
@@ -361,7 +366,7 @@ pub async fn pay_installment(
         UPDATE m_installments.ins_schedules
         SET paid_minor = paid_minor + $1,
             paid_at = CASE WHEN paid_minor + $1 >= amount_minor THEN NOW() ELSE paid_at END,
-            channel = $5, reference = $6, updated_at = NOW()
+            channel = $5, reference = $6, proof_file_key = $7, updated_at = NOW()
         WHERE id = $2 AND scope_type = $3 AND scope_id = $4
         "#,
     )
@@ -371,6 +376,7 @@ pub async fn pay_installment(
     .bind(scope_id)
     .bind(&channel)
     .bind(&reference)
+    .bind(&proof)
     .execute(&mut *tx)
     .await?;
     sqlx::query(
@@ -400,6 +406,7 @@ pub async fn pay_installment(
                     amount_minor: amount,
                     reference: reference.as_deref(),
                     key: &key,
+                    proof: proof.as_deref(),
                 },
             )
             .await?;

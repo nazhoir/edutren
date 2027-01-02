@@ -152,6 +152,8 @@ export const DETAIL_PANELS: Record<
 export const INTROS: Record<string, Loader<{ rows: Row[] }>> = {
 	"students/admission-page": () =>
 		import("../modules/education/screens/AdmissionPage.svelte"),
+	"payments/gateway-status": () =>
+		import("../modules/finance/screens/transfers/GatewayStatus.svelte"),
 };
 
 export interface SheetProps {

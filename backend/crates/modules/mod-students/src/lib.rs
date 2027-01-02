@@ -1,5 +1,6 @@
 pub mod admission;
 mod advisors;
+mod form_fee;
 pub mod guardians;
 pub mod ppdb;
 pub mod transfers;

@@ -1,12 +1,15 @@
 <script lang="ts">
 // Records a payment at the counter. The balance of the pupil's wallet stands next to the bill, and
 // a wallet that falls short can pay part while the rest is paid in cash or another way.
+import type { PayToAccount } from "@edutren/api-client";
 import { onMount } from "svelte";
 import { session } from "#lib";
 import type { ActionPanelProps } from "../../../../app/actions";
 import { attemptKeys } from "../../../../app/data/attempt";
+import { uploadFile } from "../../../../app/data/privateFile";
 import { rupiah } from "../../../../shared/core/format";
 import { controlClass, controlMonoClass } from "../../../../shared/ui/form/control";
+import FileInput from "../../../../shared/ui/form/FileInput.svelte";
 import MoneyInput from "../../../../shared/ui/form/MoneyInput.svelte";
 import { Banner, Button, Dialog } from "../../../../shared/ui/index";
 import {
@@ -17,11 +20,13 @@ import {
 	type Payment,
 	paymentBody,
 	paymentProblem,
+	restChannel,
 	usesWallet,
 	type Way,
 	walletPart,
 	walletRefusal,
 } from "../../billPayment";
+import { accountLabel, PROOF_ACCEPT } from "../../transfers";
 
 const { row, onClose, onDone }: ActionPanelProps = $props();
 
@@ -30,6 +35,7 @@ const due = $derived(
 );
 let channels = $state<Channel[]>(["CASH", "TRANSFER"]);
 /** The wallet module is installed here. */
+let accounts = $state<PayToAccount[]>([]);
 let hasWallets = $state(false);
 let wallet = $state<BillWallet | null>(null);
 let walletError = $state<string | null>(null);
@@ -42,6 +48,8 @@ let form = $state<Payment>({
 	rest: "CASH",
 	reference: "",
 	pin: "",
+	account: "",
+	proof: null,
 });
 let busy = $state(false);
 let error = $state<string | null>(null);
@@ -56,13 +64,7 @@ const asksPin = $derived(
 	Boolean(wallet?.has_pin) && !(wallet && mandateCovers(wallet, part)),
 );
 const short = $derived(wallet !== null && part > wallet.balance_minor);
-const restWay = $derived<Channel | null>(
-	form.way === "WALLET_AND"
-		? form.rest
-		: form.way === "WALLET"
-			? null
-			: form.way,
-);
+const restWay = $derived(restChannel(form));
 
 const ways = $derived<{ value: Way; label: string }[]>([
 	...channels.map((value) => ({ value, label: CHANNEL_LABEL[value] })),
@@ -95,6 +97,14 @@ onMount(async () => {
 		hasWallets = offered.channels.includes("WALLET");
 	} catch {
 		// Cash and transfers are always taken; the server refuses anything else.
+	}
+	try {
+		accounts = await session.client.api<PayToAccount[]>(
+			"/api/v1/invoicing/payment-accounts/usable",
+		);
+		form.account = accounts[0]?.id ?? "";
+	} catch {
+		// The payment can be recorded without naming the account.
 	}
 	if (hasWallets) {
 		try {
@@ -233,6 +243,21 @@ async function pay(event: SubmitEvent) {
 			{/if}
 		{/if}
 
+		{#if restWay === "TRANSFER" && rest > 0}
+			{#if accounts.length > 0}
+				<div>
+					<label class="mb-1.5 block text-sm font-medium text-slate-800" for="pay-account">Masuk ke rekening</label>
+					<select id="pay-account" class={controlClass} bind:value={form.account}>
+						{#each accounts as account (account.id)}<option value={account.id}>{accountLabel(account)}</option>{/each}
+					</select>
+				</div>
+			{/if}
+			<div>
+				<label class="mb-1.5 block text-sm font-medium text-slate-800" for="pay-proof">Bukti transfer</label>
+				<FileInput id="pay-proof" value={form.proof} onChange={(ref) => (form.proof = ref)} upload={(file) => uploadFile(file, "PAYMENT_PROOF")} accept={PROOF_ACCEPT} describedBy="pay-proof-note" />
+				<p id="pay-proof-note" class="mt-1 text-xs text-slate-600">Wajib untuk transfer. Bukti yang dikirim wali lewat portal diperiksa di Pembayaran Online, tidak perlu dicatat lagi di sini.</p>
+			</div>
+		{/if}
 		{#if restWay && restWay !== "CASH" && rest > 0}
 			<div>
 				<label class="mb-1.5 block text-sm font-medium text-slate-800" for="pay-reference">Nomor bukti {CHANNEL_LABEL[restWay]} (opsional)</label>

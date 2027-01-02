@@ -566,6 +566,24 @@ export interface OwnApplication extends ApplicationInput {
 	full_name: string;
 	status: string;
 	created_at: string;
+	/** What the wave asks for the form; 0 when it is free. */
+	form_fee_minor: number;
+	fee_status: "UNPAID" | "PENDING" | "PAID" | "REJECTED";
+	/** Why the proof was refused. */
+	fee_reason: string | null;
+	/** Where to transfer the fee while it is due. */
+	pay_to: PayToAccount[];
+}
+
+/** A bank account payers transfer to. */
+export interface PayToAccount {
+	id: string;
+	bank_name: string;
+	account_number: string;
+	account_holder: string;
+	note: string | null;
+	/** The Foundation's account stands in because the institution has none of its own. */
+	from_foundation: boolean;
 }
 
 export interface PersonLookup {

@@ -70,6 +70,8 @@ pub struct PaymentRow {
     pub amount_minor: i64,
     pub channel: String,
     pub reference: Option<String>,
+    /// Picture of the transfer, `file:<id>`.
+    pub proof_file_key: Option<String>,
 }
 
 #[derive(Debug, Serialize, FromRow)]
@@ -262,7 +264,8 @@ async fn load(state: &AppState, payment_id: Uuid) -> Result<Receipt, AppError> {
 }
 
 const PAYMENTS_SQL: &str = "SELECT id, receipt_number, paid_at, amount_minor, channel,
-            CASE WHEN reference LIKE 'PARENT:%' THEN NULL ELSE reference END AS reference
+            CASE WHEN reference LIKE 'PARENT:%' THEN NULL ELSE reference END AS reference,
+            proof_file_key
      FROM m_invoicing.mod_invoice_payments
      WHERE invoice_id = $1 ORDER BY paid_at DESC, id DESC";
 
@@ -277,6 +280,8 @@ pub struct WorkspacePaymentRow {
     pub channel: String,
     pub reference: Option<String>,
     pub paid_by_user_id: Uuid,
+    /// Picture of the transfer, `file:<id>`.
+    pub proof_file_key: Option<String>,
 }
 
 /// Payments of every bill of the active workspace, newest first.
@@ -291,7 +296,7 @@ pub async fn all_payments(
     let rows = sqlx::query_as::<_, WorkspacePaymentRow>(
         "SELECT p.id, p.invoice_id, p.receipt_number, p.paid_at, p.amount_minor, p.channel,
                 CASE WHEN p.reference LIKE 'PARENT:%' THEN NULL ELSE p.reference END AS reference,
-                p.paid_by_user_id
+                p.paid_by_user_id, p.proof_file_key
          FROM m_invoicing.mod_invoice_payments p
          JOIN m_invoicing.mod_invoices i ON i.id = p.invoice_id
          WHERE i.scope_type = $1 AND i.scope_id = $2 AND ($3::uuid IS NULL OR p.id < $3)

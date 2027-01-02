@@ -180,6 +180,7 @@ Tagihan dirujuk lewat `invoice_ref` tanpa FK lintas modul. Modul ini membaca dan
 | `amount_minor` | `i64` | ya | — |
 | `channel` | `Option<String>` | tidak | How it was paid; cash when left out. |
 | `reference` | `Option<String>` | tidak | — |
+| `proof_file_key` | `Option<String>` | tidak | Required for a transfer: `file:<id>` of its picture or receipt. |
 
 ### A.4 DTO response
 
@@ -221,6 +222,7 @@ _Tidak ada DTO response terstruktur._
 | `updated_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
 | `channel` | `VARCHAR(20)` | tidak | — | — | — |
 | `reference` | `VARCHAR(120)` | tidak | — | — | — |
+| `proof_file_key` | `VARCHAR(120)` | tidak | — | — | — |
 
 Unik: `UNIQUE (plan_id, seq)`
 

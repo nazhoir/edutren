@@ -34,6 +34,8 @@ const empty = $derived(value === null || value === undefined || value === "" || 
 
 const BADGE_FIELDS = new Set([
 	"status",
+	"fee_status",
+	"transfer_status",
 	"stage",
 	"state",
 	"severity",

@@ -24,8 +24,8 @@ const STEPS = [
 	},
 	{
 		icon: "check-circle",
-		title: "Pantau status",
-		body: "Masuk kapan saja untuk melihat tahap pendaftaran. Kabar dari panitia juga dikirim lewat email.",
+		title: "Bayar dan pantau status",
+		body: "Bila ada biaya formulir, kirim bukti bayarnya di halaman status. Masuk kapan saja untuk melihat tahap pendaftaran. Kabar dari panitia juga dikirim lewat email.",
 	},
 ];
 </script>

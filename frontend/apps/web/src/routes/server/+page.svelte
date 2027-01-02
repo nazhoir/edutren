@@ -222,7 +222,7 @@ onMount(() => {
 								</span>
 							</p>
 							{#if !check.ok}
-								<p class="mt-1 text-xs text-slate-600">{check.hint}</p>
+								<p class="mt-1 text-xs break-words text-slate-600">{check.hint}</p>
 							{/if}
 						</div>
 						<span class="text-xs font-medium {check.ok ? 'text-emerald-700' : 'text-red-700'}">

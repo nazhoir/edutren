@@ -225,6 +225,15 @@ export const TARGET_TABLES: Record<string, TableDef & { target?: boolean }> = {
 				default: "'SUBMITTED'",
 			}),
 			c("note", "text"),
+			c("form_fee_minor", "money"),
+			c("fee_status", "enum", {
+				enum: ["FREE", "UNPAID", "PENDING", "PAID", "REJECTED"],
+			}),
+			c("fee_channel", "enum", { enum: ["CASH", "TRANSFER"] }),
+			c("fee_paid_on", "date"),
+			c("fee_account_label", "text"),
+			c("fee_sender_name", "text"),
+			c("fee_reason", "text"),
 		],
 		true,
 	),
@@ -251,6 +260,10 @@ export const TARGET_TABLES: Record<string, TableDef & { target?: boolean }> = {
 
 /** Kolom target pada tabel yang sudah ada + enum status yang belum punya CHECK. */
 export const TARGET_COLUMNS: Record<string, ExtColumnDef[]> = {
+	// Sent along by the list of transfers; the bill holds them.
+	mod_payment_confirmations: [
+		c("student_id", "uuid", { ref: "mod_students", target: false }),
+	],
 	mod_students: [
 		c("nisn", "text", tgt),
 		c("nis", "text", tgt),

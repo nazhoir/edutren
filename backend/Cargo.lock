@@ -892,6 +892,7 @@ dependencies = [
  "mod-google-workspace",
  "mod-higher-ed",
  "mod-id-cards",
+ "mod-industry",
  "mod-inventory",
  "mod-invoicing",
  "mod-journal",

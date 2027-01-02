@@ -136,6 +136,9 @@ fn first_of_month(day: NaiveDate) -> NaiveDate {
     day.with_day(1).unwrap_or(day)
 }
 
+/// Rp150.000 for the admission form.
+const FORM_FEE_MINOR: i64 = 15_000_000;
+
 impl Seeder<'_> {
     pub(super) async fn org_units(&mut self) -> Result<(), AppError> {
         let units = [
@@ -282,6 +285,25 @@ impl Seeder<'_> {
             item("extra", extra, extra_amount, "MANUAL", None, 45),
         ];
         let added = self.insert("m_invoicing.mod_billing_items", rows).await?;
+        let account = self.id("payment-account:0");
+        let accounts = [
+            ("Bank Syariah Indonesia (BSI)", "7000000001", true),
+            ("BRI", "000000000000002", true),
+            ("BNI", "0000000003", false),
+        ]
+        .into_iter()
+        .enumerate()
+        .map(|(index, (bank, number, active))| {
+            json!({
+                "id": self.id(&format!("payment-account:{index}")), "bank_name": bank,
+                "account_number": number, "account_holder": "Bendahara Contoh",
+                "note": active.then_some("Data contoh: jangan dipakai untuk transfer sungguhan."),
+                "is_active": active,
+            })
+        })
+        .collect();
+        self.insert("m_invoicing.mod_payment_accounts", accounts)
+            .await?;
         let mut runs = Vec::new();
         if monthly {
             runs.push(("fee", last_month));
@@ -303,7 +325,7 @@ impl Seeder<'_> {
             .await?;
             self.summary.invoices += made.created;
             let old = issued_on < month;
-            self.payments(id, issued_on, slot == "extra", old, pupils)
+            self.payments(id, account, issued_on, slot == "extra", old, pupils)
                 .await?;
         }
         Ok(())
@@ -312,6 +334,7 @@ impl Seeder<'_> {
     async fn payments(
         &mut self,
         item: Uuid,
+        account: Uuid,
         issued_on: NaiveDate,
         extra: bool,
         old: bool,
@@ -362,12 +385,14 @@ impl Seeder<'_> {
                 &PatternContext::default(),
             )
             .await?;
-            let channel = ["CASH", "TRANSFER", "QRIS"][pupil.index % 3];
+            // No virtual account or QRIS: those need a payment provider.
+            let channel = ["CASH", "TRANSFER"][pupil.index % 2];
             let paid_on = (issued_on + Days::new(2 + pupil.index as u64 % 9)).min(self.today);
             rows.push(json!({
                 "id": self.id(&format!("payment:{bill}")), "invoice_id": bill,
                 "amount_minor": amount, "channel": channel,
                 "reference": (channel != "CASH").then(|| format!("CONTOH-{receipt}")),
+                "account_id": (channel != "CASH").then_some(account),
                 "idempotency_key": format!("dev-seed:{bill}"), "paid_by_user_id": self.actor,
                 "paid_at": at(paid_on, 540 + pupil.index as i64 * 5), "receipt_number": receipt,
             }));
@@ -886,7 +911,7 @@ impl Seeder<'_> {
                 json!({
                     "id": self.id(&format!("wave:{index}")), "name": name, "track": track,
                     "opens_on": opens, "closes_on": closes, "status": status, "quota": quota,
-                    "form_fee_minor": if index == 0 { 0 } else { 15_000_000 },
+                    "form_fee_minor": if index == 0 { 0 } else { FORM_FEE_MINOR },
                     "academic_year_id": semester.next_year_id,
                 })
             })
@@ -953,6 +978,11 @@ impl Seeder<'_> {
                 "study_program_id": campus.map(|campus| campus.programs[index % 3].id),
                 "test_score": tested.then(|| if status == "REJECTED" { 48 } else { 72 + index * 2 }),
                 "status": status,
+                // The first wave was free; in the second only looked-at applicants have paid.
+                "fee_status": if index >= 4 && status != "SUBMITTED" { "PAID" } else { "UNPAID" },
+                "fee_minor": (index >= 4 && status != "SUBMITTED").then_some(FORM_FEE_MINOR),
+                "fee_channel": (index >= 4 && status != "SUBMITTED").then_some("CASH"),
+                "fee_paid_on": (index >= 4 && status != "SUBMITTED").then_some(self.today),
             }));
         }
         self.add("m_students.ppdb_applications", rows).await?;

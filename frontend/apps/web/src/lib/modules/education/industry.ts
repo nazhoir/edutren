@@ -53,6 +53,7 @@ export const industry: ModuleUi = {
 					fk: "placement_id",
 					label: "Jurnal harian",
 					columns: ["journal_date", "activity", "status"],
+					rowActions: true,
 				},
 			],
 		},
@@ -61,7 +62,7 @@ export const industry: ModuleUi = {
 			table: "ind_pkl_daily_journals",
 			label: "Jurnal PKL",
 			description:
-				"Kegiatan harian peserta PKL. Untuk menambah, buka Penempatan PKL lalu pakai tombol Catat jurnal pada pesertanya.",
+				"Kegiatan harian peserta PKL. Untuk menambah, buka Penempatan PKL lalu pakai tombol Catat jurnal pada pesertanya. Setelah dibaca pembimbing, tekan Validasi.",
 			singular: "Jurnal",
 			icon: "notebook",
 			columns: [

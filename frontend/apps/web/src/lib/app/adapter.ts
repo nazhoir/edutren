@@ -217,6 +217,8 @@ const TABLE_ENDPOINT: Record<string, string> = {
 	mod_id_card_templates: "/api/v1/id_cards/templates",
 	mod_invoices: "/api/v1/invoicing",
 	mod_invoice_payments: "/api/v1/invoicing/payments",
+	mod_payment_accounts: "/api/v1/invoicing/payment-accounts",
+	mod_payment_confirmations: "/api/v1/invoicing/transfers",
 	mod_wallets: "/api/v1/wallet",
 	// Child/transaction tables: only have nested routes; list & detail go through the generic path.
 	cms_pages: "/api/v1/website/websites/{id}/pages",

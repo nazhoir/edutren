@@ -139,6 +139,32 @@ export const FINANCE_ACTIONS: Record<string, RowAction[]> = {
 			fields: [],
 		},
 	],
+	mod_payment_confirmations: [
+		{
+			table: "mod_payment_confirmations",
+			key: "review",
+			label: "Periksa",
+			statusAction: true,
+			tone: "primary",
+			from: ["PENDING"],
+			statusColumn: "status",
+			dialog: () => import("./screens/transfers/ReviewTransfer.svelte"),
+			fields: [],
+		},
+		{
+			table: "mod_payment_confirmations",
+			key: "proof",
+			label: "Lihat bukti",
+			statusAction: false,
+			tone: "neutral",
+			from: ["APPROVED", "REJECTED"],
+			statusColumn: "status",
+			permission: "FINANCE_READ",
+			request: { method: "get", path: "/api/v1/invoicing/transfers/{id}/proof" },
+			dialog: () => import("./screens/transfers/ReviewTransfer.svelte"),
+			fields: [],
+		},
+	],
 	mod_expense_claims: [
 		{
 			table: "mod_expense_claims",

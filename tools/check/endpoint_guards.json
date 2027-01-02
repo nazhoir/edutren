@@ -127,6 +127,10 @@
     "role": "ROLE",
     "audit": true
   },
+  "DELETE /invoicing/payment-accounts/{id}": {
+    "role": "ROLE",
+    "audit": true
+  },
   "DELETE /letters/assets/{id}": {
     "role": "ROLE",
     "audit": true
@@ -320,6 +324,10 @@
     "audit": true
   },
   "PATCH /inventory/items/{id}/price": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "PATCH /invoicing/payment-accounts/{id}": {
     "role": "ROLE",
     "audit": true
   },
@@ -1275,6 +1283,14 @@
     "role": "ROLE",
     "audit": true
   },
+  "POST /invoicing/payment-accounts": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /invoicing/transfers/{id}/review": {
+    "role": "ROLE",
+    "audit": true
+  },
   "POST /invoicing/{id}/credit-notes": {
     "role": "ROLE",
     "audit": true
@@ -1595,6 +1611,10 @@
     "role": "ROLE",
     "audit": true
   },
+  "POST /portal/invoicing/{id}/transfers": {
+    "role": "ROLE",
+    "audit": true
+  },
   "POST /portal/letters/requests": {
     "role": "ROLE",
     "audit": true
@@ -1808,6 +1828,10 @@
     "audit": true
   },
   "POST /students/ppdb-applications/{id}/enroll": {
+    "role": "ROLE",
+    "audit": true
+  },
+  "POST /students/ppdb-applications/{id}/fee": {
     "role": "ROLE",
     "audit": true
   },

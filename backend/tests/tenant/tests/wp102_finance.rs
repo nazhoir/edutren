@@ -474,6 +474,8 @@ async fn tagihan_induk_terpecah_dan_idempoten() {
                         reference: Some("uji".into()),
                         wallet_minor: None,
                         pin: None,
+                        account_id: None,
+                        proof_file_key: None,
                     }),
                 ),
             )

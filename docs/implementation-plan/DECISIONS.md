@@ -1323,6 +1323,17 @@ Prinsip pemilihan, berurutan:
   3. Pada mode sidecar, gateway memeriksa token pengguna dengan `JWT_ACCESS_SECRET` miliknya sendiri. Kunci publik identitas modul hanya dipakai proses modul.
 - **Rujukan**: `edutren-core/src/readiness.rs`, `edutren-core/src/middleware.rs`, `infra/install/test-web-restart.sh`, [1798803600](../tasks/1798803600_MULAI_ULANG_LAYANAN_DAN_RILIS_017.md).
 
+### K-126 — Transfer ke rekening sekolah dengan bukti, selama payment gateway belum ada
+
+- **Tanggal**: 2027-01-02 · **Status**: Diterima (permintaan pemilik)
+- **Keputusan**:
+  1. Modul **Pembayaran Online** bekerja tanpa payment gateway. Sekolah menambahkan rekening bank atau nomor e-wallet; lembaga yang belum punya memakai rekening Yayasannya.
+  2. Setiap pembayaran `TRANSFER` wajib disertai bukti, baik dari portal, di loket, maupun cicilan. Bukti dari portal baru menjadi pembayaran setelah bagian keuangan menerimanya.
+  3. VA dan QRIS tidak ditawarkan dan ditolak server selama penyedia belum terhubung. Penyedianya tetap keputusan pemilik (K-10).
+  4. Biaya formulir SPMB dibayar dengan cara yang sama dari halaman status pendaftar, dan panitia yang memeriksanya. Biaya program kursus menjadi tagihan saat peserta didaftarkan.
+  5. Jurnal PKL divalidasi pembimbing sekolah dengan satu tombol. Sebelumnya server meminta token yang tidak pernah dikirim ke siapa pun. Kolom tokennya tetap ada untuk tautan publik pembimbing industri, yang belum dibuat.
+- **Rujukan**: `mod-invoicing/src/{accounts,transfers}.rs`, `mod-students/src/form_fee.rs`, [1798891200](../tasks/1798891200_TRANSFER_DENGAN_BUKTI.md).
+
 ## Riwayat konsolidasi
 
 ### 2026-12-19 — F0.03

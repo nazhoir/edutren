@@ -33,7 +33,14 @@ export interface Payment {
 	rest: Channel;
 	reference: string;
 	pin: string;
+	/** The school's account a transfer came in on, and its proof. */
+	account: string;
+	proof: string | null;
 }
+
+/** How the part outside the wallet is paid; nothing when the wallet pays it all. */
+export const restChannel = ({ way, rest }: Payment): Channel | null =>
+	way === "WALLET_AND" ? rest : way === "WALLET" ? null : way;
 
 export const usesWallet = (way: Way) =>
 	way === "WALLET" || way === "WALLET_AND";
@@ -66,16 +73,20 @@ export function paymentProblem(
 	if (total <= 0) return "Isi nominal yang dibayar.";
 	if (total > due)
 		return `Nominal melebihi sisa tagihan ${rupiah(due)}.`;
-	if (!usesWallet(way)) return null;
+	const part = walletPart(payment);
+	const unproven =
+		restChannel(payment) === "TRANSFER" && total > part && !payment.proof
+			? "Unggah bukti transfernya."
+			: null;
+	if (!usesWallet(way)) return unproven;
 	const refusal = walletRefusal(wallet);
 	if (refusal || !wallet) return refusal;
-	const part = walletPart(payment);
 	if (part <= 0) return "Isi nominal yang diambil dari dompet.";
 	if (way === "WALLET_AND" && fromWallet > total)
 		return "Bagian dari dompet melebihi nominal yang dibayar.";
 	if (part > wallet.balance_minor)
 		return `Saldo dompet kurang ${rupiah(part - wallet.balance_minor)}.`;
-	if (mandateCovers(wallet, part) || pin.trim()) return null;
+	if (mandateCovers(wallet, part) || pin.trim()) return unproven;
 	return wallet.has_pin
 		? "Isi PIN dompet."
 		: `Mandat wali bulan ini tinggal ${rupiah(wallet.mandate_left_minor ?? 0)}. Kurangi bagian dari dompet, atau setel PIN dompet.`;
@@ -91,11 +102,17 @@ export function paymentBody(payment: Payment): Record<string, unknown> {
 		...(rest > 0 && payment.reference.trim()
 			? { reference: payment.reference.trim() }
 			: {}),
+		...(rest > 0 && restChannel(payment) === "TRANSFER"
+			? {
+					proof_file_key: payment.proof,
+					...(payment.account ? { account_id: payment.account } : {}),
+				}
+			: {}),
 	};
 	if (part > 0 && rest === 0)
 		return { channel: "WALLET", amount_minor: part, ...own };
 	return {
-		channel: payment.way === "WALLET_AND" ? payment.rest : payment.way,
+		channel: restChannel(payment),
 		amount_minor: rest,
 		...(part > 0 ? { wallet_minor: part } : {}),
 		...own,

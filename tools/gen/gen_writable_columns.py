@@ -27,6 +27,9 @@ DENY_NAMES = {
     'published_at', 'is_default', 'is_primary', 'is_verified', 'locked',
     # Marks a BK session's origin from a Violation Point referral; only set by the outbox worker.
     'source_ref',
+    # Proof and fee of a payment; only the routes that record the money set them.
+    'proof_file_key', 'fee_channel', 'fee_paid_on', 'fee_account_label', 'fee_sender_name',
+    'fee_proof_key', 'fee_reason', 'fee_status',
     # Subject catalog link and distribution; only set by the catalog and distribution endpoints.
     'catalog_key', 'shown_in', 'grade_hours',
     # Webhook signing secret; only set by its own endpoints.

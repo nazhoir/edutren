@@ -128,8 +128,15 @@ pub const FACETS: &[Facet] = &[
         routes: &[
             ("invoicing", "payment-channels"),
             ("invoicing", "gateway-charge"),
+            ("invoicing", "payment-accounts"),
+            ("invoicing", "transfers"),
+            ("invoicing", "transfer-proof"),
         ],
-        tables: &["mod_invoice_payment_charges"],
+        tables: &[
+            "mod_invoice_payment_charges",
+            "mod_payment_accounts",
+            "mod_payment_confirmations",
+        ],
     },
     Facet {
         code: ModuleCode::QuestionBank,

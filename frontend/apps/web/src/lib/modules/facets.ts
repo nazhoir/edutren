@@ -67,7 +67,14 @@ export const FACET_TABLES: Record<string, { host: string; tables: string[] }> =
 		},
 		permits: { host: "boarding", tables: ["edu_leave_permits", "pst_visits"] },
 		health: { host: "boarding", tables: ["edu_health_visits"] },
-		payments: { host: "invoicing", tables: ["mod_invoice_payment_charges"] },
+		payments: {
+			host: "invoicing",
+			tables: [
+				"mod_invoice_payment_charges",
+				"mod_payment_accounts",
+				"mod_payment_confirmations",
+			],
+		},
 		question_bank: {
 			host: "cbt",
 			tables: ["cbt_question_banks", "cbt_questions"],
@@ -322,8 +329,98 @@ export const FACET_MODULES: ModuleUi[] = [
 		label: "Pembayaran Online",
 		icon: "credit-card",
 		description:
-			"Kanal pembayaran Payment Gateway (VA, QRIS, e-wallet, minimarket) dan riwayat tagihan yang dibuat lewat gateway.",
+			"Rekening sekolah untuk transfer, pemeriksaan bukti transfer dari wali, dan tagihan lewat payment gateway bila sudah terhubung.",
 		views: [
+			{
+				key: "konfirmasi",
+				table: "mod_payment_confirmations",
+				label: "Konfirmasi transfer",
+				singular: "Bukti transfer",
+				icon: "check-circle",
+				columns: [
+					"created_at",
+					"student_id",
+					"invoice_id",
+					"amount_minor",
+					"sender_name",
+					"paid_on",
+					"status",
+				],
+				fields: {
+					created_at: { label: "Dikirim" },
+					paid_on: { label: "Tanggal transfer" },
+					review_note: { label: "Alasan ditolak" },
+				},
+				description:
+					"Bukti transfer yang dikirim wali atau peserta didik. Cocokkan dengan mutasi rekening; tagihan baru berkurang setelah buktinya diterima.",
+				emptyHint:
+					"Bukti transfer masuk ke sini setelah wali menekan \"Bayar lewat transfer\" pada tagihannya. Pastikan rekening sekolah sudah diisi di Rekening tujuan.",
+				filters: ["status"],
+				search: ["sender_name", "account_label"],
+				readonly: true,
+				read: "FINANCE_READ",
+				write: "FINANCE_WRITE",
+				dataModule: "invoicing",
+			},
+			{
+				key: "rekening",
+				table: "mod_payment_accounts",
+				label: "Rekening tujuan",
+				singular: "Rekening",
+				icon: "banknote",
+				columns: [
+					"bank_name",
+					"account_number",
+					"account_holder",
+					"is_active",
+				],
+				intro: "payments/gateway-status",
+				form: [
+					{
+						title: "Rekening",
+						fields: [
+							"bank_name",
+							"account_number",
+							"account_holder",
+							"note",
+							"is_active",
+						],
+					},
+				],
+				fields: {
+					bank_name: {
+						label: "Bank atau e-wallet",
+						placeholder: "BSI",
+						required: true,
+					},
+					account_number: {
+						label: "Nomor rekening",
+						placeholder: "7123456789",
+						required: true,
+						hint: "Angka saja. Untuk e-wallet, isi nomor HP-nya.",
+					},
+					account_holder: {
+						label: "Atas nama",
+						placeholder: "Yayasan Contoh",
+						required: true,
+						hint: "Tulis persis seperti di buku tabungan.",
+					},
+					note: {
+						label: "Petunjuk untuk wali",
+						hint: "Tampil di bawah nomor rekening, misalnya: tulis NIS di berita transfer.",
+					},
+					is_active: {
+						label: "Tampilkan ke wali",
+						initial: true,
+					},
+				},
+				description:
+					"Rekening yang dilihat wali, peserta didik, dan pendaftar saat membayar lewat transfer. Lembaga tanpa rekening sendiri memakai rekening Yayasan.",
+				createLabel: "Tambah rekening",
+				read: "FINANCE_READ",
+				write: "FINANCE_WRITE",
+				dataModule: "invoicing",
+			},
 			{
 				key: "tagihan-gateway",
 				table: "mod_invoice_payment_charges",
@@ -337,6 +434,8 @@ export const FACET_MODULES: ModuleUi[] = [
 					"status",
 					"created_at",
 				],
+				emptyHint:
+					"Hanya terisi setelah payment gateway terhubung. Selama belum, wali membayar lewat transfer ke rekening sekolah.",
 				readonly: true,
 				read: "FINANCE_READ",
 				dataModule: "invoicing",

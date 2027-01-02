@@ -385,6 +385,7 @@ export const students: ModuleUi = {
 				"origin_school",
 				"wave_id",
 				"test_score",
+				"fee_status",
 				"status",
 			],
 			columnsBy: {
@@ -394,11 +395,12 @@ export const students: ModuleUi = {
 					"origin_school",
 					"study_program_id",
 					"test_score",
+					"fee_status",
 					"status",
 				],
 			},
 			search: ["registration_number", "full_name", "nik"],
-			filters: ["status", "wave_id"],
+			filters: ["status", "fee_status", "wave_id"],
 			...ACADEMIC,
 			fields: {
 				gender: { kind: "radio", options: GENDER },

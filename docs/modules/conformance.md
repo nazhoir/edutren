@@ -8,7 +8,7 @@ Ringkasan: **64/64 modul lulus**.
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | [academic](./academic.md) | 50 | 95 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [accounting](./accounting.md) | 6 | 10 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
-| [admissions](./admissions.md) | 0 | 8 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
+| [admissions](./admissions.md) | 0 | 10 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [ai_assistant](./ai_assistant.md) | 1 | 4 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [alumni](./alumni.md) | 2 | 6 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [appraisals](./appraisals.md) | 2 | 5 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
@@ -37,7 +37,7 @@ Ringkasan: **64/64 modul lulus**.
 | [industry](./industry.md) | 4 | 10 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [installments](./installments.md) | 2 | 6 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [inventory](./inventory.md) | 3 | 6 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
-| [invoicing](./invoicing.md) | 8 | 28 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
+| [invoicing](./invoicing.md) | 10 | 28 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [journal](./journal.md) | 4 | 11 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [kiosk](./kiosk.md) | 1 | 4 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [lecturer_workload](./lecturer_workload.md) | 0 | 2 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
@@ -47,7 +47,7 @@ Ringkasan: **64/64 modul lulus**.
 | [obe](./obe.md) | 3 | 7 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [open_api](./open_api.md) | 2 | 6 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [parent_shop](./parent_shop.md) | 3 | 10 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
-| [payments](./payments.md) | 0 | 2 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
+| [payments](./payments.md) | 0 | 12 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [payroll](./payroll.md) | 4 | 13 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [pddikti_connector](./pddikti_connector.md) | 3 | 9 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |
 | [permits](./permits.md) | 0 | 7 | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK |

@@ -6,7 +6,7 @@ export const invoicing: ModuleUi = {
 	label: "Tagihan",
 	icon: "receipt",
 	description:
-		"Tagihan SPP/syahriah/UKT, pembayaran tunai/VA/QRIS/dompet, serta pembatalan dan koreksi yang perlu disetujui.",
+		"Tagihan SPP/syahriah/UKT, pembayaran tunai, transfer, atau dompet (VA dan QRIS bila payment gateway terhubung), serta pembatalan dan koreksi yang perlu disetujui.",
 	views: [
 		{
 			key: "tagihan",
@@ -89,6 +89,7 @@ export const invoicing: ModuleUi = {
 						"amount_minor",
 						"channel",
 						"reference",
+						"proof_file_key",
 					],
 					rowActions: true,
 				},
@@ -125,6 +126,7 @@ export const invoicing: ModuleUi = {
 				"amount_minor",
 				"channel",
 				"reference",
+				"proof_file_key",
 				"paid_by_user_id",
 			],
 			fields: { receipt_number: { label: "Nomor kuitansi" } },

@@ -81,7 +81,8 @@ export type FilePurpose =
 	| "EXPENSE_RECEIPT"
 	| "APPLICANT_ATTACHMENT"
 	| "ACADEMIC_ATTACHMENT"
-	| "LETTER_ATTACHMENT";
+	| "LETTER_ATTACHMENT"
+	| "PAYMENT_PROOF";
 
 export type InputKind =
 	| "text"

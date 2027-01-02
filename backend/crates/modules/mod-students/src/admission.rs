@@ -6,13 +6,13 @@ use std::collections::HashMap;
 
 use axum::{
     Json, Router,
-    extract::{Query, State},
-    routing::get,
+    extract::{DefaultBodyLimit, Query, State},
+    routing::{get, post},
 };
 use chrono::{DateTime, NaiveDate, Utc};
 use edutren_core::{
-    db::begin_system_tx, input, middleware::AuthContext, public_site, refs::academic_year_names,
-    registry::ScopeType, state::AppState,
+    db::begin_system_tx, files, input, middleware::AuthContext, ports::PayToAccount, public_site,
+    refs::academic_year_names, registry::ScopeType, state::AppState,
 };
 use edutren_shared::{
     ApiResponse, AppError, AuditEntry, AuditRecorder, ModuleCode, SequenceNumberEngine,
@@ -21,7 +21,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
 
-use crate::ppdb::invalid_application;
+use crate::{form_fee, ppdb::invalid_application};
 
 const APPLICANT_ROLE: &str = "PPDB_APPLICANT";
 
@@ -33,6 +33,11 @@ pub fn public_router() -> Router<AppState> {
             "/ppdb/application",
             get(own_application).put(send_application),
         )
+        .route(
+            "/ppdb/application/fee-proof",
+            post(form_fee::upload_proof).layer(DefaultBodyLimit::max(files::UPLOAD_BODY_LIMIT)),
+        )
+        .route("/ppdb/application/fee", post(form_fee::send_proof))
 }
 
 #[derive(Debug, Deserialize)]
@@ -93,6 +98,13 @@ pub struct OwnApplication {
     pub guardian_phone: Option<String>,
     pub status: String,
     pub created_at: DateTime<Utc>,
+    pub form_fee_minor: i64,
+    pub fee_status: String,
+    /// Why the proof was refused.
+    pub fee_reason: Option<String>,
+    /// Where to transfer the fee while it is due.
+    #[sqlx(skip)]
+    pub pay_to: Vec<PayToAccount>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -215,7 +227,7 @@ pub async fn open_waves(
 }
 
 /// The institution an applicant account applies to; every other role is refused.
-fn applicant_institution(auth: &AuthContext) -> Result<Uuid, AppError> {
+pub(crate) fn applicant_institution(auth: &AuthContext) -> Result<Uuid, AppError> {
     let applicant = auth.role_code.as_deref() == Some(APPLICANT_ROLE);
     auth.institution_id.filter(|_| applicant).ok_or_else(|| {
         AppError::forbidden(
@@ -235,7 +247,7 @@ async fn find_own(
         "SELECT a.id, a.registration_number, a.wave_id, w.name AS wave_name, w.academic_year_id,
                 a.full_name,
                 a.birth_date, a.gender, a.origin_school, a.guardian_name, a.guardian_phone,
-                a.status, a.created_at
+                a.status, a.created_at, w.form_fee_minor, a.fee_status, a.fee_reason
          FROM m_students.ppdb_applications a
          JOIN m_students.ppdb_waves w ON w.id = a.wave_id
          WHERE a.scope_type = 'INSTITUTION' AND a.scope_id = $1 AND a.applicant_user_id = $2",
@@ -251,13 +263,30 @@ async fn find_own(
     Ok(own)
 }
 
+/// The caller's application, with the accounts to pay its fee to while that is still due.
+pub(crate) async fn own_with_accounts(
+    state: &AppState,
+    conn: &mut sqlx::PgConnection,
+    institution_id: Uuid,
+    user_id: Uuid,
+) -> Result<Option<OwnApplication>, AppError> {
+    let mut own = find_own(conn, institution_id, user_id).await?;
+    if let Some(own) = &mut own
+        && own.form_fee_minor > 0
+        && matches!(own.fee_status.as_str(), "UNPAID" | "REJECTED")
+    {
+        own.pay_to = form_fee::accounts(state, conn, institution_id).await?;
+    }
+    Ok(own)
+}
+
 pub async fn own_application(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<Option<OwnApplication>>>, AppError> {
     let institution_id = applicant_institution(&auth)?;
     let mut tx = begin_system_tx(&state.pool).await?;
-    let own = find_own(&mut tx, institution_id, auth.user_id).await?;
+    let own = own_with_accounts(&state, &mut tx, institution_id, auth.user_id).await?;
     tx.commit().await?;
     Ok(Json(ApiResponse::new(own)))
 }
@@ -394,7 +423,7 @@ pub async fn send_application(
         },
     )
     .await?;
-    let saved = find_own(&mut tx, institution_id, auth.user_id)
+    let saved = own_with_accounts(&state, &mut tx, institution_id, auth.user_id)
         .await?
         .ok_or_else(|| AppError::Internal("pendaftaran tidak tersimpan".to_string()))?;
     tx.commit().await?;

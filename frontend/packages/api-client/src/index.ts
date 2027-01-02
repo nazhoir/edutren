@@ -575,7 +575,8 @@ export class EdutrenClient {
 			| "EXPENSE_RECEIPT"
 			| "APPLICANT_ATTACHMENT"
 			| "ACADEMIC_ATTACHMENT"
-			| "LETTER_ATTACHMENT";
+			| "LETTER_ATTACHMENT"
+			| "PAYMENT_PROOF";
 		file_name: string;
 		mime_type: string;
 		content_base64: string;
@@ -995,6 +996,31 @@ export class EdutrenClient {
 	sendApplication(payload: ApplicationInput) {
 		return this.request<OwnApplication>("/public/ppdb/application", {
 			method: "PUT",
+			body: JSON.stringify(payload),
+		});
+	}
+
+	/** Proof of the transfer of the form fee; returns what the report keeps of it. */
+	async uploadFeeProof(file: {
+		file_name: string;
+		mime_type: string;
+		content_base64: string;
+	}) {
+		const { id } = await this.request<{ id: string }>(
+			"/public/ppdb/application/fee-proof",
+			{ method: "POST", body: JSON.stringify(file) },
+		);
+		return `file:${id}`;
+	}
+
+	sendFormFee(payload: {
+		account_id: string;
+		paid_on: string;
+		sender_name: string;
+		proof_file_key: string | null;
+	}) {
+		return this.request<OwnApplication>("/public/ppdb/application/fee", {
+			method: "POST",
 			body: JSON.stringify(payload),
 		});
 	}

@@ -4,6 +4,8 @@
 export const ACTION_GUIDES: Record<string, string> = {
 	"ind_pkl_placements.journals":
 		"Mencatat kegiatan siswa di tempat PKL untuk satu hari.",
+	"ind_pkl_daily_journals.validate":
+		"Menandai bahwa pembimbing sudah membaca jurnal ini dan isinya benar.",
 	"rpt_cards.dispensations":
 		"Mencatat kesepakatan khusus untuk rapor siswa ini, misalnya karena tunggakan. Ini hanya catatan: Edutren tidak menahan rapor karena tagihan.",
 	"edu_leave_permits.status":

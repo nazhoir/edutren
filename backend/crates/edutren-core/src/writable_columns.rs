@@ -1790,6 +1790,7 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
     (
         "mod_invoice_payments",
         &[
+            "account_id",
             "channel",
             "idempotency_key",
             "invoice_id",
@@ -1867,6 +1868,23 @@ pub const WRITABLE_COLUMNS: &[(&str, &[&str])] = &[
             "template_id",
             "title",
             "version_no",
+        ],
+    ),
+    (
+        "mod_payment_accounts",
+        &["account_holder", "account_number", "bank_name", "note"],
+    ),
+    (
+        "mod_payment_confirmations",
+        &[
+            "account_id",
+            "invoice_id",
+            "note",
+            "paid_on",
+            "payment_id",
+            "review_note",
+            "sender_name",
+            "so",
         ],
     ),
     (

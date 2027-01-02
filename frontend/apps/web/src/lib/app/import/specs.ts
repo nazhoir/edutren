@@ -178,7 +178,18 @@ export const IMPORT_SPECS: Record<string, ImportSpec> = {
 		],
 	},
 	ppdb_applications: {
-		omit: ["status", "test_score", "note"],
+		omit: [
+			"status",
+			"test_score",
+			"note",
+			"form_fee_minor",
+			"fee_status",
+			"fee_channel",
+			"fee_paid_on",
+			"fee_account_label",
+			"fee_sender_name",
+			"fee_reason",
+		],
 		unique: ["nik"],
 		notes: [
 			"Buka gelombang penerimaan lebih dulu. Nomor pendaftaran dibuat otomatis.",

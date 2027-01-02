@@ -275,6 +275,8 @@ pub const ROW_GRANTS: &[RowGrant] = &[
             "mod_invoice_adjustments",
             "mod_invoice_ledgers",
             "mod_invoice_payment_charges",
+            "mod_payment_accounts",
+            "mod_payment_confirmations",
         ],
         read: &[Permission::FinanceRead],
         write: &[],

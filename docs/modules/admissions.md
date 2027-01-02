@@ -35,6 +35,7 @@ Modul ini adalah **facet**: tabel dan handler tetap di modul induk `students` (s
 | F-01 | Gelombang | Nama, tahun ajaran masuk, tanggal buka/tutup, kuota. Tahun ajaran kosong diisi tahun pertama yang mulai setelah gelombang dibuka; gelombang tanpa tahun ajaran tidak dapat dibuka untuk umum (K-109). | Ada |
 | F-02 | Pendaftar | Data calon dan status seleksi. | Ada |
 | F-04 | Halaman pendaftaran | Layar Gelombang SPMB menampilkan alamat formulir publik (salin, buka), gelombang yang sedang terbuka, dan jumlah pendaftar. Di alamat Yayasan, calon memilih lembaga dulu. | Ada |
+| F-09 | Biaya formulir | Pendaftar mentransfer ke rekening sekolah dan mengunggah buktinya di `/admission/status`; panitia menerima atau menolak dengan alasan. Pembayaran di sekolah dicatat panitia. Belum ada rekening: pendaftar diminta membayar di sekolah (K-126). | Ada |
 | F-03 | Formulir publik | Calon membuat akun pendaftar di `/admission/register` pada domain lembaga dan memantau statusnya di `/admission/status`. Berkas dan data calon tetap dilengkapi petugas. | Sebagian |
 
 ## 4. Entitas dan Relasi
@@ -71,6 +72,8 @@ Modul ini adalah **facet**: tabel dan handler tetap di modul induk `students` (s
 | A-06 | Buka atau tutup gelombang | `AcademicWrite` | `POST /students/ppdb-waves/{id}/status` | Ada; pendaftar hanya melihat gelombang `OPEN` dalam rentang tanggalnya |
 | A-10 | Lihat halaman pendaftaran | `AcademicRead` | `GET /students/ppdb-waves/public-page` | Ada |
 | A-11 | Pilih lembaga di alamat Yayasan | publik | `GET /public/ppdb/institutions` | Ada |
+| A-10 | Catat atau periksa biaya formulir | `AcademicWrite` | `POST /students/ppdb-applications/{id}/fee`, `GET /students/ppdb-applications/{id}/fee-proof` | Ada |
+| A-11 | Kirim bukti biaya formulir | akun pendaftar | `POST /public/ppdb/application/fee-proof`, `POST /public/ppdb/application/fee` | Ada |
 | A-07 | Jadikan peserta didik | `AcademicWrite` | `POST /students/ppdb-applications/{id}/enroll` | Ada; hanya dari status diterima, akun pendaftar menjadi akun siswa |
 | A-08 | Lihat gelombang yang dibuka | publik | `GET /public/ppdb/waves` | Ada |
 | A-09 | Isi, perbaiki, dan pantau formulir sendiri | akun pendaftar | `GET /public/ppdb/application`, `PUT /public/ppdb/application` | Ada; dapat diperbaiki selama belum diperiksa |
@@ -135,7 +138,7 @@ Pendaftar yang diterima menjadi siswa di `students`. Audit gateway mencatat seti
 | Peran terkait | — |
 | UI web generik `/modules/admissions` | ya |
 | Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/modules/education/screens/AdmissionPage.svelte`, `frontend/apps/web/src/lib/modules/education/screens/AdvisorsScreen.svelte` |
-| Jumlah endpoint / tabel | 8 / 0 |
+| Jumlah endpoint / tabel | 10 / 0 |
 
 ### A.2 Endpoint
 
@@ -149,6 +152,8 @@ Pendaftar yang diterima menjadi siswa di `students`. Audit gateway mencatat seti
 | POST | `/students/ppdb-applications` | `create_app` | staff | AcademicWrite | CreateApplicationRequest | `PpdbApplicationRow` | gateway | — |
 | PATCH | `/students/ppdb-applications/{id}` | `update_app` | staff | AcademicWrite | UpdateApplicationRequest | `PpdbApplicationRow` | gateway | — |
 | POST | `/students/ppdb-applications/{id}/enroll` | `enroll_app` | staff | AcademicWrite | EnrollRequest | `PpdbApplicationRow` | domain + gateway | — |
+| POST | `/students/ppdb-applications/{id}/fee` | `settle` | staff | AcademicWrite | SettleRequest | `PpdbApplicationRow` | domain + gateway | — |
+| GET | `/students/ppdb-applications/{id}/fee-proof` | `proof` | staff | AcademicWrite + FinanceRead | path:Uuid | `MediaLinkDto` | — | — |
 
 ### A.3 DTO request
 
@@ -220,10 +225,19 @@ Pendaftar yang diterima menjadi siswa di `students`. Audit gateway mencatat seti
 | `nis` | `Option<String>` | tidak | — |
 | `nisn` | `Option<String>` | tidak | — |
 
+**`SettleRequest`** — dipakai `POST /students/ppdb-applications/{id}/fee`
+
+| Field | Tipe Rust | Wajib | Keterangan |
+|---|---|---|---|
+| `decision` | `String` | ya | `PAID` or `REJECTED`. |
+| `channel` | `Option<String>` | tidak | For money taken in at the school: `CASH` or `TRANSFER`. |
+| `proof_file_key` | `Option<String>` | tidak | Required for a transfer the committee writes down itself. |
+| `reason` | `Option<String>` | tidak | Told to the applicant; required for a rejection. |
+
 ### A.4 DTO response
 
 - **`PpdbWaveRow`**: `id`, `name`, `track`, `academic_year_id`?, `opens_on`, `closes_on`, `quota`, `form_fee_minor`, `status`
-- **`PpdbApplicationRow`**: `id`, `wave_id`, `registration_number`, `nik`, `full_name`, `birth_date`, `gender`?, `origin_school`?, `guardian_name`?, `guardian_phone`?, `study_program_id`?, `test_score`?, `note`?, `status`, `enrolled_student_id`?
+- **`PpdbApplicationRow`**: `id`, `wave_id`, `registration_number`, `nik`, `full_name`, `birth_date`, `gender`?, `origin_school`?, `guardian_name`?, `guardian_phone`?, `study_program_id`?, `test_score`?, `note`?, `status`, `enrolled_student_id`?, `fee_status`, `form_fee_minor`, `fee_channel`?, `fee_paid_on`?, `fee_account_label`?, `fee_sender_name`?, `fee_reason`?
 
 ### A.5 Tabel dan kolom
 
@@ -239,14 +253,18 @@ _Tidak ada FK._
 |---|---|---|---|
 | `APPLICATION_INVALID` | — | — | PATCH /students/ppdb-applications/{id}; POST /students/ppdb-applications |
 | `APPLICATION_NOT_ACCEPTED` | — | Pendaftar ini sudah menjadi peserta didik. | POST /students/ppdb-applications/{id}/enroll |
+| `FILE_NOT_FOUND` | — | Belum ada bukti transfer yang dikirim. | GET /students/ppdb-applications/{id}/fee-proof |
+| `FORM_FEE_SETTLED` | — | — | POST /students/ppdb-applications/{id}/fee |
 | `GRADE_UNKNOWN` | — | Kelas '{name}' bukan tingkat kelas terdaftar; isi teks bebas ditolak. | POST /students/ppdb-applications/{id}/enroll |
 | `INVALID_BIRTH_DATE` | — | Tanggal lahir harus YYYY-MM-DD. | POST /students/ppdb-applications/{id}/enroll |
 | `INVALID_DATE_RANGE` | — | Tanggal tutup harus setelah atau sama dengan tanggal buka. | POST /students/ppdb-waves |
 | `INVALID_ENROLLED_ON` | — | Tanggal terdaftar harus YYYY-MM-DD. | POST /students/ppdb-applications/{id}/enroll |
 | `INVALID_GENDER` | — | Jenis kelamin harus L atau P. | POST /students/ppdb-applications/{id}/enroll |
 | `INVALID_NIK` | BR-STU-01 | NIK harus 16 digit angka. | POST /students/ppdb-applications/{id}/enroll |
-| `NOT_FOUND` | — | Gelombang tidak ditemukan. | PATCH /students/ppdb-applications/{id}; POST /students/ppdb-applications/{id}/enroll; POST /students/ppdb-waves/{id}/status |
+| `NOT_FOUND` | — | Gelombang tidak ditemukan. | GET /students/ppdb-applications/{id}/fee-proof; PATCH /students/ppdb-applications/{id}; POST /students/ppdb-applications/{id}/enroll; POST /students/ppdb-waves/{id}/status |
+| `REASON_REQUIRED` | — | Tulis alasannya agar pendaftar tahu apa yang harus diperbaiki. | POST /students/ppdb-applications/{id}/fee |
 | `STUDENT_REFERENCE_UNKNOWN` | — | Data rujukan tidak ditemukan pada ruang kerja ini. | POST /students/ppdb-applications; POST /students/ppdb-applications/{id}/enroll |
+| `TRANSFER_NOT_FOUND` | — | Tidak ada bukti transfer yang menunggu diperiksa. | POST /students/ppdb-applications/{id}/fee |
 | `WAVE_ENDED` | — | Tanggal tutup gelombang ini sudah lewat. Ubah tanggalnya dulu, lalu buka lagi. | POST /students/ppdb-waves/{id}/status |
 | `WAVE_YEAR_REQUIRED` | — | Pilih tahun ajaran masuk di gelombang ini dulu, supaya pendaftar tahu untuk tahun ajaran mana mereka mendaftar. | POST /students/ppdb-waves/{id}/status |
 

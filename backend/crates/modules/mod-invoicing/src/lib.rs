@@ -1,21 +1,24 @@
+pub mod accounts;
 pub mod billing;
 pub mod gateway;
 pub mod parent;
 mod portal_pay;
 mod ports;
 pub mod receipts;
+pub mod transfers;
 pub use gateway::public_router;
 pub use ports::register_ports;
 
 use axum::{
     Json, Router,
-    extract::{Path, Query, State},
+    extract::{DefaultBodyLimit, Path, Query, State},
     http::HeaderMap,
-    routing::{get, post},
+    routing::{get, patch, post},
 };
 use edutren_core::permissions::{Permission, require_permission, require_read_permission};
 use edutren_core::{
     db::begin_tenant_tx,
+    files,
     middleware::AuthContext,
     ports::{BillConsent, BillWallet, wallet_ledger},
     refs::ReferenceRow,
@@ -53,6 +56,10 @@ pub struct PayRequest {
     pub wallet_minor: Option<i64>,
     /// PIN of the wallet; a guardian's mandate stands in for it.
     pub pin: Option<String>,
+    /// Required for a transfer: `file:<id>` of its picture or receipt.
+    pub proof_file_key: Option<String>,
+    /// The school's account the transfer came in on.
+    pub account_id: Option<Uuid>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -96,6 +103,18 @@ pub fn router() -> Router<AppState> {
         .route("/", get(list).post(create))
         .route("/export", get(export_invoices))
         .route("/payment-channels", get(payment_channels_handler))
+        .route(
+            "/payment-accounts",
+            get(accounts::list).post(accounts::create),
+        )
+        .route("/payment-accounts/usable", get(accounts::list_usable))
+        .route(
+            "/payment-accounts/{id}",
+            patch(accounts::update).delete(accounts::remove),
+        )
+        .route("/transfers", get(transfers::list))
+        .route("/transfers/{id}/proof", get(transfers::proof))
+        .route("/transfers/{id}/review", post(transfers::review))
         .route("/{id}/ledger", get(ledger))
         .route("/payments", get(receipts::all_payments))
         .route("/{id}/receipts", get(receipts::payments))
@@ -177,13 +196,73 @@ pub async fn payment_channels_handler(
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<PaymentChannelsDto>>, AppError> {
     require_read_permission(&auth, &[Permission::FinanceRead])?;
+    Ok(Json(ApiResponse::new(
+        offered_channels(&state, &auth).await?,
+    )))
+}
+
+async fn offered_channels(
+    state: &AppState,
+    auth: &AuthContext,
+) -> Result<PaymentChannelsDto, AppError> {
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let enabled = state.modules.enabled_ids(scope_type, scope_id).await?;
-    let has_gateway = edutren_core::module_catalog::has_capability(&enabled, "payments.gateway");
-    Ok(Json(ApiResponse::new(payment_channels(
-        has_gateway,
+    Ok(payment_channels(
+        edutren_core::module_catalog::has_capability(&enabled, "payments.gateway"),
         enabled.contains("wallet"),
-    ))))
+    ))
+}
+
+/// Refuses a channel this workspace does not offer, and a transfer without its proof. Returns the
+/// proof to keep with the payment.
+pub async fn check_way(
+    state: &AppState,
+    auth: &AuthContext,
+    channel: &str,
+    proof: Option<&str>,
+) -> Result<Option<String>, AppError> {
+    let channel = channel.trim().to_uppercase();
+    if channel == "TRANSFER" {
+        return accounts::ensure_proof(state, auth, proof).await.map(Some);
+    }
+    if offered_channels(state, auth)
+        .await?
+        .unavailable
+        .contains(&channel.as_str())
+    {
+        return Err(edutren_core::input::field_error(
+            "channel",
+            "CHANNEL_UNAVAILABLE",
+            "Virtual account dan QRIS baru bisa dipakai setelah payment gateway terhubung. \
+             Untuk saat ini pilih tunai atau transfer bank.",
+        ));
+    }
+    Ok(None)
+}
+
+/// Keeps the proof and the receiving account with the payment that `key` recorded.
+pub(crate) async fn keep_proof(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    invoice_id: Uuid,
+    key: &str,
+    account_id: Option<Uuid>,
+    proof: Option<&str>,
+) -> Result<(), AppError> {
+    if proof.is_none() && account_id.is_none() {
+        return Ok(());
+    }
+    sqlx::query(
+        "UPDATE m_invoicing.mod_invoice_payments
+         SET proof_file_key = $3, account_id = $4
+         WHERE invoice_id = $1 AND idempotency_key = $2 AND proof_file_key IS NULL",
+    )
+    .bind(invoice_id)
+    .bind(key.trim())
+    .bind(proof)
+    .bind(account_id)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
 }
 
 /// The wallet that can pay this bill; empty when the wallet module is off or the pupil has none.
@@ -229,6 +308,12 @@ pub async fn invoice_wallet(
 pub fn portal_router() -> Router<AppState> {
     Router::new()
         .route("/", get(portal_list))
+        .route("/payment-accounts", get(accounts::portal_accounts))
+        .route(
+            "/{id}/transfer-proof",
+            post(transfers::portal_upload).layer(DefaultBodyLimit::max(files::UPLOAD_BODY_LIMIT)),
+        )
+        .route("/{id}/transfers", post(transfers::portal_submit))
         .route("/{id}/wallet", get(portal_pay::portal_bill_wallet))
         .route("/{id}/pay", post(portal_pay::portal_pay_bill))
         .route("/{id}/receipts", get(receipts::portal_payments))
@@ -286,8 +371,12 @@ pub async fn portal_list(
                        'invoice_number', i.invoice_number, 'student_id', i.student_id,
                        'total_minor', i.total_minor, 'paid_minor', i.paid_minor,
                        'status', i.status, 'channel', i.channel, 'created_at', i.created_at,
-                       'title', i.title, 'due_on', i.due_on) AS row
+                       'title', i.title, 'due_on', i.due_on,
+                       'transfer_status', c.status, 'transfer_note', c.review_note) AS row
             FROM m_invoicing.mod_invoices i
+            LEFT JOIN LATERAL (
+                SELECT status, review_note FROM m_invoicing.mod_payment_confirmations
+                WHERE invoice_id = i.id ORDER BY created_at DESC, id DESC LIMIT 1) c ON TRUE
             WHERE i.scope_type = $1 AND i.scope_id = $2 AND {}
             AND ($4::uuid IS NULL OR (i.created_at, i.id) < (SELECT created_at, id FROM m_invoicing.mod_invoices WHERE id = $4))
             ORDER BY i.created_at DESC, i.id DESC LIMIT $5
@@ -384,14 +473,40 @@ pub async fn create(
     }
     let title = edutren_core::input::optional_text(req.title.as_deref(), "title", 160)?;
 
+    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
+    let id = create_in_tx(
+        &mut tx,
+        &auth,
+        req.student_id,
+        title.as_deref(),
+        req.due_on,
+        &req.items,
+    )
+    .await?;
+    tx.commit().await?;
+
+    let row = fetch_invoice(&state, id).await?;
+    Ok(Json(ApiResponse::new(row)))
+}
+
+/// Bills a pupil of the active workspace; the caller checked the items. Due 30 days from today
+/// when `due_on` is empty.
+pub(crate) async fn create_in_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    auth: &AuthContext,
+    student_id: Uuid,
+    title: Option<&str>,
+    due_on: Option<chrono::NaiveDate>,
+    items: &[InvoiceItem],
+) -> Result<Uuid, AppError> {
     let (scope_type, scope_id) = auth.active_module_scope()?;
     // Person identity through the kernel port, not by reading `mod_students`.
     let person_id =
-        edutren_core::people::student_person(&state.pool, scope_type, scope_id, req.student_id)
+        edutren_core::people::student_person(&mut **tx, scope_type, scope_id, student_id)
             .await?
             .ok_or_else(|| AppError::not_found("STUDENT_NOT_FOUND", "Siswa tidak ditemukan."))?;
     edutren_core::people::assert_role(
-        &state.pool,
+        &mut **tx,
         person_id,
         edutren_core::people::PersonRole::Student,
         scope_type,
@@ -399,11 +514,10 @@ pub async fn create(
     )
     .await?;
 
-    let total: i64 = req.items.iter().map(|item| item.amount_minor).sum();
+    let total: i64 = items.iter().map(|item| item.amount_minor).sum();
     let id = Uuid::now_v7();
-    let mut tx = begin_tenant_tx(&state.pool, auth.foundation_id, auth.institution_id).await?;
     let invoice_number =
-        SequenceNumberEngine::next_formatted(&mut tx, scope_id, "invoice", "INV").await?;
+        SequenceNumberEngine::next_formatted(tx, scope_id, "invoice", "INV").await?;
 
     sqlx::query(
         r#"
@@ -418,15 +532,15 @@ pub async fn create(
     .bind(scope_type.as_str())
     .bind(scope_id)
     .bind(&invoice_number)
-    .bind(req.student_id)
+    .bind(student_id)
     .bind(person_id)
     .bind(total)
     .bind(title)
-    .bind(req.due_on)
-    .execute(&mut *tx)
+    .bind(due_on)
+    .execute(&mut **tx)
     .await?;
 
-    for item in &req.items {
+    for item in items {
         sqlx::query(
             "INSERT INTO m_invoicing.mod_invoice_ledgers (id, invoice_id, label, amount_minor) VALUES ($1, $2, $3, $4)",
         )
@@ -434,11 +548,11 @@ pub async fn create(
         .bind(id)
         .bind(item.label.trim())
         .bind(item.amount_minor)
-        .execute(&mut *tx)
+        .execute(&mut **tx)
         .await?;
     }
     AuditRecorder::record(
-        &mut tx,
+        tx,
         AuditEntry {
             actor_user_id: Some(auth.user_id),
             foundation_id: auth.foundation_id,
@@ -449,16 +563,13 @@ pub async fn create(
             before_state: None,
             after_state: Some(serde_json::json!({
                 "total_minor": total,
-                "student_id": req.student_id,
+                "student_id": student_id,
             })),
             ip_address: None,
         },
     )
     .await?;
-    tx.commit().await?;
-
-    let row = fetch_invoice(&state, id).await?;
-    Ok(Json(ApiResponse::new(row)))
+    Ok(id)
 }
 
 /// The caller's `Idempotency-Key`, or a new one.
@@ -501,6 +612,15 @@ pub async fn pay(
             "Jumlah pembayaran harus positif.",
         ));
     }
+    let proof = if only_wallet {
+        None
+    } else {
+        check_way(&state, &auth, &req.channel, req.proof_file_key.as_deref()).await?
+    };
+    let account = match req.account_id.filter(|_| proof.is_some()) {
+        Some(account) => Some(accounts::pick(&state, &auth, account).await?.id),
+        None => None,
+    };
     let wallet = if from_wallet > 0 {
         Some(wallet_of_bill(&state, &auth, id).await?.ok_or_else(|| {
             AppError::not_found("WALLET_NOT_FOUND", "Peserta didik ini belum punya dompet.")
@@ -557,6 +677,7 @@ pub async fn pay(
             .await?
         }
     };
+    keep_proof(&mut tx, id, &key, account, proof.as_deref()).await?;
     tx.commit().await?;
     Ok(Json(ApiResponse::new(row)))
 }
@@ -800,6 +921,13 @@ pub async fn void_invoice(
             "INVOICE_NOT_VOIDABLE",
             Some("BR-FIN-01"),
             "Status tagihan ini tidak dapat dibatalkan.",
+        ));
+    }
+    if transfers::waiting(&state.pool, id).await? {
+        return Err(AppError::conflict(
+            "TRANSFER_PENDING",
+            None,
+            "Ada bukti transfer untuk tagihan ini yang belum diperiksa. Terima atau tolak dulu di Konfirmasi transfer.",
         ));
     }
     let adjustment_id = insert_adjustment(&state, &auth, id, "VOID", None, reason, None).await?;

@@ -22,6 +22,8 @@ const MODULE_SLUG: Record<string, string> = {
 	"cooperative/simpanan": "savings",
 	"cooperative/pinjaman": "loans",
 	"payments/tagihan-gateway": "gateway-charges",
+	"payments/konfirmasi": "transfers",
+	"payments/rekening": "accounts",
 	"ziswaf/penerimaan": "receipts",
 	"kiosk/perangkat": "devices",
 	"transport/rute": "routes",

@@ -195,7 +195,7 @@ dari token (bukan parameter). Semua endpoint staf memakai scope dari token.
 
 ## 13. Integrasi, Audit, dan Notifikasi
 
-`students` (peserta), `invoicing` (biaya program, target), `sign` (PDF sertifikat, target),
+`students` (peserta), `invoicing` (biaya program menjadi tagihan saat peserta didaftarkan), `sign` (PDF sertifikat, target),
 `employees` (instruktur). Audit gateway `module_guard` untuk setiap tulis + audit domain bila ada.
 Notifikasi (target): peserta saat angkatan dibuka, sertifikat terbit.
 
@@ -207,7 +207,6 @@ Notifikasi (target): peserta saat angkatan dibuka, sertifikat terbit.
 | G-02 | Sertifikat belum bisa dicabut; tidak ada PDF bersegel. | Sertifikat salah tidak dapat ditarik. | P1 | — |
 | G-03 | Tidak ada impor/ekspor dan sertifikat massal. | Pendaftaran manual. | P2 | — |
 | G-04 | Unit tidak divalidasi terhadap program angkatan peserta. | Nilai bisa tercatat di unit program lain. | P2 | — |
-| G-05 | Belum ada tagihan biaya program. | Biaya ditagih manual lewat `invoicing`. | P2 | — |
 | G-06 | `DELETE /courses/programs/{id}` menghapus program secara fisik. Ditutup: program yang masih punya batch ditolak `COURSE_PROGRAM_HAS_BATCHES` (409), id di luar ruang kerja `COURSE_PROGRAM_NOT_FOUND` (404). Audit tidak perlu ditambah karena `module_guard` sudah mencatat setiap DELETE modul. | Sebelumnya galat FK jatuh ke 500 dan id tak dikenal tercatat sukses. | P1 | selesai (uji `courses_program_delete`) |
 
 ## Lampiran A — Kondisi Kode (otomatis)

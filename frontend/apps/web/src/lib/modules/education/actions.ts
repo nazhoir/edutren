@@ -48,6 +48,23 @@ export const EDUCATION_ACTIONS: Record<string, RowAction[]> = {
 			],
 		},
 	],
+	ind_pkl_daily_journals: [
+		{
+			table: "ind_pkl_daily_journals",
+			key: "validate",
+			label: "Validasi",
+			statusAction: true,
+			tone: "primary",
+			from: ["PENDING"],
+			statusColumn: "status",
+			request: {
+				method: "post",
+				path: "/api/v1/industry/journals/{id}/validate",
+			},
+			successMessage: "Jurnal divalidasi.",
+			fields: [],
+		},
+	],
 	rpt_cards: [
 		{
 			table: "rpt_cards",
@@ -617,6 +634,41 @@ export const EDUCATION_ACTIONS: Record<string, RowAction[]> = {
 		},
 	],
 	ppdb_applications: [
+		{
+			table: "ppdb_applications",
+			key: "fee",
+			label: "Catat biaya formulir",
+			statusAction: false,
+			tone: "neutral",
+			statusColumn: "status",
+			hideWhen: (row) =>
+				row.fee_status !== "UNPAID" && row.fee_status !== "REJECTED",
+			dialog: () => import("./screens/FormFee.svelte"),
+			fields: [],
+		},
+		{
+			table: "ppdb_applications",
+			key: "fee-review",
+			label: "Periksa bukti biaya",
+			statusAction: false,
+			tone: "primary",
+			statusColumn: "status",
+			hideWhen: (row) => row.fee_status !== "PENDING",
+			dialog: () => import("./screens/FormFee.svelte"),
+			fields: [],
+		},
+		{
+			table: "ppdb_applications",
+			key: "fee-proof",
+			label: "Lihat bukti transfer",
+			statusAction: false,
+			tone: "neutral",
+			statusColumn: "status",
+			hideWhen: (row) => row.fee_status !== "PAID" || row.fee_channel !== "TRANSFER",
+			request: { method: "get", path: "/api/v1/students/ppdb-applications/{id}/fee-proof" },
+			dialog: () => import("./screens/FormFee.svelte"),
+			fields: [],
+		},
 		{
 			table: "ppdb_applications",
 			key: "enroll",

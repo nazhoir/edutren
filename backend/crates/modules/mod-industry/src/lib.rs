@@ -490,47 +490,31 @@ pub async fn create_journal(
     Ok(Json(ApiResponse::new(row)))
 }
 
-#[derive(Debug, Deserialize)]
-pub struct ValidateJournalRequest {
-    pub validation_token: String,
-}
-
+/// The supervising teacher has read the entry and it is right.
 pub async fn validate_journal(
     State(state): State<AppState>,
     auth: AuthContext,
     Path(id): Path<Uuid>,
-    Json(req): Json<ValidateJournalRequest>,
 ) -> Result<Json<ApiResponse<JournalRow>>, AppError> {
     require_permission(&auth, Permission::AcademicWrite)?;
-    let token = clean_text(&req.validation_token, 16).ok_or_else(|| {
-        invalid(
-            "validation_token",
-            "IND_INVALID",
-            Some("FR-EDU-11"),
-            "Token validasi wajib diisi.",
-            &req.validation_token,
-        )
-    })?;
     let (scope_type, scope_id) = auth.active_module_scope()?;
     let updated = sqlx::query(
         r#"
         UPDATE m_industry.ind_pkl_daily_journals
-        SET validated_at = NOW()
-        WHERE id = $1 AND scope_type = $2 AND scope_id = $3
-          AND validation_token = $4 AND validated_at IS NULL
+        SET validated_at = NOW(), status = 'VALIDATED'
+        WHERE id = $1 AND scope_type = $2 AND scope_id = $3 AND validated_at IS NULL
         "#,
     )
     .bind(id)
     .bind(scope_type.as_str())
     .bind(scope_id)
-    .bind(&token)
     .execute(&state.pool)
     .await?;
     if updated.rows_affected() == 0 {
         return Err(AppError::conflict(
             "IND_JOURNAL_VALIDATION_REJECTED",
             Some("FR-EDU-11"),
-            "Token salah, jurnal tidak ditemukan, atau sudah divalidasi.",
+            "Jurnal tidak ditemukan atau sudah divalidasi.",
         ));
     }
     let sql = format!(

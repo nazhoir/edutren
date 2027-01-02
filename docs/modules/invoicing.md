@@ -41,7 +41,7 @@ void, credit note (+ refund ke dompet), portal wali, item tagihan dengan terbit 
 | F-02 | Nomor tagihan otomatis | Unik per ruang kerja `(scope_id, invoice_number)` dari mesin nomor urut. | Ada | — |
 | F-03 | Pembayaran atomik & idempoten | Kunci baris tagihan, satu baris `mod_invoice_payments` per bayar, `Idempotency-Key` wajib. | Ada | T-040, BR-FIN-01 |
 | F-03a | Kuitansi per pembayaran | Setiap baris pembayaran (cicilan, gateway, dompet, tagihan induk dan bagiannya) mendapat `receipt_number` dari subjek penomoran `RECEIPT` (`KW/{TAHUN}/{BULAN}/{SEQ:5}`). Cetak A4/A5 berkop atau struk 58/80 mm, dengan terbilang, sisa tagihan, dan QR ke `/verify/{id pembayaran}`. | Ada | K-85 |
-| F-04 | Kanal pembayaran | CASH, TRANSFER, WALLET, VA, QRIS; bagian dari dompet dapat digabung dengan satu kanal lain dalam satu pencatatan; VA/QRIS lewat adapter gateway bertanda tangan HMAC (`POST /invoicing/{id}/gateway-charge`, webhook publik `/api/v1/public/payments/webhook`); penyedia PJP nyata belum. | Sebagian | K-10, T-045 |
+| F-04 | Kanal pembayaran | CASH, TRANSFER, WALLET, VA, QRIS; bagian dari dompet dapat digabung dengan satu kanal lain dalam satu pencatatan; VA/QRIS lewat adapter gateway bertanda tangan HMAC (`POST /invoicing/{id}/gateway-charge`, webhook publik `/api/v1/public/payments/webhook`); penyedia PJP nyata belum. TRANSFER wajib disertai bukti; rekening tujuan dan pemeriksaannya di modul `payments` (K-126). | Sebagian | K-10, T-045 |
 | F-05 | Auto-debit dompet | Bayar dari dompet dengan mandat aktif (dipanggil dari `wallet`). | Ada | T-042 |
 | F-06 | Void | Tagihan belum dibayar dibatalkan setelah approval `INVOICE_ADJUSTMENT`. | Ada | T-043, BR-FIN-01 |
 | F-07 | Credit note | Koreksi tagihan yang sudah dibayar (≤ jumlah dibayar) lewat approval; opsional refund ke dompet. | Ada | T-043 |
@@ -67,6 +67,8 @@ void, credit note (+ refund ke dompet), portal wali, item tagihan dengan terbit 
 | Item penagihan | `mod_billing_items` | Apa yang ditagih, kepada siapa (`audience`), dan kapan (`schedule`). | — | `ACTIVE`, `PAUSED`, `ENDED` |
 | Penerbitan | `mod_billing_runs` | Satu baris per periode yang terbit: jumlah tagihan, total, galat terakhir. | unik `(item, periode)` | final |
 | Alokasi tagihan induk | `mod_invoice_allocations` | Pemetaan tagihan induk yayasan ke tagihan anak per lembaga (nominal). | unik `(parent_invoice_id, institution_id)` | tetap |
+| Rekening tujuan | `mod_payment_accounts` | Rekening sekolah untuk transfer (modul `payments`). | unik `(ruang kerja, bank, nomor)` | tampil atau disembunyikan |
+| Bukti transfer | `mod_payment_confirmations` | Transfer yang dilaporkan wali beserta buktinya (modul `payments`). | satu `PENDING` per tagihan | `PENDING`, `APPROVED`, `REJECTED` |
 | Tagihan penyedia | `mod_invoice_payment_charges` | Tagihan VA/QRIS ke penyedia gateway (status, referensi, idempotensi). | unik `(scope_id, idempotency_key)`, `(provider, provider_ref)` | `PENDING`, `PAID`, `EXPIRED`, `FAILED` |
 
 ### 4.2 Relasi
@@ -292,7 +294,7 @@ Penyesuaian: `PENDING → APPLIED` (approval disetujui, efek lewat outbox) atau 
 | Peran terkait | `FINANCE` (Keuangan / Tagihan) |
 | UI web generik `/modules/invoicing` | ya |
 | Halaman/layar lain yang memanggil API | `frontend/apps/web/src/lib/modules/finance/screens/BillingItemForm.svelte`, `frontend/apps/web/src/lib/modules/finance/screens/BillingItems.svelte` |
-| Jumlah endpoint / tabel | 28 / 8 |
+| Jumlah endpoint / tabel | 28 / 10 |
 
 ### A.2 Endpoint
 
@@ -317,7 +319,7 @@ Penyesuaian: `PENDING → APPLIED` (approval disetujui, efek lewat outbox) atau 
 | POST | `/invoicing/billing-items` | `create` | staff | FinanceWrite | CreateRequest | `InvoiceRow` | domain + gateway | — |
 | POST | `/invoicing/billing-items/preview` | `preview` | staff | FinanceWrite | PreviewRequest | `Preview` | gateway | — |
 | GET | `/invoicing/billing-items/{id}` | `detail` | staff | FinanceRead | path:Uuid | `BillingItemDetail` | — | — |
-| PUT | `/invoicing/billing-items/{id}` | `update` | staff | FinanceWrite | BillingItemRequest | `BillingItemDto` | domain + gateway | — |
+| PUT | `/invoicing/billing-items/{id}` | `update` | staff | FinanceWrite | AccountRequest | `AccountRow` | domain + gateway | — |
 | POST | `/invoicing/billing-items/{id}/status` | `set_status` | staff | FinanceWrite | StatusRequest | `BillingItemDto` | domain + gateway | — |
 | POST | `/invoicing/billing-items/{id}/issue` | `issue_now` | staff | FinanceWrite | path:Uuid | `Issued` | gateway | — |
 | GET | `/invoicing/billing-items/{id}/invoices` | `invoices` | staff | FinanceRead | KeysetQuery | halaman `IssuedInvoiceRow` | — | — |
@@ -354,6 +356,8 @@ Penyesuaian: `PENDING → APPLIED` (approval disetujui, efek lewat outbox) atau 
 | `reference` | `Option<String>` | tidak | — |
 | `wallet_minor` | `Option<i64>` | tidak | Part taken from the pupil's wallet on top of `amount_minor`; `WALLET` alone needs none. |
 | `pin` | `Option<String>` | tidak | PIN of the wallet; a guardian's mandate stands in for it. |
+| `proof_file_key` | `Option<String>` | tidak | Required for a transfer: `file:<id>` of its picture or receipt. |
+| `account_id` | `Option<Uuid>` | tidak | The school's account the transfer came in on. |
 
 **`VoidRequest`** — dipakai `POST /invoicing/{id}/void`
 
@@ -381,15 +385,15 @@ Penyesuaian: `PENDING → APPLIED` (approval disetujui, efek lewat outbox) atau 
 |---|---|---|---|
 | `audience` | `Audience` | ya | — |
 
-**`BillingItemRequest`** — dipakai `PUT /invoicing/billing-items/{id}`
+**`AccountRequest`** — dipakai `PUT /invoicing/billing-items/{id}`
 
 | Field | Tipe Rust | Wajib | Keterangan |
 |---|---|---|---|
-| `name` | `String` | ya | — |
-| `amount_minor` | `i64` | ya | — |
-| `audience` | `Audience` | ya | — |
-| `schedule` | `Schedule` | ya | — |
-| `due_days` | `i32` | ya | — |
+| `bank_name` | `Option<String>` | tidak | Required for a new account; left out of a change, they stay as they are. |
+| `account_number` | `Option<String>` | tidak | — |
+| `account_holder` | `Option<String>` | tidak | — |
+| `note` | `Option<String>` | tidak | — |
+| `is_active` | `Option<bool>` | tidak | Shown to families; on when left out. |
 
 **`StatusRequest`** — dipakai `POST /invoicing/billing-items/{id}/status`
 
@@ -407,12 +411,13 @@ Penyesuaian: `PENDING → APPLIED` (approval disetujui, efek lewat outbox) atau 
 
 - **`InvoiceRow`**: `id`, `scope_type`, `scope_id`, `invoice_number`, `student_id`, `total_minor`, `paid_minor`, `status`, `channel`?, `created_at`, `title`?, `due_on`?
 - **`LedgerRow`**: `id`, `label`, `amount_minor`
-- **`WorkspacePaymentRow`**: `id`, `invoice_id`, `receipt_number`, `paid_at`, `amount_minor`, `channel`, `reference`?, `paid_by_user_id`
-- **`PaymentRow`**: `id`, `receipt_number`, `paid_at`, `amount_minor`, `channel`, `reference`?
+- **`WorkspacePaymentRow`**: `id`, `invoice_id`, `receipt_number`, `paid_at`, `amount_minor`, `channel`, `reference`?, `paid_by_user_id`, `proof_file_key`?
+- **`PaymentRow`**: `id`, `receipt_number`, `paid_at`, `amount_minor`, `channel`, `reference`?, `proof_file_key`?
 - **`Receipt`**: `id`, `receipt_number`, `paid_at`, `amount_minor`, `channel`, `reference`?, `installment`, `invoice_id`, `invoice_number`, `invoice_title`?, `due_on`?, `total_minor`, `paid_before_minor`, `remaining_minor`, `credited_minor`, `items`, `payer_name`, `payer_number`?, `issuer_name`, `received_by`?, `parent_receipt_number`?, `verify_url`?
 - **`ParentInvoiceDto`**: `invoice`, `allocations`
 - **`Preview`**: `count`, `institutions`, `recipients`, `skipped_institutions`
 - **`BillingItemDetail`**: `item`, `runs`, `students`
+- **`AccountRow`**: `id`, `bank_name`, `account_number`, `account_holder`, `note`?, `is_active`, `created_at`
 - **`BillingItemDto`**: `id`, `name`, `amount_minor`, `audience`, `schedule`, `due_days`, `status`, `next_run_on`?, `last_run_on`?, `invoice_count`, `billed_minor`, `paid_minor`
 - **`IssuedInvoiceRow`**: `id`, `invoice_number`, `student_id`, `title`?, `institution_name`, `total_minor`, `paid_minor`, `due_on`?, `status`
 - **`ChildWallet`**: `balance_minor`, `status`
@@ -533,6 +538,8 @@ Unik: `UNIQUE (scope_id, idempotency_key)`; `UNIQUE (provider, provider_ref)`
 | `paid_by_user_id` | `UUID` | ya | — | — | `core_users` |
 | `paid_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
 | `receipt_number` | `VARCHAR(160)` | tidak | — | — | — |
+| `account_id` | `UUID` | tidak | — | — | `mod_payment_accounts` |
+| `proof_file_key` | `VARCHAR(120)` | tidak | — | — | — |
 
 Unik: `UNIQUE (invoice_id, idempotency_key)`
 
@@ -562,6 +569,47 @@ Unik: `UNIQUE (invoice_id, idempotency_key)`
 
 Unik: `UNIQUE (scope_id, invoice_number)`
 
+**`mod_payment_accounts`** — migrasi `20270102000171_bank_transfers.sql`; RLS: ya; Bank accounts families transfer to, and the transfers they report with a picture as proof. Until a payment provider is connected this is how a bill is paid from home.
+
+| Kolom | Tipe | Wajib | Default | Nilai yang diizinkan | Rujukan |
+|---|---|---|---|---|---|
+| `id` | `UUID` | ya | — | — | — |
+| `scope_type` | `VARCHAR(20)` | ya | — | `FOUNDATION`, `INSTITUTION` | — |
+| `scope_id` | `UUID` | ya | — | — | — |
+| `bank_name` | `VARCHAR(60)` | ya | — | — | — |
+| `account_number` | `VARCHAR(40)` | ya | — | — | — |
+| `account_holder` | `VARCHAR(120)` | ya | — | — | — |
+| `note` | `VARCHAR(300)` | tidak | — | — | — |
+| `is_active` | `BOOLEAN` | ya | TRUE | — | — |
+| `created_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
+| `updated_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
+
+Unik: `UNIQUE (scope_type, scope_id, bank_name, account_number)`
+
+**`mod_payment_confirmations`** — migrasi `20270102000171_bank_transfers.sql`; RLS: ya
+
+| Kolom | Tipe | Wajib | Default | Nilai yang diizinkan | Rujukan |
+|---|---|---|---|---|---|
+| `id` | `UUID` | ya | — | — | — |
+| `scope_type` | `VARCHAR(20)` | ya | — | `FOUNDATION`, `INSTITUTION` | — |
+| `scope_id` | `UUID` | ya | — | — | — |
+| `invoice_id` | `UUID` | ya | — | — | `mod_invoices` |
+| `account_id` | `UUID` | tidak | — | — | `mod_payment_accounts` |
+| `account_label` | `VARCHAR(240)` | ya | — | — | — |
+| `amount_minor` | `BIGINT` | ya | — | — | — |
+| `paid_on` | `DATE` | ya | — | — | — |
+| `sender_name` | `VARCHAR(120)` | ya | — | — | — |
+| `proof_file_key` | `VARCHAR(120)` | ya | — | — | — |
+| `note` | `VARCHAR(300)` | tidak | — | — | — |
+| `status` | `VARCHAR(20)` | ya | 'PENDING' | `PENDING`, `APPROVED`, `REJECTED` | — |
+| `submitted_by` | `UUID` | ya | — | — | `core_users` |
+| `reviewed_by` | `UUID` | tidak | — | — | `core_users` |
+| `reviewed_at` | `TIMESTAMPTZ` | tidak | — | — | — |
+| `review_note` | `VARCHAR(300)` | tidak | — | — | — |
+| `payment_id` | `UUID` | tidak | — | — | `mod_invoice_payments` |
+| `created_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
+| `updated_at` | `TIMESTAMPTZ` | ya | NOW() | — | — |
+
 ### A.6 Relasi
 
 | Dari | Ke | Modul tujuan | Lintas modul |
@@ -579,27 +627,34 @@ Unik: `UNIQUE (scope_id, invoice_number)`
 | `mod_invoice_payment_charges.created_by_user_id` | `core_users` | `core` | tidak |
 | `mod_invoice_payments.invoice_id` | `mod_invoices` | `invoicing` | tidak |
 | `mod_invoice_payments.paid_by_user_id` | `core_users` | `core` | tidak |
+| `mod_invoice_payments.account_id` | `mod_payment_accounts` | `invoicing` | tidak |
 | `mod_invoices.student_id` | `mod_students` | `students` | ya |
 | `mod_invoices.person_id` | `core_persons` | `core` | tidak |
 | `mod_invoices.parent_invoice_id` | `mod_invoices` | `invoicing` | tidak |
+| `mod_payment_confirmations.invoice_id` | `mod_invoices` | `invoicing` | tidak |
+| `mod_payment_confirmations.account_id` | `mod_payment_accounts` | `invoicing` | tidak |
+| `mod_payment_confirmations.submitted_by` | `core_users` | `core` | tidak |
+| `mod_payment_confirmations.reviewed_by` | `core_users` | `core` | tidak |
+| `mod_payment_confirmations.payment_id` | `mod_invoice_payments` | `invoicing` | tidak |
 
 ### A.7 Kode galat
 
 | Kode | Aturan | Pesan | Endpoint |
 |---|---|---|---|
+| `ACCOUNT_EXISTS` | — | Nomor rekening ini sudah ada di daftar. | PUT /invoicing/billing-items/{id} |
+| `ACCOUNT_NOT_FOUND` | — | Rekening ini sudah tidak dipakai. Pilih rekening lain. | POST /invoicing/{id}/pay; PUT /invoicing/billing-items/{id} |
 | `ADJUSTMENT_PENDING` | — | Tagihan ini masih punya penyesuaian yang menunggu keputusan. | POST /invoicing/{id}/credit-notes; POST /invoicing/{id}/void |
 | `ALREADY_PAID` | — | Tagihan sudah lunas. | POST /invoicing/{id}/pay; POST /portal/invoicing/{id}/pay |
-| `BILLING_AMOUNT_INVALID` | — | Nominal harus lebih dari Rp0 dan paling banyak Rp100 miliar. | PUT /invoicing/billing-items/{id} |
-| `BILLING_DUE_DAYS_INVALID` | — | Jatuh tempo diisi 0 sampai 365 hari setelah terbit. | PUT /invoicing/billing-items/{id} |
-| `BILLING_ITEM_ENDED` | — | Item tagihan ini sudah berakhir. Buat item baru untuk menagih lagi. | POST /invoicing/billing-items/{id}/issue; POST /invoicing/billing-items/{id}/status; PUT /invoicing/billing-items/{id} |
-| `BILLING_ITEM_NOT_FOUND` | — | Item tagihan tidak ditemukan. | GET /invoicing/billing-items/{id}; POST /invoicing/billing-items/{id}/status; PUT /invoicing/billing-items/{id} |
-| `BILLING_NAME_INVALID` | — | Nama item tagihan wajib diisi, paling banyak 120 karakter. | PUT /invoicing/billing-items/{id} |
+| `BILLING_ITEM_ENDED` | — | Item tagihan ini sudah berakhir. Buat item baru untuk menagih lagi. | POST /invoicing/billing-items/{id}/issue; POST /invoicing/billing-items/{id}/status |
+| `BILLING_ITEM_NOT_FOUND` | — | Item tagihan tidak ditemukan. | GET /invoicing/billing-items/{id}; POST /invoicing/billing-items/{id}/status |
 | `BILLING_NOT_ISSUED_YET` | — | Item ini belum pernah terbit. Tagihan pertama terbit otomatis sesuai jadwal. | POST /invoicing/billing-items/{id}/issue |
-| `BILLING_SCHEDULE_PAST` | — | Jadwal ini tidak punya tanggal terbit lagi mulai hari ini. Ubah tanggalnya. | POST /invoicing/billing-items/{id}/status; PUT /invoicing/billing-items/{id} |
+| `BILLING_SCHEDULE_PAST` | — | Jadwal ini tidak punya tanggal terbit lagi mulai hari ini. Ubah tanggalnya. | POST /invoicing/billing-items/{id}/status |
 | `BILLING_STATUS_INVALID` | — | Status harus ACTIVE, PAUSED, atau ENDED. | POST /invoicing/billing-items/{id}/status |
+| `CHANNEL_UNAVAILABLE` | — | — | POST /invoicing/{id}/pay |
 | `CREDIT_EXCEEDS_PAID` | — | Credit note melebihi jumlah yang sudah dibayar. | POST /invoicing/{id}/credit-notes |
 | `CREDIT_NOTE_REQUIRED` | BR-FIN-01 | Tagihan yang sudah dibayar hanya dapat dikoreksi lewat credit note. | POST /invoicing/{id}/void |
 | `EMPTY_INVOICE` | — | Tagihan harus punya item. | POST /invoicing; POST /invoicing/billing-items |
+| `INVALID_ACCOUNT_NUMBER` | — | Nomor rekening harus 5 sampai 30 angka. | PUT /invoicing/billing-items/{id} |
 | `INVALID_CHANNEL` | — | Kanal harus CASH, TRANSFER, VA, QRIS, atau WALLET. | POST /invoicing/{id}/pay; POST /portal/invoicing/{id}/pay |
 | `INVALID_CREDIT_AMOUNT` | — | Jumlah credit note harus positif. | POST /invoicing/{id}/credit-notes |
 | `INVALID_IDEMPOTENCY_KEY` | — | Idempotency-Key wajib 1-120 karakter. | POST /invoicing/{id}/pay; POST /portal/invoicing/{id}/pay |
@@ -609,8 +664,10 @@ Unik: `UNIQUE (scope_id, invoice_number)`
 | `INVOICE_NOT_PAYABLE` | — | Tagihan yang dibatalkan atau dikreditkan tidak dapat dibayar. | POST /invoicing/{id}/pay; POST /portal/invoicing/{id}/pay |
 | `INVOICE_NOT_VOIDABLE` | BR-FIN-01 | Status tagihan ini tidak dapat dibatalkan. | POST /invoicing/{id}/void |
 | `REASON_REQUIRED` | — | Alasan pembatalan wajib diisi. | POST /invoicing/{id}/credit-notes; POST /invoicing/{id}/void |
-| `RECEIPT_NOT_FOUND` | — | Kuitansi tidak ditemukan. | GET /invoicing/billing-items/{id}; GET /invoicing/receipts/{id}; GET /invoicing/{id}/ledger; GET /invoicing/{id}/receipts; GET /invoicing/{id}/wallet; GET /portal/invoicing/receipts/{id}; GET /portal/invoicing/{id}/receipts; GET /portal/invoicing/{id}/wallet; POST /invoicing; POST /invoicing/billing-items; POST /invoicing/billing-items/{id}/status; POST /invoicing/{id}/credit-notes; POST /invoicing/{id}/pay; POST /invoicing/{id}/void; POST /portal/invoicing/{id}/pay; PUT /invoicing/billing-items/{id} |
+| `RECEIPT_NOT_FOUND` | — | Kuitansi tidak ditemukan. | GET /invoicing/billing-items/{id}; GET /invoicing/receipts/{id}; GET /invoicing/{id}/ledger; GET /invoicing/{id}/receipts; GET /invoicing/{id}/wallet; GET /portal/invoicing/receipts/{id}; GET /portal/invoicing/{id}/receipts; GET /portal/invoicing/{id}/wallet; POST /invoicing; POST /invoicing/billing-items; POST /invoicing/billing-items/{id}/status; POST /invoicing/{id}/credit-notes; POST /invoicing/{id}/pay; POST /invoicing/{id}/void; POST /portal/invoicing/{id}/pay |
 | `STUDENT_NOT_FOUND` | — | Siswa tidak ditemukan. | POST /invoicing; POST /invoicing/billing-items |
+| `TRANSFER_PENDING` | — | Ada bukti transfer untuk tagihan ini yang belum diperiksa. Terima atau tolak dulu di Konfirmasi transfer. | POST /invoicing/{id}/void |
+| `TRANSFER_PROOF_REQUIRED` | — | Unggah bukti transfernya dulu. | POST /invoicing/{id}/pay |
 | `WALLET_NOT_FOUND` | — | Peserta didik ini belum punya dompet. | POST /invoicing/{id}/credit-notes; POST /invoicing/{id}/pay; POST /portal/invoicing/{id}/pay |
 
 ### A.8 Konfigurasi UI web generik
